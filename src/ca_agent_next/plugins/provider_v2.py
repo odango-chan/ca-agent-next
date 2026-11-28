@@ -35,6 +35,7 @@ from typing import Any
 
 from ..artifacts import (
     ArtifactChannelServer,
+    ArtifactDirection,
     ArtifactError,
     ArtifactLimits,
     ArtifactStore,
@@ -321,6 +322,7 @@ class _ActiveInvocation:
     callable_id: str
     request_id: str
     binding: ProviderBindingSpec
+    timeout: float = 10.0
 
 
 class _ProviderInvocationHandle:
@@ -333,12 +335,14 @@ class _ProviderInvocationHandle:
         callable_id: str,
         request_id: str,
         future: Future[Any],
+        timeout: float,
     ) -> None:
         self._driver = driver
         self.invocation_id = invocation_id
         self.callable_id = callable_id
         self._request_id = request_id
         self._future = future
+        self._timeout = timeout
 
     @property
     def message_id(self) -> str:
@@ -349,7 +353,7 @@ class _ProviderInvocationHandle:
 
     def wait(self, timeout: float | None = None) -> ToolOutcome:
         effective = (
-            self._driver.request_timeout if timeout is None else timeout
+            self._timeout if timeout is None else min(timeout, self._timeout)
         )
         try:
             return self._future.result(effective)
@@ -399,6 +403,8 @@ class StdioProviderV2Driver(ProviderV2ToolsExtensionDriver):
         self._store: ArtifactStore | None = None
         self._channel: ArtifactChannelServer | None = None
         self._artifact_channel_config: Mapping[str, Any] | None = None
+        self._cleanup_stop = threading.Event()
+        self._cleanup_thread: threading.Thread | None = None
 
     # -- public properties -------------------------------------------
 
@@ -496,6 +502,14 @@ class StdioProviderV2Driver(ProviderV2ToolsExtensionDriver):
                         message,
                     ) from None
                 self._artifact_channel_config = self._channel.contract()
+                interval = max(0.05, min(self._store.limits.ttl_seconds / 2.0, 30.0))
+                self._cleanup_thread = threading.Thread(
+                    target=self._cleanup_loop,
+                    args=(interval,),
+                    name=f"provider-{self._config.provider_id}-artifact-cleanup",
+                    daemon=True,
+                )
+                self._cleanup_thread.start()
             self._spawn()
             self._initialize()
             self._catalog()
@@ -516,12 +530,23 @@ class StdioProviderV2Driver(ProviderV2ToolsExtensionDriver):
         invocation_id: str,
         timeout: float,
     ) -> ToolInvocationHandle:
+        if not isinstance(invocation_id, str) or not invocation_id.strip():
+            raise PluginError(
+                PluginErrorCode.INVALID_ARGUMENT,
+                "invocationId must be a non-empty string",
+            )
         with self._lock:
             if self._state != "READY":
                 raise PluginError(
                     PluginErrorCode.PLUGIN_NOT_READY,
                     "provider is not READY",
                     details={"providerId": self._config.provider_id},
+                )
+            if invocation_id in self._active:
+                raise PluginError(
+                    PluginErrorCode.INVALID_ARGUMENT,
+                    "invocationId is already active",
+                    details={"invocationId": invocation_id},
                 )
             state = self._bindings.get(callable_id)
             if state is None:
@@ -543,25 +568,47 @@ class StdioProviderV2Driver(ProviderV2ToolsExtensionDriver):
                     "artifact-bearing binding requires an artifact channel",
                     details={"callableId": callable_id, "status": "NOT_CONFIGURED"},
                 )
+        effective_timeout = min(
+            timeout if timeout is not None else self._config.request_timeout,
+            self._config.limits.max_call_duration_ms / 1000.0,
+        )
+        if effective_timeout <= 0:
+            raise PluginError(
+                PluginErrorCode.INVALID_ARGUMENT,
+                "timeout must be a positive number",
+            )
+        self._sweep()
+        try:
             prepared = self._prepare_arguments(binding, arguments, invocation_id)
-            request_id = self._next_request_id()
-            params: dict[str, Any] = {
-                "backendOperationId": binding.backend_operation_id,
-                "arguments": prepared,
-                "invocation": {
-                    "invocationId": invocation_id,
-                    "producerInvocationId": (
-                        self._config.producer_invocation_id or invocation_id
-                    ),
-                    "deadline": self._deadline(),
-                },
-            }
+        except BaseException:
+            self._release_invocation(invocation_id, "argument preparation failed")
+            raise
+        request_id = self._next_request_id()
+        params: dict[str, Any] = {
+            "backendOperationId": binding.backend_operation_id,
+            "arguments": prepared,
+            "invocation": {
+                "invocationId": invocation_id,
+                "producerInvocationId": (
+                    self._config.producer_invocation_id or invocation_id
+                ),
+                "deadline": self._deadline(effective_timeout),
+            },
+        }
+        with self._lock:
             pending = self._request_locked("invoke", params, request_id)
+        try:
+            self._write_request(request_id, "invoke", params)
+        except BaseException:
+            with self._lock:
+                self._pending.pop(request_id, None)
+            self._release_invocation(invocation_id, "dispatch failed")
+            raise
+        with self._lock:
             self._active[invocation_id] = _ActiveInvocation(
-                invocation_id, callable_id, request_id, binding
+                invocation_id, callable_id, request_id, binding, effective_timeout
             )
             self._counters["invoke"] += 1
-        self._write_request(request_id, "invoke", params)
         outcome_future: Future[Any] = Future()
 
         def _on_done(completed: Future[Any]) -> None:
@@ -578,7 +625,12 @@ class StdioProviderV2Driver(ProviderV2ToolsExtensionDriver):
 
         pending.future.add_done_callback(_on_done)
         return _ProviderInvocationHandle(
-            self, invocation_id, callable_id, request_id, outcome_future
+            self,
+            invocation_id,
+            callable_id,
+            request_id,
+            outcome_future,
+            effective_timeout,
         )
 
     def dispatch_delivery(
@@ -1044,6 +1096,19 @@ class StdioProviderV2Driver(ProviderV2ToolsExtensionDriver):
                     "input artifact mediaType does not match the declared slot",
                     details={"slot": spec.slot},
                 )
+            try:
+                store.authorize(
+                    item.artifact_ref,
+                    invocation_id=invocation_id,
+                    slot=spec.slot,
+                    direction=ArtifactDirection.INPUT,
+                )
+            except ArtifactError as error:
+                raise PluginError(
+                    PluginErrorCode.ARTIFACT_REFERENCE_INVALID,
+                    error.message,
+                    details={"slot": spec.slot},
+                ) from None
             _set_pointer(prepared, spec.pointer, {"artifactRef": item.artifact_ref})
         return prepared
 
@@ -1052,10 +1117,7 @@ class StdioProviderV2Driver(ProviderV2ToolsExtensionDriver):
     ) -> ToolOutcome:
         with self._lock:
             active = self._active.pop(invocation_id, None)
-            callable_id = (
-                active.callable_id if active is not None else ""
-            )
-            self._pending.pop(request_id, None)
+        callable_id = active.callable_id if active is not None else ""
         try:
             result = future.result()
         except PluginError as error:
@@ -1077,6 +1139,7 @@ class StdioProviderV2Driver(ProviderV2ToolsExtensionDriver):
                     error={"code": error.code, "message": error.message},
                     message_id=request_id,
                 )
+            self._discard_staged(invocation_id)
             return ToolOutcome(
                 invocation_id=invocation_id,
                 callable_id=callable_id,
@@ -1084,7 +1147,21 @@ class StdioProviderV2Driver(ProviderV2ToolsExtensionDriver):
                 error={"code": error.code, "message": error.message},
                 message_id=request_id,
             )
+        finally:
+            self._sweep()
+        if active is None:
+            return ToolOutcome(
+                invocation_id=invocation_id,
+                callable_id=callable_id,
+                status=ToolStatus.ERROR,
+                error={
+                    "code": PluginErrorCode.REMOTE_RESPONSE_INVALID,
+                    "message": "invocation terminal state is unknown",
+                },
+                message_id=request_id,
+            )
         if not isinstance(result, Mapping):
+            self._discard_staged(invocation_id)
             return ToolOutcome(
                 invocation_id=invocation_id,
                 callable_id=callable_id,
@@ -1095,6 +1172,15 @@ class StdioProviderV2Driver(ProviderV2ToolsExtensionDriver):
                 },
                 message_id=request_id,
             )
+        failure = self._finalize_outputs(active, result)
+        if failure is not None:
+            return ToolOutcome(
+                invocation_id=invocation_id,
+                callable_id=callable_id,
+                status=ToolStatus.ERROR,
+                error={"code": failure.code, "message": failure.message},
+                message_id=request_id,
+            )
         return ToolOutcome(
             invocation_id=invocation_id,
             callable_id=callable_id,
@@ -1102,6 +1188,73 @@ class StdioProviderV2Driver(ProviderV2ToolsExtensionDriver):
             result=dict(result),
             message_id=request_id,
         )
+
+    def _finalize_outputs(
+        self, active: _ActiveInvocation, result: Mapping[str, Any]
+    ) -> PluginError | None:
+        """整体校验并原子发布输出；任何不符在发布前失败。"""
+        store = self._store
+        if store is None or not active.binding.output_slots:
+            return None
+        try:
+            staged = store.staged_for(active.invocation_id)
+            by_slot: dict[str, list[Any]] = {}
+            for item in staged:
+                by_slot.setdefault(item.slot, []).append(item)
+            for spec in active.binding.output_slots:
+                items = by_slot.get(spec.slot, [])
+                if len(items) > 1:
+                    raise PluginError(
+                        PluginErrorCode.REMOTE_RESPONSE_INVALID,
+                        "provider published a duplicate output slot",
+                    )
+                if spec.required and len(items) != 1:
+                    raise PluginError(
+                        PluginErrorCode.REMOTE_RESPONSE_INVALID,
+                        "required output artifact is missing from the invoke result",
+                        details={"slot": spec.slot},
+                    )
+            declared = {spec.slot for spec in active.binding.output_slots}
+            if any(item.slot not in declared for item in staged):
+                raise PluginError(
+                    PluginErrorCode.REMOTE_RESPONSE_INVALID,
+                    "provider published an undeclared output slot",
+                )
+            referenced: set[str] = set()
+            _collect_result_refs(result, referenced)
+            staged_refs = {item.artifact_ref for item in staged}
+            if referenced - staged_refs:
+                raise PluginError(
+                    PluginErrorCode.REMOTE_RESPONSE_INVALID,
+                    "provider result references an artifact that was not staged",
+                )
+            if staged:
+                store.commit_outputs(active.invocation_id)
+        except PluginError as error:
+            store.abort_staged(active.invocation_id)
+            return error
+        except ArtifactError as error:
+            store.abort_staged(active.invocation_id)
+            return PluginError(error.code, error.message)
+        return None
+
+    def _discard_staged(self, invocation_id: str) -> None:
+        if self._store is not None:
+            try:
+                self._store.abort_staged(invocation_id)
+            except ArtifactError:
+                pass
+
+    def _sweep(self) -> None:
+        if self._store is not None:
+            try:
+                self._store.expire()
+            except ArtifactError:
+                pass
+
+    def _cleanup_loop(self, interval: float) -> None:
+        while not self._cleanup_stop.wait(interval):
+            self._sweep()
 
     def _abandon_invocation(self, invocation_id: str, reason: str) -> None:
         with self._lock:
@@ -1367,10 +1520,11 @@ class StdioProviderV2Driver(ProviderV2ToolsExtensionDriver):
                     "provider request could not be written",
                 ) from None
 
-    def _deadline(self) -> str:
-        moment = datetime.now(UTC) + timedelta(
-            milliseconds=self._config.limits.max_call_duration_ms
-        )
+    def _deadline(self, timeout: float | None = None) -> str:
+        milliseconds = self._config.limits.max_call_duration_ms
+        if timeout is not None:
+            milliseconds = min(milliseconds, int(timeout * 1000))
+        moment = datetime.now(UTC) + timedelta(milliseconds=milliseconds)
         return moment.isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
     # -- private: shutdown -------------------------------------------
@@ -1420,6 +1574,11 @@ class StdioProviderV2Driver(ProviderV2ToolsExtensionDriver):
                 except OSError:
                     pass
         self._proc = None
+        self._cleanup_stop.set()
+        cleanup_thread = self._cleanup_thread
+        self._cleanup_thread = None
+        if cleanup_thread is not None:
+            cleanup_thread.join(timeout=1.0)
         channel = self._channel
         self._channel = None
         if channel is not None:
@@ -1441,12 +1600,21 @@ def _set_pointer(document: dict[str, Any], pointer: str, value: Any) -> None:
     current: Any = document
     for raw in segments[:-1]:
         key = raw.replace("~1", "/").replace("~0", "~")
-        if not isinstance(current, dict) or key not in current:
+        if not isinstance(current, dict):
             raise PluginError(
                 PluginErrorCode.BACKEND_ARGUMENTS_INVALID,
-                "artifact slot pointer parent does not exist",
+                "artifact slot pointer parent must be an object",
             )
-        current = current[key]
+        child = current.get(key)
+        if child is None:
+            child = {}
+            current[key] = child
+        elif not isinstance(child, dict):
+            raise PluginError(
+                PluginErrorCode.BACKEND_ARGUMENTS_INVALID,
+                "artifact slot pointer parent must be an object",
+            )
+        current = child
     key = segments[-1].replace("~1", "/").replace("~0", "~")
     if not isinstance(current, dict):
         raise PluginError(
@@ -1491,3 +1659,17 @@ def _reject_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
             raise ValueError("duplicate JSON key")
         result[key] = value
     return result
+
+
+def _collect_result_refs(value: Any, found: set[str]) -> None:
+    if isinstance(value, Mapping):
+        for key, item in value.items():
+            if key in {"artifactRef", "outputArtifactRef"} and isinstance(item, str):
+                found.add(item)
+            elif key == "artifactRefs" and isinstance(item, (list, tuple)):
+                found.update(entry for entry in item if isinstance(entry, str))
+            else:
+                _collect_result_refs(item, found)
+    elif isinstance(value, (list, tuple)):
+        for item in value:
+            _collect_result_refs(item, found)

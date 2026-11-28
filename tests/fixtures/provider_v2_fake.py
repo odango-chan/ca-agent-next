@@ -226,23 +226,39 @@ def _handle_invoke(request_id: str, params: dict[str, Any]) -> None:
                     channel, value["artifactRef"], invocation_id, spec["slot"]
                 )
             )
-        output_ref = None
+        output_refs: list[str] = []
         output_status = None
         for spec in slots.get("outputs", []):
-            if channel is None:
+            if channel is None or mode == "skip_output":
                 continue
             payload = bytes.fromhex(_CONFIG.get("outputHex", "0a0b0c"))
-            posted = _post_artifact(
-                channel,
-                invocation_id,
-                spec["slot"],
-                spec["mediaType"],
-                payload,
-                partial=(mode == "partial_upload"),
-            )
-            output_status = posted["status"]
-            output_ref = posted["artifactRef"]
+            posts = 2 if mode == "duplicate_post" else 1
+            for _ in range(posts):
+                posted = _post_artifact(
+                    channel,
+                    invocation_id,
+                    spec["slot"],
+                    spec["mediaType"],
+                    payload,
+                    partial=(mode == "partial_upload"),
+                )
+                output_status = posted["status"]
+                if posted["artifactRef"]:
+                    output_refs.append(posted["artifactRef"])
             break
+        if mode == "error_after_post":
+            _respond(
+                request_id,
+                False,
+                error={
+                    "code": "PROVIDER_INTERNAL",
+                    "message": "failure after staged output",
+                },
+            )
+            return
+        result_ref = output_refs[0] if output_refs else None
+        if mode == "forged_result_ref":
+            result_ref = "art_" + "A" * 43
         _respond(
             request_id,
             True,
@@ -251,7 +267,7 @@ def _handle_invoke(request_id: str, params: dict[str, Any]) -> None:
                 "httpStatus": 200,
                 "received": received,
                 "codecCalls": codec_calls,
-                "outputArtifactRef": output_ref,
+                "artifactRef": result_ref,
                 "outputPostStatus": output_status,
                 "channelConfigured": channel is not None,
             },
@@ -350,7 +366,8 @@ def _handle_catalog(request_id: str, params: dict[str, Any]) -> None:
         request_id,
         True,
         result={
-            "catalogVersion": _CONFIG["catalogVersion"],
+            "catalogVersion": _CONFIG.get("catalogResponseVersion")
+            or _CONFIG["catalogVersion"],
             "supported": supported,
             "unsupported": unsupported,
         },

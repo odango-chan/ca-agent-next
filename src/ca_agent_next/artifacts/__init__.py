@@ -174,10 +174,33 @@ class ArtifactBinding:
         }
 
 
+@dataclass(frozen=True)
+class StagedArtifact:
+    """已上传但仍未整体发布的输出；不可读，不进入已发布视图。"""
+
+    artifact_ref: str
+    invocation_id: str
+    slot: str
+    media_type: str
+    byte_length: int
+
+
 @dataclass
 class _Entry:
     binding: ArtifactBinding
     path: Path
+
+
+@dataclass
+class _StagedEntry:
+    artifact_ref: str
+    invocation_id: str
+    slot: str
+    media_type: str
+    path: Path
+    created_at: float
+    byte_length: int = 0
+    open: bool = True
 
 
 @dataclass
@@ -213,6 +236,7 @@ class ArtifactStore:
         self._clock = clock or time.time
         self._lock = threading.RLock()
         self._entries: dict[str, _Entry] = {}
+        self._staged: dict[str, _StagedEntry] = {}
         self._invocations: dict[str, _InvocationState] = {}
         self._closed = False
         self._owner_root_created = False
@@ -287,7 +311,7 @@ class ArtifactStore:
         slot: str,
         media_type: str,
     ) -> StagedOutput:
-        """开始一次流式输出；提交前不可读，abort/超时自动清除。"""
+        """开始一次流式输出；``finish()`` 后仍需整体提交才可读。"""
         invocation = _non_blank(invocation_id, "invocationId")
         slot_name = _non_blank(slot, "slot")
         media = _non_blank(media_type, "mediaType")
@@ -310,16 +334,31 @@ class ArtifactStore:
                     ArtifactErrorCode.ARTIFACT_MEDIA_TYPE_MISMATCH,
                     "mediaType does not match the declared output slot",
                 )
+            if self._slot_taken_locked(invocation, slot_name):
+                raise ArtifactError(
+                    ArtifactErrorCode.ARTIFACT_SLOT_MISMATCH,
+                    "slot already has an artifact for this invocation",
+                )
             if state.attachments + 1 > self._limits.max_attachments:
                 raise ArtifactError(
                     ArtifactErrorCode.ARTIFACT_QUOTA_EXCEEDED,
                     "invocation attachments exceed maxAttachments",
                 )
             state.attachments += 1
+            path = self._new_staging_path("upload")
+            entry = _StagedEntry(
+                artifact_ref=_new_ref(),
+                invocation_id=invocation,
+                slot=slot_name,
+                media_type=media,
+                path=path,
+                created_at=self._clock(),
+            )
+            self._staged[entry.artifact_ref] = entry
         try:
-            return StagedOutput(self, invocation, slot_name, media)
+            return StagedOutput(self, entry)
         except BaseException:
-            self._release_attachment(invocation)
+            self._discard_staged(entry.artifact_ref)
             raise
 
     def authorize(
@@ -423,6 +462,88 @@ class ArtifactStore:
                 and entry.binding.direction is ArtifactDirection.OUTPUT
             )
 
+    def staged_for(self, invocation_id: str) -> tuple[StagedArtifact, ...]:
+        with self._lock:
+            return tuple(
+                StagedArtifact(
+                    artifact_ref=entry.artifact_ref,
+                    invocation_id=entry.invocation_id,
+                    slot=entry.slot,
+                    media_type=entry.media_type,
+                    byte_length=entry.byte_length,
+                )
+                for entry in self._staged.values()
+                if entry.invocation_id == invocation_id
+            )
+
+    def commit_outputs(self, invocation_id: str) -> tuple[ArtifactBinding, ...]:
+        """把该 Invocation 的全部 staged outputs 一次性原子发布。
+
+        任何一个文件移动失败都不允许留下部分可读产物；调用方在结果校验
+        失败时必须改用 ``abort_staged``，不能提前发布。
+        """
+        invocation = _non_blank(invocation_id, "invocationId")
+        with self._lock:
+            self._require_open()
+            state = self._invocations.get(invocation)
+            if state is None or state.released:
+                raise ArtifactError(
+                    ArtifactErrorCode.ARTIFACT_NOT_FOUND,
+                    "invocation is not registered or was released",
+                )
+            staged = [
+                entry
+                for entry in self._staged.values()
+                if entry.invocation_id == invocation
+            ]
+            if not staged:
+                return ()
+            if any(entry.open for entry in staged):
+                raise ArtifactError(
+                    ArtifactErrorCode.ARTIFACT_TRANSFER_FAILED,
+                    "staged output is still open",
+                )
+            total = sum(entry.byte_length for entry in staged)
+            if state.aggregate_bytes + total > self._limits.max_aggregate_bytes:
+                raise ArtifactError(
+                    ArtifactErrorCode.ARTIFACT_QUOTA_EXCEEDED,
+                    "invocation aggregate bytes exceed maxAggregateBytes",
+                )
+            moved: list[tuple[_StagedEntry, Path]] = []
+            try:
+                for entry in staged:
+                    final = self._new_staging_path("artifact")
+                    os.replace(entry.path, final)
+                    moved.append((entry, final))
+            except OSError:
+                for _entry, final in moved:
+                    _unlink(final)
+                self._abort_staged_locked(invocation)
+                raise ArtifactError(
+                    ArtifactErrorCode.ARTIFACT_TRANSFER_FAILED,
+                    "staged outputs could not be published atomically",
+                ) from None
+            state.aggregate_bytes += total
+            bindings: list[ArtifactBinding] = []
+            for entry, final in moved:
+                binding = self._binding_for(
+                    invocation,
+                    ArtifactDirection.OUTPUT,
+                    entry.slot,
+                    entry.media_type,
+                    entry.byte_length,
+                    artifact_ref=entry.artifact_ref,
+                )
+                self._entries[binding.artifact_ref] = _Entry(binding, final)
+                self._staged.pop(entry.artifact_ref, None)
+                bindings.append(binding)
+            return tuple(bindings)
+
+    def abort_staged(self, invocation_id: str) -> int:
+        invocation = _non_blank(invocation_id, "invocationId")
+        with self._lock:
+            return self._abort_staged_locked(invocation)
+
     def release(self, invocation_id: str, *, reason: str = "released") -> int:
         """取消/超时/Provider 退出时清除该 Invocation 的全部材料。"""
         invocation = _non_blank(invocation_id, "invocationId")
@@ -436,6 +557,7 @@ class ArtifactStore:
             ]:
                 if self._drop_entry_locked(ref):
                     removed += 1
+            removed += self._abort_staged_locked(invocation)
             if state is not None:
                 state.released = True
                 state.release_reason = reason
@@ -444,28 +566,40 @@ class ArtifactStore:
             return removed
 
     def expire(self, *, now: float | None = None) -> int:
-        """清除过期材料；返回清除数量。"""
+        """清除过期材料并移除已释放且为空的 Invocation 状态。"""
         current = self._clock() if now is None else now
         with self._lock:
+            removed = 0
+            for ref in [
+                ref
+                for ref, entry in self._staged.items()
+                if current >= entry.created_at + self._limits.ttl_seconds
+            ]:
+                if self._discard_staged_locked(ref):
+                    removed += 1
             expired = [
                 ref
                 for ref, entry in self._entries.items()
                 if current >= entry.binding.expires_at
             ]
-            removed = 0
             for ref in expired:
                 if self._drop_entry_locked(ref):
                     removed += 1
+            for invocation_id, state in list(self._invocations.items()):
+                if state.released and not self._has_material_locked(invocation_id):
+                    del self._invocations[invocation_id]
             return removed
 
     def stats(self) -> Mapping[str, int]:
         with self._lock:
             return {
                 "artifacts": len(self._entries),
+                "staged": len(self._staged),
                 "invocations": len(self._invocations),
                 "totalBytes": sum(
                     entry.binding.byte_length for entry in self._entries.values()
-                ),
+                )
+                + sum(entry.byte_length for entry in self._staged.values()),
             }
 
     def close(self) -> None:
@@ -476,6 +610,9 @@ class ArtifactStore:
             for entry in self._entries.values():
                 _unlink(entry.path)
             self._entries.clear()
+            for entry in self._staged.values():
+                _unlink(entry.path)
+            self._staged.clear()
             for state in self._invocations.values():
                 state.released = True
                 state.aggregate_bytes = 0
@@ -537,6 +674,11 @@ class ArtifactStore:
                         ArtifactErrorCode.ARTIFACT_MEDIA_TYPE_MISMATCH,
                         "mediaType does not match the declared output slot",
                     )
+            if self._slot_taken_locked(invocation, slot_name):
+                raise ArtifactError(
+                    ArtifactErrorCode.ARTIFACT_SLOT_MISMATCH,
+                    "slot already has an artifact for this invocation",
+                )
             self._reserve(state, len(payload), 1)
             try:
                 path = self._write_atomically(payload)
@@ -582,10 +724,12 @@ class ArtifactStore:
         slot: str,
         media_type: str,
         byte_length: int,
+        *,
+        artifact_ref: str | None = None,
     ) -> ArtifactBinding:
         now = self._clock()
         return ArtifactBinding(
-            artifact_ref=_new_ref(),
+            artifact_ref=artifact_ref or _new_ref(),
             invocation_id=invocation_id,
             direction=direction,
             slot=slot,
@@ -625,86 +769,79 @@ class ArtifactStore:
             state.attachments = max(0, state.attachments - 1)
         return True
 
-    def _commit_staged(self, staged: _StagedCursor) -> ArtifactBinding:
+    def _new_staging_path(self, prefix: str) -> Path:
+        return self._work / f".{prefix}-{uuid.uuid4().hex}"
+
+    def _slot_taken_locked(self, invocation_id: str, slot: str) -> bool:
+        for entry in self._entries.values():
+            binding = entry.binding
+            if (
+                binding.invocation_id == invocation_id
+                and binding.slot == slot
+            ):
+                return True
+        for staged in self._staged.values():
+            if staged.invocation_id == invocation_id and staged.slot == slot:
+                return True
+        return False
+
+    def _has_material_locked(self, invocation_id: str) -> bool:
+        return any(
+            entry.binding.invocation_id == invocation_id
+            for entry in self._entries.values()
+        ) or any(
+            entry.invocation_id == invocation_id
+            for entry in self._staged.values()
+        )
+
+    def _discard_staged(self, artifact_ref: str) -> bool:
         with self._lock:
-            self._require_open()
-            state = self._invocations.get(staged.invocation_id)
-            if state is None or state.released:
-                raise ArtifactError(
-                    ArtifactErrorCode.ARTIFACT_NOT_FOUND,
-                    "invocation artifacts were released",
-                )
-            if staged.byte_length > self._limits.max_artifact_bytes:
-                raise ArtifactError(
-                    ArtifactErrorCode.ARTIFACT_QUOTA_EXCEEDED,
-                    "artifact exceeds maxArtifactBytes",
-                )
-            # begin_output 已预留 1 个附件；聚合计费在提交时按实际长度补足。
-            extra = staged.byte_length
-            if state.aggregate_bytes + extra > self._limits.max_aggregate_bytes:
-                raise ArtifactError(
-                    ArtifactErrorCode.ARTIFACT_QUOTA_EXCEEDED,
-                    "invocation aggregate bytes exceed maxAggregateBytes",
-                )
-            state.aggregate_bytes += extra
-            final = self._work / f"{uuid.uuid4().hex}.bin"
-            try:
-                os.replace(staged.temporary, final)
-            except OSError:
-                _unlink(staged.temporary)
-                raise ArtifactError(
-                    ArtifactErrorCode.ARTIFACT_TRANSFER_FAILED,
-                    "artifact could not be published atomically",
-                ) from None
-            binding = self._binding_for(
-                staged.invocation_id,
-                ArtifactDirection.OUTPUT,
-                staged.slot,
-                staged.media_type,
-                staged.byte_length,
-            )
-            self._entries[binding.artifact_ref] = _Entry(binding, final)
-            return binding
+            return self._discard_staged_locked(artifact_ref)
 
+    def _discard_staged_locked(self, artifact_ref: str) -> bool:
+        entry = self._staged.pop(artifact_ref, None)
+        if entry is None:
+            return False
+        _unlink(entry.path)
+        self._release_attachment(entry.invocation_id)
+        return True
 
-@dataclass
-class _StagedCursor:
-    invocation_id: str
-    slot: str
-    media_type: str
-    temporary: Path
-    byte_length: int = 0
+    def _abort_staged_locked(self, invocation_id: str) -> int:
+        staged = [
+            ref
+            for ref, entry in self._staged.items()
+            if entry.invocation_id == invocation_id
+        ]
+        removed = 0
+        for ref in staged:
+            if self._discard_staged_locked(ref):
+                removed += 1
+        return removed
 
 
 class StagedOutput:
-    """流式输出句柄；必须 ``commit()`` 才可读，``abort()`` 清除临时文件。"""
+    """流式输出句柄；``finish()`` 后仍不可读，需 Host 整体提交。"""
 
-    def __init__(
-        self,
-        store: ArtifactStore,
-        invocation_id: str,
-        slot: str,
-        media_type: str,
-    ) -> None:
-        temporary = store._work / f".upload-{uuid.uuid4().hex}"
+    def __init__(self, store: ArtifactStore, entry: _StagedEntry) -> None:
+        self._store = store
+        self._entry = entry
         try:
-            descriptor = os.open(
-                temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600
-            )
+            self._stream = open(entry.path, "wb")  # noqa: SIM115
         except OSError:
             raise ArtifactError(
                 ArtifactErrorCode.ARTIFACT_TRANSFER_FAILED,
                 "artifact staging could not be created",
             ) from None
-        self._store = store
-        self._cursor = _StagedCursor(invocation_id, slot, media_type, temporary)
-        self._stream = os.fdopen(descriptor, "wb")
         self._outcome: str | None = None
         self._lock = threading.Lock()
 
     @property
     def byte_length(self) -> int:
-        return self._cursor.byte_length
+        return self._entry.byte_length
+
+    @property
+    def artifact_ref(self) -> str:
+        return self._entry.artifact_ref
 
     def write(self, chunk: bytes) -> None:
         with self._lock:
@@ -720,7 +857,7 @@ class StagedOutput:
                 )
             payload = bytes(chunk)
             if (
-                self._cursor.byte_length + len(payload)
+                self._entry.byte_length + len(payload)
                 > self._store.limits.max_artifact_bytes
             ):
                 self._abort_locked()
@@ -729,9 +866,9 @@ class StagedOutput:
                     "artifact exceeds maxArtifactBytes",
                 )
             self._stream.write(payload)
-            self._cursor.byte_length += len(payload)
+            self._entry.byte_length += len(payload)
 
-    def commit(self) -> ArtifactBinding:
+    def finish(self) -> str:
         with self._lock:
             if self._outcome is not None:
                 raise ArtifactError(
@@ -749,17 +886,13 @@ class StagedOutput:
                 ) from None
             finally:
                 self._stream.close()
-            try:
-                binding = self._store._commit_staged(self._cursor)
-            except BaseException:
-                self._abort_locked()
-                raise
-            self._outcome = "committed"
-            return binding
+            self._entry.open = False
+            self._outcome = "finished"
+            return self._entry.artifact_ref
 
     def abort(self) -> None:
         with self._lock:
-            if self._outcome is not None:
+            if self._outcome == "aborted":
                 return
             self._abort_locked()
 
@@ -769,8 +902,8 @@ class StagedOutput:
             self._stream.close()
         except OSError:  # pragma: no cover - 已关闭或底层断开
             pass
-        _unlink(self._cursor.temporary)
-        self._store._release_attachment(self._cursor.invocation_id)
+        self._entry.open = False
+        self._store._discard_staged(self._entry.artifact_ref)
 
     def __enter__(self) -> Self:
         return self
@@ -903,7 +1036,7 @@ class _ChannelHandler(BaseHTTPRequestHandler):
                     return
                 staged.write(chunk)
                 remaining -= len(chunk)
-            binding = staged.commit()
+            artifact_ref = staged.finish()
         except ArtifactError as error:
             staged.abort()
             self._send_artifact_error(error)
@@ -914,7 +1047,7 @@ class _ChannelHandler(BaseHTTPRequestHandler):
                              "artifact upload failed")
             return
         body = json.dumps(
-            {"artifactRef": binding.artifact_ref}, separators=(",", ":")
+            {"artifactRef": artifact_ref}, separators=(",", ":")
         ).encode("utf-8")
         self.send_response(201)
         self.send_header("Content-Type", "application/json")
