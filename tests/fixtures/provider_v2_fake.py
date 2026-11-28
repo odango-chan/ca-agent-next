@@ -183,14 +183,6 @@ def _handle_invoke(request_id: str, params: dict[str, Any]) -> None:
         if mode == "exit_on_invoke":
             _trace("provider_exit", requestId=request_id)
             os._exit(3)
-        if mode == "slow_invoke":
-            event.wait(30)
-            _respond(
-                request_id,
-                False,
-                error={"code": "CALL_CANCELLED", "message": "invocation cancelled"},
-            )
-            return
         binding = _binding(backend_id or "")
         if binding is None:
             _respond(
@@ -200,6 +192,14 @@ def _handle_invoke(request_id: str, params: dict[str, Any]) -> None:
                     "code": "BACKEND_OPERATION_UNSUPPORTED",
                     "message": "unknown backend operation",
                 },
+            )
+            return
+        if mode == "slow_invoke" and binding.get("artifactSlots"):
+            event.wait(30)
+            _respond(
+                request_id,
+                False,
+                error={"code": "CALL_CANCELLED", "message": "invocation cancelled"},
             )
             return
         channel = _CONFIG.get("_channel")
@@ -246,6 +246,14 @@ def _handle_invoke(request_id: str, params: dict[str, Any]) -> None:
                 if posted["artifactRef"]:
                     output_refs.append(posted["artifactRef"])
             break
+        if mode == "post_then_slow":
+            event.wait(30)
+            _respond(
+                request_id,
+                False,
+                error={"code": "CALL_CANCELLED", "message": "invocation cancelled"},
+            )
+            return
         if mode == "error_after_post":
             _respond(
                 request_id,
@@ -259,12 +267,15 @@ def _handle_invoke(request_id: str, params: dict[str, Any]) -> None:
         result_ref = output_refs[0] if output_refs else None
         if mode == "forged_result_ref":
             result_ref = "art_" + "A" * 43
+        if mode == "no_result_ref":
+            result_ref = None
+        http_status = "invalid" if mode == "schema_invalid_result" else 200
         _respond(
             request_id,
             True,
             result={
                 "backendOperationId": backend_id,
-                "httpStatus": 200,
+                "httpStatus": http_status,
                 "received": received,
                 "codecCalls": codec_calls,
                 "artifactRef": result_ref,
@@ -355,6 +366,8 @@ def _handle_catalog(request_id: str, params: dict[str, Any]) -> None:
         slots = binding.get("artifactSlots")
         if slots:
             descriptor["artifactSlots"] = slots
+        if binding.get("responseSchema") is not None:
+            descriptor["responseSchema"] = binding["responseSchema"]
         supported.append(descriptor)
     _trace(
         "catalog",

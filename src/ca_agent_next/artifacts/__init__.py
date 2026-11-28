@@ -211,6 +211,7 @@ class _InvocationState:
     attachments: int = 0
     released: bool = False
     release_reason: str | None = None
+    completed_at: float | None = None
 
 
 def _new_ref() -> str:
@@ -280,6 +281,49 @@ class ArtifactStore:
                 _non_blank(slot, "slot")
                 _non_blank(media_type, "mediaType")
                 state.output_slots[slot] = media_type
+
+    def seal_invocation(self, invocation_id: str) -> None:
+        """标记 Invocation 已终结；空状态可由 expire() 回收。"""
+        invocation = _non_blank(invocation_id, "invocationId")
+        with self._lock:
+            state = self._invocations.get(invocation)
+            if state is not None and state.completed_at is None:
+                state.completed_at = self._clock()
+
+    def check_output_capacity(self, invocation_id: str, byte_length: int) -> None:
+        """POST 前按声明长度检查聚合配额，避免 Provider 误以为已接受。"""
+        invocation = _non_blank(invocation_id, "invocationId")
+        if not isinstance(byte_length, int) or isinstance(byte_length, bool):
+            raise ArtifactError(
+                ArtifactErrorCode.ARTIFACT_TRANSFER_FAILED,
+                "artifact length is invalid",
+            )
+        if byte_length < 0:
+            raise ArtifactError(
+                ArtifactErrorCode.ARTIFACT_TRANSFER_FAILED,
+                "artifact length is invalid",
+            )
+        with self._lock:
+            self._require_open()
+            state = self._invocations.get(invocation)
+            if state is None or state.released:
+                raise ArtifactError(
+                    ArtifactErrorCode.ARTIFACT_REFERENCE_INVALID,
+                    "invocation is not registered or was released",
+                )
+            staged_total = sum(
+                entry.byte_length
+                for entry in self._staged.values()
+                if entry.invocation_id == invocation
+            )
+            if (
+                state.aggregate_bytes + staged_total + byte_length
+                > self._limits.max_aggregate_bytes
+            ):
+                raise ArtifactError(
+                    ArtifactErrorCode.ARTIFACT_QUOTA_EXCEEDED,
+                    "invocation aggregate bytes exceed maxAggregateBytes",
+                )
 
     def publish_input(
         self,
@@ -586,7 +630,8 @@ class ArtifactStore:
                 if self._drop_entry_locked(ref):
                     removed += 1
             for invocation_id, state in list(self._invocations.items()):
-                if state.released and not self._has_material_locked(invocation_id):
+                terminal = state.released or state.completed_at is not None
+                if terminal and not self._has_material_locked(invocation_id):
                     del self._invocations[invocation_id]
             return removed
 
@@ -916,7 +961,9 @@ class StagedOutput:
 def _unlink(path: Path) -> None:
     try:
         path.unlink()
-    except FileNotFoundError:
+    except OSError:
+        # Windows 上仍被读句柄占用等清理失败不应中断主流程；
+        # 文件由 Store 工作目录整体删除兜底。
         pass
 
 
@@ -1018,6 +1065,7 @@ class _ChannelHandler(BaseHTTPRequestHandler):
                              "artifact exceeds maxArtifactBytes")
             return
         try:
+            channel.store.check_output_capacity(invocation_id, length)
             staged = channel.store.begin_output(invocation_id, slot, media_type)
         except ArtifactError as error:
             self._send_artifact_error(error)

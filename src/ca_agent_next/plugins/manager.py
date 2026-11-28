@@ -1658,6 +1658,7 @@ class PluginManager:
         arguments: Mapping[str, Any],
         *,
         invocation_id: str | None = None,
+        timeout: float | None = None,
     ) -> ToolInvocation | ToolInvocationHandle:
         process = self.process(plugin_id)
         driver = None if process is not None else self.driver(plugin_id)
@@ -1701,7 +1702,7 @@ class PluginManager:
                 callable_id,
                 arguments,
                 invocation_id=invocation_id,
-                timeout=self._timeouts.request,
+                timeout=self._timeouts.request if timeout is None else timeout,
             )
         assert process is not None
         if "tools" not in process.extensions:
@@ -1723,7 +1724,11 @@ class PluginManager:
         timeout: float | None = None,
     ) -> ToolOutcome:
         handle = self.invoke_tool_async(
-            plugin_id, callable_id, arguments, invocation_id=invocation_id
+            plugin_id,
+            callable_id,
+            arguments,
+            invocation_id=invocation_id,
+            timeout=timeout,
         )
         return handle.wait(timeout)
 

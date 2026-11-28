@@ -33,6 +33,9 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from jsonschema import Draft202012Validator
+from jsonschema.exceptions import SchemaError, ValidationError
+
 from ..artifacts import (
     ArtifactChannelServer,
     ArtifactDirection,
@@ -314,6 +317,7 @@ class _BindingState:
     spec: ProviderBindingSpec
     status: str = "NOT_CONFIGURED"
     descriptor: Mapping[str, Any] | None = None
+    result_schema: Mapping[str, Any] | None = None
 
 
 @dataclass
@@ -323,6 +327,7 @@ class _ActiveInvocation:
     request_id: str
     binding: ProviderBindingSpec
     timeout: float = 10.0
+    result_schema: Mapping[str, Any] | None = None
 
 
 class _ProviderInvocationHandle:
@@ -390,6 +395,8 @@ class StdioProviderV2Driver(ProviderV2ToolsExtensionDriver):
         self._pending: dict[str, _Pending] = {}
         self._bindings: dict[str, _BindingState] = {}
         self._active: dict[str, _ActiveInvocation] = {}
+        self._reserving: set[str] = set()
+        self._abandoned_requests: set[str] = set()
         self._eof = False
         self._shutdown = False
         self._diagnostics: list[str] = []
@@ -542,7 +549,7 @@ class StdioProviderV2Driver(ProviderV2ToolsExtensionDriver):
                     "provider is not READY",
                     details={"providerId": self._config.provider_id},
                 )
-            if invocation_id in self._active:
+            if invocation_id in self._active or invocation_id in self._reserving:
                 raise PluginError(
                     PluginErrorCode.INVALID_ARGUMENT,
                     "invocationId is already active",
@@ -568,6 +575,9 @@ class StdioProviderV2Driver(ProviderV2ToolsExtensionDriver):
                     "artifact-bearing binding requires an artifact channel",
                     details={"callableId": callable_id, "status": "NOT_CONFIGURED"},
                 )
+            result_schema = state.result_schema
+            # 原子预占 invocationId，避免并发同一 ID 通过 TOCTOU 检查。
+            self._reserving.add(invocation_id)
         effective_timeout = min(
             timeout if timeout is not None else self._config.request_timeout,
             self._config.limits.max_call_duration_ms / 1000.0,
@@ -581,6 +591,8 @@ class StdioProviderV2Driver(ProviderV2ToolsExtensionDriver):
         try:
             prepared = self._prepare_arguments(binding, arguments, invocation_id)
         except BaseException:
+            with self._lock:
+                self._reserving.discard(invocation_id)
             self._release_invocation(invocation_id, "argument preparation failed")
             raise
         request_id = self._next_request_id()
@@ -595,18 +607,25 @@ class StdioProviderV2Driver(ProviderV2ToolsExtensionDriver):
                 "deadline": self._deadline(effective_timeout),
             },
         }
-        with self._lock:
-            pending = self._request_locked("invoke", params, request_id)
         try:
+            with self._lock:
+                pending = self._request_locked("invoke", params, request_id)
             self._write_request(request_id, "invoke", params)
         except BaseException:
             with self._lock:
                 self._pending.pop(request_id, None)
+                self._reserving.discard(invocation_id)
             self._release_invocation(invocation_id, "dispatch failed")
             raise
         with self._lock:
+            self._reserving.discard(invocation_id)
             self._active[invocation_id] = _ActiveInvocation(
-                invocation_id, callable_id, request_id, binding, effective_timeout
+                invocation_id,
+                callable_id,
+                request_id,
+                binding,
+                effective_timeout,
+                result_schema,
             )
             self._counters["invoke"] += 1
         outcome_future: Future[Any] = Future()
@@ -935,7 +954,7 @@ class StdioProviderV2Driver(ProviderV2ToolsExtensionDriver):
             if descriptor is None:
                 state.status = "NOT_IMPLEMENTED"
                 continue
-            self._validate_descriptor(binding, descriptor)
+            state.result_schema = self._validate_descriptor(binding, descriptor)
             state.descriptor = descriptor
             if binding.artifact_bearing and self._channel is None:
                 state.status = "NOT_CONFIGURED"
@@ -946,7 +965,7 @@ class StdioProviderV2Driver(ProviderV2ToolsExtensionDriver):
 
     def _validate_descriptor(
         self, binding: ProviderBindingSpec, descriptor: Mapping[str, Any]
-    ) -> None:
+    ) -> Mapping[str, Any] | None:
         effect = descriptor.get("effect")
         if effect is not None and effect != binding.effect:
             raise PluginError(
@@ -977,6 +996,22 @@ class StdioProviderV2Driver(ProviderV2ToolsExtensionDriver):
             )
         self._require_same_slots(binding.input_slots, declared_inputs, "input")
         self._require_same_slots(binding.output_slots, declared_outputs, "output")
+        schema = descriptor.get("responseSchema")
+        if schema is None:
+            return None
+        if not isinstance(schema, Mapping):
+            raise PluginError(
+                PluginErrorCode.PROVIDER_BINDING_CATALOG_INVALID,
+                "catalog responseSchema must be an object",
+            )
+        try:
+            Draft202012Validator.check_schema(dict(schema))
+        except SchemaError:
+            raise PluginError(
+                PluginErrorCode.PROVIDER_BINDING_CATALOG_INVALID,
+                "catalog responseSchema is not a valid JSON Schema",
+            ) from None
+        return dict(schema)
 
     def _parse_slots(self, raw: object, direction: str) -> list[ArtifactSlotSpec]:
         if raw is None:
@@ -1123,77 +1158,92 @@ class StdioProviderV2Driver(ProviderV2ToolsExtensionDriver):
         except PluginError as error:
             if error.code == PluginErrorCode.CALL_CANCELLED:
                 self._release_invocation(invocation_id, "provider cancelled")
-                return ToolOutcome(
+                outcome = ToolOutcome(
                     invocation_id=invocation_id,
                     callable_id=callable_id,
                     status=ToolStatus.CANCELLED,
                     error={"code": error.code, "message": error.message},
                     message_id=request_id,
                 )
-            if error.code == PluginErrorCode.PROCESS_EXITED:
+            elif error.code == PluginErrorCode.PROCESS_EXITED:
                 self._release_invocation(invocation_id, "provider exited")
-                return ToolOutcome(
+                outcome = ToolOutcome(
                     invocation_id=invocation_id,
                     callable_id=callable_id,
                     status=ToolStatus.ABORTED,
                     error={"code": error.code, "message": error.message},
                     message_id=request_id,
                 )
-            self._discard_staged(invocation_id)
-            return ToolOutcome(
-                invocation_id=invocation_id,
-                callable_id=callable_id,
-                status=ToolStatus.ERROR,
-                error={"code": error.code, "message": error.message},
-                message_id=request_id,
-            )
-        finally:
-            self._sweep()
-        if active is None:
-            return ToolOutcome(
-                invocation_id=invocation_id,
-                callable_id=callable_id,
-                status=ToolStatus.ERROR,
-                error={
-                    "code": PluginErrorCode.REMOTE_RESPONSE_INVALID,
-                    "message": "invocation terminal state is unknown",
-                },
-                message_id=request_id,
-            )
-        if not isinstance(result, Mapping):
-            self._discard_staged(invocation_id)
-            return ToolOutcome(
-                invocation_id=invocation_id,
-                callable_id=callable_id,
-                status=ToolStatus.ERROR,
-                error={
-                    "code": PluginErrorCode.REMOTE_RESPONSE_INVALID,
-                    "message": "provider invoke result must be an object",
-                },
-                message_id=request_id,
-            )
-        failure = self._finalize_outputs(active, result)
-        if failure is not None:
-            return ToolOutcome(
-                invocation_id=invocation_id,
-                callable_id=callable_id,
-                status=ToolStatus.ERROR,
-                error={"code": failure.code, "message": failure.message},
-                message_id=request_id,
-            )
-        return ToolOutcome(
-            invocation_id=invocation_id,
-            callable_id=callable_id,
-            status=ToolStatus.RESULT,
-            result=dict(result),
-            message_id=request_id,
-        )
+            else:
+                self._discard_staged(invocation_id)
+                outcome = ToolOutcome(
+                    invocation_id=invocation_id,
+                    callable_id=callable_id,
+                    status=ToolStatus.ERROR,
+                    error={"code": error.code, "message": error.message},
+                    message_id=request_id,
+                )
+        else:
+            if active is None:
+                outcome = ToolOutcome(
+                    invocation_id=invocation_id,
+                    callable_id=callable_id,
+                    status=ToolStatus.ERROR,
+                    error={
+                        "code": PluginErrorCode.REMOTE_RESPONSE_INVALID,
+                        "message": "invocation terminal state is unknown",
+                    },
+                    message_id=request_id,
+                )
+            elif not isinstance(result, Mapping):
+                self._discard_staged(invocation_id)
+                outcome = ToolOutcome(
+                    invocation_id=invocation_id,
+                    callable_id=callable_id,
+                    status=ToolStatus.ERROR,
+                    error={
+                        "code": PluginErrorCode.REMOTE_RESPONSE_INVALID,
+                        "message": "provider invoke result must be an object",
+                    },
+                    message_id=request_id,
+                )
+            else:
+                failure = self._finalize_outputs(active, result)
+                if failure is not None:
+                    outcome = ToolOutcome(
+                        invocation_id=invocation_id,
+                        callable_id=callable_id,
+                        status=ToolStatus.ERROR,
+                        error={"code": failure.code, "message": failure.message},
+                        message_id=request_id,
+                    )
+                else:
+                    outcome = ToolOutcome(
+                        invocation_id=invocation_id,
+                        callable_id=callable_id,
+                        status=ToolStatus.RESULT,
+                        result=dict(result),
+                        message_id=request_id,
+                    )
+        self._seal(invocation_id)
+        return outcome
 
     def _finalize_outputs(
         self, active: _ActiveInvocation, result: Mapping[str, Any]
     ) -> PluginError | None:
-        """整体校验并原子发布输出；任何不符在发布前失败。"""
+        """整体校验 Schema、slot 与引用后原子发布输出。"""
         store = self._store
+        if active.result_schema is not None:
+            payload = result.get("response", result)
+            try:
+                Draft202012Validator(dict(active.result_schema)).validate(payload)
+            except (ValidationError, TypeError, ValueError):
+                if store is not None:
+                    store.abort_staged(active.invocation_id)
+                return PluginError(
+                    PluginErrorCode.REMOTE_RESPONSE_INVALID,
+                    "provider invoke result does not match responseSchema",
+                )
         if store is None or not active.binding.output_slots:
             return None
         try:
@@ -1228,6 +1278,11 @@ class StdioProviderV2Driver(ProviderV2ToolsExtensionDriver):
                     PluginErrorCode.REMOTE_RESPONSE_INVALID,
                     "provider result references an artifact that was not staged",
                 )
+            if staged_refs - referenced:
+                raise PluginError(
+                    PluginErrorCode.REMOTE_RESPONSE_INVALID,
+                    "staged output is not referenced by the invoke result",
+                )
             if staged:
                 store.commit_outputs(active.invocation_id)
         except PluginError as error:
@@ -1237,6 +1292,14 @@ class StdioProviderV2Driver(ProviderV2ToolsExtensionDriver):
             store.abort_staged(active.invocation_id)
             return PluginError(error.code, error.message)
         return None
+
+    def _seal(self, invocation_id: str) -> None:
+        if self._store is not None:
+            try:
+                self._store.seal_invocation(invocation_id)
+            except ArtifactError:
+                pass
+        self._sweep()
 
     def _discard_staged(self, invocation_id: str) -> None:
         if self._store is not None:
@@ -1259,17 +1322,26 @@ class StdioProviderV2Driver(ProviderV2ToolsExtensionDriver):
     def _abandon_invocation(self, invocation_id: str, reason: str) -> None:
         with self._lock:
             active = self._active.pop(invocation_id, None)
-            if active is not None:
-                pending = self._pending.pop(active.request_id, None)
-                if pending is not None and not pending.future.done():
-                    pending.future.set_exception(
-                        PluginError(
-                            PluginErrorCode.CALL_DEADLINE_EXCEEDED,
-                            "invocation was abandoned before completion",
-                        )
-                    )
+            request_id = active.request_id if active is not None else None
+            if request_id is not None:
+                self._pending.pop(request_id, None)
+                self._abandoned_requests.add(request_id)
+            self._reserving.discard(invocation_id)
         self._release_invocation(invocation_id, reason)
-        self._terminate(f"invocation {reason}", release_all=False)
+        if request_id is None:
+            return
+        # 只放弃当前 Invocation，不终止共享 Provider 进程；取消是尽力而为。
+        try:
+            cancel_id = self._next_request_id()
+            with self._lock:
+                self._request_locked(
+                    "cancel", {"targetRequestId": request_id}, cancel_id
+                )
+            self._write_request(cancel_id, "cancel", {"targetRequestId": request_id})
+            with self._lock:
+                self._counters["cancel"] += 1
+        except PluginError:
+            pass
 
     def _release_invocation(self, invocation_id: str, reason: str) -> None:
         if self._store is not None:
@@ -1391,12 +1463,20 @@ class StdioProviderV2Driver(ProviderV2ToolsExtensionDriver):
             )
             return
         with self._lock:
-            pending = self._pending.get(request_id)
+            pending = self._pending.pop(request_id, None)
+            abandoned = request_id in self._abandoned_requests
+            self._abandoned_requests.discard(request_id)
         if pending is None:
+            if abandoned:
+                # 已超时/放弃请求的迟到响应：丢弃，不视为协议违规。
+                return
             self._protocol_failure(
                 PluginErrorCode.PROTOCOL_FRAME_INVALID,
                 "provider response has no pending request",
             )
+            return
+        if abandoned:
+            # 已超时/放弃的 Invocation：Host 已释放其材料，迟到响应只丢弃。
             return
         if ok:
             if not pending.future.done():
@@ -1538,6 +1618,8 @@ class StdioProviderV2Driver(ProviderV2ToolsExtensionDriver):
             self._active.clear()
             pending = list(self._pending.values())
             self._pending.clear()
+            self._reserving.clear()
+            self._abandoned_requests.clear()
             self._state = "STOPPED"
         for item in pending:
             if not item.future.done():
