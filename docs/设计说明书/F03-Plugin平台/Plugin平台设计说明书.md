@@ -2,7 +2,7 @@
 
 > 文档类型：机制设计说明书  
 > 状态：**设计待评审**（CA-SL 1.6.0 Capability-first 增量设计；实施及外部发布仍 NOT_RUN）
-> 文档版本：0.3.11
+> 文档版本：0.3.12
 > 功能归属：F03 — Plugin 平台  
 > 关联 SR：SR-003、SR-010、SR-032    
 > 全局评审范围：继承根目录 Agent.md 的 review_scope    
@@ -124,7 +124,7 @@ Demo 不增加签名、Trust Registry、包完整性哈希或生产级密钥体�
 
 ## 10. 当前实现状态
 
-Plugin Package/IPC v1alpha1 是 PR #1 中的目标契约，不等于已完成实现。ca-client-tools v1.2.0 已发布 Provider v2、Interface Package 与 Runtime Bindings；Next 侧 ProviderV2 Driver 仍是目标设计，尚未实现或验收。Native 包走 host.initialize，现有 Provider 平台包走 Provider v2 initialize。部署选择包入口后只进入对应 Driver；启动失败不可换协议重试。
+Plugin Package/IPC v1alpha1 是 PR #1 中的目标契约，不等于已完成实现。ca-client-tools v1.2.0 已发布 Provider v2、Interface Package 与 Runtime Bindings；Next 侧 ProviderV2 Driver 已有 SR-010 AC-010-01～05 的模块实现（PR #126；initialize/catalog/invoke/cancel 与 v2 channel）。正式 Provider 2.0.0 互操作、Codec 与系统 E2E 仍 NOT_RUN。Native 包走 host.initialize，现有 Provider 平台包走 Provider v2 initialize。部署选择包入口后只进入对应 Driver；启动失败不可换协议重试。
 
 
 
@@ -182,3 +182,4 @@ Host Script Execution 是 Host-owned system Capability（逻辑 ID：`host.skill
 | 2026-11-27 | 0.3.9 | GPT-6.2（ChatGPT） | §3、§12 | 明确 Host Script Execution 的 LLM Action 还必须受 `scriptExecution.llmEnabled` 配置控制，默认 false | 使 Host 配置与 Runtime / CA-SL 暴露条件完全一致 | Issue #49；IR-008；SR-032 |
 | 2026-11-27 | 0.3.10 | GPT-6.2（ChatGPT） | §3、§12 | 移除逐脚本 LLM 标记与 Host LLM 开关；Host Script Execution 默认使用当前 Skill Registry 的全部登记脚本 | 保持 LLM 与 Assurance 的脚本能力一致，不增加第二套授权机制 | Issue #49；IR-008；SR-032 |
 | 2026-11-27 | 0.3.11 | GPT-6.2（ChatGPT） | §3、§12 | 将 Host Script Execution 扩展为当前 Registry 全部 transform / predicate Script；新增 Host Skill Resource Read Extension 并引用 F05 精确契约 | 修复 F03 对 Predicate Script 的错误限制，补齐 Host 资源读取的 Plugin Manager 边界 | Issue #49；IR-008；SR-032 |
+| 2026-11-29 | 0.3.12 | DeepSeek Harness / deepseek-v4.1-flash-1017 | §10 | 将 Next 侧 ProviderV2 Driver 从“尚未实现”更新为 SR-010 AC-010-01～05 模块实现候选（PR #126）；正式 Provider 2.0.0/Codec/E2E 仍 NOT_RUN | 使权威设计状态与已实现 Driver 候选一致，同时不把模块候选提升为产品验收 | Issue #94；SR-010；PR #126 |

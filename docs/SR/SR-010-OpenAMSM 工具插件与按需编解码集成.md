@@ -1,7 +1,7 @@
 # SR-010：OpenAMSM 工具插件与按需编解码集成
 
 > 文档类型：软件需求（SR）  
-> SR 版本：0.2.11
+> SR 版本：0.2.12
 > 状态：整项 DRAFT；阶段 READY_CANDIDATE（仅限 Next Host no-hash Artifact Channel v2 设计，待本轮主线独立复评）；AC-010-03 模块设计可独立实施，产品 NOT_RUN；AC-010-09 等真实 Provider v2 互操作；AC-010-10 原版 OAS3 requestBody / multipart / N1/N2/N2 Ext1 Content-ID 验收 BLOCKED/NOT_RUN。
 > 下一步：推进 Next Python Host ArtifactStore/Channel v2 与 no-decode 路径；使用测试 Provider 完成模块验收。真实 Provider 2.0.0 互操作另由 ca-client-tools SR-026 交付；06a/06b/07/08/09 按各自依赖执行。
 > 阶段依据：[独立评审 #74](https://github.com/odango-chan/ca-agent-next/issues/74#issuecomment-7210244694)，评审 Head `ee73ad48f9cf4132561f7a72065086ef00bb3606`；本轮登记与实施入口见 [SR 总索引 §2.4](../治理/SR%20总索引.md)。  
@@ -87,10 +87,10 @@
 |---|---|
 | 实施仓库 | ca-agent-next |
 | GitHub Issue | [阶段工作项 #94](https://github.com/odango-chan/ca-agent-next/issues/94)（限定范围） |
-| 实施 PR | [#126](https://github.com/odango-chan/ca-agent-next/pull/126)（Draft，Base `main@bb5fcdb`，候选 Head `c90b29b`） |
-| Commit | `c90b29b734ba63026ed4f474c901eb5c5c4a0c14` |
+| 实施 PR | [#126](https://github.com/odango-chan/ca-agent-next/pull/126)（Draft；Base 已刷新到 main；产品代码提交 `eff49a5`，文档/证据 Head 见 PR） |
+| Commit | `eff49a5`（首版产品代码 `c90b29b`；其后为独立复核整改） |
 | 实施状态 | IMPLEMENTED_CANDIDATE（仅 AC-010-01～05 Host 模块；独立复核/合并前不改主状态） |
-| 验收证据 | 本仓 39 项 `test_artifact_channel.py`；全量 gate 326/326；AC-010-06a/06b/07/08/09/10 仍 NOT_RUN/BLOCKED |
+| 验收证据 | 本仓 55 项 `test_artifact_channel.py`；全量 gate 342/342；独立复核首轮 NEEDS_REVISION 的 P1/P2 已整改，等待新 Head 复评；AC-010-06a/06b/07/08/09/10 仍 NOT_RUN/BLOCKED |
 
 ca-agent-next PR #1 是设计基线 PR，不是本 SR 的实现 PR，不得在此标记实施完成。
 
@@ -99,10 +99,11 @@ ca-agent-next PR #1 是设计基线 PR，不是本 SR 的实现 PR，不得在�
 - **设计基线：**`ca-agent-next main@bb5fcdb819481a89f6647eee51c23af896d6d7eb`；未改变 AC、接口或设计语义。
 - **实现：**`src/ca_agent_next/artifacts/`（Host-owned Store + `ca-host.artifact-store/v2` loopback channel）与 `src/ca_agent_next/plugins/provider_v2.py`（唯一 Manager 内的 Provider v2 stdio Driver）。
 - **AC-010-01：**通过唯一 `PluginManager.register_driver` 初始化；缺 channel 时 artifact-bearing binding 为 `NOT_CONFIGURED`，非 artifact binding 可派发；显式非法 limits 在进程启动前返回 `PROVIDER_CONFIGURATION_INVALID`（无 marker/远端 I/O）；catalog 必须完整分区请求 backend；identity/catalogVersion 不匹配 fail-closed。
-- **AC-010-02：**`artifactRef` 固定 `art_<43 base64url>` 随机 opaque token，不含 Invocation/slot/path/URL；跨 Invocation、错误 direction/slot、过期引用均拒绝；模型自造 `artifactRef` 在注入前递归移除，仅 Host 对当前 Invocation 已授权引用可写入私有 slot。
-- **AC-010-03：**v2 GET/POST 只校验引用绑定、mediaType、精确 `Content-Length` 与配额；响应不含 `X-CA-Artifact-Sha256`/checksum/digest；输出经临时文件 `os.replace` 原子发布，提交前不可读。
-- **AC-010-04：**cancel、调用超时、Provider 退出、部分上传、配额超限均清除 staged/已发布材料；Provider 进程终止后 pending 收敛为明确终态，无重复派发。
+- **AC-010-02：**`artifactRef` 固定 `art_<43 base64url>` 随机 opaque token，不含 Invocation/slot/path/URL；同一 `(invocation, slot)` 的重复输入/输出均拒绝；跨 Invocation、错误 direction/slot、过期引用均拒绝；模型自造 `artifactRef` 在注入前递归移除，仅 Host 对当前 Invocation 已授权引用可写入私有 slot，且注入前再次 `authorize`/TTL 校验。
+- **AC-010-03：**v2 GET/POST 只校验引用绑定、mediaType、精确 `Content-Length` 与配额；响应不含 `X-CA-Artifact-Sha256`/checksum/digest；POST 只形成不可读 staged 输出，Host 校验必需 slot、重复 slot、结果 `artifactRef` 后通过 `os.replace` 一次性提交全部输出；任何错误/缺失/伪造引用都 abort 全部 staged，提交前不可读。
+- **AC-010-04：**cancel、per-call 超时、Provider 退出、部分上传、配额超限、frame-too-large 写失败均清除 staged/已发布材料；Provider 进程终止后 pending 收敛为明确终态，无重复派发；后台 TTL 清理与已释放 Invocation 状态回收已启用。
 - **AC-010-05：**无 channel 时 no-decode plain binding 正常派发且测试 Provider `codecCalls=0`；artifact-bearing binding 在写 invoke 帧前被拒绝；未发布 backend 为 `NOT_IMPLEMENTED`，不进入 invoke。
+- **独立复核：**首轮全新上下文复核固定代码 Head `c90b29b` 给出 NEEDS_REVISION（0 P0 / 2 P1 / 9 P2）；P1-01（整体结果原子性）、P1-02（重复 slot）及 P2-01～P2-07 已在本候选整改并新增对应负例，P2-08/P2-09 随本文档更新处理；新 Head 复评结论尚未产生。
 - **明确未证明：**`tests/fixtures/provider_v2_fake.py` 是计数型测试 Provider，不是 ca-client-tools 正式 Provider 2.0.0；AC-010-09 互操作、AC-010-06a/06b、AC-010-07/08、AC-010-10 与系统 E2E 均保持 NOT_RUN/BLOCKED。
 
 ## 7. 变更与替代关系
@@ -157,3 +158,4 @@ ca-agent-next PR #1 是设计基线 PR，不是本 SR 的实现 PR，不得在�
 | 2026-11-28 | 0.2.9 | GPT-6（ChatGPT） | 文档头、设计依据、§4～5、修订记录 | 同步 F05 v0.4.14 与 P2-05 Host Response 三元关联的验收归属，区分本 SR 的 Artifact Channel v2（Invocation/slot）与 SR-011 AC-011-05（外部 HTTP/2 Delivery obligation 绑定） | 不将 SR-011 系统级身份验证或 Plugin 测试冒充本 SR 产品 PASS，保留 AC-010-01～05 模块阶段候选 | Issue #50/#74/#75/#116；PR #115 |
 | 2026-11-28 | 0.2.10 | GPT-6（ChatGPT） | 文档头、§4/§5 F05 依赖引用、修订记录 | 对齐 F05 v0.4.15 历史 v1 SHA-256 与新 v2 no-hash 的明确隔离；本 Host Channel 依然只消费 v2，SR-011 Host 回应义务测试独立 NOT_RUN | 防止旧 Provider v1 checksum 被作为 Next Demo 模块要求或把 Channel 测试误报为 Delivery 三元测试 | Issue #50/#113/#116；PR #115 |
 | 2026-11-29 | 0.2.11 | DeepSeek Harness（执行模型） | §6、§6.1、修订记录 | 登记 AC-010-01～05 Host Channel v2 实施候选、固定 Base/Head SHA、39 项模块证据及明确未证明项 | 落实 Issue #94 限定范围的可复核证据；不改 AC/设计语义，不提前提升整项状态 | Issue #94；PR #126 |
+| 2026-11-29 | 0.2.12 | DeepSeek Harness（执行模型） | §6、§6.1、修订记录 | 记录独立复核 NEEDS_REVISION、P1/P2 整改、55 项测试与整体输出原子性/重复 slot/超时/过期清理证据，并同步架构/设计/索引状态 | 关闭首轮复核阻断项并把权威文档从“未实现”更正为模块候选；正式互操作仍 NOT_RUN | Issue #94；PR #126 |

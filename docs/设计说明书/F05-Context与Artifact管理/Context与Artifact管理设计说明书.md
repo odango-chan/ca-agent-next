@@ -1,8 +1,8 @@
 # Context 与 Artifact 管理设计说明书
 
 > 文档类型：机制设计说明书  
-> 文档版本：0.4.15\
-> 状态：ca-host.artifact-store/v1 保留为历史冻结契约（要求 SHA-256，Provider v1.2.0 已消费）；新 1.6.0 Demo 目标为 ca-host.artifact-store/v2（无 hash，Next 中央设计已固定；独立复评和实现尚未完成）；Next Python Host / ArtifactStore / v2 Channel NOT_IMPLEMENTED。
+> 文档版本：0.4.16
+> 状态：ca-host.artifact-store/v1 保留为历史冻结契约（要求 SHA-256，Provider v1.2.0 已消费）；新 1.6.0 Demo 目标为 ca-host.artifact-store/v2（无 hash，Next 中央设计已固定）；Next Python Host / ArtifactStore / v2 Channel 已有 AC-010-01～05 模块实现候选（PR #126），正式 Provider 2.0.0 互操作与系统 E2E 仍 NOT_RUN。
 > 功能归属：F05 — Context 与 Artifact 管理  
 > 关联 SR：SR-009；交叉 SR：SR-007、SR-010、SR-011、SR-015、SR-017、SR-030、SR-032\
 > 关联 IR：IR-004、IR-005、IR-006、IR-008  
@@ -212,7 +212,7 @@ Tool 只接收当前 Invocation 已授权的 artifactRef 和声明的 slot，不
 
 **v1 历史未配置行为：** 缺少 artifactChannel 时 Provider catalog 将 artifact-bearing binding 标记 NOT_CONFIGURED；该行为继续适用于历史 v1 Provider。新 1.6.0 v2 的配置与拒绝行为按下方 v2 契约执行。
 
-**1.6.0 Demo 目标协议（v2，无摘要；中央设计，尚未实现）：** 新 Provider 2.0.0 / Runtime Bindings v2 只消费 ca-host.artifact-store/v2。v1 保持冻结历史，不提供 v1↔v2 Adapter、双轨、fallback，也不得通过忽略 SHA-256 header 伪装兼容。
+**1.6.0 Demo 目标协议（v2，无摘要；中央设计已固定，Host 模块实现候选见 SR-010/PR #126；Provider 互操作未完成）：** 新 Provider 2.0.0 / Runtime Bindings v2 只消费 ca-host.artifact-store/v2。v1 保持冻结历史，不提供 v1↔v2 Adapter、双轨、fallback，也不得通过忽略 SHA-256 header 伪装兼容。
 
 - **Bootstrap：** Host 为每个 Provider 进程创建 loopback HTTP/1.1 listener（仅 127.0.0.1、ephemeral port），在 initialize 中提供闭合 artifactChannel：apiVersion=ca-host.artifact-store/v2、baseUrl、本进程短期 processToken、requestTimeoutMs、maxArtifactBytes、maxAggregateBytes、maxAttachments。无 TLS/OAuth；processToken 仅为本机进程通道令牌，不引入 OAuth 流程。URL/token 不进入 argv、环境变量或日志。
 - **Input：** Provider 对 /v2/artifacts/{artifactRef} 发起 GET，携带 process token、X-CA-Invocation、X-CA-Slot；Host 返回 Content-Type、精确 Content-Length 与原始 bytes。不得返回 X-CA-Artifact-Sha256 或其他摘要字段。
@@ -355,7 +355,7 @@ Demo 必须具备：本地 Host-owned ArtifactStore、精确 slot、相对路径
 | 对象 | 当前状态 | 已核对证据与边界 |
 |---|---|---|
 | Next Context Assembly | NOT_IMPLEMENTED | Next 当前仍是设计仓；无已验收 Python Host |
-| Next Host ArtifactStore / Plugin staging | NOT_IMPLEMENTED | F05 为目标设计，未有 Next 代码和 E2E |
+| Next Host ArtifactStore / Plugin staging | IMPLEMENTED_CANDIDATE（模块） | SR-010 AC-010-01～05 模块候选（PR #126）；真实 Provider 互操作与 E2E NOT_RUN |
 | ca-agent-demo Context Fact / Resolver / Projection | IMPLEMENTED（参考仓 main） | main 57e277ff；agent/context/base.py、loader.py、observation_resolver.py、projection.py、requirements.py；测试 test_context_loader.py、test_context_observation_resolver.py |
 | ca-agent-demo Skill Context Loader | IMPLEMENTED（参考仓 main） | agent/host/skill_context.py；测试 test_skill_context.py；精确 Skill identity 与按需 reference |
 | ca-agent-demo Host ArtifactStore | IMPLEMENTED（参考仓 main） | resident/artifact_store.py；测试 test_host_artifact_store.py。其 `artifact:sha256` 内容寻址不移植；ca-host.artifact-store/v1 的 SHA-256 传输校验仅作历史记录；Next 1.6.0 v2 使用随机 opaque token、slot / direction / byteLength 校验，不采用内容寻址或摘要 |
@@ -363,7 +363,7 @@ Demo 必须具备：本地 Host-owned ArtifactStore、精确 slot、相对路径
 | ca-agent Go Host Artifact Store | IMPLEMENTED / VERIFIED（外部参考） | main 447d0cc；ca-host.artifact-store/v1；P1 acceptance 43/43（read-only 11/11）；real-NF multipart NOT_VERIFIED；仅证明 Go Host 参考实现 |
 | ca-host.artifact-store/v1 契约 | FROZEN / ACCEPTED | TARGET01 原文；contract pin 2c0b07f；Provider v1.2.0 固定 fixtures；artifactRef 为随机 opaque token，SHA-256 仅用于逐 Artifact 传输校验 |
 | ca-client-tools Provider Artifact Channel | IMPLEMENTED（历史 Provider v1.2.0） | main 7bcb261；`contracts/host-artifact-store/v1/`、`internal/artifactchannel/`、`internal/providerapp/artifacts.go`；证明冻结 Host Artifact Channel 的传输实现，不证明 1.6.0 Interface Package / Capability exports |
-| Next Host→Tool Artifact Channel v2 | NOT_IMPLEMENTED | Next Python Host 尚无 server/adapter；SR-010 实施；通过 v2 no-hash fixtures 前保持 NOT_CONFIGURED |
+| Next Host→Tool Artifact Channel v2 | IMPLEMENTED_CANDIDATE（模块） | SR-010 AC-010-01～05；Host channel + 测试 Provider fixtures；正式 Provider 2.0.0 互操作 NOT_RUN，未配置 channel 时仍 NOT_CONFIGURED |
 | ca-client-tools Codec Phase B | OPEN / NOT_MERGED | PR #39 OPEN（非 Draft）；Phase B 已达 FINAL_PASS / PHASE_C_READY，但未合并 |
 | env-5gc-sim Mock AMF Codec C1 | OPEN / NOT_MERGED | PR #86 OPEN；只将 Mock AMF 测试对端迁移到 `ca-client-tools/protocol/codec`，不提供 Agent Tool/Provider Callable，也不实现 Next Host/Runtime 集成 |
 | Next Agent Tool / Provider Codec Consumer | NOT_STARTED（1.6.0 目标设计见 SR-026） | PR #39 尚未合并；PR #86 不属于 Agent Tool/Provider 集成；新目标为一个 Skill-facing Codec Capability ↔ 一个公开 Callable，内部只处理已声明 NAS 消息子集 |
@@ -414,7 +414,7 @@ Demo 必须具备：本地 Host-owned ArtifactStore、精确 slot、相对路径
 - Runtime 对 Artifact refs 执行 Run/Invocation 级授权；Tool 不能任意读取 Host 文件。
 - Model projection 不包含原始 bytes、stagingPath、Provider 私有参数或未授权事实。
 - Observation 必须来自 READ 能力；Evidence 必须符合 Owner Contract；UNKNOWN 不得提升。
-- Next Host 尚未实现 ca-host.artifact-store/v2 channel 前，所有 artifact-bearing Provider binding 必须 NOT_CONFIGURED，并在远端 I/O 前拒绝；实现后必须通过 v2 no-hash fixtures，覆盖引用/slot/direction、字节长度、配额、过期、取消、清理和输出原子发布。
+- 未配置 ca-host.artifact-store/v2 channel 时，所有 artifact-bearing Provider binding 必须 NOT_CONFIGURED，并在远端 I/O 前拒绝；Host 模块实现（SR-010/PR #126）已覆盖引用/slot/direction、字节长度、配额、过期、取消、清理和整体输出原子发布，但正式 Provider 互操作仍须通过 v2 no-hash fixtures 后另行验收。
 - Codec 只按正式发布的 1:1 Capability / Callable 和已验证消息子集调用；原始 Artifact 不被修改。
 - Duplicate Event、Continuation、Delivery retry 和 Host restart 不产生伪成功或重复 mutation。
 - 所有测试分别记录 Next / ca-agent-demo / ca-runtime 的仓库、SHA、命令和范围；外部参考仓 PASS 不算 Next PASS。
@@ -447,3 +447,4 @@ Demo 必须具备：本地 Host-owned ArtifactStore、精确 slot、相对路径
 | 2026-11-28 | 0.4.13 | GPT-6（ChatGPT） | 文档头、§8、§10、修订记录 | 选择性吸收 #117 F05 v0.4.12 的 Ext1/T0 语义，新增独立 n2Ext1.request、Create/Update 可选 N2/Ext1、continuation Ext1 fail-closed 与 Create N1 必需性约束；同步 ingress.ack 严格身份白名单 | 关闭 #116 P2-01/02/10 的中央设计缺口，不把 #117 未通过复评的运行断言当作已验收 | Issue #50/#116；PR #115/#117 |
 | 2026-11-28 | 0.4.14 | GPT-6（ChatGPT） | 文档头、§9、§11、修订记录 | 明确 Host 在 dispatch 前核验 deliveryId/responseObligationId/responseChannelId 三元权威映射；补充非空但错误 obligation、跨 Run/代际/Channel、重复/过期负例与 Plugin 非空校验的区别 | 将 SR-009 P2-05 的身份合法性明确分配给 Host；SR-011 AC-011-05 的系统负例 NOT_RUN，不冒称模块 PASS | Issue #50/#74/#75/#116；PR #115 |
 | 2026-11-28 | 0.4.15 | GPT-6（ChatGPT） | §6.2 历史 v1 摘要段、文档头、修订记录 | 明确旧 v1 SHA-256 只属外部 Provider v1.2.0 既有契约，撤销“Next 只实现这一旧校验协议”的活动误导；Next 1.6.0 唯一实施 v2 no-hash，无 v1 兼容/Adapter | 消除同一文档 v1 历史段与 v2 现行 Demo 限制互相矛盾的 P1 风险，保留原始历史契约仅供审计 | Issue #50/#113；SR-010；PR #115 |
+| 2026-11-29 | 0.4.16 | DeepSeek Harness / deepseek-v4.1-flash-1017 | 文档头、§6.2、§17、修订记录 | 将 v2 Host Channel / ArtifactStore 从 NOT_IMPLEMENTED 更新为 AC-010-01～05 模块实现候选（PR #126），保留正式 Provider 互操作与 E2E NOT_RUN | 避免权威设计文档继续声明已实现路径必须禁用 | Issue #94；SR-010；PR #126 |
