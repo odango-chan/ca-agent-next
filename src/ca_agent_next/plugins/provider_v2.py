@@ -13,7 +13,7 @@
 创建 Skill 或 Capability。Provider v2 的公开 Capability ↔ Callable 映射由
 部署输入（``ProviderBindingSpec``）投影，不是新的权威注册表。
 
-设计依据：F03.05 v0.4.12 §6.3～§6.4、§8.1、§8.2.1；F05 v0.4.15 §5～§6、
+设计依据：F03.05 v0.4.12 §6.3～§6.4、§8.1、§8.2.1；F05 v0.4.16 §5～§6、
 §9～§11；SR-010 AC-010-01～05。v1 SHA-256 契约不在本模块实现。
 """
 
@@ -22,10 +22,12 @@ from __future__ import annotations
 import copy
 import json
 import logging
+import math
 import os
 import subprocess
 import threading
 import uuid
+from collections import deque
 from collections.abc import Mapping
 from concurrent.futures import Future
 from concurrent.futures import TimeoutError as FutureTimeoutError
@@ -157,10 +159,10 @@ class ProviderBindingSpec:
                     PluginErrorCode.PROVIDER_CONFIGURATION_INVALID,
                     f"{name} must be a non-empty string",
                 )
-        if self.effect not in {"READ", "MUTATION"}:
+        if self.effect != "READ":
             raise PluginError(
                 PluginErrorCode.PROVIDER_CONFIGURATION_INVALID,
-                "effect must be READ or MUTATION",
+                "this driver only dispatches READ; MUTATION requires the typed MAS handler",
             )
         seen_slots: set[str] = set()
         for spec in (*self.input_slots, *self.output_slots):
@@ -397,6 +399,10 @@ class StdioProviderV2Driver(ProviderV2ToolsExtensionDriver):
         self._active: dict[str, _ActiveInvocation] = {}
         self._reserving: set[str] = set()
         self._abandoned_requests: set[str] = set()
+        self._control_order: deque[str] = deque(maxlen=4096)
+        self._control_requests: set[str] = set()
+        self._terminal_order: deque[str] = deque(maxlen=4096)
+        self._terminal_set: set[str] = set()
         self._eof = False
         self._shutdown = False
         self._diagnostics: list[str] = []
@@ -542,6 +548,20 @@ class StdioProviderV2Driver(ProviderV2ToolsExtensionDriver):
                 PluginErrorCode.INVALID_ARGUMENT,
                 "invocationId must be a non-empty string",
             )
+        raw_timeout = self._config.request_timeout if timeout is None else timeout
+        if (
+            not isinstance(raw_timeout, (int, float))
+            or isinstance(raw_timeout, bool)
+            or not math.isfinite(raw_timeout)
+            or raw_timeout <= 0
+        ):
+            raise PluginError(
+                PluginErrorCode.INVALID_ARGUMENT,
+                "timeout must be a finite positive number",
+            )
+        effective_timeout = min(
+            raw_timeout, self._config.limits.max_call_duration_ms / 1000.0
+        )
         with self._lock:
             if self._state != "READY":
                 raise PluginError(
@@ -549,10 +569,14 @@ class StdioProviderV2Driver(ProviderV2ToolsExtensionDriver):
                     "provider is not READY",
                     details={"providerId": self._config.provider_id},
                 )
-            if invocation_id in self._active or invocation_id in self._reserving:
+            if (
+                invocation_id in self._active
+                or invocation_id in self._reserving
+                or invocation_id in self._terminal_set
+            ):
                 raise PluginError(
                     PluginErrorCode.INVALID_ARGUMENT,
-                    "invocationId is already active",
+                    "invocationId is already active or already completed",
                     details={"invocationId": invocation_id},
                 )
             state = self._bindings.get(callable_id)
@@ -578,15 +602,6 @@ class StdioProviderV2Driver(ProviderV2ToolsExtensionDriver):
             result_schema = state.result_schema
             # 原子预占 invocationId，避免并发同一 ID 通过 TOCTOU 检查。
             self._reserving.add(invocation_id)
-        effective_timeout = min(
-            timeout if timeout is not None else self._config.request_timeout,
-            self._config.limits.max_call_duration_ms / 1000.0,
-        )
-        if effective_timeout <= 0:
-            raise PluginError(
-                PluginErrorCode.INVALID_ARGUMENT,
-                "timeout must be a positive number",
-            )
         self._sweep()
         try:
             prepared = self._prepare_arguments(binding, arguments, invocation_id)
@@ -1155,7 +1170,7 @@ class StdioProviderV2Driver(ProviderV2ToolsExtensionDriver):
         self, invocation_id: str, request_id: str, future: Future[Any]
     ) -> ToolOutcome:
         with self._lock:
-            active = self._active.pop(invocation_id, None)
+            active = self._active.get(invocation_id)
         callable_id = active.callable_id if active is not None else ""
         try:
             result = future.result()
@@ -1229,6 +1244,9 @@ class StdioProviderV2Driver(ProviderV2ToolsExtensionDriver):
                         result=dict(result),
                         message_id=request_id,
                     )
+        with self._lock:
+            self._active.pop(invocation_id, None)
+            self._remember_terminal_locked(invocation_id)
         self._seal(invocation_id)
         return outcome
 
@@ -1331,21 +1349,37 @@ class StdioProviderV2Driver(ProviderV2ToolsExtensionDriver):
                 self._pending.pop(request_id, None)
                 self._abandoned_requests.add(request_id)
             self._reserving.discard(invocation_id)
+            self._remember_terminal_locked(invocation_id)
         self._release_invocation(invocation_id, reason)
         if request_id is None:
             return
-        # 只放弃当前 Invocation，不终止共享 Provider 进程；取消是尽力而为。
+        # 只放弃当前 Invocation，不终止共享 Provider 进程；控制帧不计入
+        # maxInFlight，响应由 _control_requests 丢弃，不会留下 pending。
+        cancel_id = self._next_request_id()
+        with self._lock:
+            if len(self._control_order) == self._control_order.maxlen:
+                self._control_requests.discard(self._control_order[0])
+            self._control_order.append(cancel_id)
+            self._control_requests.add(cancel_id)
         try:
-            cancel_id = self._next_request_id()
-            with self._lock:
-                self._request_locked(
-                    "cancel", {"targetRequestId": request_id}, cancel_id
-                )
             self._write_request(cancel_id, "cancel", {"targetRequestId": request_id})
-            with self._lock:
-                self._counters["cancel"] += 1
         except PluginError:
-            pass
+            with self._lock:
+                self._control_requests.discard(cancel_id)
+            return
+        with self._lock:
+            self._counters["cancel"] += 1
+
+    def _remember_terminal_locked(self, invocation_id: str) -> None:
+        if not invocation_id:
+            return
+        if invocation_id in self._terminal_set:
+            return
+        if len(self._terminal_order) == self._terminal_order.maxlen:
+            evicted = self._terminal_order[0]
+            self._terminal_set.discard(evicted)
+        self._terminal_order.append(invocation_id)
+        self._terminal_set.add(invocation_id)
 
     def _release_invocation(self, invocation_id: str, reason: str) -> None:
         if self._store is not None:
@@ -1467,6 +1501,9 @@ class StdioProviderV2Driver(ProviderV2ToolsExtensionDriver):
             )
             return
         with self._lock:
+            if request_id in self._control_requests:
+                self._control_requests.discard(request_id)
+                return
             pending = self._pending.pop(request_id, None)
             abandoned = request_id in self._abandoned_requests
             self._abandoned_requests.discard(request_id)
@@ -1624,6 +1661,8 @@ class StdioProviderV2Driver(ProviderV2ToolsExtensionDriver):
             self._pending.clear()
             self._reserving.clear()
             self._abandoned_requests.clear()
+            self._control_requests.clear()
+            self._control_order.clear()
             self._state = "STOPPED"
         for item in pending:
             if not item.future.done():

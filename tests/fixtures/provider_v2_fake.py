@@ -194,7 +194,7 @@ def _handle_invoke(request_id: str, params: dict[str, Any]) -> None:
                 },
             )
             return
-        if mode == "slow_invoke" and binding.get("artifactSlots"):
+        if mode in {"slow_invoke", "ignore_cancel"} and binding.get("artifactSlots"):
             event.wait(30)
             _respond(
                 request_id,
@@ -303,6 +303,9 @@ def _handle_invoke(request_id: str, params: dict[str, Any]) -> None:
 
 def _handle_cancel(request_id: str, params: dict[str, Any]) -> None:
     target = params.get("targetRequestId")
+    if _CONFIG.get("mode") == "ignore_cancel":
+        _trace("cancel", targetRequestId=target, status="IGNORED")
+        return
     with _ACTIVE_LOCK:
         event = _ACTIVE.get(target)
     if event is not None:
@@ -335,6 +338,9 @@ def _handle_initialize(request_id: str, params: dict[str, Any]) -> None:
             "maxAggregateBytes": channel["maxAggregateBytes"],
             "maxAttachments": channel["maxAttachments"],
         }
+        if _CONFIG.get("mode") == "echo_channel_credentials":
+            result["artifactChannel"]["baseUrl"] = channel["baseUrl"]
+            result["artifactChannel"]["processToken"] = channel["processToken"]
     _trace("initialize", channelConfigured=isinstance(channel, dict))
     _respond(request_id, True, result=result)
 

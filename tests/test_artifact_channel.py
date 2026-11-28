@@ -379,6 +379,21 @@ class ArtifactStoreTests(_StoreTestCase):
         self.assertEqual(store.commit_outputs("inv-1")[0].byte_length, 1)
 
 
+class ArtifactLimitsTests(_StoreTestCase):
+    def test_defaults_match_f05_v2_baseline(self) -> None:
+        limits = ArtifactLimits()
+        self.assertEqual(limits.max_artifact_bytes, 1 * 1024 * 1024)
+        self.assertEqual(limits.max_aggregate_bytes, 4 * 1024 * 1024)
+        self.assertEqual(limits.max_attachments, 8)
+        self.assertEqual(limits.request_timeout_ms, 3000)
+        self.assertEqual(limits.ttl_seconds, 600.0)
+
+    def test_non_finite_ttl_is_rejected(self) -> None:
+        for value in (float("nan"), float("inf"), float("-inf")):
+            with self.assertRaises(ArtifactError):
+                ArtifactLimits(ttl_seconds=value).validate()
+
+
 class ArtifactStoreFailureTests(_StoreTestCase):
     def test_replace_failure_rolls_back_quota_and_staged(self) -> None:
         store = self._store(max_artifact_bytes=8, max_aggregate_bytes=10)
@@ -689,6 +704,71 @@ class ArtifactChannelTests(_StoreTestCase):
                 self.assertEqual(status, 413)
                 self.assertIn(b"ARTIFACT_QUOTA_EXCEEDED", body)
         self.assertEqual(len(store.staged_for("inv-q")), 1)
+
+    def test_channel_slow_body_times_out(self) -> None:
+        store = ArtifactStore(
+            self._tmp,
+            limits=ArtifactLimits(
+                max_artifact_bytes=8,
+                max_aggregate_bytes=64,
+                max_attachments=4,
+                request_timeout_ms=200,
+            ),
+        )
+        self.addCleanup(store.close)
+        channel = ArtifactChannelServer(store).start()
+        self.addCleanup(channel.stop)
+        store.create_invocation("inv-slow", output_slots={"decoded": JSON_MEDIA})
+        contract = channel.contract()
+        port = int(contract["baseUrl"].rsplit(":", 1)[1])
+        lines = [
+            "POST /v2/artifacts HTTP/1.1",
+            f"Host: 127.0.0.1:{port}",
+            "Connection: close",
+            f"Authorization: Bearer {contract['processToken']}",
+            "X-CA-Invocation: inv-slow",
+            "X-CA-Slot: decoded",
+            f"Content-Type: {JSON_MEDIA}",
+            "Content-Length: 8",
+        ]
+        with socket.create_connection(("127.0.0.1", port), timeout=5) as connection:
+            request = ("\r\n".join(lines) + "\r\n\r\n").encode("utf-8") + b"ab"
+            connection.sendall(request)
+            time.sleep(0.5)
+            data = connection.recv(4096)
+        self.assertIn(b"400", data.split(b"\r\n", 1)[0])
+        self.assertEqual(store.outputs_for("inv-slow"), ())
+        self.assertEqual(store.staged_for("inv-slow"), ())
+
+    def test_channel_max_attachments_is_enforced(self) -> None:
+        store = ArtifactStore(
+            self._tmp,
+            limits=ArtifactLimits(
+                max_artifact_bytes=8,
+                max_aggregate_bytes=64,
+                max_attachments=1,
+                request_timeout_ms=2000,
+            ),
+        )
+        self.addCleanup(store.close)
+        channel = ArtifactChannelServer(store).start()
+        self.addCleanup(channel.stop)
+        store.create_invocation("inv-a", output_slots={"a": JSON_MEDIA, "b": JSON_MEDIA})
+        base = f"{channel.contract()['baseUrl']}/v2/artifacts"
+        token = channel.contract()["processToken"]
+        for slot in ("a", "b"):
+            headers = {
+                "Authorization": f"Bearer {token}",
+                "X-CA-Invocation": "inv-a",
+                "X-CA-Slot": slot,
+                "Content-Type": JSON_MEDIA,
+            }
+            status, _, body = _http(base, method="POST", headers=headers, body=b"x")
+            if slot == "a":
+                self.assertEqual(status, 201)
+            else:
+                self.assertEqual(status, 413)
+                self.assertIn(b"ARTIFACT_QUOTA_EXCEEDED", body)
 
     def test_post_partial_body_is_discarded(self) -> None:
         headers = self._headers(slot="decoded")
@@ -1011,6 +1091,20 @@ class ProviderV2InitializeTests(_ProviderTestCase):
             PluginErrorCode.PROVIDER_BINDING_CATALOG_INVALID,
         )
 
+    def test_malformed_catalog_response_schema_fails_closed(self) -> None:
+        with self.assertRaises(PluginError) as context:
+            self._make_driver(result_schema={"type": 123})
+        self.assertEqual(
+            context.exception.code, PluginErrorCode.PROVIDER_BINDING_CATALOG_INVALID
+        )
+
+    def test_provider_echoing_channel_credentials_fails_closed(self) -> None:
+        with self.assertRaises(PluginError) as context:
+            self._make_driver(mode="echo_channel_credentials")
+        self.assertEqual(
+            context.exception.code, PluginErrorCode.PROVIDER_CONFIGURATION_INVALID
+        )
+
     def test_catalog_version_mismatch_fails_closed(self) -> None:
         with self.assertRaises(PluginError) as context:
             self._make_driver(catalog_response_version="cat-2")
@@ -1203,6 +1297,78 @@ class ProviderV2InvokeTests(_ProviderTestCase):
             if record["event"] == "artifact_post"
         ]
         self.assertEqual([event["status"] for event in post_events], [201, 409])
+
+    def test_invalid_timeouts_do_not_poison_invocation(self) -> None:
+        _, manager, _, _ = self._make_driver(with_channel=False)
+        for bad in (0, -1, float("nan"), "3"):
+            with self.assertRaises(PluginError) as context:
+                manager.invoke_tool(
+                    PROVIDER_ID,
+                    "test.plain.read",
+                    {},
+                    invocation_id="inv-bad",
+                    timeout=bad,
+                )
+            self.assertEqual(
+                context.exception.code, PluginErrorCode.INVALID_ARGUMENT
+            )
+        outcome = manager.invoke_tool(
+            PROVIDER_ID,
+            "test.plain.read",
+            {},
+            invocation_id="inv-bad",
+            timeout=5,
+        )
+        self.assertEqual(outcome.status, ToolStatus.RESULT)
+
+    def test_completed_invocation_id_cannot_be_reused(self) -> None:
+        driver, manager, _, _ = self._make_driver()
+        first = self._invoke_codec(driver, manager, "inv-once")
+        self.assertEqual(first.status, ToolStatus.RESULT)
+        with self.assertRaises(PluginError) as context:
+            manager.invoke_tool(
+                PROVIDER_ID,
+                "test.plain.read",
+                {},
+                invocation_id="inv-once",
+                timeout=5,
+            )
+        self.assertEqual(context.exception.code, PluginErrorCode.INVALID_ARGUMENT)
+
+    def test_duplicate_during_finalization_is_rejected(self) -> None:
+        driver, manager, _, _ = self._make_driver()
+        store = driver.artifact_store
+        assert store is not None
+        store.create_invocation("inv-1", output_slots={"decoded": JSON_MEDIA})
+        store.publish_input("inv-1", "n1Message", NAS_MEDIA, b"abcd")
+        started = threading.Event()
+        release = threading.Event()
+        original = driver._finalize_outputs
+
+        def delayed(active, result):
+            started.set()
+            release.wait(3)
+            return original(active, result)
+
+        with mock.patch.object(driver, "_finalize_outputs", side_effect=delayed):
+            handle = manager.invoke_tool_async(
+                PROVIDER_ID, "test.codec.decode", {}, invocation_id="inv-1"
+            )
+            self.assertTrue(started.wait(3))
+            with self.assertRaises(PluginError) as context:
+                manager.invoke_tool(
+                    PROVIDER_ID,
+                    "test.plain.read",
+                    {},
+                    invocation_id="inv-1",
+                    timeout=5,
+                )
+            self.assertEqual(
+                context.exception.code, PluginErrorCode.INVALID_ARGUMENT
+            )
+            release.set()
+            outcome = handle.wait(5)
+        self.assertEqual(outcome.status, ToolStatus.RESULT)
 
     def test_partial_output_upload_is_discarded(self) -> None:
         driver, manager, _, _ = self._make_driver(mode="partial_upload")
@@ -1478,6 +1644,31 @@ class ProviderV2LifecycleTests(_ProviderTestCase):
         assert store is not None
         self.assertEqual(store.outputs_for("inv-1"), ())
         self.assertEqual(store.staged_for("inv-1"), ())
+
+    def test_timeouts_with_ignored_cancel_do_not_exhaust_capacity(self) -> None:
+        driver, manager, _, _ = self._make_driver(
+            mode="ignore_cancel", max_in_flight=2
+        )
+        store = driver.artifact_store
+        assert store is not None
+        for index in range(2):
+            invocation = f"inv-slow-{index}"
+            store.create_invocation(invocation, output_slots={"decoded": JSON_MEDIA})
+            store.publish_input(invocation, "n1Message", NAS_MEDIA, b"abcd")
+            outcome = manager.invoke_tool(
+                PROVIDER_ID,
+                "test.codec.decode",
+                {},
+                invocation_id=invocation,
+                timeout=0.3,
+            )
+            self.assertEqual(outcome.status, ToolStatus.TIMEOUT)
+        self.assertEqual(driver.pending_count, 0)
+        self.assertEqual(driver.state, "READY")
+        again = manager.invoke_tool(
+            PROVIDER_ID, "test.plain.read", {}, invocation_id="inv-after", timeout=5
+        )
+        self.assertEqual(again.status, ToolStatus.RESULT)
 
     def test_background_expiry_removes_unused_artifacts(self) -> None:
         driver, _, _, _ = self._make_driver(

@@ -13,7 +13,7 @@
 - 大小、聚合计费、附件数量、TTL、取消与原子发布由 Store 统一执行；未完成
   的输出在提交前不可读。
 
-设计依据：F05 v0.4.15 §5、§6.2、§9～§11；F03.05 v0.4.12 §8.1；SR-010
+设计依据：F05 v0.4.16 §5、§6.2、§9～§11；F03.05 v0.4.12 §8.1；SR-010
 AC-010-01～05。本模块不定义 Provider v2 的 catalog / invoke DTO；那是
 ``ca_agent_next.plugins.provider_v2`` 的职责。
 """
@@ -23,6 +23,7 @@ from __future__ import annotations
 import base64
 import hmac
 import json
+import math
 import os
 import re
 import secrets
@@ -121,11 +122,11 @@ class ArtifactLimits:
     这些是部署值，不是协议常量；Provider 在 initialize 中只收到有效 bounds。
     """
 
-    max_artifact_bytes: int = 8 * 1024 * 1024
-    max_aggregate_bytes: int = 32 * 1024 * 1024
+    max_artifact_bytes: int = 1 * 1024 * 1024
+    max_aggregate_bytes: int = 4 * 1024 * 1024
     max_attachments: int = 8
-    request_timeout_ms: int = 10000
-    ttl_seconds: float = 300.0
+    request_timeout_ms: int = 3000
+    ttl_seconds: float = 600.0
 
     def validate(self) -> None:
         _positive_int(self.max_artifact_bytes, "maxArtifactBytes")
@@ -139,7 +140,7 @@ class ArtifactLimits:
                 ArtifactErrorCode.ARTIFACT_CONFIGURATION_INVALID,
                 "ttlSeconds must be a positive number",
             )
-        if self.ttl_seconds <= 0:
+        if not math.isfinite(self.ttl_seconds) or self.ttl_seconds <= 0:
             raise ArtifactError(
                 ArtifactErrorCode.ARTIFACT_CONFIGURATION_INVALID,
                 "ttlSeconds must be a positive number",
@@ -974,6 +975,13 @@ class _ChannelHandler(BaseHTTPRequestHandler):
     server_version = "ca-agent-next-artifact-channel"
     sys_version = ""
 
+    def setup(self) -> None:
+        super().setup()
+        channel: ArtifactChannelServer = self.server.artifact_channel  # type: ignore[attr-defined]
+        timeout = channel.request_timeout_seconds
+        self._request_deadline = time.monotonic() + timeout
+        self.connection.settimeout(timeout)
+
     def log_message(self, format: str, *args: Any) -> None:
         # 不记录 URL、header 或字节；只保留安全诊断由调用方决定。
         return
@@ -990,7 +998,9 @@ class _ChannelHandler(BaseHTTPRequestHandler):
         self.close_connection = True
         channel: ArtifactChannelServer = self.server.artifact_channel  # type: ignore[attr-defined]
         try:
-            self.connection.settimeout(channel.request_timeout_seconds)
+            self.connection.settimeout(
+                max(0.001, self._request_deadline - time.monotonic())
+            )
         except OSError:  # pragma: no cover - 连接已关闭
             return
         if not channel.authorized(self.headers.get("Authorization")):
@@ -1073,6 +1083,9 @@ class _ChannelHandler(BaseHTTPRequestHandler):
         remaining = length
         try:
             while remaining > 0:
+                self.connection.settimeout(
+                    max(0.001, self._request_deadline - time.monotonic())
+                )
                 chunk = self.rfile.read(min(65536, remaining))
                 if not chunk:
                     staged.abort()
