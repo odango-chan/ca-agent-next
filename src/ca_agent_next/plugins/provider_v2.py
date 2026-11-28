@@ -690,6 +690,8 @@ class StdioProviderV2Driver(ProviderV2ToolsExtensionDriver):
         try:
             result = pending.future.result(timeout)
         except FutureTimeoutError:
+            with self._lock:
+                self._pending.pop(cancel_id, None)
             self._abandon_invocation(invocation_id, "cancel timeout")
             raise PluginError(
                 PluginErrorCode.IPC_TIMEOUT,
@@ -697,6 +699,8 @@ class StdioProviderV2Driver(ProviderV2ToolsExtensionDriver):
                 details={"invocationId": invocation_id},
             ) from None
         except PluginError:
+            with self._lock:
+                self._pending.pop(cancel_id, None)
             self._abandon_invocation(invocation_id, "cancel failed")
             raise
         disposition = "unsupported"
