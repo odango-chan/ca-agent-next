@@ -87,8 +87,8 @@
 |---|---|
 | 实施仓库 | ca-agent-next |
 | GitHub Issue | [阶段工作项 #94](https://github.com/odango-chan/ca-agent-next/issues/94)（限定范围） |
-| 实施 PR | [#126](https://github.com/odango-chan/ca-agent-next/pull/126)（Draft；Base 已刷新到 `main@d46f541`；产品代码提交 `560595b`，文档/证据 Head 见 PR） |
-| Commit | `560595b`（首版 `c90b29b`、第一轮整改 `eff49a5`；其后为第二轮复核整改） |
+| 实施 PR | [#126](https://github.com/odango-chan/ca-agent-next/pull/126)（Draft；Base 已刷新到 `main@d46f541`；产品代码提交 `357090c`，文档/证据 Head 见 PR） |
+| Commit | `357090c`（首版 `c90b29b`、第一轮整改 `eff49a5`、第二轮整改 `560595b`） |
 | 实施状态 | IMPLEMENTED_CANDIDATE（仅 AC-010-01～05 Host 模块；独立复核/合并前不改主状态） |
 | 验收证据 | 本仓 62 项 `test_artifact_channel.py`；全量 gate 349/349；两轮独立复核发现的可复现阻断项已整改，第三轮全新上下文复评待启动；AC-010-06a/06b/07/08/09/10 仍 NOT_RUN/BLOCKED |
 
@@ -103,7 +103,7 @@ ca-agent-next PR #1 是设计基线 PR，不是本 SR 的实现 PR，不得在�
 - **AC-010-03：**v2 GET/POST 只校验引用绑定、mediaType、精确 `Content-Length` 与声明长度配额；POST 在读取前执行 per-artifact 与 aggregate 预检，响应不含 `X-CA-Artifact-Sha256`/checksum/digest；POST 只形成不可读 staged 输出，Host 校验必需/重复 slot、catalog `responseSchema`、结果 `artifactRef` 完整覆盖后通过 `os.replace` 一次性提交全部输出；任何错误、Schema 不符、缺失/伪造/未引用 staged 都 abort 全部 staged，提交前不可读。
 - **AC-010-04：**cancel、per-call 超时、Provider 退出、部分上传、配额超限、frame-too-large 写失败均清除 staged/已发布材料；per-call 超时只放弃当前 Invocation 并尽力 cancel，不终止共享 Provider；Provider 退出时 pending 收敛为明确终态；pending 表在每个终态响应原子移除，正常调用不会耗尽 `maxInFlight`；后台 TTL 清理并回收 released/completed 空状态。
 - **AC-010-05：**无 channel 时 no-decode plain binding 正常派发且测试 Provider `codecCalls=0`；artifact-bearing binding 在写 invoke 帧前被拒绝；未发布 backend 为 `NOT_IMPLEMENTED`，不进入 invoke。
-- **独立复核：**首轮固定 `c90b29b` 给出 NEEDS_REVISION（0 P0 / 2 P1 / 9 P2）；第二轮固定 `7bef9e0` 再次给出 NEEDS_REVISION，指出 pending 表泄漏、Schema/result-ref 完整性、POST 聚合配额、终态状态滞留、并发预占、超时全局终止、deadline 传播与 Windows 清理等。上述可复现项已在本候选（`560595b`）整改并新增负例；第三轮全新上下文复评尚未启动。两轮结论均不代表已 APPROVE。
+- **独立复核：**首轮固定 `c90b29b` 给出 NEEDS_REVISION（0 P0 / 2 P1 / 9 P2）；第二轮固定 `7bef9e0` 再次给出 NEEDS_REVISION，指出 pending 表泄漏、Schema/result-ref 完整性、POST 聚合配额、终态状态滞留、并发预占、超时全局终止、deadline 传播与 Windows 清理等。上述可复现项已在本候选（`357090c`）整改并新增负例；第三轮全新上下文复评尚未启动。两轮结论均不代表已 APPROVE。
 - **验证环境与命令：**
 
 | 环境 | 命令 | 结果 |
