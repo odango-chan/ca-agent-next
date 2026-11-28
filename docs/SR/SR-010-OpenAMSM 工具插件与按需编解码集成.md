@@ -1,16 +1,16 @@
 # SR-010：OpenAMSM 工具插件与按需编解码集成
 
 > 文档类型：软件需求（SR）  
-> SR 版本：0.2.12
-> 状态：整项 DRAFT；阶段 READY_CANDIDATE（仅限 Next Host no-hash Artifact Channel v2 设计，待本轮主线独立复评）；AC-010-03 模块设计可独立实施，产品 NOT_RUN；AC-010-09 等真实 Provider v2 互操作；AC-010-10 原版 OAS3 requestBody / multipart / N1/N2/N2 Ext1 Content-ID 验收 BLOCKED/NOT_RUN。
-> 下一步：推进 Next Python Host ArtifactStore/Channel v2 与 no-decode 路径；使用测试 Provider 完成模块验收。真实 Provider 2.0.0 互操作另由 ca-client-tools SR-026 交付；06a/06b/07/08/09 按各自依赖执行。
+> SR 版本：0.2.13
+> 状态：整项 DRAFT；阶段 IMPLEMENTED_CANDIDATE（仅限 Next Host no-hash Artifact Channel v2 / Provider v2 Driver 模块，AC-010-01～05）；正式 Provider 2.0.0 互操作、AC-010-06a/06b/07/08/09/10 与系统 E2E 仍 NOT_RUN/BLOCKED。
+> 下一步：完成第三轮全新上下文复核与 Required Checks 后按门禁合并；真实 Provider 2.0.0 互操作另由 ca-client-tools SR-026 交付；06a/06b/07/08/09 按各自依赖执行。
 > 阶段依据：[独立评审 #74](https://github.com/odango-chan/ca-agent-next/issues/74#issuecomment-7210244694)，评审 Head `ee73ad48f9cf4132561f7a72065086ef00bb3606`；本轮登记与实施入口见 [SR 总索引 §2.4](../治理/SR%20总索引.md)。  
 > 工作项：[阶段工作项 #94](https://github.com/odango-chan/ca-agent-next/issues/94)。
 > 创建日期：2026-11-25  
-> 修订日期：2026-11-28\
+> 修订日期：2026-11-29\
 > 所属阶段：Phase G  
 > 上游需求：[IR-005](../IR/IR%20总登记册.md#ir-005)  
-> 设计依据：[Plugin平台设计说明书](../设计说明书/F03-Plugin平台/Plugin平台设计说明书.md) v0.3.7 §8；[Tool Interface 与 Provider 集成设计](../设计说明书/F03-Plugin平台/Tool%20Interface%20与%20Provider%20集成设计说明书.md) v0.4.12 §8.1～8.3；[Context与Artifact管理设计说明书](../设计说明书/F05-Context与Artifact管理/Context与Artifact管理设计说明书.md) v0.4.15 §5～6、§9～11；[公共契约与所有权规范](../规范/公共契约与所有权规范.md) v0.2.7 §2、5、6、8、10\
+> 设计依据：[Plugin平台设计说明书](../设计说明书/F03-Plugin平台/Plugin平台设计说明书.md) v0.3.12 §8/§10；[Tool Interface 与 Provider 集成设计](../设计说明书/F03-Plugin平台/Tool%20Interface%20与%20Provider%20集成设计说明书.md) v0.4.12 §8.1～8.3；[Context与Artifact管理设计说明书](../设计说明书/F05-Context与Artifact管理/Context与Artifact管理设计说明书.md) v0.4.16 §5～6、§9～11；[公共契约与所有权规范](../规范/公共契约与所有权规范.md) v0.2.7 §2、5、6、8、10\
 > Acceptance：OM-04、OM-10、OM-13（见[演示验收基线](../验收与实施/演示验收基线.md)）  
 > 全局评审范围：继承根目录 Agent.md 的 review_scope  
 > 本文局部非目标：见第 3 节
@@ -87,24 +87,35 @@
 |---|---|
 | 实施仓库 | ca-agent-next |
 | GitHub Issue | [阶段工作项 #94](https://github.com/odango-chan/ca-agent-next/issues/94)（限定范围） |
-| 实施 PR | [#126](https://github.com/odango-chan/ca-agent-next/pull/126)（Draft；Base 已刷新到 main；产品代码提交 `eff49a5`，文档/证据 Head 见 PR） |
-| Commit | `eff49a5`（首版产品代码 `c90b29b`；其后为独立复核整改） |
+| 实施 PR | [#126](https://github.com/odango-chan/ca-agent-next/pull/126)（Draft；Base 已刷新到 `main@d46f541`；产品代码提交 `560595b`，文档/证据 Head 见 PR） |
+| Commit | `560595b`（首版 `c90b29b`、第一轮整改 `eff49a5`；其后为第二轮复核整改） |
 | 实施状态 | IMPLEMENTED_CANDIDATE（仅 AC-010-01～05 Host 模块；独立复核/合并前不改主状态） |
-| 验收证据 | 本仓 55 项 `test_artifact_channel.py`；全量 gate 342/342；独立复核首轮 NEEDS_REVISION 的 P1/P2 已整改，等待新 Head 复评；AC-010-06a/06b/07/08/09/10 仍 NOT_RUN/BLOCKED |
+| 验收证据 | 本仓 62 项 `test_artifact_channel.py`；全量 gate 349/349；两轮独立复核发现的可复现阻断项已整改，第三轮全新上下文复评待启动；AC-010-06a/06b/07/08/09/10 仍 NOT_RUN/BLOCKED |
 
 ca-agent-next PR #1 是设计基线 PR，不是本 SR 的实现 PR，不得在此标记实施完成。
 
 ### 6.1 本轮 Host ArtifactStore / Channel v2 实施证据（候选）
 
-- **设计基线：**`ca-agent-next main@bb5fcdb819481a89f6647eee51c23af896d6d7eb`；未改变 AC、接口或设计语义。
+- **设计基线：**`ca-agent-next main@d46f5414a1c9cd2a283531c78745872449894aa2`（分支已合并该 main；先前候选基于 `bb5fcdb`，无 SR-010 语义变化）；未改变 AC、接口或设计语义。
 - **实现：**`src/ca_agent_next/artifacts/`（Host-owned Store + `ca-host.artifact-store/v2` loopback channel）与 `src/ca_agent_next/plugins/provider_v2.py`（唯一 Manager 内的 Provider v2 stdio Driver）。
 - **AC-010-01：**通过唯一 `PluginManager.register_driver` 初始化；缺 channel 时 artifact-bearing binding 为 `NOT_CONFIGURED`，非 artifact binding 可派发；显式非法 limits 在进程启动前返回 `PROVIDER_CONFIGURATION_INVALID`（无 marker/远端 I/O）；catalog 必须完整分区请求 backend；identity/catalogVersion 不匹配 fail-closed。
 - **AC-010-02：**`artifactRef` 固定 `art_<43 base64url>` 随机 opaque token，不含 Invocation/slot/path/URL；同一 `(invocation, slot)` 的重复输入/输出均拒绝；跨 Invocation、错误 direction/slot、过期引用均拒绝；模型自造 `artifactRef` 在注入前递归移除，仅 Host 对当前 Invocation 已授权引用可写入私有 slot，且注入前再次 `authorize`/TTL 校验。
-- **AC-010-03：**v2 GET/POST 只校验引用绑定、mediaType、精确 `Content-Length` 与配额；响应不含 `X-CA-Artifact-Sha256`/checksum/digest；POST 只形成不可读 staged 输出，Host 校验必需 slot、重复 slot、结果 `artifactRef` 后通过 `os.replace` 一次性提交全部输出；任何错误/缺失/伪造引用都 abort 全部 staged，提交前不可读。
-- **AC-010-04：**cancel、per-call 超时、Provider 退出、部分上传、配额超限、frame-too-large 写失败均清除 staged/已发布材料；Provider 进程终止后 pending 收敛为明确终态，无重复派发；后台 TTL 清理与已释放 Invocation 状态回收已启用。
+- **AC-010-03：**v2 GET/POST 只校验引用绑定、mediaType、精确 `Content-Length` 与声明长度配额；POST 在读取前执行 per-artifact 与 aggregate 预检，响应不含 `X-CA-Artifact-Sha256`/checksum/digest；POST 只形成不可读 staged 输出，Host 校验必需/重复 slot、catalog `responseSchema`、结果 `artifactRef` 完整覆盖后通过 `os.replace` 一次性提交全部输出；任何错误、Schema 不符、缺失/伪造/未引用 staged 都 abort 全部 staged，提交前不可读。
+- **AC-010-04：**cancel、per-call 超时、Provider 退出、部分上传、配额超限、frame-too-large 写失败均清除 staged/已发布材料；per-call 超时只放弃当前 Invocation 并尽力 cancel，不终止共享 Provider；Provider 退出时 pending 收敛为明确终态；pending 表在每个终态响应原子移除，正常调用不会耗尽 `maxInFlight`；后台 TTL 清理并回收 released/completed 空状态。
 - **AC-010-05：**无 channel 时 no-decode plain binding 正常派发且测试 Provider `codecCalls=0`；artifact-bearing binding 在写 invoke 帧前被拒绝；未发布 backend 为 `NOT_IMPLEMENTED`，不进入 invoke。
-- **独立复核：**首轮全新上下文复核固定代码 Head `c90b29b` 给出 NEEDS_REVISION（0 P0 / 2 P1 / 9 P2）；P1-01（整体结果原子性）、P1-02（重复 slot）及 P2-01～P2-07 已在本候选整改并新增对应负例，P2-08/P2-09 随本文档更新处理；新 Head 复评结论尚未产生。
-- **明确未证明：**`tests/fixtures/provider_v2_fake.py` 是计数型测试 Provider，不是 ca-client-tools 正式 Provider 2.0.0；AC-010-09 互操作、AC-010-06a/06b、AC-010-07/08、AC-010-10 与系统 E2E 均保持 NOT_RUN/BLOCKED。
+- **独立复核：**首轮固定 `c90b29b` 给出 NEEDS_REVISION（0 P0 / 2 P1 / 9 P2）；第二轮固定 `7bef9e0` 再次给出 NEEDS_REVISION，指出 pending 表泄漏、Schema/result-ref 完整性、POST 聚合配额、终态状态滞留、并发预占、超时全局终止、deadline 传播与 Windows 清理等。上述可复现项已在本候选（`560595b`）整改并新增负例；第三轮全新上下文复评尚未启动。两轮结论均不代表已 APPROVE。
+- **验证环境与命令：**
+
+| 环境 | 命令 | 结果 |
+|---|---|---|
+| macOS / Python 3.14.6 / uv lock | `uv run --no-sync --locked --group dev --extra plugins python -W error::ResourceWarning -m unittest discover -s tests -p test_artifact_channel.py -v` | 62/62 PASS，exit 0 |
+| macOS / Python 3.14.6 / uv lock | `uv run --no-sync --locked --group dev --extra plugins python scripts/unittest_gate.py` | Host 52/52、Plugin 93/93、Review Context 86/86、Total 349/349，exit 0 |
+| macOS / Python 3.14.6 | `python -m compileall -q src tests` | PASS |
+| CI ubuntu-latest / Python 3.12 | Module tests | 上一轮 Head `7bef9e0` SUCCESS；本 Head 重跑待完成 |
+| CI windows-latest / Python 3.14.6 | Module tests | 上一轮 Head `7bef9e0` SUCCESS；本 Head 重跑待完成 |
+| CI required checks | Review Context / Lock / Toolchain Policy / Trusted SR-003 provenance | 上一轮 Head `7bef9e0` SUCCESS；本 Head 重跑待完成 |
+
+- **明确未证明：**`tests/fixtures/provider_v2_fake.py` 是计数型测试 Provider，不是 ca-client-tools 正式 Provider 2.0.0；AC-010-09 互操作、AC-010-06a/06b、AC-010-07/08、AC-010-10、真实 Windows 运行验证（由 CI 重跑提供）与系统 E2E 均保持 NOT_RUN/BLOCKED。
 
 ## 7. 变更与替代关系
 
@@ -159,3 +170,4 @@ ca-agent-next PR #1 是设计基线 PR，不是本 SR 的实现 PR，不得在�
 | 2026-11-28 | 0.2.10 | GPT-6（ChatGPT） | 文档头、§4/§5 F05 依赖引用、修订记录 | 对齐 F05 v0.4.15 历史 v1 SHA-256 与新 v2 no-hash 的明确隔离；本 Host Channel 依然只消费 v2，SR-011 Host 回应义务测试独立 NOT_RUN | 防止旧 Provider v1 checksum 被作为 Next Demo 模块要求或把 Channel 测试误报为 Delivery 三元测试 | Issue #50/#113/#116；PR #115 |
 | 2026-11-29 | 0.2.11 | DeepSeek Harness（执行模型） | §6、§6.1、修订记录 | 登记 AC-010-01～05 Host Channel v2 实施候选、固定 Base/Head SHA、39 项模块证据及明确未证明项 | 落实 Issue #94 限定范围的可复核证据；不改 AC/设计语义，不提前提升整项状态 | Issue #94；PR #126 |
 | 2026-11-29 | 0.2.12 | DeepSeek Harness（执行模型） | §6、§6.1、修订记录 | 记录独立复核 NEEDS_REVISION、P1/P2 整改、55 项测试与整体输出原子性/重复 slot/超时/过期清理证据，并同步架构/设计/索引状态 | 关闭首轮复核阻断项并把权威文档从“未实现”更正为模块候选；正式互操作仍 NOT_RUN | Issue #94；PR #126 |
+| 2026-11-29 | 0.2.13 | DeepSeek Harness（执行模型） | 文档头、§6、§6.1、修订记录 | 记录第二轮复核发现与 `560595b` 整改：pending 表排水、responseSchema/result-ref 校验、POST 聚合配额、状态回收、并发预占、超时仅放弃当前调用、per-call deadline；62/62 与 349/349 证据 | 关闭第二轮阻断项并保持第三轮复核/CI 未完成状态 | Issue #94；PR #126 |
