@@ -167,6 +167,23 @@ class NonCallableDeliverChannel:
         return 42
 
 
+class FlakyDeliverPropertyChannel:
+    """创建后 ``deliver`` 属性访问开始抛异常的适配器替身。"""
+
+    def __init__(self) -> None:
+        self.raise_on_access = False
+        self.writes = 0
+
+    @property
+    def deliver(self) -> Any:
+        if self.raise_on_access:
+            raise RuntimeError("adapter property changed")
+        return self._write
+
+    def _write(self, receipt: DeliveryReceipt) -> None:
+        self.writes += 1
+
+
 class UnhashableStr(str):
     __hash__ = None  # type: ignore[assignment]
 
@@ -1252,6 +1269,26 @@ class ChannelAdapterTests(ObligationTestBase):
         )
         self.assertEqual(self.registry.stats()["obligations"], 0)
         self.assertEqual(self.clock.calls, 0)
+
+    def test_dispatch_time_adapter_property_failure_is_stable(self) -> None:
+        channel = FlakyDeliverPropertyChannel()
+        binding = self.create(channel=channel)
+        channel.raise_on_access = True
+
+        self.assert_code(
+            ResponseObligationErrorCode.DELIVERY_FAILED,
+            lambda: self.dispatch(binding),
+        )
+
+        failed = self.registry.get(binding.response_obligation_id)
+        assert failed is not None
+        self.assertIs(failed.state, ResponseObligationState.FAILED)
+        self.assertEqual(failed.terminal_reason, "delivery failed")
+        self.assertEqual(failed.delivery_attempts, 1)
+        self.assertEqual(channel.writes, 0)
+        self.assertEqual(self.registry.dispatch_count, 0)
+        self.assertFalse(self.registry.channel_live(binding.response_channel_id))
+        self.assertEqual(self.registry.stats()["liveChannels"], 0)
 
 
 class TerminalLivenessTests(ObligationTestBase):
