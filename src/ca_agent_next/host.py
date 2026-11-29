@@ -9,6 +9,15 @@ Host 校验 Event、创建 Run 与空 Context、构造 ModelRequest，并通过 
 并只完成绑定到该 obligation 的唯一 waiter。它是 F05 §9/§11 要求的 Host
 权威 Response 表，不是 Plugin 侧 Delivery Registry，也不解释或改写 Owner
 业务结果。
+
+dispatch 的 settlement 语义是“先占用、后完成”：锁内把 ACTIVE 义务迁移到
+``DELIVERING`` 占用态并持有同一把锁完成一次 waiter 写入；只有写入正常返回才
+迁移 ``SETTLED``/``delivered`` 并计入 dispatch。写入抛异常时迁移终态
+``FAILED``/``delivery failed``、记录尝试次数并抛出稳定
+:class:`ResponseObligationError`；失败义务不可重试为成功。TTL 到期只使
+dispatch 以 ``EXPIRED`` 拒绝，真正的 ``ACTIVE``→``EXPIRED`` 终态迁移只由
+:meth:`ResponseObligationRegistry.expire` 完成，因此被拒绝的 dispatch 不改写
+原义务状态。
 """
 
 from __future__ import annotations
@@ -151,9 +160,14 @@ class ResponseObligationErrorCode:
     MISMATCH = "RESPONSE_OBLIGATION_MISMATCH"
     CHANNEL_NOT_LIVE = "RESPONSE_CHANNEL_NOT_LIVE"
     CHANNEL_ALREADY_BOUND = "RESPONSE_CHANNEL_ALREADY_BOUND"
+    CHANNEL_INVALID = "RESPONSE_CHANNEL_INVALID"
     SETTLED = "RESPONSE_OBLIGATION_SETTLED"
+    FAILED = "RESPONSE_OBLIGATION_FAILED"
     EXPIRED = "RESPONSE_OBLIGATION_EXPIRED"
     REVOKED = "RESPONSE_OBLIGATION_REVOKED"
+    DELIVERING = "RESPONSE_OBLIGATION_DELIVERING"
+    DELIVERY_FAILED = "RESPONSE_OBLIGATION_DELIVERY_FAILED"
+    OBLIGATION_ALREADY_ACTIVE = "RESPONSE_OBLIGATION_ALREADY_ACTIVE"
     DELIVERY_ID_DUPLICATE = "DELIVERY_ID_DUPLICATE"
     STALE_SM_CONTEXT = "STALE_SM_CONTEXT"
     INTERNAL_ERROR = "RESPONSE_OBLIGATION_INTERNAL_ERROR"
@@ -170,10 +184,20 @@ _OBLIGATION_ERROR_MESSAGES: Mapping[str, str] = {
         "response channel is not live",
     ResponseObligationErrorCode.CHANNEL_ALREADY_BOUND:
         "response channel is already bound",
+    ResponseObligationErrorCode.CHANNEL_INVALID:
+        "response channel adapter is invalid",
     ResponseObligationErrorCode.SETTLED:
         "response obligation is already settled",
+    ResponseObligationErrorCode.FAILED:
+        "response obligation delivery already failed",
     ResponseObligationErrorCode.EXPIRED: "response obligation is expired",
     ResponseObligationErrorCode.REVOKED: "response obligation is revoked",
+    ResponseObligationErrorCode.DELIVERING:
+        "response obligation delivery is in progress",
+    ResponseObligationErrorCode.DELIVERY_FAILED:
+        "response obligation delivery failed",
+    ResponseObligationErrorCode.OBLIGATION_ALREADY_ACTIVE:
+        "response obligation is already active for this identity",
     ResponseObligationErrorCode.DELIVERY_ID_DUPLICATE:
         "delivery id is already used",
     ResponseObligationErrorCode.STALE_SM_CONTEXT: "stale sm context",
@@ -198,7 +222,9 @@ class ResponseObligationError(Exception):
 
 class ResponseObligationState(str, Enum):
     ACTIVE = "active"
+    DELIVERING = "delivering"
     SETTLED = "settled"
+    FAILED = "failed"
     EXPIRED = "expired"
     REVOKED = "revoked"
 
@@ -248,6 +274,7 @@ class ResponseObligation:
     expires_at: float
     settled_at: float | None = None
     terminal_reason: str | None = None
+    delivery_attempts: int = 0
 
     @property
     def active(self) -> bool:
@@ -270,16 +297,19 @@ class _ObligationRecord:
     expires_at: float
     settled_at: float | None = None
     terminal_reason: str | None = None
+    delivery_attempts: int = 0
 
 
 def _obligation_identity(value: object) -> str:
-    if not _is_non_blank_str(value):
+    """只接受精确 ``str``：拒绝子类、空白与任何隐式哈希/相等协议。"""
+
+    if type(value) is not str or value.strip() == "":
         raise ResponseObligationError(ResponseObligationErrorCode.IDENTITY_INVALID)
     return value
 
 
 def _obligation_generation(value: object) -> int:
-    if not isinstance(value, int) or isinstance(value, bool) or value < 0:
+    if type(value) is not int or value < 0:
         raise ResponseObligationError(ResponseObligationErrorCode.IDENTITY_INVALID)
     return value
 
@@ -325,6 +355,19 @@ def _obligation_snapshot(record: _ObligationRecord) -> ResponseObligation:
         expires_at=record.expires_at,
         settled_at=record.settled_at,
         terminal_reason=record.terminal_reason,
+        delivery_attempts=record.delivery_attempts,
+    )
+
+
+def _obligation_identity_key(
+    record: _ObligationRecord,
+) -> tuple[str, int, str, str, str | None]:
+    return (
+        record.run_id,
+        record.generation,
+        record.event_id,
+        record.ingress_id,
+        record.request_id,
     )
 
 
@@ -334,10 +377,12 @@ class ResponseObligationRegistry:
     每个 obligation 在创建时绑定 ``runId``、``generation``、Event/request
     身份以及本地 live channel；``deliveryId``、``responseChannelId`` 和
     ``responseObligationId`` 默认均由 Host 生成。
-    :meth:`dispatch` 在一次加锁临界区内完成全部校验与状态迁移，只把
-    :class:`DeliveryReceipt` 交给绑定的 channel/waiter。任何缺参、空值、
-    非空错配、跨 Run/request/generation、已结清/过期/撤销、重复
-    deliveryId、关闭 channel 或旧 generation 都会在写入前 fail-closed。
+    :meth:`dispatch` 在一次加锁临界区内完成全部校验、``DELIVERING`` 占用、
+    唯一 waiter 写入与终态迁移，因此 ``close_channel`` 与投递串行化、重入的
+    clock/waiter 不能二次投递。任何缺参、空值、非空错配、跨
+    Run/request/generation、已结清/失败/过期/撤销、重复 deliveryId、关闭
+    channel 或旧 generation 都会在写入前 fail-closed；只有 waiter 写入成功
+    才会记录 ``delivered``。
     """
 
     def __init__(
@@ -356,6 +401,10 @@ class ResponseObligationRegistry:
         self._obligations: dict[str, _ObligationRecord] = {}
         self._deliveries: dict[str, str] = {}
         self._channels: dict[str, ResponseChannel] = {}
+        self._channel_obligations: dict[str, str] = {}
+        self._active_identities: dict[
+            tuple[str, int, str, str, str | None], str
+        ] = {}
         self._closed_channels: set[str] = set()
         self._bound_channel_objects: dict[int, str] = {}
         self._current_generation: dict[str, int] = {}
@@ -365,7 +414,7 @@ class ResponseObligationRegistry:
 
     @property
     def dispatch_count(self) -> int:
-        """已通过权威校验并调用绑定 channel 的 dispatch 数。"""
+        """已成功完成绑定 channel/waiter 写入的 dispatch 数。"""
 
         with self._lock:
             return self._dispatches
@@ -382,11 +431,11 @@ class ResponseObligationRegistry:
             return None if record is None else _obligation_snapshot(record)
 
     def channel_live(self, response_channel_id: str) -> bool:
+        """仅当 channel 已绑定一个仍可派发的 ACTIVE 义务时为 live。"""
+
         channel = _obligation_identity(response_channel_id)
         with self._lock:
-            return (
-                channel in self._channels and channel not in self._closed_channels
-            )
+            return self._channel_live_locked(channel)
 
     def stats(self) -> Mapping[str, int]:
         with self._lock:
@@ -394,14 +443,16 @@ class ResponseObligationRegistry:
             return {
                 "obligations": len(states),
                 "active": states.count(ResponseObligationState.ACTIVE),
+                "delivering": states.count(ResponseObligationState.DELIVERING),
                 "settled": states.count(ResponseObligationState.SETTLED),
+                "failed": states.count(ResponseObligationState.FAILED),
                 "expired": states.count(ResponseObligationState.EXPIRED),
                 "revoked": states.count(ResponseObligationState.REVOKED),
                 "channels": len(self._channels),
                 "liveChannels": sum(
                     1
                     for channel_id in self._channels
-                    if channel_id not in self._closed_channels
+                    if self._channel_live_locked(channel_id)
                 ),
                 "dispatches": self._dispatches,
             }
@@ -427,7 +478,8 @@ class ResponseObligationRegistry:
 
         默认由 Host 生成三个 opaque ID；显式传入仅供 Host 内部集成与测试。
         所有校验在登记任何状态之前完成，失败不产生 obligation、channel、
-        generation 或 delivery 记录。
+        generation 或 delivery 记录。同一 ``(run, generation, event, ingress,
+        request)`` 至多允许一个 ACTIVE 义务；三个 ID 必须互异。
         """
 
         run = _obligation_identity(run_id)
@@ -439,7 +491,13 @@ class ResponseObligationRegistry:
             request = _obligation_identity(request_id)
         else:
             request = None
-        if not callable(getattr(channel, "deliver", None)):
+        try:
+            deliver = getattr(channel, "deliver", None)
+        except Exception:
+            raise ResponseObligationError(
+                ResponseObligationErrorCode.CHANNEL_INVALID
+            ) from None
+        if not callable(deliver):
             raise ResponseObligationError(
                 ResponseObligationErrorCode.IDENTITY_INVALID
             )
@@ -473,6 +531,11 @@ class ResponseObligationRegistry:
                 raise ResponseObligationError(
                     ResponseObligationErrorCode.CHANNEL_ALREADY_BOUND
                 )
+            identity_key = (run, run_generation, event, ingress, request)
+            if identity_key in self._active_identities:
+                raise ResponseObligationError(
+                    ResponseObligationErrorCode.OBLIGATION_ALREADY_ACTIVE
+                )
             if delivery:
                 if delivery in self._deliveries:
                     raise ResponseObligationError(
@@ -497,6 +560,10 @@ class ResponseObligationRegistry:
                     )
             else:
                 channel_id = self._new_unique_id_locked(self._channels)
+            if len({delivery, obligation, channel_id}) != 3:
+                raise ResponseObligationError(
+                    ResponseObligationErrorCode.IDENTITY_INVALID
+                )
             now = self._now_locked()
             record = _ObligationRecord(
                 response_obligation_id=obligation,
@@ -515,6 +582,8 @@ class ResponseObligationRegistry:
             self._obligations[obligation] = record
             self._deliveries[delivery] = obligation
             self._channels[channel_id] = channel
+            self._channel_obligations[channel_id] = obligation
+            self._active_identities[identity_key] = obligation
             self._bound_channel_objects[channel_marker] = channel_id
             if current is None or run_generation > current:
                 self._current_generation[run] = run_generation
@@ -540,9 +609,7 @@ class ResponseObligationRegistry:
 
         channel = _obligation_identity(response_channel_id)
         with self._lock:
-            was_live = (
-                channel in self._channels and channel not in self._closed_channels
-            )
+            was_live = self._channel_live_locked(channel)
             self._closed_channels.add(channel)
             return was_live
 
@@ -559,10 +626,11 @@ class ResponseObligationRegistry:
             if record.state is ResponseObligationState.ACTIVE:
                 record.state = ResponseObligationState.REVOKED
                 record.terminal_reason = "revoked"
+                self._release_active_identity_locked(record)
             return _obligation_snapshot(record)
 
     def expire(self, *, now: float | None = None) -> int:
-        """按注入时钟或显式时间结算全部过期 active obligation。"""
+        """结算全部过期 ACTIVE obligation；这是唯一的惰性过期终态迁移入口。"""
 
         current = self._now_locked() if now is None else _obligation_now(now)
         with self._lock:
@@ -574,6 +642,7 @@ class ResponseObligationRegistry:
                 ):
                     record.state = ResponseObligationState.EXPIRED
                     record.terminal_reason = "ttl expired"
+                    self._release_active_identity_locked(record)
                     expired += 1
             return expired
 
@@ -586,7 +655,15 @@ class ResponseObligationRegistry:
         response_obligation_id: str,
         response_channel_id: str,
     ) -> DeliveryReceipt:
-        """原子校验三元并只完成与该 obligation 绑定的 waiter 一次。"""
+        """原子校验三元并只完成与该 obligation 绑定的 waiter 一次。
+
+        锁内先迁移到 ``DELIVERING`` 占用态，再在同一把 RLock 内调用一次
+        绑定的 ``channel.deliver``。成功返回后才迁移 ``SETTLED``/``delivered``
+        并计入 dispatch；抛异常时迁移终态 ``FAILED``/``delivery failed``，
+        记录尝试次数并抛出稳定 :class:`ResponseObligationError`。重入的
+        clock/waiter 会看到 ``DELIVERING`` 或终态而 fail-closed，因此不会
+        产生第二次写入。
+        """
 
         delivery = _obligation_identity(delivery_id)
         obligation = _obligation_identity(response_obligation_id)
@@ -610,22 +687,12 @@ class ResponseObligationRegistry:
                 raise ResponseObligationError(
                     ResponseObligationErrorCode.MISMATCH
                 )
-            if record.state is ResponseObligationState.SETTLED:
-                raise ResponseObligationError(
-                    ResponseObligationErrorCode.SETTLED
-                )
-            if record.state is ResponseObligationState.EXPIRED:
-                raise ResponseObligationError(
-                    ResponseObligationErrorCode.EXPIRED
-                )
-            if record.state is ResponseObligationState.REVOKED:
-                raise ResponseObligationError(
-                    ResponseObligationErrorCode.REVOKED
-                )
+            self._reject_unless_active_locked(record)
             now = self._now_locked()
+            # 注入 clock 可在同线程重入并结清/撤销本义务；返回后必须重检。
+            self._reject_unless_active_locked(record)
             if now >= record.expires_at:
-                record.state = ResponseObligationState.EXPIRED
-                record.terminal_reason = "ttl expired"
+                # 到期只拒绝，不在此处改写原义务；终态迁移由 expire() 完成。
                 raise ResponseObligationError(
                     ResponseObligationErrorCode.EXPIRED
                 )
@@ -634,10 +701,8 @@ class ResponseObligationRegistry:
                 raise ResponseObligationError(
                     ResponseObligationErrorCode.CHANNEL_NOT_LIVE
                 )
-            record.state = ResponseObligationState.SETTLED
-            record.settled_at = now
-            record.terminal_reason = "delivered"
-            self._dispatches += 1
+            record.state = ResponseObligationState.DELIVERING
+            record.delivery_attempts += 1
             receipt = DeliveryReceipt(
                 delivery_id=record.delivery_id,
                 response_obligation_id=record.response_obligation_id,
@@ -650,15 +715,84 @@ class ResponseObligationRegistry:
                 request_id=record.request_id,
                 delivered_at=now,
             )
-        # 状态已原子迁移为 settled；锁外调用只写当前绑定 channel，重入的
-        # 重复 dispatch 会看到 settled 而失败，因此不产生第二次 waiter 完成。
-        channel.deliver(receipt)
-        return receipt
+            try:
+                deliver = channel.deliver
+                deliver(receipt)
+            except Exception:
+                self._mark_delivery_failed_locked(record, now)
+                raise ResponseObligationError(
+                    ResponseObligationErrorCode.DELIVERY_FAILED
+                ) from None
+            except BaseException:
+                self._mark_delivery_failed_locked(record, now)
+                raise
+            record.state = ResponseObligationState.SETTLED
+            record.settled_at = now
+            record.terminal_reason = "delivered"
+            self._dispatches += 1
+            self._release_active_identity_locked(record)
+            return receipt
 
     # -- internal ---------------------------------------------------------
 
+    def _channel_live_locked(self, channel_id: str) -> bool:
+        if channel_id not in self._channels or channel_id in self._closed_channels:
+            return False
+        obligation = self._channel_obligations.get(channel_id)
+        record = (
+            None if obligation is None else self._obligations.get(obligation)
+        )
+        return record is not None and record.state is ResponseObligationState.ACTIVE
+
+    def _release_active_identity_locked(self, record: _ObligationRecord) -> None:
+        key = _obligation_identity_key(record)
+        if self._active_identities.get(key) == record.response_obligation_id:
+            del self._active_identities[key]
+
+    @staticmethod
+    def _reject_unless_active_locked(record: _ObligationRecord) -> None:
+        state = record.state
+        if state is ResponseObligationState.ACTIVE:
+            return
+        if state is ResponseObligationState.DELIVERING:
+            code = ResponseObligationErrorCode.DELIVERING
+        elif state is ResponseObligationState.SETTLED:
+            code = ResponseObligationErrorCode.SETTLED
+        elif state is ResponseObligationState.FAILED:
+            code = ResponseObligationErrorCode.FAILED
+        elif state is ResponseObligationState.EXPIRED:
+            code = ResponseObligationErrorCode.EXPIRED
+        elif state is ResponseObligationState.REVOKED:
+            code = ResponseObligationErrorCode.REVOKED
+        else:  # pragma: no cover - 枚举穷尽，防御未来新增状态
+            code = ResponseObligationErrorCode.INTERNAL_ERROR
+        raise ResponseObligationError(code)
+
+    def _mark_delivery_failed_locked(
+        self, record: _ObligationRecord, now: float
+    ) -> None:
+        record.state = ResponseObligationState.FAILED
+        record.settled_at = now
+        record.terminal_reason = "delivery failed"
+        self._release_active_identity_locked(record)
+
     def _now_locked(self) -> float:
-        return _obligation_now(self._clock())
+        try:
+            raw = self._clock()
+        except ResponseObligationError:
+            raise
+        except Exception:
+            raise ResponseObligationError(
+                ResponseObligationErrorCode.CONFIGURATION_INVALID
+            ) from None
+        try:
+            return _obligation_now(raw)
+        except ResponseObligationError:
+            raise
+        except Exception:
+            raise ResponseObligationError(
+                ResponseObligationErrorCode.CONFIGURATION_INVALID
+            ) from None
 
     @staticmethod
     def _new_unique_id_locked(existing: Mapping[str, object]) -> str:

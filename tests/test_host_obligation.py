@@ -5,8 +5,12 @@
 - 创建与绑定 Run/generation/Event/request 身份及三个 opaque ID；
 - active / settled / expired / revoked 状态机与注入时钟；
 - dispatch 前原子校验，合法三元只完成绑定 waiter 一次；
+- 投递失败进入 FAILED、尝试次数与稳定错误码，失败后不可重试为成功；
+- 重入 clock/waiter 与 close/dispatch 串行化下不产生第二次写入；
 - 缺参/空值、非空错配、跨 Run/request/generation、并行流交换、已结清、
-  过期、撤销、重复 deliveryId、迟到回调与旧 generation 的 fail-closed；
+  失败、过期、撤销、重复 deliveryId、迟到回调与旧 generation 的 fail-closed；
+- hostile `str` 子类、适配器属性异常收敛为稳定错误码；
+- TTL 到期 dispatch 只拒绝不改写原义务，终态 liveness 与活跃身份唯一性；
 - 失败 dispatch 的计数断言：dispatch=0、错误流写入=0、原义务/新 Run 不变。
 
 测试只使用本地计数型 waiter/channel/clock 替身，不调用 OpenAMSM、Provider
@@ -77,6 +81,106 @@ class CountingChannel:
         self.writes += 1
         self.receipts.append(receipt)
         self.waiter.complete(receipt)
+
+
+class FailingChannel:
+    """``deliver`` 立即抛异常且不写 waiter 的 channel 替身。"""
+
+    def __init__(self, error: BaseException | None = None) -> None:
+        self.error = (
+            RuntimeError("adapter exploded: secret detail")
+            if error is None
+            else error
+        )
+        self.attempts = 0
+
+    def deliver(self, receipt: DeliveryReceipt) -> None:
+        self.attempts += 1
+        raise self.error
+
+
+class BlockingChannel:
+    """``deliver`` 阻塞到测试放行，用于验证 close/dispatch 串行化。"""
+
+    def __init__(self) -> None:
+        self.waiter = CountingWaiter()
+        self.entered = threading.Event()
+        self.release = threading.Event()
+        self.writes = 0
+        self.receipts: list[DeliveryReceipt] = []
+
+    def deliver(self, receipt: DeliveryReceipt) -> None:
+        self.entered.set()
+        if not self.release.wait(5):
+            raise RuntimeError("blocking channel was never released")
+        self.writes += 1
+        self.receipts.append(receipt)
+        self.waiter.complete(receipt)
+
+
+class ReentrantChannel(CountingChannel):
+    """写入后从 waiter 边界重入同一 registry 的 channel 替身。"""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.reenter: Any = None
+        self.reentry_error: ResponseObligationError | None = None
+
+    def deliver(self, receipt: DeliveryReceipt) -> None:
+        super().deliver(receipt)
+        if self.reenter is not None:
+            try:
+                self.reenter()
+            except ResponseObligationError as exc:
+                self.reentry_error = exc
+
+
+class ReentrantClock(CountingClock):
+    """第一次被调用时可重入 registry 的注入时钟替身。"""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.on_call: Any = None
+
+    def __call__(self) -> float:
+        value = super().__call__()
+        callback = self.on_call
+        if callback is not None:
+            self.on_call = None
+            callback()
+        return value
+
+
+class RaisingDeliverPropertyChannel:
+    """``deliver`` 访问即抛异常的适配器替身。"""
+
+    @property
+    def deliver(self) -> Any:
+        raise RuntimeError("adapter property exploded")
+
+
+class NonCallableDeliverChannel:
+    """``deliver`` 不是 callable 的适配器替身。"""
+
+    @property
+    def deliver(self) -> Any:
+        return 42
+
+
+class UnhashableStr(str):
+    __hash__ = None  # type: ignore[assignment]
+
+
+class HashRaisesStr(str):
+    def __hash__(self) -> int:
+        raise RuntimeError("hostile hash executed")
+
+
+class EqLiesStr(str):
+    def __eq__(self, other: object) -> bool:
+        return True
+
+    __hash__ = str.__hash__
 
 
 class ObligationTestBase(unittest.TestCase):
@@ -166,7 +270,9 @@ class CreationBindingTests(ObligationTestBase):
             {
                 "obligations": 1,
                 "active": 1,
+                "delivering": 0,
                 "settled": 0,
+                "failed": 0,
                 "expired": 0,
                 "revoked": 0,
                 "channels": 1,
@@ -564,25 +670,40 @@ class RejectionTests(ObligationTestBase):
 
 
 class TerminalStateTests(ObligationTestBase):
-    def test_expired_obligation_rejects_and_records_expired_state(self) -> None:
+    def test_expired_obligation_rejects_without_mutating_state(self) -> None:
         binding = self.create(ttl_seconds=10.0)
+        before = self.registry.get(binding.response_obligation_id)
+        assert before is not None
         self.clock.advance(10.0)
 
         self.assert_code(
             ResponseObligationErrorCode.EXPIRED, lambda: self.dispatch(binding)
         )
 
-        expired = self.registry.get(binding.response_obligation_id)
-        assert expired is not None
-        self.assertIs(expired.state, ResponseObligationState.EXPIRED)
-        self.assertEqual(expired.terminal_reason, "ttl expired")
-        self.assertIsNone(expired.settled_at)
+        after = self.registry.get(binding.response_obligation_id)
+        self.assertEqual(after, before)
+        assert after is not None
+        self.assertIs(after.state, ResponseObligationState.ACTIVE)
+        self.assertIsNone(after.terminal_reason)
+        self.assertIsNone(after.settled_at)
+        self.assertEqual(after.delivery_attempts, 0)
         self.assertEqual(self.channel_a.writes, 0)
         self.assertEqual(self.channel_a.waiter.completions, 0)
         self.assertEqual(self.registry.dispatch_count, 0)
         self.assert_code(
             ResponseObligationErrorCode.EXPIRED, lambda: self.dispatch(binding)
         )
+        self.assertEqual(self.registry.get(binding.response_obligation_id), before)
+
+        # 终态 EXPIRED 只由显式 expire() sweep 迁移，而不是被拒绝的 dispatch。
+        self.assertEqual(self.registry.expire(), 1)
+        expired = self.registry.get(binding.response_obligation_id)
+        assert expired is not None
+        self.assertIs(expired.state, ResponseObligationState.EXPIRED)
+        self.assertEqual(expired.terminal_reason, "ttl expired")
+        self.assertEqual(self.registry.dispatch_count, 0)
+        self.assertFalse(self.registry.channel_live(binding.response_channel_id))
+        self.assertEqual(self.registry.stats()["liveChannels"], 0)
 
     def test_expire_sweeps_only_active_expired_obligations(self) -> None:
         expiring = self.create(ttl_seconds=5.0)
@@ -839,3 +960,392 @@ class ConcurrencyTests(ObligationTestBase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DeliveryFailureTests(ObligationTestBase):
+    def test_raising_waiter_marks_failed_not_delivered(self) -> None:
+        channel = FailingChannel()
+        binding = self.create(channel=channel)
+
+        error = self.assert_code(
+            ResponseObligationErrorCode.DELIVERY_FAILED,
+            lambda: self.dispatch(binding),
+        )
+        self.assertNotIsInstance(error, RuntimeError)
+        self.assertNotIn("secret", str(error))
+        self.assertEqual(str(error), error.safe_message)
+
+        failed = self.registry.get(binding.response_obligation_id)
+        assert failed is not None
+        self.assertIs(failed.state, ResponseObligationState.FAILED)
+        self.assertFalse(failed.active)
+        self.assertEqual(failed.terminal_reason, "delivery failed")
+        self.assertEqual(failed.settled_at, CLOCK_START)
+        self.assertEqual(failed.delivery_attempts, 1)
+        self.assertEqual(channel.attempts, 1)
+        self.assertEqual(self.registry.dispatch_count, 0)
+        stats = self.registry.stats()
+        self.assertEqual(stats["failed"], 1)
+        self.assertEqual(stats["settled"], 0)
+        self.assertEqual(stats["dispatches"], 0)
+        self.assertEqual(stats["delivering"], 0)
+        self.assertFalse(self.registry.channel_live(binding.response_channel_id))
+        self.assertEqual(stats["liveChannels"], 0)
+
+    def test_failed_delivery_retry_is_rejected_without_second_write(self) -> None:
+        channel = FailingChannel()
+        binding = self.create(channel=channel)
+        self.assert_code(
+            ResponseObligationErrorCode.DELIVERY_FAILED,
+            lambda: self.dispatch(binding),
+        )
+        failed_before = self.registry.get(binding.response_obligation_id)
+        assert failed_before is not None
+
+        self.assert_code(
+            ResponseObligationErrorCode.FAILED, lambda: self.dispatch(binding)
+        )
+
+        self.assertEqual(
+            self.registry.get(binding.response_obligation_id), failed_before
+        )
+        self.assertEqual(channel.attempts, 1)
+        self.assertEqual(self.registry.dispatch_count, 0)
+        self.assertEqual(self.clock.calls, 2)
+        self.assertIs(
+            failed_before.state, ResponseObligationState.FAILED
+        )
+
+    def test_failure_on_one_obligation_does_not_affect_another(self) -> None:
+        failing_channel = FailingChannel()
+        failing = self.create(channel=failing_channel)
+        healthy = self.create(
+            channel=self.channel_b, event_id="event-b", ingress_id="ingress-b"
+        )
+        healthy_before = self.registry.get(healthy.response_obligation_id)
+        assert healthy_before is not None
+
+        self.assert_code(
+            ResponseObligationErrorCode.DELIVERY_FAILED,
+            lambda: self.dispatch(failing),
+        )
+
+        self.assertEqual(
+            self.registry.get(healthy.response_obligation_id), healthy_before
+        )
+        self.assertEqual(self.channel_b.writes, 0)
+        self.assertEqual(self.registry.dispatch_count, 0)
+        receipt = self.dispatch(healthy)
+        self.assertIsInstance(receipt, DeliveryReceipt)
+        self.assertEqual(self.channel_b.writes, 1)
+        self.assertEqual(self.registry.dispatch_count, 1)
+
+
+class ReentrancyTests(ObligationTestBase):
+    def test_reentrant_clock_cannot_double_deliver(self) -> None:
+        clock = ReentrantClock()
+        registry = ResponseObligationRegistry(
+            clock=clock, default_ttl_seconds=DEFAULT_TTL
+        )
+        channel = CountingChannel()
+        binding = registry.create(
+            run_id="run-a",
+            generation=1,
+            event_id="event-a",
+            ingress_id="ingress-a",
+            event_type="test.event",
+            request_id="request-a",
+            channel=channel,
+        )
+        inner_receipts: list[DeliveryReceipt] = []
+
+        def reenter() -> None:
+            inner_receipts.append(
+                registry.dispatch(
+                    delivery_id=binding.delivery_id,
+                    response_obligation_id=binding.response_obligation_id,
+                    response_channel_id=binding.response_channel_id,
+                )
+            )
+
+        clock.on_call = reenter
+        self.assert_code(
+            ResponseObligationErrorCode.SETTLED,
+            lambda: registry.dispatch(
+                delivery_id=binding.delivery_id,
+                response_obligation_id=binding.response_obligation_id,
+                response_channel_id=binding.response_channel_id,
+            ),
+        )
+
+        self.assertEqual(len(inner_receipts), 1)
+        self.assertEqual(channel.writes, 1)
+        self.assertEqual(channel.waiter.completions, 1)
+        self.assertEqual(registry.dispatch_count, 1)
+        self.assertEqual(clock.calls, 3)
+        settled = registry.get(binding.response_obligation_id)
+        assert settled is not None
+        self.assertIs(settled.state, ResponseObligationState.SETTLED)
+        self.assertEqual(settled.delivery_attempts, 1)
+
+    def test_reentrant_waiter_cannot_double_deliver(self) -> None:
+        channel = ReentrantChannel()
+        binding = self.create(channel=channel)
+
+        def reenter() -> None:
+            self.dispatch(binding)
+
+        channel.reenter = reenter
+        receipt = self.dispatch(binding)
+
+        self.assertIsInstance(receipt, DeliveryReceipt)
+        self.assertEqual(channel.writes, 1)
+        self.assertEqual(channel.waiter.completions, 1)
+        self.assertEqual(self.registry.dispatch_count, 1)
+        self.assertIsNotNone(channel.reentry_error)
+        assert channel.reentry_error is not None
+        self.assertEqual(
+            channel.reentry_error.code, ResponseObligationErrorCode.DELIVERING
+        )
+        settled = self.registry.get(binding.response_obligation_id)
+        assert settled is not None
+        self.assertIs(settled.state, ResponseObligationState.SETTLED)
+        self.assertEqual(settled.delivery_attempts, 1)
+
+
+class CloseDispatchRaceTests(ObligationTestBase):
+    def test_close_waits_for_inflight_delivery_and_reports_not_live(self) -> None:
+        channel = BlockingChannel()
+        binding = self.create(channel=channel)
+        dispatch_receipts: list[DeliveryReceipt] = []
+        dispatch_errors: list[BaseException] = []
+        close_observations: list[tuple[bool, int]] = []
+        close_returned = threading.Event()
+
+        def dispatch_worker() -> None:
+            try:
+                dispatch_receipts.append(self.dispatch(binding))
+            except BaseException as exc:  # noqa: BLE001 - 测试收集并发异常
+                dispatch_errors.append(exc)
+
+        def close_worker() -> None:
+            live = self.registry.close_channel(binding.response_channel_id)
+            close_observations.append((live, channel.writes))
+            close_returned.set()
+
+        dispatch_thread = threading.Thread(target=dispatch_worker)
+        close_thread = threading.Thread(target=close_worker)
+        dispatch_thread.start()
+        self.assertTrue(channel.entered.wait(5))
+        close_thread.start()
+        self.assertFalse(close_returned.wait(0.1))
+        channel.release.set()
+        dispatch_thread.join(timeout=5)
+        close_thread.join(timeout=5)
+        self.assertFalse(dispatch_thread.is_alive())
+        self.assertFalse(close_thread.is_alive())
+
+        self.assertEqual(dispatch_errors, [])
+        self.assertEqual(len(dispatch_receipts), 1)
+        # close 在投递完成后才返回，且此时义务已 SETTLED，不再报告 live。
+        self.assertEqual(close_observations, [(False, 1)])
+        self.assertEqual(channel.writes, 1)
+        self.assertEqual(channel.waiter.completions, 1)
+        self.assertEqual(self.registry.dispatch_count, 1)
+        settled = self.registry.get(binding.response_obligation_id)
+        assert settled is not None
+        self.assertIs(settled.state, ResponseObligationState.SETTLED)
+        self.assertFalse(self.registry.channel_live(binding.response_channel_id))
+        self.assertEqual(self.registry.stats()["liveChannels"], 0)
+
+
+class HostileIdentityTests(ObligationTestBase):
+    def test_str_subclasses_are_rejected_without_type_errors(self) -> None:
+        binding = self.create()
+        before = self.registry.get(binding.response_obligation_id)
+        assert before is not None
+        hostile = (UnhashableStr("run-z"), HashRaisesStr("run-z"), EqLiesStr("run-z"))
+
+        for value in hostile:
+            for field in ("run_id", "event_id", "ingress_id", "event_type"):
+                with self.subTest(field=field, hostile=type(value).__name__):
+                    self.assert_code(
+                        ResponseObligationErrorCode.IDENTITY_INVALID,
+                        lambda v=value, f=field: self.create(
+                            channel=CountingChannel(), **{f: v}
+                        ),
+                    )
+            with self.subTest(hostile=type(value).__name__, field="delivery_id"):
+                self.assert_code(
+                    ResponseObligationErrorCode.IDENTITY_INVALID,
+                    lambda v=value: self.create(
+                        channel=CountingChannel(), delivery_id=v
+                    ),
+                )
+            with self.subTest(hostile=type(value).__name__, field="generation"):
+                self.assert_code(
+                    ResponseObligationErrorCode.IDENTITY_INVALID,
+                    lambda v=value: self.create(
+                        channel=CountingChannel(), generation=v
+                    ),
+                )
+
+        base = {
+            "delivery_id": binding.delivery_id,
+            "response_obligation_id": binding.response_obligation_id,
+            "response_channel_id": binding.response_channel_id,
+        }
+        for field in base:
+            for value in hostile:
+                with self.subTest(field=field, hostile=type(value).__name__):
+                    arguments = dict(base)
+                    arguments[field] = value
+                    self.assert_code(
+                        ResponseObligationErrorCode.IDENTITY_INVALID,
+                        lambda a=arguments: self.registry.dispatch(**a),
+                    )
+
+        self.assertEqual(
+            self.registry.get(binding.response_obligation_id), before
+        )
+        self.assertIs(before.state, ResponseObligationState.ACTIVE)
+        self.assertEqual(self.channel_a.writes, 0)
+        self.assertEqual(self.channel_a.waiter.completions, 0)
+        self.assertEqual(self.registry.dispatch_count, 0)
+        self.assertEqual(self.clock.calls, 1)
+
+    def test_hostile_ids_are_rejected_by_read_views(self) -> None:
+        binding = self.create()
+        self.assert_code(
+            ResponseObligationErrorCode.IDENTITY_INVALID,
+            lambda: self.registry.get(
+                UnhashableStr(binding.response_obligation_id)
+            ),
+        )
+        self.assert_code(
+            ResponseObligationErrorCode.IDENTITY_INVALID,
+            lambda: self.registry.channel_live(
+                HashRaisesStr(binding.response_channel_id)
+            ),
+        )
+        self.assert_code(
+            ResponseObligationErrorCode.IDENTITY_INVALID,
+            lambda: self.registry.revoke(EqLiesStr(binding.response_obligation_id)),
+        )
+
+
+class ChannelAdapterTests(ObligationTestBase):
+    def test_raising_deliver_property_fails_closed_at_create(self) -> None:
+        self.assert_code(
+            ResponseObligationErrorCode.CHANNEL_INVALID,
+            lambda: self.create(channel=RaisingDeliverPropertyChannel()),
+        )
+        self.assertEqual(self.registry.stats()["obligations"], 0)
+        self.assertEqual(self.registry.stats()["channels"], 0)
+        self.assertEqual(self.registry.dispatch_count, 0)
+        self.assertEqual(self.clock.calls, 0)
+
+    def test_non_callable_deliver_is_rejected_at_create(self) -> None:
+        self.assert_code(
+            ResponseObligationErrorCode.IDENTITY_INVALID,
+            lambda: self.create(channel=NonCallableDeliverChannel()),
+        )
+        self.assertEqual(self.registry.stats()["obligations"], 0)
+        self.assertEqual(self.clock.calls, 0)
+
+
+class TerminalLivenessTests(ObligationTestBase):
+    def test_terminal_or_closed_obligations_are_not_live_channels(self) -> None:
+        settled = self.create()
+        self.assertTrue(self.registry.channel_live(settled.response_channel_id))
+        self.dispatch(settled)
+        self.assertFalse(self.registry.channel_live(settled.response_channel_id))
+        self.assertEqual(self.registry.stats()["liveChannels"], 0)
+
+        revoked = self.create(channel=self.channel_b, event_id="event-b")
+        self.assertEqual(self.registry.stats()["liveChannels"], 1)
+        self.registry.revoke(revoked.response_obligation_id)
+        self.assertFalse(self.registry.channel_live(revoked.response_channel_id))
+        self.assertEqual(self.registry.stats()["liveChannels"], 0)
+
+        expired_channel = CountingChannel()
+        expired = self.create(
+            channel=expired_channel, event_id="event-c", ttl_seconds=5.0
+        )
+        self.clock.advance(10.0)
+        self.assertEqual(self.registry.expire(), 1)
+        self.assertFalse(self.registry.channel_live(expired.response_channel_id))
+        self.assertEqual(self.registry.stats()["liveChannels"], 0)
+
+        closed = self.create(channel=CountingChannel(), event_id="event-d")
+        self.assertTrue(self.registry.channel_live(closed.response_channel_id))
+        self.assertTrue(self.registry.close_channel(closed.response_channel_id))
+        self.assertFalse(self.registry.channel_live(closed.response_channel_id))
+        self.assertEqual(self.registry.stats()["liveChannels"], 0)
+        self.assertIs(
+            self.registry.get(closed.response_obligation_id).state,  # type: ignore[union-attr]
+            ResponseObligationState.ACTIVE,
+        )
+
+
+class DuplicateActiveIdentityTests(ObligationTestBase):
+    def test_duplicate_active_identity_is_rejected_and_replaceable(self) -> None:
+        first = self.create()
+        first_before = self.registry.get(first.response_obligation_id)
+        assert first_before is not None
+
+        self.assert_code(
+            ResponseObligationErrorCode.OBLIGATION_ALREADY_ACTIVE,
+            lambda: self.create(channel=self.channel_b),
+        )
+
+        self.assertEqual(
+            self.registry.get(first.response_obligation_id), first_before
+        )
+        self.assertEqual(self.registry.stats()["obligations"], 1)
+        self.assertEqual(self.clock.calls, 1)
+        self.assertEqual(self.channel_b.writes, 0)
+        self.assertTrue(self.registry.channel_live(first.response_channel_id))
+
+        # request 是身份的一部分：不同 request 允许并存。
+        other = self.create(channel=self.channel_b, request_id="request-b")
+        self.assertIs(other.state, ResponseObligationState.ACTIVE)
+        self.assertEqual(self.registry.stats()["obligations"], 2)
+
+        # 原义务进入终态后，同一身份允许重新创建（替换）。
+        self.dispatch(first)
+        replacement_channel = CountingChannel()
+        replacement = self.create(channel=replacement_channel)
+        self.assertIs(replacement.state, ResponseObligationState.ACTIVE)
+        self.assertEqual(self.registry.stats()["obligations"], 3)
+        self.assert_code(
+            ResponseObligationErrorCode.OBLIGATION_ALREADY_ACTIVE,
+            lambda: self.create(channel=CountingChannel()),
+        )
+        self.assertEqual(replacement_channel.writes, 0)
+
+
+class RoleCollapseTests(ObligationTestBase):
+    def test_collapsed_identity_roles_are_rejected(self) -> None:
+        triples = (
+            ("same", "same", "same"),
+            ("same", "same", "channel-z"),
+            ("same", "obligation-z", "same"),
+            ("delivery-z", "same", "same"),
+        )
+        for delivery, obligation, channel in triples:
+            with self.subTest(delivery=delivery, obligation=obligation, channel=channel):
+                self.assert_code(
+                    ResponseObligationErrorCode.IDENTITY_INVALID,
+                    lambda d=delivery, o=obligation, c=channel: self.create(
+                        channel=CountingChannel(),
+                        delivery_id=d,
+                        response_obligation_id=o,
+                        response_channel_id=c,
+                    ),
+                )
+
+        self.assertEqual(self.registry.stats()["obligations"], 0)
+        self.assertEqual(self.registry.stats()["channels"], 0)
+        self.assertEqual(self.registry.dispatch_count, 0)
+        self.assertEqual(self.clock.calls, 0)
