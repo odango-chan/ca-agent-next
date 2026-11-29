@@ -10,4 +10,4 @@ dist/
 examples/echo/plugin/bin/
 
 # 测试门禁生成产物
-artifacts/
+/artifacts/
