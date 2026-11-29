@@ -214,6 +214,7 @@ class _InvocationState:
     released: bool = False
     release_reason: str | None = None
     completed_at: float | None = None
+    created_at: float = 0.0
 
 
 def _new_ref() -> str:
@@ -272,7 +273,9 @@ class ArtifactStore:
             self._require_open()
             state = self._invocations.get(invocation)
             if state is None:
-                state = _InvocationState(invocation, {})
+                state = _InvocationState(
+                    invocation, {}, created_at=self._clock()
+                )
                 self._invocations[invocation] = state
             if state.released:
                 raise ArtifactError(
@@ -642,7 +645,11 @@ class ArtifactStore:
                 if self._drop_entry_locked(ref):
                     removed += 1
             for invocation_id, state in list(self._invocations.items()):
-                terminal = state.released or state.completed_at is not None
+                terminal = (
+                    state.released
+                    or state.completed_at is not None
+                    or state.created_at + self._limits.ttl_seconds <= current
+                )
                 if terminal and not self._has_material_locked(invocation_id):
                     del self._invocations[invocation_id]
             return removed
@@ -707,7 +714,9 @@ class ArtifactStore:
             self._require_open()
             state = self._invocations.get(invocation)
             if state is None:
-                state = _InvocationState(invocation, {})
+                state = _InvocationState(
+                    invocation, {}, created_at=self._clock()
+                )
                 self._invocations[invocation] = state
             if state.released:
                 raise ArtifactError(

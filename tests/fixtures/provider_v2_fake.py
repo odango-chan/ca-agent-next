@@ -194,7 +194,7 @@ def _handle_invoke(request_id: str, params: dict[str, Any]) -> None:
                 },
             )
             return
-        if mode in {"slow_invoke", "ignore_cancel"} and binding.get("artifactSlots"):
+        if mode in {"slow_invoke", "ignore_cancel", "cancel_ack_then_hang"} and binding.get("artifactSlots"):
             event.wait(30)
             _respond(
                 request_id,
@@ -305,6 +305,10 @@ def _handle_cancel(request_id: str, params: dict[str, Any]) -> None:
     target = params.get("targetRequestId")
     if _CONFIG.get("mode") == "ignore_cancel":
         _trace("cancel", targetRequestId=target, status="IGNORED")
+        return
+    if _CONFIG.get("mode") == "cancel_ack_then_hang":
+        _trace("cancel", targetRequestId=target, status="CANCEL_REQUESTED")
+        _respond(request_id, True, result={"status": "CANCEL_REQUESTED"})
         return
     with _ACTIVE_LOCK:
         event = _ACTIVE.get(target)

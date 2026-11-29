@@ -411,6 +411,8 @@ class StdioProviderV2Driver(ProviderV2ToolsExtensionDriver):
         self._control_order: deque[str] = deque(maxlen=4096)
         self._control_requests: set[str] = set()
         self._control_futures: dict[str, Future[Any]] = {}
+        self._stale_order: deque[str] = deque(maxlen=4096)
+        self._stale_responses: set[str] = set()
         self._terminal_order: deque[str] = deque(maxlen=4096)
         self._terminal_set: set[str] = set()
         self._eof = False
@@ -751,8 +753,15 @@ class StdioProviderV2Driver(ProviderV2ToolsExtensionDriver):
                 disposition = "unsupported"
         if disposition == "cancelled":
             with self._lock:
-                self._active.pop(invocation_id, None)
-                self._remember_terminal_locked(invocation_id)
+                pending = self._pending.pop(target_request_id, None)
+                self._remember_abandoned_locked(target_request_id)
+            if pending is not None and not pending.future.done():
+                pending.future.set_exception(
+                    PluginError(
+                        PluginErrorCode.CALL_CANCELLED,
+                        "invocation was cancelled by the Host",
+                    )
+                )
             self._release_invocation(invocation_id, "cancelled")
         return CancelledOutcome(
             target_operation_id=invocation_id,
@@ -1402,7 +1411,12 @@ class StdioProviderV2Driver(ProviderV2ToolsExtensionDriver):
         if request_id in self._abandoned_requests:
             return
         if len(self._abandoned_order) == self._abandoned_order.maxlen:
-            self._abandoned_requests.discard(self._abandoned_order[0])
+            evicted = self._abandoned_order[0]
+            self._abandoned_requests.discard(evicted)
+            if len(self._stale_order) == self._stale_order.maxlen:
+                self._stale_responses.discard(self._stale_order[0])
+            self._stale_order.append(evicted)
+            self._stale_responses.add(evicted)
         self._abandoned_order.append(request_id)
         self._abandoned_requests.add(request_id)
 
@@ -1544,6 +1558,9 @@ class StdioProviderV2Driver(ProviderV2ToolsExtensionDriver):
             )
             return
         with self._lock:
+            if request_id in self._stale_responses:
+                self._stale_responses.discard(request_id)
+                return
             control_future = self._control_futures.pop(request_id, None)
             is_control = (
                 control_future is not None
@@ -1720,8 +1737,19 @@ class StdioProviderV2Driver(ProviderV2ToolsExtensionDriver):
             self._abandoned_order.clear()
             self._control_requests.clear()
             self._control_order.clear()
+            control_futures = list(self._control_futures.values())
             self._control_futures.clear()
+            self._stale_responses.clear()
+            self._stale_order.clear()
             self._state = "STOPPED"
+        for future in control_futures:
+            if not future.done():
+                future.set_exception(
+                    PluginError(
+                        PluginErrorCode.PROVIDER_SHUTTING_DOWN,
+                        "provider driver is shutting down",
+                    )
+                )
         for item in pending:
             if not item.future.done():
                 item.future.set_exception(

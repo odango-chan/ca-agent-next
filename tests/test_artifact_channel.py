@@ -453,6 +453,18 @@ class ArtifactStoreFailureTests(_StoreTestCase):
         again_b.finish()
         self.assertEqual(len(store.commit_outputs("inv-1")), 2)
 
+    def test_expire_prunes_idle_empty_invocation_state(self) -> None:
+        clock = [1000.0]
+        store = ArtifactStore(
+            self._tmp,
+            limits=ArtifactLimits(ttl_seconds=10),
+            clock=lambda: clock[0],
+        )
+        self.addCleanup(store.close)
+        store.create_invocation("inv-idle")
+        store.expire(now=1011.0)
+        self.assertEqual(store.stats()["invocations"], 0)
+
     def test_expire_prunes_completed_empty_invocation_state(self) -> None:
         clock = [1000.0]
         store = ArtifactStore(
@@ -764,7 +776,7 @@ class ArtifactChannelTests(_StoreTestCase):
             time.sleep(0.5)
             try:
                 data = connection.recv(4096)
-            except (ConnectionResetError, socket.timeout):
+            except (ConnectionResetError, TimeoutError):
                 data = b""
         # 慢 body 必须在 deadline 前失败；允许 Host 直接关闭连接，也允许 400。
         if data:
@@ -1742,6 +1754,29 @@ class ProviderV2LifecycleTests(_ProviderTestCase):
         assert store is not None
         self.assertEqual(store.outputs_for("inv-1"), ())
         self.assertEqual(store.staged_for("inv-1"), ())
+
+    def test_cancel_ack_without_terminal_response_does_not_leak_pending(self) -> None:
+        driver, manager, trace, _ = self._make_driver(
+            mode="cancel_ack_then_hang", max_in_flight=1
+        )
+        store = driver.artifact_store
+        assert store is not None
+        store.create_invocation("inv-hang", output_slots={"decoded": JSON_MEDIA})
+        store.publish_input("inv-hang", "n1Message", NAS_MEDIA, b"abcd")
+        handle = manager.invoke_tool_async(
+            PROVIDER_ID, "test.codec.decode", {}, invocation_id="inv-hang"
+        )
+        self._wait_trace(trace, "invoke_start")
+        cancelled = manager.cancel_operation(
+            PROVIDER_ID, "inv-hang", reason="test", timeout=5
+        )
+        self.assertEqual(cancelled.disposition, "cancelled")
+        self.assertEqual(handle.wait(5).status, ToolStatus.CANCELLED)
+        self._wait_pending_zero(driver)
+        again = manager.invoke_tool(
+            PROVIDER_ID, "test.plain.read", {}, invocation_id="inv-after", timeout=5
+        )
+        self.assertEqual(again.status, ToolStatus.RESULT)
 
     def test_explicit_cancel_works_at_max_in_flight_one(self) -> None:
         driver, manager, trace, _ = self._make_driver(
