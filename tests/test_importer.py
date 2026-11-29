@@ -148,6 +148,95 @@ def _predicate_entry(
 VALID_REGISTRY = _registry(_transform_entry(), _predicate_entry())
 
 
+def _nested_flow_schema(depth: int) -> str:
+    """构造紧凑的 JSON/YAML flow 风格深层嵌套 Schema，避免缩进撑爆 1 MiB。"""
+    document = '{"type": "object"}'
+    for _ in range(depth):
+        document = '{"type": "object", "properties": {"n": ' + document + "}}"
+    return document + "\n"
+
+
+def _module_file(module: str) -> tuple[Path, bool] | None:
+    """把模块名解析为仓库内的源文件；返回 (path, is_package)。"""
+    base = Path(__file__).resolve().parents[1] / "src"
+    target = base.joinpath(*module.split("."))
+    module_file = target.with_suffix(".py")
+    if module_file.is_file():
+        return module_file, False
+    package_file = target / "__init__.py"
+    if package_file.is_file():
+        return package_file, True
+    return None
+
+
+class _RuntimeImportScanner(ast.NodeVisitor):
+    """只收集运行时 import；``if TYPE_CHECKING:`` 分支不是运行时依赖。"""
+
+    def __init__(self) -> None:
+        self.nodes: list[ast.Import | ast.ImportFrom] = []
+
+    def visit_If(self, node: ast.If) -> None:
+        if isinstance(node.test, ast.Name) and node.test.id == "TYPE_CHECKING":
+            return
+        self.generic_visit(node)
+
+    def visit_Import(self, node: ast.Import) -> None:
+        self.nodes.append(node)
+
+    def visit_ImportFrom(self, node: ast.ImportFrom) -> None:
+        self.nodes.append(node)
+
+
+def _local_import_closure(entry: str) -> tuple[set[str], set[str]]:
+    """静态遍历 ``ca_agent_next`` 依赖闭包，返回 (模块, import 目标)。
+
+    包含父包 ``__init__``：Python 在导入子模块时必然执行父包初始化。非
+    ``ca_agent_next`` 目标只记录不继续遍历。
+    """
+    resolved: set[str] = set()
+    imported: set[str] = set()
+    queue = [entry]
+    while queue:
+        module = queue.pop()
+        if module in resolved:
+            continue
+        resolved.add(module)
+        parts = module.split(".")
+        for index in range(1, len(parts)):
+            parent = ".".join(parts[:index])
+            if parent.startswith("ca_agent_next") and parent not in resolved:
+                queue.append(parent)
+        located = _module_file(module)
+        if located is None:
+            continue
+        path, is_package = located
+        tree = ast.parse(path.read_bytes())
+        scanner = _RuntimeImportScanner()
+        scanner.visit(tree)
+        for node in scanner.nodes:
+            targets: list[str] = []
+            if isinstance(node, ast.Import):
+                targets = [alias.name for alias in node.names]
+            elif isinstance(node, ast.ImportFrom):
+                if node.level == 0:
+                    base = node.module or ""
+                else:
+                    if is_package:
+                        base_parts = parts
+                    else:
+                        base_parts = parts[:-1]
+                    keep = len(base_parts) - (node.level - 1)
+                    base = ".".join(base_parts[:keep])
+                    if node.module:
+                        base = f"{base}.{node.module}" if base else node.module
+                targets = [base] if base else []
+            for target in targets:
+                imported.add(target)
+                if target.startswith("ca_agent_next"):
+                    queue.append(target)
+    return resolved, imported
+
+
 class _Package:
     """临时目录中的真实 Skill Package 构造 helper（不依赖仓库 fixture）。"""
 
@@ -402,6 +491,37 @@ class MinimalPackageTests(unittest.TestCase):
         )
         self.assertEqual(candidate.scripts, ())
 
+    def test_resource_entries_expose_byte_length_and_media_type(self) -> None:
+        package = _full_package(self)
+
+        candidate = package.import_package()
+        resources = {resource.path: resource for resource in candidate.resources}
+
+        guide = resources["references/guide.md"]
+        self.assertEqual(guide.byte_length, len("# Guide\n\nUse the normalize script.\n"))
+        self.assertEqual(guide.media_type, "text/markdown")
+        self.assertEqual(
+            resources["assets/logo.bin"].media_type, "application/octet-stream"
+        )
+        self.assertEqual(
+            resources["scripts/manifest.yaml"].media_type, "application/yaml"
+        )
+        self.assertEqual(
+            resources["scripts/normalize_qos.py"].media_type, "text/x-python"
+        )
+        self.assertEqual(
+            resources["schemas/normalize-input.schema.yaml"].media_type,
+            "application/yaml",
+        )
+
+    def test_compatibility_500_boundary_is_accepted(self) -> None:
+        package = _Package(self)
+        package.skill_md(extra="compatibility: " + "c" * 500 + "\n")
+
+        candidate = package.import_package()
+
+        self.assertEqual(len(candidate.compatibility or ""), 500)
+
     def test_name_and_description_boundaries_are_accepted(self) -> None:
         long_name = "a" * 64
         package = _Package(self, directory_name=long_name)
@@ -588,6 +708,51 @@ class FrontMatterTests(unittest.TestCase):
         package.write("assurance/contract.yaml", "when: true\n")
         package.assert_rejected(SkillImportErrorCode.FRONT_MATTER_WHEN_UNSUPPORTED)
 
+    def test_optional_fields_explicit_null_are_rejected(self) -> None:
+        for field in ("license", "compatibility", "metadata", "allowed-tools"):
+            with self.subTest(field=field):
+                package = _Package(self)
+                package.skill_md(extra=f"{field}: null\n")
+                exception = package.assert_rejected(
+                    SkillImportErrorCode.FRONT_MATTER_FIELD_INVALID
+                )
+                self.assertEqual(exception.details["field"], field)
+
+    def test_non_json_front_matter_values_are_rejected(self) -> None:
+        cases = {
+            "binary-license": 'license: !!binary "aGVsbG8="\n',
+            "set-metadata": "metadata: !!set\n  ? owner\n  ? stage\n",
+            "numeric-metadata-key": "metadata:\n  1: value\n",
+            "date-license": "license: 2026-01-01\n",
+            "nested-binary": (
+                "metadata:\n  owner: !!binary \"aGVsbG8=\"\n"
+            ),
+        }
+        for label, extra in cases.items():
+            with self.subTest(label=label):
+                package = _Package(self)
+                package.skill_md(extra=extra)
+                package.assert_rejected(
+                    SkillImportErrorCode.FRONT_MATTER_FIELD_INVALID
+                )
+
+    def test_merge_key_in_front_matter_is_rejected(self) -> None:
+        package = _Package(self)
+        package.skill_md(
+            raw=(
+                "---\n"
+                "name: demo-skill\n"
+                "description: A demo.\n"
+                "base: &base\n"
+                "  owner: team\n"
+                "metadata:\n"
+                "  <<: *base\n"
+                "---\n"
+                "body\n"
+            )
+        )
+        package.assert_rejected(SkillImportErrorCode.YAML_MERGE_KEY_UNSUPPORTED)
+
     def test_optional_field_invalid_types(self) -> None:
         cases = {
             "license": "license: 42\n",
@@ -624,6 +789,12 @@ class AssuranceAndArtifactTests(unittest.TestCase):
         package.assert_rejected(
             SkillImportErrorCode.ASSURANCE_AUTHOR_SOURCE_UNSUPPORTED
         )
+
+    def test_root_contract_yaml_without_assurance_is_unknown(self) -> None:
+        package = _Package(self)
+        package.skill_md()
+        package.write("contract.yaml", "when: true\n")
+        package.assert_rejected(SkillImportErrorCode.PACKAGE_ENTRY_UNKNOWN)
 
     def test_artifact_api_matrix_is_rejected(self) -> None:
         v1alpha5 = "connectionagent.io/compiler-artifact/v1alpha5"
@@ -831,6 +1002,24 @@ class PathSafetyTests(unittest.TestCase):
                 )
 
 
+def test_nul_and_illegal_root_types_are_rejected(self) -> None:
+        roots: dict[str, object] = {
+            "nul": "\x00",
+            "nul-bytes": b"\x00",
+            "none": None,
+            "integer": 123,
+            "object": object(),
+        }
+        for label, root in roots.items():
+            with self.subTest(label=label):
+                with self.assertRaises(SkillImportError) as raised:
+                    SkillImporter.import_package(root)  # type: ignore[arg-type]
+                self.assertEqual(
+                    raised.exception.code,
+                    SkillImportErrorCode.PACKAGE_UNREADABLE,
+                )
+
+
 class SchemaTests(unittest.TestCase):
     """AC-004-01/02：schemas/ 的 YAML 1.2、Draft 2020-12 与离线 $ref。"""
 
@@ -891,6 +1080,61 @@ class SchemaTests(unittest.TestCase):
             },
         )
         package.assert_rejected(SkillImportErrorCode.SCHEMA_FILE_INVALID)
+
+    def test_cyclic_alias_is_rejected(self) -> None:
+        schema = """\
+$defs:
+  node: &node
+    type: object
+    properties:
+      child: *node
+type: object
+properties:
+  root: *node
+"""
+        package = _schema_package(self, {"schemas/cyclic.schema.yaml": schema})
+        with mock.patch.object(importer_module, "SkillImportCandidate") as candidate:
+            exception = package.assert_rejected(
+                SkillImportErrorCode.SCHEMA_FILE_INVALID
+            )
+        candidate.assert_not_called()
+        self.assertEqual(exception.details["location"], "schemas/cyclic.schema.yaml")
+
+    def test_deep_nested_schemas_are_rejected(self) -> None:
+        for depth in (200, 500, 900):
+            with self.subTest(depth=depth):
+                schema = _nested_flow_schema(depth)
+                self.assertLess(len(schema.encode("utf-8")), MAX_TEXT_BYTES)
+                package = _schema_package(
+                    self, {"schemas/deep.schema.yaml": schema}
+                )
+                package.assert_rejected(SkillImportErrorCode.SCHEMA_FILE_INVALID)
+
+    def test_non_json_yaml_values_are_rejected(self) -> None:
+        cases = {
+            "binary": 'default: !!binary "aGVsbG8="\n',
+            "set": "default: !!set\n  ? a\n  ? b\n",
+            "numeric-key": "1: value\ntype: object\n",
+            "date": "default: 2026-01-01\n",
+        }
+        for label, schema in cases.items():
+            with self.subTest(label=label):
+                package = _schema_package(
+                    self, {"schemas/non-json.schema.yaml": schema}
+                )
+                package.assert_rejected(SkillImportErrorCode.SCHEMA_FILE_INVALID)
+
+    def test_merge_key_in_schema_is_rejected(self) -> None:
+        schema = """\
+definitions: &definitions
+  type: object
+type: object
+properties:
+  payload:
+    <<: *definitions
+"""
+        package = _schema_package(self, {"schemas/merge.schema.yaml": schema})
+        package.assert_rejected(SkillImportErrorCode.YAML_MERGE_KEY_UNSUPPORTED)
 
     def test_local_ref_closure_is_accepted(self) -> None:
         schema = """\
@@ -1131,6 +1375,245 @@ properties:
         )
         package.assert_rejected(SkillImportErrorCode.SCRIPT_CONTRACT_INVALID)
 
+    def test_duplicate_top_level_entrypoint_is_rejected(self) -> None:
+        duplicated = """\
+def run(payload):
+    return payload
+
+def run(payload):
+    return payload
+"""
+        package = _registry_package(
+            self,
+            _registry(_transform_entry()),
+            extra_files={"scripts/normalize_qos.py": duplicated},
+        )
+        package.assert_rejected(SkillImportErrorCode.SCRIPT_CONTRACT_INVALID)
+
+    def test_empty_or_blank_script_id_is_rejected(self) -> None:
+        for label, script_id in {
+            "empty": '""',
+            "blank": '"   "',
+        }.items():
+            with self.subTest(label=label):
+                package = _registry_package(
+                    self, _registry(_transform_entry(script_id=script_id))
+                )
+                package.assert_rejected(
+                    SkillImportErrorCode.SCRIPT_REGISTRY_INVALID
+                )
+
+    def test_manifest_rejects_non_json_yaml_values(self) -> None:
+        cases = {
+            "set-scripts": "scripts: !!set\n  ? normalize\n",
+            "numeric-script-id": (
+                "scripts:\n"
+                "  1:\n"
+                "    file: scripts/normalize_qos.py\n"
+                "    entrypoint: run\n"
+                "    purpose: transform\n"
+                "    inputSchema: schemas/normalize-input.schema.yaml\n"
+                "    outputSchema: schemas/normalize-output.schema.yaml\n"
+            ),
+            "null-script-id": (
+                "scripts:\n"
+                "  null:\n"
+                "    file: scripts/normalize_qos.py\n"
+                "    entrypoint: run\n"
+                "    purpose: transform\n"
+                "    inputSchema: schemas/normalize-input.schema.yaml\n"
+                "    outputSchema: schemas/normalize-output.schema.yaml\n"
+            ),
+        }
+        for label, registry_text in cases.items():
+            with self.subTest(label=label):
+                package = _registry_package(self, registry_text)
+                package.assert_rejected(
+                    SkillImportErrorCode.SCRIPT_REGISTRY_INVALID
+                )
+
+    def test_merge_key_in_manifest_is_rejected(self) -> None:
+        registry_text = """\
+defaults: &defaults
+  purpose: transform
+scripts:
+  normalize-qos:
+    <<: *defaults
+    file: scripts/normalize_qos.py
+    entrypoint: run
+    inputSchema: schemas/normalize-input.schema.yaml
+    outputSchema: schemas/normalize-output.schema.yaml
+"""
+        package = _registry_package(self, registry_text)
+        package.assert_rejected(SkillImportErrorCode.YAML_MERGE_KEY_UNSUPPORTED)
+
+    def test_predicate_evidence_ref_is_supported(self) -> None:
+        schema = """\
+$defs:
+  evidence:
+    type: object
+    properties:
+      text:
+        type: object
+        properties:
+          refs:
+            type: array
+            items:
+              type: string
+type: object
+properties:
+  text:
+    type: string
+  evidence:
+    $ref: '#/$defs/evidence'
+required:
+  - text
+  - evidence
+"""
+        package = _registry_package(
+            self,
+            _registry(
+                _predicate_entry(input_schema="schemas/evidence-ref.schema.yaml")
+            ),
+            extra_files={"schemas/evidence-ref.schema.yaml": schema},
+        )
+
+        candidate = package.import_package()
+
+        self.assertEqual(
+            [entry.script_id for entry in candidate.scripts], ["qos-is-valid"]
+        )
+
+    def test_predicate_evidence_anchor_ref_is_supported(self) -> None:
+        schema = """\
+$defs:
+  evidence:
+    $anchor: evidence
+    type: object
+    properties:
+      text:
+        type: object
+        properties:
+          refs:
+            type: array
+            items:
+              type: string
+type: object
+properties:
+  text:
+    type: string
+  evidence:
+    $ref: '#evidence'
+"""
+        package = _registry_package(
+            self,
+            _registry(
+                _predicate_entry(input_schema="schemas/evidence-anchor.schema.yaml")
+            ),
+            extra_files={"schemas/evidence-anchor.schema.yaml": schema},
+        )
+
+        candidate = package.import_package()
+
+        self.assertEqual(
+            [entry.script_id for entry in candidate.scripts], ["qos-is-valid"]
+        )
+
+    def test_predicate_evidence_ref_to_non_object_is_rejected(self) -> None:
+        schema = """\
+$defs:
+  evidence:
+    type: string
+type: object
+properties:
+  text:
+    type: string
+  evidence:
+    $ref: '#/$defs/evidence'
+"""
+        package = _registry_package(
+            self,
+            _registry(
+                _predicate_entry(input_schema="schemas/evidence-ref.schema.yaml")
+            ),
+            extra_files={"schemas/evidence-ref.schema.yaml": schema},
+        )
+        package.assert_rejected(SkillImportErrorCode.SCRIPT_CONTRACT_INVALID)
+
+    def test_predicate_empty_evidence_schema_is_rejected(self) -> None:
+        schema = """\
+type: object
+properties:
+  text:
+    type: string
+  evidence: {}
+"""
+        package = _registry_package(
+            self,
+            _registry(
+                _predicate_entry(input_schema="schemas/evidence-empty.schema.yaml")
+            ),
+            extra_files={"schemas/evidence-empty.schema.yaml": schema},
+        )
+        package.assert_rejected(SkillImportErrorCode.SCRIPT_CONTRACT_INVALID)
+
+    def test_predicate_requires_business_parameter_besides_evidence(self) -> None:
+        schema = """\
+type: object
+properties:
+  evidence:
+    type: object
+    additionalProperties:
+      type: object
+      properties:
+        refs:
+          type: array
+          items:
+            type: string
+"""
+        package = _registry_package(
+            self,
+            _registry(
+                _predicate_entry(
+                    input_schema="schemas/evidence-only.schema.yaml"
+                )
+            ),
+            extra_files={"schemas/evidence-only.schema.yaml": schema},
+        )
+        package.assert_rejected(SkillImportErrorCode.SCRIPT_CONTRACT_INVALID)
+
+    def test_predicate_evidence_additional_properties_shape_is_supported(self) -> None:
+        schema = """\
+type: object
+properties:
+  text:
+    type: string
+  evidence:
+    type: object
+    additionalProperties:
+      type: object
+      properties:
+        refs:
+          type: array
+          items:
+            type: string
+"""
+        package = _registry_package(
+            self,
+            _registry(
+                _predicate_entry(
+                    input_schema="schemas/evidence-additional.schema.yaml"
+                )
+            ),
+            extra_files={"schemas/evidence-additional.schema.yaml": schema},
+        )
+
+        candidate = package.import_package()
+
+        self.assertEqual(
+            [entry.script_id for entry in candidate.scripts], ["qos-is-valid"]
+        )
+
     def test_shared_script_file_is_allowed_for_two_entries(self) -> None:
         shared = """\
 def run(payload):
@@ -1244,6 +1727,30 @@ class SnapshotReadTests(unittest.TestCase):
                     raised.exception.code, SkillImportErrorCode.RESOURCE_NOT_FOUND
                 )
 
+    def test_read_bytes_missing_and_invalid_paths(self) -> None:
+        snapshot = PackageSnapshot({"references/notes.md": b"hello"})
+        with self.assertRaises(SkillImportError) as raised:
+            snapshot.read_bytes("references/missing.md")
+        self.assertEqual(
+            raised.exception.code, SkillImportErrorCode.RESOURCE_NOT_FOUND
+        )
+        for path in ("/etc/passwd", "../notes.md", "references\\notes.md", ""):
+            with self.subTest(path=path):
+                with self.assertRaises(SkillImportError) as raised:
+                    snapshot.read_bytes(path)
+                self.assertEqual(
+                    raised.exception.code,
+                    SkillImportErrorCode.RESOURCE_PATH_INVALID,
+                )
+
+    def test_snapshot_attribute_assignment_is_rejected(self) -> None:
+        snapshot = PackageSnapshot({"references/notes.md": b"hello"})
+        with self.assertRaises(AttributeError):
+            snapshot._files = {}  # type: ignore[misc]
+        with self.assertRaises(AttributeError):
+            snapshot.new_attribute = "value"  # type: ignore[attr-defined]
+        self.assertEqual(snapshot.read_text("references/notes.md"), "hello")
+
     def test_snapshot_is_immutable_and_byte_exact(self) -> None:
         data = b"\x00\x01\x02\xfe"
         snapshot = PackageSnapshot({"assets/raw.bin": bytearray(data)})
@@ -1322,6 +1829,32 @@ class CompilerIsolationTests(unittest.TestCase):
         self.assertFalse(
             [name for name in imported if name.startswith("skillc")],
             imported,
+        )
+
+    def test_importer_dependency_closure_has_no_compiler_or_subprocess(self) -> None:
+        modules, imported = _local_import_closure("ca_agent_next.skills.importer")
+
+        self.assertIn("ca_agent_next.skills.importer", modules)
+        self.assertIn("ca_agent_next.plugins.manifest", modules)
+        self.assertFalse(
+            [name for name in imported if "compiler" in name.lower()],
+            sorted(imported),
+        )
+        self.assertFalse(
+            [
+                name
+                for name in imported
+                if name == "subprocess" or name.startswith("subprocess.")
+            ],
+            sorted(imported),
+        )
+        self.assertFalse(
+            [
+                module
+                for module in modules
+                if "compiler" in module.lower() or "skillc" in module.lower()
+            ],
+            sorted(modules),
         )
 
     def test_import_succeeds_with_raising_scripts(self) -> None:
