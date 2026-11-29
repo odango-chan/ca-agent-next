@@ -125,4 +125,6 @@
 
 ## Publication
 
-- PR #142 顶层评论（**新建**；未编辑/删除既有评论或 PR 正文）：待发布后回读。
+- PR #142 顶层评论（**新建**；未编辑/删除既有评论或 PR 正文）：`databaseId=7254990935`，URL <https://github.com/odango-chan/ca-agent-next/pull/142#issuecomment-7254990935>。
+- 该评论经 GraphQL `repository.pullRequest.comments(last:5)` 回读确认存在，正文首行为本轮评审标题；Round 1 评论 `7254837580` 保持原样。
+- Artifact 首次提交：`1a4a51a`（仅 `reviews/PR-142/round-2-cab53b0.md`）；本次回填评论 ID 后再次推送。
