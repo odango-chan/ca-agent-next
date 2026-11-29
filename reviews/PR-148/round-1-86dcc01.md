@@ -125,7 +125,7 @@
 
 ## 8. 评论与 Artifact 回填
 
-- **Top-level comment databaseId/URL:** 待本轮评审评论创建后通过 GraphQL 回读并追加（不编辑既有评论/PR 正文）。
-- **Artifact commit:** 见最终 push；最终答复给出 commit/blob SHA。
-
-<!-- COMMENT_IDS -->
+- **Top-level comment databaseId:** `7256721299`
+- **Top-level comment URL:** https://github.com/odango-chan/ca-agent-next/pull/148#issuecomment-7256721299
+- **读取方式：** `gh api graphql` 查询 `repository.pullRequest(148).comments`，按评论正文匹配回读；未编辑既有评论或 PR 正文。
+- **Artifact commit:** `9b379a804e1ba77d9c5ee3899b27e087a352a80d`（评审正文）；回填本评论 ID 的最终提交 SHA 由评审代理在最终答复给出。
