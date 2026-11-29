@@ -28,6 +28,7 @@ import threading
 import unittest
 from dataclasses import replace
 from pathlib import Path
+from types import MappingProxyType
 from unittest import mock
 
 import ca_agent_next.skills.resolver as resolver_module
@@ -1469,6 +1470,9 @@ class InputAndProviderHardeningTests(unittest.TestCase):
             "payload-dict-subclass": _event(
                 payload=self._DictSubclass({"text": "hello"})
             ),
+            "payload-mapping-proxy": _event(
+                payload=MappingProxyType({"text": "hello"})
+            ),
             "nested-dict-subclass": _event(
                 payload={"nested": self._DictSubclass({"text": "hello"})}
             ),
@@ -1623,6 +1627,9 @@ class InputAndProviderHardeningTests(unittest.TestCase):
             ),
             "payload-dict-subclass": replace(
                 valid, payload=self._DictSubclass({"text": "owner-result"})
+            ),
+            "payload-mapping-proxy": replace(
+                valid, payload=MappingProxyType({"text": "owner-result"})
             ),
         }
         for case_name, request in cases.items():

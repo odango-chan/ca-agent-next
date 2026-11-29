@@ -917,6 +917,48 @@ def _materialize_batch(candidates: object) -> tuple[SkillImportCandidate, ...]:
     return batch
 
 
+def _validate_snapshot_storage(
+    snapshot: PackageSnapshot,
+    *,
+    skill_id: str | None,
+) -> None:
+    """在任何生成/比较之前校验 snapshot 只含精确 ``str`` 键。
+
+    ``PackageSnapshot`` 正常构造时已把键规范化为内建 ``str``；但 frozen
+    对象仍可被 ``object.__setattr__`` 替换 ``_files``。Catalog 不能信任
+    这种替换，必须在复制/成员查找前拒绝非 ``MappingProxyType`` 容器或
+    非精确 ``str`` 键，避免恶意 ``__eq__``/``__iter__`` 泄漏。
+    """
+    try:
+        files = snapshot._files
+    except Exception as exc:  # noqa: BLE001 - 属性访问失败也必须是 CatalogError
+        _raise(
+            CatalogErrorCode.CANDIDATE_INVALID,
+            "candidate snapshot storage cannot be read",
+            details={"skillId": skill_id, "reason": _safe_type_name(exc)},
+        )
+    if type(files) is not MappingProxyType:
+        _raise(
+            CatalogErrorCode.CANDIDATE_INVALID,
+            "candidate snapshot storage must be an immutable mapping",
+            details={"skillId": skill_id, "reason": "snapshot-storage"},
+        )
+    try:
+        keys = list(files)
+    except Exception as exc:  # noqa: BLE001 - 迭代失败也必须是 CatalogError
+        _raise(
+            CatalogErrorCode.CANDIDATE_INVALID,
+            "candidate snapshot storage cannot be enumerated",
+            details={"skillId": skill_id, "reason": _safe_type_name(exc)},
+        )
+    if any(type(key) is not str for key in keys):
+        _raise(
+            CatalogErrorCode.CANDIDATE_INVALID,
+            "candidate snapshot keys must be exact strings",
+            details={"skillId": skill_id, "reason": "snapshot-key-type"},
+        )
+
+
 def _validate_batch(
     batch: tuple[SkillImportCandidate, ...],
 ) -> dict[str, SkillImportCandidate]:
@@ -924,15 +966,26 @@ def _validate_batch(
     validated: dict[str, SkillImportCandidate] = {}
     for candidate in batch:
         _check_candidate_identity(candidate)
+        snapshot = candidate.snapshot
+        if type(snapshot) is PackageSnapshot:
+            _validate_snapshot_storage(
+                snapshot,
+                skill_id=_safe_skill_id(candidate),
+            )
         # 先冻结实例字段副本，避免调用方在后续校验/驻留期间通过
         # object.__setattr__ 改写 Catalog 已持有的 candidate。
         try:
             frozen = _copy_for_residency(candidate)
-        except Exception as exc:  # noqa: BLE001 - dataclasses 的失败也归一化
+        except Exception as exc:  # noqa: BLE001 - 复制/存储失败统一归一化
             _raise(
                 CatalogErrorCode.CANDIDATE_INVALID,
                 "candidate cannot be copied for catalog residency",
                 details={"reason": _safe_type_name(exc)},
+            )
+        if type(frozen.snapshot) is PackageSnapshot:
+            _validate_snapshot_storage(
+                frozen.snapshot,
+                skill_id=_safe_skill_id(frozen),
             )
         _validate_candidate(frozen)
         skill_id = frozen.skill_id
