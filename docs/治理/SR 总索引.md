@@ -1,7 +1,7 @@
 # SR 总索引
 
 > 文档类型：软件需求索引  
-> 文档版本：0.3.102
+> 文档版本：0.3.103
 > 状态：31 项 SR：4 VERIFIED（SR-001/002/003/024 限定模块）、2 IMPLEMENTED（SR-015 设计移交 / SR-028 uv 主干实现）、25 DRAFT、0 IN_PROGRESS。PR #115 已合入受保护 main（最终受审 Head `041e21ac8a4c99b509b09c809c156ed528455899`，merge `574ca51122b49e48be20fadedca225b5fad3137c`）；原作者/源 PR 的 CLOSED/superseded 不等于独立 MERGED。AC-028-01～10 原始证据见 Issue #96，合并后的 main SHA 产品独立复验仍待执行，不能升级 VERIFIED/RELEASED。 CI 和后续 PR 的最新状态必须按 GitHub 实时查询。
 > 修订日期：2026-11-29\
 > 权威规则：[SR 管理规范](../规范/SR%20管理规范.md)  
@@ -154,7 +154,7 @@
 |---|---|---|---|---|
 | [SR-004](../SR/SR-004-已发布技能包导入.md) | 阶段 READY（本仓 Skill 链路） | AC-004-01/02/05/06A | SKILL.md-only 导入与旧作者源/旧包拒绝。03/04/06B 等 Compiler 与正式 Bundle。 | [#68](https://github.com/odango-chan/ca-agent-next/issues/68#issuecomment-7209411777) |
 | [SR-005](../SR/SR-005-技能目录与条件程序消费.md) | 模块 PASS（PR #135 MERGED） | AC-005-01/03/04/06 | 不可变 Catalog、原子激活、generation 与直注 candidate 拒绝已合入 main（受审 Head `a86222b`、merge `938e866`；36/36、gate 551/551；Round 3 独立评审 0 P0/0 P1/2 P2）。02/05 与 Schema-only 等正式 1.6.0 CheckedExpr/DescriptorSet 仍 BLOCKED；整项 DRAFT。 | [#69](https://github.com/odango-chan/ca-agent-next/issues/69#issuecomment-7209428208)；[PR #135](https://github.com/odango-chan/ca-agent-next/pull/135) |
-| [SR-006](../SR/SR-006-技能解析器与续跑选择.md) | 阶段 READY（本仓 Skill 链路） | AC-006-01～04/06/07 | 以本地 fixture 检查选择与精确续跑，接入 A 批 SR-005 generation。05 的正式 typed-input 互操作另验。 | [#70](https://github.com/odango-chan/ca-agent-next/issues/70#issuecomment-7209449444) |
+| [SR-006](../SR/SR-006-技能解析器与续跑选择.md) | 模块 PASS（PR #139 MERGED） | AC-006-01～04/06/07 | Skill-first 选择、Schema 先于 when、when 三值、精确集合消歧与 continuation 原 Run 恢复已合入 main（受审 Head `5a45a68`、merge `f2fd853`；resolver 43/43、gate 601/601；Round 1 独立评审 0 P0/0 P1/3 P2）。AC-006-05 正式 typed-input/CEL/DescriptorSet 与 Host Runtime 接入仍 BLOCKED；整项 DRAFT。 | [#70](https://github.com/odango-chan/ca-agent-next/issues/70#issuecomment-7209449444)；[PR #139](https://github.com/odango-chan/ca-agent-next/pull/139) |
 | [SR-008](../SR/SR-008-Echo%20垂直端到端示例.md) | 限定设计已认可，等待直接依赖 | AC-008-01/04（SKILL.md-only） | 已获限定设计认可。接入 A 批真实 Importer、Catalog、Resolver 后验证 Fake Model、文本 Delivery、重放与越权拒绝；02/03/05 等 Echo Interface、Bundle 和组合环境。 | [#72](https://github.com/odango-chan/ca-agent-next/issues/72#issuecomment-7210341882) |
 | [SR-009](../SR/SR-009-OpenAMSM%20SBI%20事件插件与二进制产物交接.md) | #116 旧快照限定批准；本版增量待复评 | AC-009-01/02/03/05/06 已批准子集 + AC-009-04 Event mapping/Schema/test-double；新增 Ext1/Host 三元验证 NOT_RUN，生产 T0 classifier BLOCKED | ca-openamsm-plugin Issue #2 / PR #3 实施候选 OPEN，模块 CI #46141123128（新 Head `4232b20`，Ubuntu/Windows SUCCESS）；#117 源 PR 仍不满足复评门槛，不能覆盖 #115；SR-011 管系统联调，Next AC/OM/E2E 未验收 | [#116](https://github.com/odango-chan/ca-agent-next/issues/116)；[PR #117](https://github.com/odango-chan/ca-agent-next/pull/117)；[Plugin PR #3](https://github.com/odango-chan/ca-openamsm-plugin/pull/3) |
 | [SR-010](../SR/SR-010-OpenAMSM%20工具插件与按需编解码集成.md) | AC-010-01～05 模块 PASS（复核整改完成） | AC-010-01～05 | PR #126 MERGED（受审 Head `bfc4972`、merge `f23c7e7`）；PR #131 MERGED（受审 Head `20b4b09`、merge `131290b`，4 轮独立复核最终 APPROVE_FOR_READY，0 P0/0 P1）；104 项 `test_artifact_channel.py` 与 gate 391/391 PASS；AC-010-06a/06b/07/08/09/10 与正式 Provider 2.0.0 互操作仍 NOT_RUN/BLOCKED，整项 DRAFT。 | [#94](https://github.com/odango-chan/ca-agent-next/issues/94)；[PR #126](https://github.com/odango-chan/ca-agent-next/pull/126)；[PR #131](https://github.com/odango-chan/ca-agent-next/pull/131) |
@@ -364,3 +364,4 @@
 | 2026-11-29 | 0.3.100 | DeepSeek Harness / deepseek-v4.1-flash-1017 | §2.1、§2.4、修订记录 | 登记 PR #131 MERGED 与 4 轮复核最终 APPROVE：SR-010 AC-010-01～05 恢复模块 PASS（104/391），整项仍 DRAFT；并更正 0.3.99 行章节指针为 §2.1 | 完成复核整改闭环，不把模块 PASS 提升为整项 VERIFIED | Issue #94；SR-010；PR #126/#130/#131 |
 | 2026-11-29 | 0.3.101 | DeepSeek Harness / deepseek-v4.1-flash-1017 | §2.1、修订记录 | 登记 PR #133 MERGED 与 5 轮复核：SR-004 无 Assurance Importer 模块 AC-004-01/02/05/06A PASS（124/515），整项仍 DRAFT | 区分模块实施与整项验收，03/04/06B 保持 BLOCKED | Issue #93；SR-004；PR #133 |
 | 2026-11-29 | 0.3.102 | DeepSeek Harness（lead） | §2 阶段专项 | 回填 SR-005 PR #135 合并、模块 AC 证据与整项 DRAFT 边界 | 同步已合入 main 的模块实施，不提升整项状态 | Issue #93/#136；PR #135；merge 938e866 |
+| 2026-11-29 | 0.3.103 | DeepSeek Harness（lead） | §2 阶段专项、修订记录 | 回填 SR-006 PR #139 合并、模块 AC 证据与 AC-006-05/Host 接入 BLOCKED 边界 | 同步已合入 main 的模块实施，不提升整项状态 | Issue #93/#136；PR #139；merge f2fd853 |
