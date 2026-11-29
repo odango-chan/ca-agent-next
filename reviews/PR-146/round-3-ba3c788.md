@@ -168,7 +168,10 @@
 
 ## 9. GitHub 记录
 
-- 本轮评论：**待发布后回读**（新 top-level comment，不编辑既有评论/正文）。
-- 前序评论：Round 1 `7256035590`、Round 2 `7256166520`（本轮只读，未编辑）。
-- Review branch：`review/pr146-r3`；Reviewed head：`ba3c7889d0e2cdb5c926f8e85d867eafca28ae5c`。
-- Artifact first-push commit：**待推送后回填**。
+- **Comment databaseId:** `7256327026`
+- **Comment URL:** https://github.com/odango-chan/ca-agent-next/pull/146#issuecomment-7256327026
+- **Posted at:** 2026-11-29T13:09:11Z（2026-11-29 21:09 Asia/Shanghai）
+- **Posting mode:** 新 top-level comment；未编辑 Round 1/2 评论（`7256035590`、`7256166520`）或 PR 正文。
+- **Artifact first-push commit:** `10203e9914325228fc42d1389d85675b123f107f`（评论链接指向该版本；本记录追加后另有 Artifact 提交）。
+- **Read-back:** GraphQL `repository.pullRequest.comments(last:2)` 返回 `databaseId=7256327026`、URL 与题头一致；Round 2 前序评论仍为 `7256166520`。
+- **Review branch:** `review/pr146-r3`；**Reviewed head:** `ba3c7889d0e2cdb5c926f8e85d867eafca28ae5c`。
