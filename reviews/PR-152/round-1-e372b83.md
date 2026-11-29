@@ -82,4 +82,6 @@
 ## 评论与 Artifact 回填
 
 - **Artifact：** `reviews/PR-152/round-1-e372b83.md`（本文件）。
-- **Top-level comment：** 待回读后追加 databaseId/URL。
+- **Artifact commit / branch：** `0bdca34a7055e4418f07c28d311f7b4d98dc2bb8`（`review/pr152-r1`）；本回填提交在其后。
+- **Top-level comment databaseId / URL：** `7258323112` / https://github.com/odango-chan/ca-agent-next/pull/152#issuecomment-7258323112
+- **Posted at：** 2026-11-29T15:44:02Z
