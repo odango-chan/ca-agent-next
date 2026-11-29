@@ -155,6 +155,7 @@ Gate stderr 出现 `TRUSTED_SHA_FAIL_CLOSED: ValueError: MERGE_GROUP_NOT_QUALIFI
 - 边界：AC-006-05 BLOCKED；整项 SR-006 仍 DRAFT；不声称系统 EX、Runtime 主循环或真实 Assurance/CEL 互操作。
 
 > 若项目将 `EventEnvelope`/Provider 构造视为**不可信跨信任域边界**（例如允许第三方 Plugin 直接构造），则 R1-01/R1-02 应升级为 P1，需在合并前改为精确类型并收敛异常；按当前仓库对 PR #138 的定级，本轮保持 P2。
+
 ## 发表记录（PR 评论）
 
 - **类型：** 新建 top-level comment（未编辑/删除既有评论，未修改 PR body）
