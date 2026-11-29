@@ -158,4 +158,4 @@ ca-openamsm-plugin PR #1 仍是未合并设计候选（Head `8fc1cd2d2530f2fe792
 | 2026-11-29 | 0.2.21 | DeepSeek Harness / deepseek-v4.1-flash-1017 | 文档头、AC-009-04、§5.1、修订记录 | 同步 F06 v0.3.15；不提升模块/生产状态 | 保持实施 SR 与最新设计版本一致 | Issue #103；PR #148；R2-01 |
 | 2026-11-29 | 0.2.22 | DeepSeek Harness / deepseek-v4.1-flash-1017 | 文档头、AC-009-04、§5.1、修订记录 | 同步 F06 v0.3.16；不提升模块/生产状态 | 保持实施 SR 与最新设计版本一致 | Issue #103；PR #148；R3-01 |
 | 2026-11-29 | 0.2.23 | DeepSeek Harness / deepseek-v4.1-flash-1017 | 文档头、AC-009-04、§5.1、修订记录 | 同步 F06 v0.3.17；不提升模块/生产状态 | 保持实施 SR 与最新设计版本一致 | Issue #103；PR #148；R4-01 |
-| 2026-11-29 | 0.2.24 | DeepSeek Harness / deepseek-v4.1-flash-1017 | 文档头、AC-009-04、§5.1、修订记录 | 同步 F06 v0.3.18；在 AC-009-05 补 closed-object Host 身份负例子项；不提升模块/生产状态 | 保持实施 SR 与最新设计版本一致 | Issue #103；PR #148；R5-03 |
+| 2026-11-29 | 0.2.24 | DeepSeek Harness / deepseek-v4.1-flash-1017 | 文档头、AC-009-04、AC-009-05、§5.1、修订记录 | 同步 F06 v0.3.18；在 AC-009-05 补 closed-object Host 身份负例子项；不提升模块/生产状态 | 保持实施 SR 与最新设计版本一致 | Issue #103；PR #148；R5-03 |
