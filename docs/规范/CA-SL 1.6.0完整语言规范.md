@@ -1,7 +1,7 @@
 # CA-SL 1.6.0 完整语言规范（中央设计稿）
 
 > 文档类型：CA-SL 作者语言规范（中央规范性设计稿）
-> 文档版本：0.2.11
+> 文档版本：0.2.12
 > 语言版本：CA-SL 1.6.0
 > languageTarget：connectionagent.io/v1.6.0（Next 中央设计已冻结；正式 ca-skills Schema / Golden / Release 尚未发布）
 > 状态：**DRAFT / REVIEW_REQUESTED**；CA-SL 1.6.0 唯一正式语言设计，languageTarget 已由 Next 中央冻结为 connectionagent.io/v1.6.0；正式作者 Schema / Golden / Release 尚未发布。Assurance 可选；有 Assurance Skill 时 `assurance/contract.yaml` 可声明顶层 `when`；`SKILL.md` Front Matter 不声明 when；无 Assurance Skill 不声明 when。
@@ -393,6 +393,17 @@ scripts:
 - event.type：Host 验证后的规范化 Event 类型字符串；
 - input：当前规范化 Event payload，静态类型来自本 Skill 的 requestSchema。
 
+### 9.1 Event metadata 对 Publisher 的最小冻结契约（G0-04）
+
+本版本对 `when` **唯一公开的 Event metadata 字段为 `event.type`**。这是 Skill 选择的静态类型视图，不是第二份 Plugin Event Envelope / Host ingress Schema；Plugin Event payload 和协议级 envelope 的权威仍归 F06/Plugin，不得由 ca-skills 另立协议契约。
+
+- `event` 是 `when` 表达式中只读、不可赋值的结构化对象；其 1.6.0 静态成员集仅含 `type`。不得向 CEL 暴露 `event.id`、`event.time`、`event.source`、Host Run ID 等未由中央规范批准的字段。
+- `event.type` 是 **required、非空 string、不可 null**；值来自经过 Plugin Event 验证和 Host 规范化后的类型身份。选择期不得再次猜测、拼接、大小写折叠、trim、别名转换或用业务 request 字段补造该值。具体 ingress 归一化算法与合法值域仍由相应正式 Plugin Event Schema/F06 定义。
+- 缺失、null、空字符串或非 string 的 `event.type` 不是有效选择输入，Host 必须在调用 `when` 前拒绝；不得把这类输入作为 `when=false` 然后回退到无 `when` 的 Skill。
+- `event` 上的未公开成员访问，必须在静态 CEL 类型检查中以 `CEL_INVALID` 拒绝；不能因实际 ingress envelope 带有其他字段便把它们自动加入静态类型环境。
+- `input` 与 `event` 分离：`input` 的类型只从当前 Skill 的已声明 requestSchema 获得，完整 SBI 及 N1/N2 bytes/Codec Result 不在 `when` 的类型环境中。选择期不得依赖未来执行期 Codec 的输出。
+- ca-skills Publisher 应随 1.6.0 发布机器可读的本段字段定义和正反向 Golden，至少验证：有效 `event.type`、缺失/空/null/类型错误、引用未知 Event 成员、仅 `event.type` 且无 requestSchema、含 `input` 时的 requestSchema 门禁。Publisher 不得从附属历史 Event metadata 推导 1.6.0 新字段。
+
 when 不得读取 Context、Tool Result、Observation、Evidence、环境变量、时钟或可变 Host 状态；不得调用 Tool、查询网络或产生副作用。
 
 1.6.0 CEL Profile（本设计冻结候选）：
@@ -525,6 +536,8 @@ Compiler 必须先安全解析 YAML，再建立统一 AST / SourcePath，随后�
 | Capability 零 / 多 Callable，Callable 多 Capability | 静态拒绝，不生成部分 Artifact |
 | Operation 引用 observation kind 或 Observation 引用 MUTATION | 静态拒绝 |
 | 仅 event.type 的 when，无 requestSchema | 可通过 CEL 静态检查 |
+| when 访问未公开的 event metadata（如 event.id） | CEL_INVALID，拒绝；不得从实际 Envelope 动态推导新字段 |
+| Host 收到缺失/null/空/非字符串 event.type | 选择前 fail-closed，不退回无 when 候选 |
 | when 引用 input 但无 requestSchema | CEL_INVALID |
 | `input.requestType` 为可选字段 | 无 `has` 守卫时 `CEL_INVALID`；先 `has(input.requestType)` 再访问时通过类型检查 |
 | 3GPP `input.requestType == 1` | CEL 类型不匹配，`CEL_INVALID`，拒绝 |
@@ -598,6 +611,7 @@ Host Context Schema-only Package 仍只经 `Contract.contexts` 引用，与 Open
 
 ## 修订记录
 
+| 2026-11-30 | 0.2.12 | ChatGPT GPT-6 | §9.1、§16 | 补齐 G0-04 Event metadata 发布前的最小机器契约和 Golden 门禁：仅 event.type、必要类型/非空/归一化边界与 fail-closed；不新增任何未批准 metadata | ca-skills #90 / Next #157 / G0 #153 |
 | 日期 | 版本 | 修订者/模型 | 章节 | 修改内容 | 原因 | 关联 |
 |---|---|---|---|---|---|---|
 | 2026-11-26 | 0.1.0 | GPT-6（ChatGPT） | 全文 | 建立 CA-SL 1.6.0 完整作者语言规范中央设计稿，定义 Capability-only、contexts、when、Request Schema、Procedure、PredicateSet、Wait、Evidence、Outcome、无兼容及 v1alpha5 全文逐项处置 | 版本基线与 SR-029 局部语法草案不足以替代完整语言规范，防止 Harness 从历史文件自行推断 | Issue #12/#40；IR-008；SR-029、SR-013、SR-027 |
