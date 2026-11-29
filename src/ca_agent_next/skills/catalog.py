@@ -162,7 +162,7 @@ def _check_relative_snapshot_path(
     ``..``。snapshot 只保存文件字节，不保存链接元数据，因此这里不需要也
     不能解析符号链接。
     """
-    if not isinstance(path, str) or path == "":
+    if type(path) is not str or path == "":
         _raise(
             CatalogErrorCode.CANDIDATE_INVALID,
             "candidate script path must be a non-empty string",
@@ -229,16 +229,20 @@ def _check_candidate_identity(candidate: object) -> None:
         )
     skill_id = _safe_skill_id(candidate)
     try:
-        actual_fields = set(vars(candidate))
+        actual_fields = list(vars(candidate))
     except TypeError:
         _raise(
             CatalogErrorCode.CANDIDATE_INVALID,
             "candidate has no inspectable instance field mapping",
             details={"reason": "candidate-fields"},
         )
-    unknown = actual_fields - _CANDIDATE_FIELD_NAMES
-    missing = _CANDIDATE_FIELD_NAMES - actual_fields
-    if unknown or missing:
+    string_fields = {name for name in actual_fields if type(name) is str}
+    non_string_types = sorted(
+        type(name).__name__ for name in actual_fields if type(name) is not str
+    )
+    unknown = string_fields - _CANDIDATE_FIELD_NAMES
+    missing = _CANDIDATE_FIELD_NAMES - string_fields
+    if non_string_types or unknown or missing:
         _raise(
             CatalogErrorCode.CANDIDATE_INVALID,
             "candidate instance fields do not match the supported dataclass fields",
@@ -246,6 +250,7 @@ def _check_candidate_identity(candidate: object) -> None:
                 "skillId": skill_id,
                 "unknown": sorted(unknown),
                 "missing": sorted(missing),
+                "nonStringFieldTypes": non_string_types,
             },
         )
 
@@ -511,7 +516,7 @@ def _validate_scripts(
     skill_id: str,
 ) -> None:
     scripts = candidate.scripts
-    if not isinstance(scripts, tuple):
+    if type(scripts) is not tuple:
         _raise(
             CatalogErrorCode.CANDIDATE_INVALID,
             "candidate scripts must be a tuple",
@@ -526,7 +531,7 @@ def _validate_scripts(
                 details={"skillId": skill_id, "reason": "script-entry-type"},
             )
         script_id = entry.script_id
-        if not isinstance(script_id, str) or script_id == "" or script_id != script_id.strip():
+        if type(script_id) is not str or script_id == "" or script_id != script_id.strip():
             _raise(
                 CatalogErrorCode.CANDIDATE_INVALID,
                 "candidate script ID must be a non-empty stable string",
@@ -544,13 +549,14 @@ def _validate_scripts(
                 "candidate contains duplicate script IDs",
                 details={"skillId": skill_id, "scriptId": script_id},
             )
-        if entry.purpose not in _SCRIPT_PURPOSES:
+        purpose = entry.purpose
+        if type(purpose) is not str or purpose not in _SCRIPT_PURPOSES:
             _raise(
                 CatalogErrorCode.CANDIDATE_INVALID,
                 "candidate script purpose must be transform or predicate",
                 details={"skillId": skill_id, "scriptId": script_id},
             )
-        if not isinstance(entry.entrypoint, str) or entry.entrypoint == "":
+        if type(entry.entrypoint) is not str or entry.entrypoint == "":
             _raise(
                 CatalogErrorCode.CANDIDATE_INVALID,
                 "candidate script entrypoint must be a non-empty string",
@@ -570,7 +576,7 @@ def _validate_scripts(
             required_prefix="schemas/",
             required_suffix=".schema.yaml",
         )
-        if entry.purpose == "transform":
+        if purpose == "transform":
             _check_relative_snapshot_path(
                 entry.output_schema,
                 field=f"scripts.{script_id}.outputSchema",
@@ -749,7 +755,7 @@ def _validate_resources(
     skill_id: str,
 ) -> None:
     resources = candidate.resources
-    if not isinstance(resources, tuple):
+    if type(resources) is not tuple:
         _raise(
             CatalogErrorCode.CANDIDATE_INVALID,
             "candidate resources must be a tuple",
@@ -833,8 +839,8 @@ def _validate_resources(
 
 def _validate_capabilities(candidate: SkillImportCandidate, *, skill_id: str) -> None:
     capabilities = candidate.exposed_system_capabilities
-    if not isinstance(capabilities, tuple) or not all(
-        isinstance(item, str) for item in capabilities
+    if type(capabilities) is not tuple or not all(
+        type(item) is str for item in capabilities
     ):
         _raise(
             CatalogErrorCode.CANDIDATE_INVALID,

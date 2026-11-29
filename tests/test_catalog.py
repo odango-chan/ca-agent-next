@@ -914,6 +914,73 @@ class DirectCandidateInjectionTests(unittest.TestCase):
                 self._assert_unchanged()
                 self.assertNotIn("yaml-forge", self.catalog.current)
 
+    def test_stateful_tuple_subclasses_are_rejected_before_iteration(self) -> None:
+        _, full, _ = _full_package(self, name="tuple-forge")
+
+        class _StatefulTuple(tuple):
+            iterations = 0
+
+            def __iter__(self):
+                type(self).iterations += 1
+                return super().__iter__()
+
+        cases = {
+            "scripts": replace(full, scripts=_StatefulTuple(full.scripts)),
+            "resources": replace(full, resources=_StatefulTuple(full.resources)),
+            "capabilities": replace(
+                full,
+                exposed_system_capabilities=_StatefulTuple(
+                    full.exposed_system_capabilities
+                ),
+            ),
+        }
+        for case_name, forged in cases.items():
+            with self.subTest(case=case_name):
+                _StatefulTuple.iterations = 0
+                _assert_catalog_error(
+                    self,
+                    CatalogErrorCode.CANDIDATE_INVALID,
+                    lambda candidate=forged: self.catalog.activate([candidate]),
+                )
+                self.assertEqual(_StatefulTuple.iterations, 0)
+                self._assert_unchanged()
+
+    def test_script_entry_string_fields_require_exact_builtin_types(self) -> None:
+        class _HostileEqStr(str):
+            def __eq__(self, other: object) -> bool:
+                return True
+
+            def __hash__(self) -> int:
+                return str.__hash__(self)
+
+        _, full, _ = _full_package(self, name="script-type-forge")
+        entry = full.scripts[0]
+        cases = {
+            "script-id": replace(full, scripts=(replace(entry, script_id=_HostileEqStr(entry.script_id)),)),
+            "file": replace(full, scripts=(replace(entry, file=_HostileEqStr("scripts/not-in-snapshot.py")),)),
+            "entrypoint": replace(full, scripts=(replace(entry, entrypoint=_HostileEqStr("other_entrypoint")),)),
+            "purpose": replace(full, scripts=(replace(entry, purpose=_HostileEqStr("predicate")),)),
+        }
+        for case_name, forged in cases.items():
+            with self.subTest(case=case_name):
+                _assert_catalog_error(
+                    self,
+                    CatalogErrorCode.CANDIDATE_INVALID,
+                    lambda candidate=forged: self.catalog.activate([candidate]),
+                )
+                self._assert_unchanged()
+
+    def test_non_string_instance_field_names_are_rejected_without_leak(self) -> None:
+        _, full, _ = _full_package(self, name="field-forge")
+        forged = replace(full)
+        forged.__dict__[1] = "unexpected"
+        _assert_catalog_error(
+            self,
+            CatalogErrorCode.CANDIDATE_INVALID,
+            lambda: self.catalog.activate([forged]),
+        )
+        self._assert_unchanged()
+
     def test_empty_script_registry_is_rejected(self) -> None:
         _, minimal, _ = _minimal_package(self, name="empty-registry")
         candidate = _with_snapshot_text(
