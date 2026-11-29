@@ -202,6 +202,9 @@ class _StagedEntry:
     path: Path
     created_at: float
     byte_length: int = 0
+    # 声明长度预留：POST 在读取 body 之前即原子占用聚合配额，abort/commit/
+    # expire 通过移除 entry 精确释放。
+    reserved_bytes: int = 0
     open: bool = True
 
 
@@ -340,13 +343,9 @@ class ArtifactStore:
                     ArtifactErrorCode.ARTIFACT_REFERENCE_INVALID,
                     "invocation is already completed",
                 )
-            staged_total = sum(
-                entry.byte_length
-                for entry in self._staged.values()
-                if entry.invocation_id == invocation
-            )
+            reserved_total = self._staged_usage_locked(invocation)
             if (
-                state.aggregate_bytes + staged_total + byte_length
+                state.aggregate_bytes + reserved_total + byte_length
                 > self._limits.max_aggregate_bytes
             ):
                 raise ArtifactError(
@@ -383,11 +382,33 @@ class ArtifactStore:
         invocation_id: str,
         slot: str,
         media_type: str,
+        *,
+        declared_bytes: int | None = None,
     ) -> StagedOutput:
-        """开始一次流式输出；``finish()`` 后仍需整体提交才可读。"""
+        """开始一次流式输出；``finish()`` 后仍需整体提交才可读。
+
+        ``declared_bytes`` 是调用方在读取/写入 body 前声明的长度。给定该值时
+        本方法在同一把 Store 锁内完成聚合容量预检并预留声明长度，避免两个
+        并发 POST 各自通过只读预检后共同越过 ``maxAggregateBytes``。
+        """
         invocation = _non_blank(invocation_id, "invocationId")
         slot_name = _non_blank(slot, "slot")
         media = _non_blank(media_type, "mediaType")
+        if declared_bytes is not None:
+            if (
+                not isinstance(declared_bytes, int)
+                or isinstance(declared_bytes, bool)
+                or declared_bytes < 0
+            ):
+                raise ArtifactError(
+                    ArtifactErrorCode.ARTIFACT_TRANSFER_FAILED,
+                    "artifact length is invalid",
+                )
+            if declared_bytes > self._limits.max_artifact_bytes:
+                raise ArtifactError(
+                    ArtifactErrorCode.ARTIFACT_QUOTA_EXCEEDED,
+                    "artifact exceeds maxArtifactBytes",
+                )
         with self._lock:
             self._require_open()
             state = self._invocations.get(invocation)
@@ -422,6 +443,17 @@ class ArtifactStore:
                     ArtifactErrorCode.ARTIFACT_QUOTA_EXCEEDED,
                     "invocation attachments exceed maxAttachments",
                 )
+            reserved = declared_bytes or 0
+            if (
+                state.aggregate_bytes
+                + self._staged_usage_locked(invocation)
+                + reserved
+                > self._limits.max_aggregate_bytes
+            ):
+                raise ArtifactError(
+                    ArtifactErrorCode.ARTIFACT_QUOTA_EXCEEDED,
+                    "invocation aggregate bytes exceed maxAggregateBytes",
+                )
             state.attachments += 1
             path = self._new_staging_path("upload")
             entry = _StagedEntry(
@@ -431,6 +463,7 @@ class ArtifactStore:
                 media_type=media,
                 path=path,
                 created_at=self._clock(),
+                reserved_bytes=reserved,
             )
             self._staged[entry.artifact_ref] = entry
         try:
@@ -884,6 +917,14 @@ class ArtifactStore:
             for entry in self._staged.values()
         )
 
+    def _staged_usage_locked(self, invocation_id: str) -> int:
+        """该 Invocation 已预留但尚未提交的聚合字节（含声明长度）。"""
+        return sum(
+            max(entry.reserved_bytes, entry.byte_length)
+            for entry in self._staged.values()
+            if entry.invocation_id == invocation_id
+        )
+
     def _discard_staged(self, artifact_ref: str) -> bool:
         with self._lock:
             return self._discard_staged_locked(artifact_ref)
@@ -946,6 +987,16 @@ class StagedOutput:
                     "artifact chunks must be bytes",
                 )
             payload = bytes(chunk)
+            if (
+                self._entry.reserved_bytes
+                and self._entry.byte_length + len(payload)
+                > self._entry.reserved_bytes
+            ):
+                self._abort_locked()
+                raise ArtifactError(
+                    ArtifactErrorCode.ARTIFACT_TRANSFER_FAILED,
+                    "artifact exceeds the declared length",
+                )
             if (
                 self._entry.byte_length + len(payload)
                 > self._store.limits.max_artifact_bytes
@@ -1114,6 +1165,17 @@ class _ChannelHandler(BaseHTTPRequestHandler):
             self._send_error(404, ArtifactErrorCode.ARTIFACT_NOT_FOUND,
                              "artifact endpoint is unknown")
             return
+        # v2 契约明确不含 SHA-256/checksum/digest；携带此类 header 的 POST
+        # 必须 fail-closed，不能静默忽略后接受内容。
+        for key in self.headers.keys():
+            lowered = key.lower()
+            if "sha256" in lowered or "digest" in lowered or "checksum" in lowered:
+                self._send_error(
+                    400,
+                    ArtifactErrorCode.ARTIFACT_TRANSFER_FAILED,
+                    "artifact digest headers are not supported",
+                )
+                return
         invocation_id = self.headers.get("X-CA-Invocation")
         slot = self.headers.get("X-CA-Slot")
         media_type = self.headers.get("Content-Type")
@@ -1138,7 +1200,9 @@ class _ChannelHandler(BaseHTTPRequestHandler):
             return
         try:
             channel.store.check_output_capacity(invocation_id, length)
-            staged = channel.store.begin_output(invocation_id, slot, media_type)
+            staged = channel.store.begin_output(
+                invocation_id, slot, media_type, declared_bytes=length
+            )
         except ArtifactError as error:
             self._send_artifact_error(error)
             return

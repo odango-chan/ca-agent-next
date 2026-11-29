@@ -265,6 +265,24 @@ class ArtifactStoreTests(_StoreTestCase):
         )
         self.assertEqual(store.stats()["artifacts"], 1)
 
+    def test_begin_output_reserves_declared_bytes_atomically(self) -> None:
+        store = self._store(max_artifact_bytes=8, max_aggregate_bytes=10)
+        store.create_invocation(
+            "inv-1", output_slots={"a": JSON_MEDIA, "b": JSON_MEDIA}
+        )
+        first = store.begin_output("inv-1", "a", JSON_MEDIA, declared_bytes=8)
+        with self.assertRaises(ArtifactError) as context:
+            store.begin_output("inv-1", "b", JSON_MEDIA, declared_bytes=4)
+        self.assertEqual(
+            context.exception.code, ArtifactErrorCode.ARTIFACT_QUOTA_EXCEEDED
+        )
+        # 声明长度的预留不依赖已写入字节；abort 后必须精确释放。
+        first.abort()
+        second = store.begin_output("inv-1", "b", JSON_MEDIA, declared_bytes=4)
+        second.write(b"1234")
+        second.finish()
+        self.assertEqual(len(store.commit_outputs("inv-1")), 1)
+
     def test_attachment_quota(self) -> None:
         store = self._store(
             max_artifact_bytes=4, max_aggregate_bytes=64, max_attachments=2
@@ -574,6 +592,26 @@ class ArtifactChannelTests(_StoreTestCase):
         for token in ("sha256", "digest", "checksum"):
             self.assertNotIn(token, lowered)
 
+    def test_post_digest_headers_are_rejected(self) -> None:
+        base = f"{self.contract['baseUrl']}/v2/artifacts"
+        for header in (
+            "X-CA-Artifact-Sha256",
+            "X-CA-Artifact-Digest",
+            "X-CA-Artifact-Checksum",
+            "Digest",
+            "X-Checksum",
+        ):
+            with self.subTest(header=header):
+                headers = self._headers(slot="decoded")
+                headers["Content-Type"] = JSON_MEDIA
+                headers[header] = "sha256=" + "0" * 64
+                status, _, body = _http(
+                    base, method="POST", headers=headers, body=b""
+                )
+                self.assertEqual(status, 400)
+                self.assertIn(b"ARTIFACT_TRANSFER_FAILED", body)
+                self.assertEqual(self.store.staged_for("inv-1"), ())
+
     def test_non_ascii_authorization_is_rejected_cleanly(self) -> None:
         status, _, body = _http(
             f"{self.contract['baseUrl']}/v2/artifacts/{self.source.artifact_ref}",
@@ -770,6 +808,69 @@ class ArtifactChannelTests(_StoreTestCase):
                 self.assertIn(b"ARTIFACT_QUOTA_EXCEEDED", body)
         self.assertEqual(len(store.staged_for("inv-q")), 1)
 
+    def test_concurrent_posts_cannot_exceed_aggregate_quota(self) -> None:
+        store = ArtifactStore(
+            self._tmp,
+            limits=ArtifactLimits(
+                max_artifact_bytes=8,
+                max_aggregate_bytes=10,
+                max_attachments=4,
+                request_timeout_ms=2000,
+            ),
+        )
+        self.addCleanup(store.close)
+        channel = ArtifactChannelServer(store).start()
+        self.addCleanup(channel.stop)
+        store.create_invocation(
+            "inv-race", output_slots={"a": JSON_MEDIA, "b": JSON_MEDIA}
+        )
+        contract = channel.contract()
+        base = f"{contract['baseUrl']}/v2/artifacts"
+        token = contract["processToken"]
+        barrier = threading.Barrier(2)
+        results: dict[str, tuple[int, bytes]] = {}
+        lock = threading.Lock()
+
+        def upload(slot: str) -> None:
+            headers = {
+                "Authorization": f"Bearer {token}",
+                "X-CA-Invocation": "inv-race",
+                "X-CA-Slot": slot,
+                "Content-Type": JSON_MEDIA,
+            }
+            barrier.wait(5)
+            status, _, body = _http(
+                base, method="POST", headers=headers, body=b"12345678"
+            )
+            with lock:
+                results[slot] = (status, body)
+
+        threads = [
+            threading.Thread(target=upload, args=(slot,)) for slot in ("a", "b")
+        ]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(10)
+        self.assertEqual(len(results), 2)
+        statuses = sorted(status for status, _ in results.values())
+        self.assertEqual(statuses, [201, 413])
+        rejected = next(body for status, body in results.values() if status == 413)
+        self.assertIn(b"ARTIFACT_QUOTA_EXCEEDED", rejected)
+        staged = store.staged_for("inv-race")
+        self.assertEqual(len(staged), 1)
+        self.assertLessEqual(
+            sum(item.byte_length for item in staged),
+            store.limits.max_aggregate_bytes,
+        )
+        # 单条输出最终提交后仍不得超过聚合上限。
+        committed = store.commit_outputs("inv-race")
+        self.assertEqual(len(committed), 1)
+        self.assertLessEqual(
+            sum(item.byte_length for item in store.outputs_for("inv-race")),
+            store.limits.max_aggregate_bytes,
+        )
+
     def test_channel_slow_body_times_out(self) -> None:
         store = ArtifactStore(
             self._tmp,
@@ -797,6 +898,7 @@ class ArtifactChannelTests(_StoreTestCase):
             "Content-Length: 8",
         ]
         data = b""
+        started = time.monotonic()
         with socket.create_connection(("127.0.0.1", port), timeout=5) as connection:
             request = ("\r\n".join(lines) + "\r\n\r\n").encode("utf-8") + b"ab"
             connection.sendall(request)
@@ -805,9 +907,17 @@ class ArtifactChannelTests(_StoreTestCase):
                 data = connection.recv(4096)
             except (ConnectionResetError, TimeoutError):
                 data = b""
-        # 慢 body 必须在 deadline 前失败；允许 Host 直接关闭连接，也允许 400。
+        elapsed = time.monotonic() - started
+        # 慢 body 必须在 deadline（200ms）附近结束，不能静默挂起；允许 Host
+        # 返回明确的 400/408，也允许直接关闭连接，但二者必须择一发生。
+        self.assertLess(elapsed, 2.0)
         if data:
-            self.assertIn(b"400", data.split(b"\r\n", 1)[0])
+            status = int(data.split(b"\r\n", 1)[0].split(b" ")[1])
+            self.assertIn(status, (400, 408))
+            self.assertIn(b"ARTIFACT_", data)
+        else:
+            # 空响应代表 Host 在 deadline 到期时关闭了连接（已显式失败）。
+            self.assertEqual(store.outputs_for("inv-slow"), ())
         self.assertEqual(store.outputs_for("inv-slow"), ())
         self.assertEqual(store.staged_for("inv-slow"), ())
 
@@ -853,6 +963,18 @@ class ArtifactChannelTests(_StoreTestCase):
         )
         self.assertEqual(status, 400)
         self.assertEqual(self.store.outputs_for("inv-1"), ())
+        self.assertEqual(self.store.staged_for("inv-1"), ())
+        # 失败上传必须精确释放声明长度的预留；同 slot 的重试可正常完成。
+        headers = self._headers(slot="decoded")
+        headers["Content-Type"] = JSON_MEDIA
+        status, _, _ = _http(
+            f"{self.contract['baseUrl']}/v2/artifacts",
+            method="POST",
+            headers=headers,
+            body=b"12345678",
+        )
+        self.assertEqual(status, 201)
+        self.assertEqual(len(self.store.staged_for("inv-1")), 1)
 
     def test_expired_reference_returns_410(self) -> None:
         clock = [1000.0]
@@ -888,6 +1010,7 @@ class _ProviderTestCase(_StoreTestCase):
         unsupported: list[str] | None = None,
         catalog_omit: list[str] | None = None,
         provider_version: str = PROVIDER_VERSION,
+        provider_id: str = PROVIDER_ID,
         artifact_limits: ArtifactLimits | None = None,
         register: bool = True,
         max_frame_bytes: int = 256 * 1024,
@@ -946,7 +1069,7 @@ class _ProviderTestCase(_StoreTestCase):
         config_path.write_text(
             json.dumps(
                 {
-                    "providerId": PROVIDER_ID,
+                    "providerId": provider_id,
                     "providerVersion": PROVIDER_VERSION,
                     "catalogVersion": CATALOG_VERSION,
                     "bindings": fake_bindings,
@@ -1264,6 +1387,24 @@ class ProviderV2InitializeTests(_ProviderTestCase):
             context.exception.code, PluginErrorCode.HANDSHAKE_MISMATCH
         )
         self.assertTrue((Path(self._tmp) / "marker").exists())
+
+    def test_provider_id_mismatch_fails_closed(self) -> None:
+        with self.assertRaises(PluginError) as context:
+            self._make_driver(provider_id="ca-test.other-provider")
+        self.assertEqual(
+            context.exception.code, PluginErrorCode.HANDSHAKE_MISMATCH
+        )
+        self.assertTrue((Path(self._tmp) / "marker").exists())
+
+    def test_provider_binding_spec_rejects_mutation_effect(self) -> None:
+        binding = ProviderBindingSpec(
+            "test.mutation", "backend.mutation", effect="MUTATION"
+        )
+        with self.assertRaises(PluginError) as context:
+            binding.validate()
+        self.assertEqual(
+            context.exception.code, PluginErrorCode.PROVIDER_CONFIGURATION_INVALID
+        )
 
     def test_duplicate_driver_registration_is_rejected(self) -> None:
         driver, manager, _, _ = self._make_driver()
