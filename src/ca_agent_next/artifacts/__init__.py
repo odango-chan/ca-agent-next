@@ -917,6 +917,12 @@ class ArtifactStore:
             for entry in self._staged.values()
         )
 
+    def _finish_staged(self, entry: _StagedEntry) -> None:
+        """finish 成功后释放未写入部分的声明预留，只按实际字节计数。"""
+        with self._lock:
+            entry.reserved_bytes = 0
+            entry.open = False
+
     def _staged_usage_locked(self, invocation_id: str) -> int:
         """该 Invocation 已预留但尚未提交的聚合字节（含声明长度）。"""
         return sum(
@@ -1027,7 +1033,9 @@ class StagedOutput:
                 ) from None
             finally:
                 self._stream.close()
-            self._entry.open = False
+            # finish 后实际长度已确定：未写入的声明长度立即释放，已写入
+            # 字节仍通过 _staged_usage_locked 计入聚合配额，直到 commit。
+            self._store._finish_staged(self._entry)
             self._outcome = "finished"
             return self._entry.artifact_ref
 

@@ -283,6 +283,24 @@ class ArtifactStoreTests(_StoreTestCase):
         second.finish()
         self.assertEqual(len(store.commit_outputs("inv-1")), 1)
 
+    def test_finish_releases_unwritten_declared_reservation(self) -> None:
+        store = self._store(max_artifact_bytes=8, max_aggregate_bytes=10)
+        store.create_invocation(
+            "inv-1", output_slots={"a": JSON_MEDIA, "b": JSON_MEDIA}
+        )
+        first = store.begin_output("inv-1", "a", JSON_MEDIA, declared_bytes=8)
+        first.write(b"ab")
+        first.finish()
+        # 声明 8 但只写了 2：finish 后应按实际 2 字节计数，
+        # 因而只剩 8 字节配额，仍可接受另一条声明 8 的输出。
+        second = store.begin_output("inv-1", "b", JSON_MEDIA, declared_bytes=8)
+        second.write(b"12345678")
+        second.finish()
+        bindings = store.commit_outputs("inv-1")
+        self.assertEqual(
+            sorted(item.byte_length for item in bindings), [2, 8]
+        )
+
     def test_attachment_quota(self) -> None:
         store = self._store(
             max_artifact_bytes=4, max_aggregate_bytes=64, max_attachments=2
