@@ -171,7 +171,7 @@ Head 读回为 `0c85ddfd674469e550b504b043c8b12a1698e6a4`；全部 check 已结�
 - **建议：** 在 `ResponseChannel` 文档和 Host 集成契约中明确非阻塞/不可重入；补“blocking adapter + close timeout”负例与超时行为；长期考虑锁外投递 + `DELIVERING` claim + 完成回调。
 - **阻断性：** 非阻断（需适配器契约约束）；但属于本轮新引入的锁设计风险，接线前应明确。
 
-#### P2-15 hostile `ttl_seconds` / `default_ttl_seconds` 数值子类仍可让原始异常逃出
+#### P2-15 hostile/极限 `ttl_seconds` 与 `default_ttl_seconds` 数值仍可让原始异常逃出
 
 - **位置：** `host.py:317-327`：`_obligation_ttl` 先 `math.isfinite(value)` 与 `value <= 0`，最后才 `float(value)`；`create` 的 `ttl_seconds` 校验与 `__init__` 的 `default_ttl_seconds` 校验都不在 `_now_locked` 的异常收敛内。
 - **复现（独立探针）：**
@@ -183,7 +183,7 @@ Head 读回为 `0c85ddfd674469e550b504b043c8b12a1698e6a4`；全部 check 已结�
   ```text
   RAW RuntimeError evil le
   ```
-  该异常未被映射为 `ResponseObligationError(CONFIGURATION_INVALID)`；`create` 未登记任何状态，但调用方拿到原始异常。`_obligation_now` 也有同类比较/`float` 顺序问题，不过 dispatch 通过 `_now_locked` 的 `try/except Exception` 已收敛。
+  另外，普通超大整数 `10**400` / `-10**400` 在 `math.isfinite(value)` 处直接抛 `OverflowError: int too large to convert to float`；构造器、`create(ttl_seconds=...)`、`expire(now=...)` 均可复现。该异常同样未被映射为 `ResponseObligationError(CONFIGURATION_INVALID)`；`create` 未登记任何状态，但调用方拿到原始异常。`_obligation_now` 也有同类比较/`float` 顺序问题，不过 dispatch 通过 `_now_locked` 的 `try/except Exception` 已收敛。
 - **影响：** 违反“稳定错误码/安全消息”边界（与 P2-03/P2-04 同类）；TTL 由 Host 配置提供，正常 JSON/数值不会触发，属对抗性配置对象。默认 TTL/显式 TTL 的 hostile 子类均可触发。
 - **建议：** 先 `try: normalized = float(value) except (TypeError, ValueError, Exception)...`，再用 `normalized` 做 `isfinite`/`<=0`；对 `int/float` 子类也统一归一化；补 float/int 子类回归。
 - **阻断性：** 非阻断。Host 侧配置输入，非外部 Event 载荷；但建议与稳定错误边界一并修。
@@ -229,7 +229,7 @@ Head 读回为 `0c85ddfd674469e550b504b043c8b12a1698e6a4`；全部 check 已结�
 1. **P2-11/P2-12（建议接线前修）：** create 取时钟后重检 identity；dispatch 置 `SETTLED` 前重检 generation/current generation；补重入 create/advance 回归。
 2. **P2-13：** liveness 纳入 TTL 或明确 sweep 契约；`expire()` 时钟采样移入锁内/文档化。
 3. **P2-14：** 明确 `ResponseChannel.deliver` 非阻塞/不可回调 registry 契约；补 blocking adapter + close 超时负例。
-4. **P2-15：** TTL/now 数值先 `float()` 归一化并收敛异常，补 float/int 子类测试。
+4. **P2-15：** TTL/now 数值先 `float()` 归一化并收敛异常（含超大火整数 `OverflowError`），补 float/int 子类与极限值测试。
 5. **P2-16：** 定义终态保留/清理策略；`close_channel` 对未知 ID 的行为明确化。
 6. 合入后单独登记 Host 生产接线与真实 OpenAMSM E2E 前置/阻塞状态；不得用本模块评审替代系统证据。
 
