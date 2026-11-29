@@ -116,4 +116,6 @@
 
 ## 7. 评论与 Artifact 回填
 
-- **Top-level comment databaseId/URL:** 待本轮评论发布后回读 GraphQL 并追加。
+- **Top-level comment databaseId/URL:** `7257018398` / https://github.com/odango-chan/ca-agent-next/pull/148#issuecomment-7257018398
+- **Posted at:** 2026-11-29T14:04:25Z（2026-11-29 22:04 Asia/Shanghai）
+- **Artifact commit / branch:** `b054cf2bea17a0f81200269348c2672dda6a6da3`（`review/pr148-r3`，Artifact 正文）；本回填提交在其后。
