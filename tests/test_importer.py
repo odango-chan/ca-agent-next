@@ -279,10 +279,10 @@ class _Package:
     def write(self, relative: str, content: str | bytes) -> Path:
         path = self.root / relative
         path.parent.mkdir(parents=True, exist_ok=True)
-        if isinstance(content, bytes):
-            path.write_bytes(content)
-        else:
-            path.write_text(content, encoding="utf-8")
+        # 显式写 UTF-8 bytes：Windows 的 write_text 会把 \n 变成 \r\n，
+        # 而 Importer 的 snapshot 按原始字节保留正文；测试必须跨平台使用 LF。
+        data = content if isinstance(content, bytes) else content.encode("utf-8")
+        path.write_bytes(data)
         return path
 
     def mkdir(self, relative: str) -> Path:
@@ -293,10 +293,8 @@ class _Package:
     def write_outside(self, relative: str, content: str | bytes) -> Path:
         path = self.base / relative
         path.parent.mkdir(parents=True, exist_ok=True)
-        if isinstance(content, bytes):
-            path.write_bytes(content)
-        else:
-            path.write_text(content, encoding="utf-8")
+        data = content if isinstance(content, bytes) else content.encode("utf-8")
+        path.write_bytes(data)
         return path
 
     def skill_md(
@@ -945,10 +943,15 @@ class PathSafetyTests(unittest.TestCase):
         package.assert_rejected(SkillImportErrorCode.PACKAGE_PATH_INVALID)
 
     def test_backslash_in_entry_name_is_rejected(self) -> None:
-        package = _Package(self)
-        package.skill_md()
-        package.write("references/back\\slash.md", "text\n")
-        package.assert_rejected(SkillImportErrorCode.PACKAGE_PATH_INVALID)
+        # Windows 文件系统把 "\\" 当路径分隔符，无法物化含反斜杠的文件名；
+        # 因此直接在 PackageSnapshot 公共 API 上验证同一路径规则。
+        with self.assertRaises(SkillImportError) as raised:
+            PackageSnapshot(
+                {"references/back\\slash.md": b"text\n"}
+            )
+        self.assertEqual(
+            raised.exception.code, SkillImportErrorCode.PACKAGE_PATH_INVALID
+        )
 
     def test_casefold_conflict_in_snapshot_is_rejected(self) -> None:
         # 大小写不敏感宿主文件系统无法同时物化仅大小写不同的条目；快照构造器
