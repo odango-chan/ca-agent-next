@@ -1,12 +1,12 @@
 # CA-SL 1.6.0 完整语言规范（中央设计稿）
 
 > 文档类型：CA-SL 作者语言规范（中央规范性设计稿）
-> 文档版本：0.2.12
+> 文档版本：0.2.13
 > 语言版本：CA-SL 1.6.0
 > languageTarget：connectionagent.io/v1.6.0（Next 中央设计已冻结；正式 ca-skills Schema / Golden / Release 尚未发布）
-> 状态：**DRAFT / REVIEW_REQUESTED**；CA-SL 1.6.0 唯一正式语言设计，languageTarget 已由 Next 中央冻结为 connectionagent.io/v1.6.0；正式作者 Schema / Golden / Release 尚未发布。Assurance 可选；有 Assurance Skill 时 `assurance/contract.yaml` 可声明顶层 `when`；`SKILL.md` Front Matter 不声明 when；无 Assurance Skill 不声明 when。
+> 状态：**RELEASE_CANDIDATE / CI_FREEZE_GATE**；CA-SL 1.6.0 唯一正式语言设计，languageTarget 已由 Next 中央冻结为 connectionagent.io/v1.6.0；正式作者 Schema / Golden / Release 尚未发布。Assurance 可选；有 Assurance Skill 时 `assurance/contract.yaml` 可声明顶层 `when`；`SKILL.md` Front Matter 不声明 when；无 Assurance Skill 不声明 when。
 > 全局评审范围：继承根目录 Agent.md 的 review_scope
-> 修订日期：2026-11-28
+> 修订日期：2026-11-30
 > 规范所有者：ca-agent-next（中央设计）；正式作者 Schema / Golden / Release 由 ca-skills 发布
 > 关联：IR-003、IR-008；Issue #40、#49；SR-023、SR-029、SR-013、SR-027、SR-032
 > 本文局部非目标：Compiler API / Artifact 字段级 Schema、Provider / Owner 发布物字段、Agent Runtime 实现、生产 Admission、签名、Trust Registry、生产 Qualification
@@ -579,7 +579,7 @@ Compiler 必须先安全解析 YAML，再建立统一 AST / SourcePath，随后�
 
 ## 18. 评审与发布门槛
 
-- 当前是中央完整设计稿，必须经独立设计评审后才能冻结。
+- 本文是经中央治理登记的 CA-SL 1.6.0 **CI 发布冻结候选**；正式 FROZEN / RELEASED 以 Next 设计 PR 合并、ca-skills Publisher CI 资格化、最终受审 SHA 和真实 Release Tag/资产为门禁。不能把 CI 结构检查冒充模型级独立设计评审或产品 Compiler PASS。
 - ca-skills 负责发布 1.6.0 作者 Schema、完整规范、机器 languageTarget、Golden 和正式 Release Record。
 - Compiler 负责新 Parser / AST / Check / Link / BuildRequest / BuildResult / Artifact / Verify；SR-013 / Compiler Issue [#62](https://github.com/odango-chan/ca-skill-compiler/issues/62) 负责 1.6.0 实现与产品证据；旧 #61 仅保留 v1alpha5 历史范围。
 - Owner / Provider 分别发布满足一对一映射的 Package；Host Context Publisher 只发布 Schema-only Package。
@@ -613,6 +613,7 @@ Host Context Schema-only Package 仍只经 `Contract.contexts` 引用，与 Open
 
 | 日期 | 版本 | 修订者/模型 | 章节 | 修改内容 | 原因 | 关联 |
 |---|---|---|---|---|---|---|
+| 2026-11-30 | 0.2.13 | ChatGPT / GPT-6 | 文档头、§18 | 记录用户已授权以 CI 执行 Publisher 冻结发布，维持设计与产品 Release 不混淆；明确最终发布 Gate | Next #157/#158；ca-skills #90/#91；Next #153 |
 | 2026-11-30 | 0.2.12 | ChatGPT GPT-6 | §9.1、§16 | 补齐 G0-04 Event metadata 发布前的最小机器契约和 Golden 门禁：仅 event.type、必要类型/非空/归一化边界与 fail-closed；不新增任何未批准 metadata | ca-skills #90 / Next #157 / G0 #153 |
 | 2026-11-26 | 0.1.0 | GPT-6（ChatGPT） | 全文 | 建立 CA-SL 1.6.0 完整作者语言规范中央设计稿，定义 Capability-only、contexts、when、Request Schema、Procedure、PredicateSet、Wait、Evidence、Outcome、无兼容及 v1alpha5 全文逐项处置 | 版本基线与 SR-029 局部语法草案不足以替代完整语言规范，防止 Harness 从历史文件自行推断 | Issue #12/#40；IR-008；SR-029、SR-013、SR-027 |
 | 2026-11-26 | 0.1.1 | GPT-6（ChatGPT） | §4、§16、修订记录 | 明确 requestSchema 指向 Skill 自有 Schema，Host Context Schema-only Package 仅通过 Contract.contexts 引用 | 避免将 Host Context Package 当作 Request Schema 根，统一 Contract.requestSchema 与 contexts 的不同所有权 | Issue #12/#40；SR-029、SR-030；PR #46 |
