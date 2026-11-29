@@ -273,16 +273,24 @@ class ProviderV2Config:
             ("requestTimeout", self.request_timeout),
             ("shutdownTimeout", self.shutdown_timeout),
         ):
-            if not isinstance(value, (int, float)) or isinstance(value, bool):
+            if (
+                not isinstance(value, (int, float))
+                or isinstance(value, bool)
+                or not math.isfinite(value)
+                or value <= 0
+            ):
                 raise PluginError(
                     PluginErrorCode.PROVIDER_CONFIGURATION_INVALID,
-                    f"{name} must be a positive number",
+                    f"{name} must be a finite positive number",
                 )
-            if value <= 0:
-                raise PluginError(
-                    PluginErrorCode.PROVIDER_CONFIGURATION_INVALID,
-                    f"{name} must be a positive number",
-                )
+        if self.producer_invocation_id is not None and (
+            not isinstance(self.producer_invocation_id, str)
+            or not self.producer_invocation_id.strip()
+        ):
+            raise PluginError(
+                PluginErrorCode.PROVIDER_CONFIGURATION_INVALID,
+                "producerInvocationId must be a non-empty string when provided",
+            )
         if not isinstance(self.args, tuple) or any(
             not isinstance(item, str) for item in self.args
         ):
@@ -398,9 +406,11 @@ class StdioProviderV2Driver(ProviderV2ToolsExtensionDriver):
         self._bindings: dict[str, _BindingState] = {}
         self._active: dict[str, _ActiveInvocation] = {}
         self._reserving: set[str] = set()
+        self._abandoned_order: deque[str] = deque(maxlen=4096)
         self._abandoned_requests: set[str] = set()
         self._control_order: deque[str] = deque(maxlen=4096)
         self._control_requests: set[str] = set()
+        self._control_futures: dict[str, Future[Any]] = {}
         self._terminal_order: deque[str] = deque(maxlen=4096)
         self._terminal_set: set[str] = set()
         self._eof = False
@@ -606,9 +616,9 @@ class StdioProviderV2Driver(ProviderV2ToolsExtensionDriver):
         try:
             prepared = self._prepare_arguments(binding, arguments, invocation_id)
         except BaseException:
+            # 预派发失败不终结 invocationId：修正输入后可用同一 ID 重试。
             with self._lock:
                 self._reserving.discard(invocation_id)
-            self._release_invocation(invocation_id, "argument preparation failed")
             raise
         request_id = self._next_request_id()
         params: dict[str, Any] = {
@@ -697,16 +707,28 @@ class StdioProviderV2Driver(ProviderV2ToolsExtensionDriver):
                     correlation_id="",
                 )
             cancel_id = self._next_request_id()
-            pending = self._request_locked(
-                "cancel", {"targetRequestId": active.request_id}, cancel_id
-            )
+            future: Future[Any] = Future()
+            if len(self._control_order) == self._control_order.maxlen:
+                self._control_requests.discard(self._control_order[0])
+            self._control_order.append(cancel_id)
+            self._control_requests.add(cancel_id)
+            self._control_futures[cancel_id] = future
             self._counters["cancel"] += 1
-        self._write_request(cancel_id, "cancel", {"targetRequestId": active.request_id})
+            target_request_id = active.request_id
         try:
-            result = pending.future.result(timeout)
+            self._write_request(
+                cancel_id, "cancel", {"targetRequestId": target_request_id}
+            )
+        except BaseException:
+            with self._lock:
+                self._control_requests.discard(cancel_id)
+                self._control_futures.pop(cancel_id, None)
+            raise
+        try:
+            result = future.result(timeout)
         except FutureTimeoutError:
             with self._lock:
-                self._pending.pop(cancel_id, None)
+                self._control_futures.pop(cancel_id, None)
             self._abandon_invocation(invocation_id, "cancel timeout")
             raise PluginError(
                 PluginErrorCode.IPC_TIMEOUT,
@@ -715,7 +737,7 @@ class StdioProviderV2Driver(ProviderV2ToolsExtensionDriver):
             ) from None
         except PluginError:
             with self._lock:
-                self._pending.pop(cancel_id, None)
+                self._control_futures.pop(cancel_id, None)
             self._abandon_invocation(invocation_id, "cancel failed")
             raise
         disposition = "unsupported"
@@ -728,6 +750,9 @@ class StdioProviderV2Driver(ProviderV2ToolsExtensionDriver):
             elif raw == "NOT_FOUND":
                 disposition = "unsupported"
         if disposition == "cancelled":
+            with self._lock:
+                self._active.pop(invocation_id, None)
+                self._remember_terminal_locked(invocation_id)
             self._release_invocation(invocation_id, "cancelled")
         return CancelledOutcome(
             target_operation_id=invocation_id,
@@ -986,10 +1011,10 @@ class StdioProviderV2Driver(ProviderV2ToolsExtensionDriver):
         self, binding: ProviderBindingSpec, descriptor: Mapping[str, Any]
     ) -> Mapping[str, Any] | None:
         effect = descriptor.get("effect")
-        if effect is not None and effect != binding.effect:
+        if effect != binding.effect:
             raise PluginError(
                 PluginErrorCode.PROVIDER_BINDING_CATALOG_INVALID,
-                "catalog effect does not match the deployment binding",
+                "catalog effect is missing or does not match the deployment binding",
             )
         slots = descriptor.get("artifactSlots")
         if slots is None:
@@ -1122,12 +1147,15 @@ class StdioProviderV2Driver(ProviderV2ToolsExtensionDriver):
                 PluginErrorCode.BACKEND_OPERATION_UNSUPPORTED,
                 "artifact store is not configured",
             )
-        store.create_invocation(
-            invocation_id,
-            output_slots={
-                spec.slot: spec.media_type for spec in binding.output_slots
-            },
-        )
+        try:
+            store.create_invocation(
+                invocation_id,
+                output_slots={
+                    spec.slot: spec.media_type for spec in binding.output_slots
+                },
+            )
+        except ArtifactError as error:
+            raise PluginError(error.code, error.message) from None
         available = {
             item.slot: item for item in store.inputs_for(invocation_id)
         }
@@ -1347,7 +1375,7 @@ class StdioProviderV2Driver(ProviderV2ToolsExtensionDriver):
             request_id = active.request_id if active is not None else None
             if request_id is not None:
                 self._pending.pop(request_id, None)
-                self._abandoned_requests.add(request_id)
+                self._remember_abandoned_locked(request_id)
             self._reserving.discard(invocation_id)
             self._remember_terminal_locked(invocation_id)
         self._release_invocation(invocation_id, reason)
@@ -1369,6 +1397,14 @@ class StdioProviderV2Driver(ProviderV2ToolsExtensionDriver):
             return
         with self._lock:
             self._counters["cancel"] += 1
+
+    def _remember_abandoned_locked(self, request_id: str) -> None:
+        if request_id in self._abandoned_requests:
+            return
+        if len(self._abandoned_order) == self._abandoned_order.maxlen:
+            self._abandoned_requests.discard(self._abandoned_order[0])
+        self._abandoned_order.append(request_id)
+        self._abandoned_requests.add(request_id)
 
     def _remember_terminal_locked(self, invocation_id: str) -> None:
         if not invocation_id:
@@ -1417,13 +1453,20 @@ class StdioProviderV2Driver(ProviderV2ToolsExtensionDriver):
                     parse_constant=_reject_json_constant,
                     object_pairs_hook=_reject_duplicate_keys,
                 )
-            except (UnicodeDecodeError, ValueError):
+            except (UnicodeDecodeError, ValueError, RecursionError):
                 self._protocol_failure(
                     PluginErrorCode.PROTOCOL_FRAME_INVALID,
                     "provider frame is not valid UTF-8 JSON",
                 )
                 return
-            self._on_frame(frame)
+            try:
+                self._on_frame(frame)
+            except Exception:  # noqa: BLE001 - 单帧处理失败必须收敛为协议失败
+                self._protocol_failure(
+                    PluginErrorCode.PROTOCOL_FRAME_INVALID,
+                    "provider frame could not be processed",
+                )
+                return
 
     def _read_stderr(self) -> None:
         proc = self._proc
@@ -1501,12 +1544,22 @@ class StdioProviderV2Driver(ProviderV2ToolsExtensionDriver):
             )
             return
         with self._lock:
-            if request_id in self._control_requests:
-                self._control_requests.discard(request_id)
-                return
+            control_future = self._control_futures.pop(request_id, None)
+            is_control = (
+                control_future is not None
+                or request_id in self._control_requests
+            )
+            self._control_requests.discard(request_id)
             pending = self._pending.pop(request_id, None)
             abandoned = request_id in self._abandoned_requests
             self._abandoned_requests.discard(request_id)
+        if is_control:
+            if control_future is not None and not control_future.done():
+                if ok:
+                    control_future.set_result(frame.get("result"))
+                else:
+                    control_future.set_exception(self._error_from_frame(frame))
+            return
         if pending is None:
             if abandoned:
                 # 已超时/放弃请求的迟到响应：丢弃，不视为协议违规。
@@ -1523,6 +1576,10 @@ class StdioProviderV2Driver(ProviderV2ToolsExtensionDriver):
             if not pending.future.done():
                 pending.future.set_result(frame.get("result"))
             return
+        if not pending.future.done():
+            pending.future.set_exception(self._error_from_frame(frame))
+
+    def _error_from_frame(self, frame: Mapping[str, Any]) -> PluginError:
         error = frame.get("error")
         code = PluginErrorCode.REMOTE_RESPONSE_INVALID
         message = "provider returned an error"
@@ -1533,8 +1590,7 @@ class StdioProviderV2Driver(ProviderV2ToolsExtensionDriver):
             raw_message = error.get("message")
             if isinstance(raw_message, str):
                 message = raw_message.replace("\n", " ")[:200]
-        if not pending.future.done():
-            pending.future.set_exception(PluginError(code, message))
+        return PluginError(code, message)
 
     def _protocol_failure(self, code: str, message: str) -> None:
         with self._lock:
@@ -1661,8 +1717,10 @@ class StdioProviderV2Driver(ProviderV2ToolsExtensionDriver):
             self._pending.clear()
             self._reserving.clear()
             self._abandoned_requests.clear()
+            self._abandoned_order.clear()
             self._control_requests.clear()
             self._control_order.clear()
+            self._control_futures.clear()
             self._state = "STOPPED"
         for item in pending:
             if not item.future.done():

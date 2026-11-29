@@ -367,8 +367,9 @@ def _handle_catalog(request_id: str, params: dict[str, Any]) -> None:
             continue
         descriptor: dict[str, Any] = {
             "backendOperationId": backend_id,
-            "effect": binding.get("effect", "READ"),
         }
+        if _CONFIG.get("mode") != "omit_effect":
+            descriptor["effect"] = binding.get("effect", "READ")
         slots = binding.get("artifactSlots")
         if slots:
             descriptor["artifactSlots"] = slots

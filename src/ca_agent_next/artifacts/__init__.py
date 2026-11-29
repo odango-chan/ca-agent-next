@@ -28,6 +28,7 @@ import os
 import re
 import secrets
 import shutil
+import socket
 import tempfile
 import threading
 import time
@@ -312,6 +313,11 @@ class ArtifactStore:
                     ArtifactErrorCode.ARTIFACT_REFERENCE_INVALID,
                     "invocation is not registered or was released",
                 )
+            if state.completed_at is not None:
+                raise ArtifactError(
+                    ArtifactErrorCode.ARTIFACT_REFERENCE_INVALID,
+                    "invocation is already completed",
+                )
             staged_total = sum(
                 entry.byte_length
                 for entry in self._staged.values()
@@ -367,6 +373,11 @@ class ArtifactStore:
                 raise ArtifactError(
                     ArtifactErrorCode.ARTIFACT_REFERENCE_INVALID,
                     "invocation is not registered or was released",
+                )
+            if state.completed_at is not None:
+                raise ArtifactError(
+                    ArtifactErrorCode.ARTIFACT_REFERENCE_INVALID,
+                    "invocation is already completed",
                 )
             declared = state.output_slots.get(slot_name)
             if declared is None:
@@ -703,6 +714,11 @@ class ArtifactStore:
                     ArtifactErrorCode.ARTIFACT_NOT_FOUND,
                     "invocation artifacts were released",
                 )
+            if state.completed_at is not None:
+                raise ArtifactError(
+                    ArtifactErrorCode.ARTIFACT_REFERENCE_INVALID,
+                    "invocation is already completed",
+                )
             if len(payload) > self._limits.max_artifact_bytes:
                 raise ArtifactError(
                     ArtifactErrorCode.ARTIFACT_QUOTA_EXCEEDED,
@@ -981,6 +997,21 @@ class _ChannelHandler(BaseHTTPRequestHandler):
         timeout = channel.request_timeout_seconds
         self._request_deadline = time.monotonic() + timeout
         self.connection.settimeout(timeout)
+        self._deadline_timer = threading.Timer(timeout, self._abort_request)
+        self._deadline_timer.daemon = True
+        self._deadline_timer.start()
+
+    def _abort_request(self) -> None:
+        try:
+            self.connection.shutdown(socket.SHUT_RDWR)
+        except OSError:
+            pass
+
+    def finish(self) -> None:
+        timer = getattr(self, "_deadline_timer", None)
+        if timer is not None:
+            timer.cancel()
+        super().finish()
 
     def log_message(self, format: str, *args: Any) -> None:
         # 不记录 URL、header 或字节；只保留安全诊断由调用方决定。
@@ -1265,7 +1296,7 @@ class ArtifactChannelServer:
             thread.join(timeout=2.0)
 
     def authorized(self, header: str | None) -> bool:
-        if not isinstance(header, str):
+        if not isinstance(header, str) or not header.isascii():
             return False
         prefix = "Bearer "
         if not header.startswith(prefix):

@@ -535,6 +535,32 @@ class ArtifactChannelTests(_StoreTestCase):
         for token in ("sha256", "digest", "checksum"):
             self.assertNotIn(token, lowered)
 
+    def test_non_ascii_authorization_is_rejected_cleanly(self) -> None:
+        status, _, body = _http(
+            f"{self.contract['baseUrl']}/v2/artifacts/{self.source.artifact_ref}",
+            headers={
+                "Authorization": "Bearer tok\xe9n",
+                "X-CA-Invocation": "inv-1",
+                "X-CA-Slot": "n1Message",
+            },
+        )
+        self.assertEqual(status, 401)
+        self.assertIn(b"ARTIFACT_REFERENCE_INVALID", body)
+
+    def test_late_post_after_completion_is_rejected(self) -> None:
+        self.store.seal_invocation("inv-1")
+        headers = self._headers(slot="decoded")
+        headers["Content-Type"] = JSON_MEDIA
+        status, _, body = _http(
+            f"{self.contract['baseUrl']}/v2/artifacts",
+            method="POST",
+            headers=headers,
+            body=b"{}",
+        )
+        self.assertEqual(status, 409)
+        self.assertIn(b"ARTIFACT_REFERENCE_INVALID", body)
+        self.assertEqual(self.store.staged_for("inv-1"), ())
+
     def test_token_is_required(self) -> None:
         status, _, body = _http(
             f"{self.contract['baseUrl']}/v2/artifacts/{self.source.artifact_ref}",
@@ -823,6 +849,9 @@ class _ProviderTestCase(_StoreTestCase):
         max_in_flight: int = 4,
         catalog_response_version: str | None = None,
         result_schema: dict | None = None,
+        initialize_timeout: float = 5.0,
+        request_timeout: float = 5.0,
+        shutdown_timeout: float = 2.0,
     ) -> tuple[StdioProviderV2Driver, PluginManager, Path, Path]:
         tmp = Path(self._tmp)
         trace = tmp / "trace.jsonl"
@@ -931,9 +960,9 @@ class _ProviderTestCase(_StoreTestCase):
             ),
             artifact_limits=limits if with_channel else None,
             artifact_root=tmp / "artifact-store",
-            initialize_timeout=5.0,
-            request_timeout=5.0,
-            shutdown_timeout=2.0,
+            initialize_timeout=initialize_timeout,
+            request_timeout=request_timeout,
+            shutdown_timeout=shutdown_timeout,
         )
         driver = StdioProviderV2Driver(config)
         manager = PluginManager(object())
@@ -1045,6 +1074,25 @@ class ProviderV2InitializeTests(_ProviderTestCase):
             PluginErrorCode.PROVIDER_CONFIGURATION_INVALID,
         )
         self.assertFalse((Path(self._tmp) / "marker").exists())
+
+    def test_non_finite_config_timeouts_fail_before_process_start(self) -> None:
+        for name in ("initialize_timeout", "request_timeout", "shutdown_timeout"):
+            with self.subTest(name=name):
+                with self.assertRaises(PluginError) as context:
+                    self._make_driver(**{name: float("inf")})
+                self.assertEqual(
+                    context.exception.code,
+                    PluginErrorCode.PROVIDER_CONFIGURATION_INVALID,
+                )
+                self.assertFalse((Path(self._tmp) / "marker").exists())
+
+    def test_catalog_missing_effect_fails_closed(self) -> None:
+        with self.assertRaises(PluginError) as context:
+            self._make_driver(mode="omit_effect")
+        self.assertEqual(
+            context.exception.code,
+            PluginErrorCode.PROVIDER_BINDING_CATALOG_INVALID,
+        )
 
     def test_invalid_channel_bounds_fail_before_process_start(self) -> None:
         with self.assertRaises(PluginError) as context:
@@ -1198,6 +1246,50 @@ class ProviderV2InvokeTests(_ProviderTestCase):
             ],
             [],
         )
+
+    def test_pre_dispatch_failure_allows_same_id_retry(self) -> None:
+        driver, manager, _, _ = self._make_driver()
+        store = driver.artifact_store
+        assert store is not None
+        store.create_invocation("inv-retry", output_slots={"decoded": JSON_MEDIA})
+        with self.assertRaises(PluginError):
+            manager.invoke_tool(
+                PROVIDER_ID,
+                "test.codec.decode",
+                {},
+                invocation_id="inv-retry",
+                timeout=5,
+            )
+        store.publish_input("inv-retry", "n1Message", NAS_MEDIA, b"abcd")
+        outcome = manager.invoke_tool(
+            PROVIDER_ID,
+            "test.codec.decode",
+            {},
+            invocation_id="inv-retry",
+            timeout=5,
+        )
+        self.assertEqual(outcome.status, ToolStatus.RESULT)
+
+    def test_reader_parse_exception_fails_closed(self) -> None:
+        from ca_agent_next.plugins import provider_v2 as provider_module
+
+        driver, manager, _, _ = self._make_driver()
+        with mock.patch.object(
+            provider_module.json, "loads", side_effect=RecursionError
+        ):
+            outcome = manager.invoke_tool(
+                PROVIDER_ID,
+                "test.plain.read",
+                {},
+                invocation_id="inv-deep",
+                timeout=3,
+            )
+        self.assertEqual(outcome.status, ToolStatus.ERROR)
+        self.assertEqual(
+            outcome.error["code"], PluginErrorCode.PROTOCOL_FRAME_INVALID
+        )
+        self.assertEqual(driver.state, "STOPPED")
+        self.assertEqual(driver.pending_count, 0)
 
     def test_missing_required_input_is_rejected_before_invoke(self) -> None:
         driver, manager, _, _ = self._make_driver()
@@ -1644,6 +1736,26 @@ class ProviderV2LifecycleTests(_ProviderTestCase):
         assert store is not None
         self.assertEqual(store.outputs_for("inv-1"), ())
         self.assertEqual(store.staged_for("inv-1"), ())
+
+    def test_explicit_cancel_works_at_max_in_flight_one(self) -> None:
+        driver, manager, trace, _ = self._make_driver(
+            mode="post_then_slow", max_in_flight=1
+        )
+        store = driver.artifact_store
+        assert store is not None
+        store.create_invocation("inv-cancel", output_slots={"decoded": JSON_MEDIA})
+        store.publish_input("inv-cancel", "n1Message", NAS_MEDIA, b"abcd")
+        handle = manager.invoke_tool_async(
+            PROVIDER_ID, "test.codec.decode", {}, invocation_id="inv-cancel"
+        )
+        self._wait_trace(trace, "artifact_post")
+        cancelled = manager.cancel_operation(
+            PROVIDER_ID, "inv-cancel", reason="test", timeout=5
+        )
+        self.assertEqual(cancelled.disposition, "cancelled")
+        self.assertEqual(store.staged_for("inv-cancel"), ())
+        self.assertEqual(store.outputs_for("inv-cancel"), ())
+        self.assertEqual(handle.wait(5).status, ToolStatus.CANCELLED)
 
     def test_timeouts_with_ignored_cancel_do_not_exhaust_capacity(self) -> None:
         driver, manager, _, _ = self._make_driver(
