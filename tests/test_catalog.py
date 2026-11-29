@@ -1086,6 +1086,70 @@ class DirectCandidateInjectionTests(unittest.TestCase):
         )
         self._assert_unchanged()
 
+    def test_snapshot_storage_requires_exact_keys_and_mapping_proxy(self) -> None:
+        class _HostileKey(str):
+            comparisons = 0
+
+            def __eq__(self, other: object) -> bool:
+                type(self).comparisons += 1
+                raise RuntimeError("boom-eq")
+
+            def __ne__(self, other: object) -> bool:
+                type(self).comparisons += 1
+                raise RuntimeError("boom-ne")
+
+            def __hash__(self) -> int:
+                return str.__hash__(self)
+
+        class _HostileMapping:
+            iterations = 0
+
+            def __iter__(self):
+                type(self).iterations += 1
+                raise RuntimeError("boom-iter")
+
+        _, full, _ = _full_package(self, name="snapshot-storage-forge")
+        original_files = dict(full.snapshot._files)
+
+        hostile_key = _HostileKey("evil.txt")
+        with_hostile_key = dict(original_files)
+        with_hostile_key[hostile_key] = b"evil"
+        object.__setattr__(
+            full.snapshot,
+            "_files",
+            MappingProxyType(with_hostile_key),
+        )
+        _HostileKey.comparisons = 0
+        _assert_catalog_error(
+            self,
+            CatalogErrorCode.CANDIDATE_INVALID,
+            lambda: self.catalog.activate([full]),
+        )
+        self.assertEqual(_HostileKey.comparisons, 0)
+        self._assert_unchanged()
+
+        _, plain, _ = _full_package(self, name="snapshot-plain-forge")
+        object.__setattr__(plain.snapshot, "_files", dict(plain.snapshot._files))
+        _assert_catalog_error(
+            self,
+            CatalogErrorCode.CANDIDATE_INVALID,
+            lambda: self.catalog.activate([plain]),
+        )
+        self._assert_unchanged()
+
+        _, hostile_mapping, _ = _full_package(
+            self, name="snapshot-mapping-forge"
+        )
+        object.__setattr__(hostile_mapping.snapshot, "_files", _HostileMapping())
+        _HostileMapping.iterations = 0
+        _assert_catalog_error(
+            self,
+            CatalogErrorCode.CANDIDATE_INVALID,
+            lambda: self.catalog.activate([hostile_mapping]),
+        )
+        self.assertEqual(_HostileMapping.iterations, 0)
+        self._assert_unchanged()
+
     def test_empty_script_registry_is_rejected(self) -> None:
         _, minimal, _ = _minimal_package(self, name="empty-registry")
         candidate = _with_snapshot_text(

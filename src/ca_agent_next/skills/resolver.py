@@ -269,15 +269,17 @@ class EventEnvelope:
     ``protocol_identity`` 是来源 Plugin 的协议身份（例如 event ingress 协议
     标识），``event_id`` 是该协议内的逻辑 Event ID。二者与规范化内容共同
     决定 AC-006-01 的幂等/冲突；``correlation_id`` 只用于 continuation 查找，
-    不参与内容摘要。
+    不参与内容摘要。``payload`` 与 ``business_metadata`` 必须是精确的
+    ``dict``（JSON object），不接受 ``Mapping`` 子类；嵌套值只接受精确
+    JSON 内建类型。
     """
 
     protocol_identity: str
     correlation_id: str
     event_id: str
     event_type: str
-    payload: Mapping[str, Any]
-    business_metadata: Mapping[str, Any] = field(default_factory=dict)
+    payload: dict[str, Any]
+    business_metadata: dict[str, Any] = field(default_factory=dict)
     artifacts: tuple[EventArtifact, ...] = ()
 
 
@@ -407,7 +409,8 @@ class ContinuationRequest:
     ``skill_id``、``catalog_generation``、``artifact_ref``、``node_position``、
     ``wait_position`` 是消息夹带的事实声明，只能用于与**原 Run 快照**逐项
     校验，绝不能用来重新绑定或重定向。``message_id`` 是该消息的投递身份，
-    同一 ``message_id`` + 同一规范化内容按原结果幂等应答。
+    同一 ``message_id`` + 同一规范化内容按原结果幂等应答。``payload`` 必须是
+    精确的 ``dict``（JSON object），与 New Event 的规范化规则一致。
     """
 
     protocol_identity: str
@@ -418,7 +421,7 @@ class ContinuationRequest:
     artifact_ref: str
     node_position: str
     wait_position: str
-    payload: Mapping[str, Any] = field(default_factory=dict)
+    payload: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
