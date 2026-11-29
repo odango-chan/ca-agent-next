@@ -16,21 +16,24 @@ import subprocess  # noqa: F401 - 用于断言 Catalog 热路径零子进程调�
 import tempfile
 import threading
 import unittest
-from dataclasses import FrozenInstanceError, replace
+from dataclasses import FrozenInstanceError, fields, replace
 from pathlib import Path
 from types import MappingProxyType
 from unittest import mock
 
+import ca_agent_next.skills.catalog as catalog_module
 from ca_agent_next.skills import (
     CATALOG_ERROR_CODES,
     CatalogError,
     CatalogErrorCode,
     CatalogGeneration,
     PackageSnapshot,
+    ResourceEntry,
     ScriptEntry,
     SkillCatalog,
     SkillImportCandidate,
     SkillImporter,
+    media_type_for_path,
 )
 
 NAME = "demo-skill"
@@ -63,6 +66,10 @@ scripts:
 """
 
 
+class _CandidateSubclass(SkillImportCandidate):
+    """仅用于证明 Catalog 拒绝非精确 candidate 类型。"""
+
+
 class _Package:
     """临时目录中的真实 Skill Package 构造 helper。"""
 
@@ -85,11 +92,16 @@ class _Package:
         name: str | None = None,
         description: str = DESCRIPTION,
         body: str = BODY,
+        extra: str = "",
     ) -> str:
-        text = (
-            f"---\nname: {name or self.root.name}\ndescription: {description}\n---\n"
-            f"{body}"
+        front_matter = (
+            f"---\nname: {name or self.root.name}\ndescription: {description}\n"
         )
+        if extra:
+            front_matter += extra
+            if not front_matter.endswith("\n"):
+                front_matter += "\n"
+        text = f"{front_matter}---\n{body}"
         self.write("SKILL.md", text)
         return text
 
@@ -114,13 +126,85 @@ def _full_package(
     name: str = "full-skill",
 ) -> tuple[_Package, SkillImportCandidate, str]:
     package = _Package(case, name)
-    skill_md = package.skill_md(body="# Full\n\nUse the normalize script.\n")
+    skill_md = package.skill_md(
+        body="# Full\n\nUse the normalize script.\n",
+        extra=(
+            "license: Apache-2.0\n"
+            "compatibility: Works with the demo environment\n"
+            "metadata:\n"
+            "  owner: demo-team\n"
+            "allowed-tools: read write\n"
+        ),
+    )
     package.write("schemas/input.schema.yaml", SCHEMA)
     package.write("schemas/output.schema.yaml", SCHEMA)
     package.write("scripts/run.py", SCRIPT)
     package.write("scripts/manifest.yaml", TRANSFORM_MANIFEST)
     package.write("references/guide.md", "# Guide\n")
     return package, package.import_package(), skill_md
+
+
+def _candidate_signature(candidate: SkillImportCandidate) -> tuple[object, ...]:
+    """比较驻留内容的完整签名，避免只检查 SKILL.md。"""
+    return (
+        candidate.skill_id,
+        candidate.description,
+        candidate.skill_md,
+        candidate.scripts,
+        candidate.resources,
+        candidate.exposed_system_capabilities,
+        candidate.has_assurance,
+        candidate.license,
+        candidate.compatibility,
+        candidate.metadata,
+        candidate.allowed_tools,
+        candidate.snapshot.paths,
+        tuple(
+            candidate.snapshot.read_bytes(path)
+            for path in candidate.snapshot.paths
+        ),
+    )
+
+
+def _generation_signature(generation: CatalogGeneration) -> tuple[object, ...]:
+    return (
+        generation.generation,
+        tuple(
+            (skill_id, _candidate_signature(generation.get(skill_id)))
+            for skill_id in generation.skill_ids()
+        ),
+    )
+
+
+def _rebuild_resources(snapshot: PackageSnapshot) -> tuple[ResourceEntry, ...]:
+    return tuple(
+        ResourceEntry(
+            path=path,
+            byte_length=len(snapshot.read_bytes(path)),
+            media_type=media_type_for_path(path),
+        )
+        for path in snapshot.paths
+        if path != "SKILL.md"
+    )
+
+
+def _with_snapshot_text(
+    candidate: SkillImportCandidate,
+    path: str,
+    text: str,
+) -> SkillImportCandidate:
+    """替换内存 snapshot 中一个文本文件，并保持 resources 对账一致。"""
+    files = {
+        existing: candidate.snapshot.read_bytes(existing)
+        for existing in candidate.snapshot.paths
+    }
+    files[path] = text.encode("utf-8")
+    snapshot = PackageSnapshot(files)
+    return replace(
+        candidate,
+        snapshot=snapshot,
+        resources=_rebuild_resources(snapshot),
+    )
 
 
 def _assert_catalog_error(
@@ -199,13 +283,24 @@ class MemoryOnlyCatalogTests(unittest.TestCase):
         self.assertEqual(check_output_mock.call_count, 0)
 
     def test_ac_005_01_catalog_survives_mutated_source_candidate(self) -> None:
-        _, candidate, skill_md = _minimal_package(self, name="source-skill")
+        _, candidate, _ = _full_package(self, name="source-skill")
         catalog = SkillCatalog()
         catalog.activate([candidate])
+        catalog_snapshot = catalog.get("source-skill")
+        expected = _candidate_signature(catalog_snapshot)
+        expected_script_file = candidate.scripts[0].file
+        expected_metadata = candidate.metadata
 
         object.__setattr__(candidate, "skill_md", "tampered after activation")
+        object.__setattr__(candidate, "description", "tampered description")
+        object.__setattr__(candidate.scripts[0], "file", "../../evil.py")
+        object.__setattr__(candidate.resources[0], "media_type", "text/plain")
+        object.__setattr__(candidate, "metadata", (("owner", "tampered"),))
 
-        self.assertEqual(catalog.get("source-skill").skill_md, skill_md)
+        self.assertEqual(_candidate_signature(catalog_snapshot), expected)
+        self.assertEqual(catalog.get("source-skill").scripts[0].file, expected_script_file)
+        self.assertEqual(catalog.get("source-skill").metadata, expected_metadata)
+        self.assertNotEqual(candidate.description, catalog_snapshot.description)
 
 
 class GenerationLifetimeTests(unittest.TestCase):
@@ -240,19 +335,27 @@ class GenerationLifetimeTests(unittest.TestCase):
             generation_one.skills["another"] = first  # type: ignore[index]
         self.assertFalse(hasattr(generation_two, "__dict__"))
 
-        third = CatalogGeneration(3, {"first-skill": first})
-        self.assertIsInstance(third.skills, MappingProxyType)
-        with self.assertRaises(TypeError):
-            third.skills["second-skill"] = second  # type: ignore[index]
+    def test_catalog_generation_constructor_is_token_gated(self) -> None:
+        _, candidate, _ = _minimal_package(self, name="token-skill")
+        _assert_catalog_error(
+            self,
+            CatalogErrorCode.GENERATION_INVALID,
+            lambda: CatalogGeneration(1, {candidate.skill_id: candidate}),
+        )
 
     def test_invalid_generation_values_are_rejected(self) -> None:
         _, candidate, _ = _minimal_package(self, name="generation-skill")
+        token = catalog_module._GENERATION_TOKEN
         for invalid in (-1, True, "1", 1.0):
             with self.subTest(generation=invalid):
                 _assert_catalog_error(
                     self,
                     CatalogErrorCode.GENERATION_INVALID,
-                    lambda: CatalogGeneration(invalid, {candidate.skill_id: candidate}),  # type: ignore[arg-type]
+                    lambda value=invalid: CatalogGeneration(
+                        value,  # type: ignore[arg-type]
+                        {candidate.skill_id: candidate},
+                        _token=token,
+                    ),
                 )
 
 
@@ -266,17 +369,13 @@ class AtomicActivationTests(unittest.TestCase):
         self.active = self.catalog.activate([self.alpha, self.beta])
         self.baseline_generation = self.active.generation
         self.baseline_ids = self.active.skill_ids()
-        self.baseline_content = {
-            skill_id: self.active.get(skill_id).skill_md
-            for skill_id in self.active.skill_ids()
-        }
+        self.baseline_signature = _generation_signature(self.active)
 
     def _assert_unchanged(self) -> None:
         current = self.catalog.current
         self.assertEqual(current.generation, self.baseline_generation)
         self.assertEqual(current.skill_ids(), self.baseline_ids)
-        for skill_id, skill_md in self.baseline_content.items():
-            self.assertEqual(current.get(skill_id).skill_md, skill_md)
+        self.assertEqual(_generation_signature(current), self.baseline_signature)
 
     def test_duplicate_skill_id_rejects_whole_batch(self) -> None:
         _, first_copy, _ = _minimal_package(self, name="copy-skill", body="# First copy\n")
@@ -413,6 +512,11 @@ class InvocationPinningTests(unittest.TestCase):
         )
         _assert_catalog_error(
             self,
+            CatalogErrorCode.GENERATION_MISMATCH,
+            lambda: catalog.get("beta-skill", generation=10**6),
+        )
+        _assert_catalog_error(
+            self,
             CatalogErrorCode.SKILL_NOT_FOUND,
             lambda: pinned.get("beta-skill"),
         )
@@ -433,12 +537,14 @@ class DirectCandidateInjectionTests(unittest.TestCase):
         )
         self.active = self.catalog.activate([self.baseline])
         self.baseline_generation = self.active.generation
+        self.baseline_signature = _generation_signature(self.active)
 
     def _assert_unchanged(self) -> None:
         current = self.catalog.current
         self.assertEqual(current.generation, self.baseline_generation)
         self.assertEqual(current.skill_ids(), ("baseline-skill",))
         self.assertEqual(current.get("baseline-skill").skill_md, self.baseline_skill_md)
+        self.assertEqual(_generation_signature(current), self.baseline_signature)
 
     def _valid_copy(self, *, name: str = "injected-skill") -> SkillImportCandidate:
         _, candidate, _ = _minimal_package(self, name=name)
@@ -598,6 +704,184 @@ class DirectCandidateInjectionTests(unittest.TestCase):
         self.assertNotIn("mismatch-skill", self.catalog.current)
 
 
+    def test_resource_media_type_is_reconciled(self) -> None:
+        _, full, _ = _full_package(self, name="resource-full")
+        self.assertGreaterEqual(len(full.resources), 1)
+        forged = replace(
+            full,
+            resources=tuple(
+                replace(resource, media_type="text/plain") if index == 0 else resource
+                for index, resource in enumerate(full.resources)
+            ),
+        )
+
+        _assert_catalog_error(
+            self,
+            CatalogErrorCode.CANDIDATE_INVALID,
+            lambda: self.catalog.activate([forged]),
+        )
+
+        self._assert_unchanged()
+        self.assertNotIn("resource-full", self.catalog.current)
+
+    def test_resource_counts_duplicates_and_skill_md_are_rejected(self) -> None:
+        _, full, _ = _full_package(self, name="resource-full")
+        first = full.resources[0]
+        cases = {
+            "missing": full.resources[:-1],
+            "duplicate": full.resources + (replace(first),),
+            "includes-skill-md": full.resources
+            + (
+                ResourceEntry(
+                    path="SKILL.md",
+                    byte_length=len(full.snapshot.read_bytes("SKILL.md")),
+                    media_type=media_type_for_path("SKILL.md"),
+                ),
+            ),
+            "wrong-order": tuple(reversed(full.resources)),
+        }
+        for case_name, resources in cases.items():
+            with self.subTest(case=case_name):
+                forged = replace(full, resources=resources)
+                _assert_catalog_error(
+                    self,
+                    CatalogErrorCode.CANDIDATE_INVALID,
+                    lambda candidate=forged: self.catalog.activate([candidate]),
+                )
+                self._assert_unchanged()
+                self.assertNotIn("resource-full", self.catalog.current)
+
+    def test_resource_byte_length_mismatch_is_rejected(self) -> None:
+        _, full, _ = _full_package(self, name="resource-full")
+        forged = replace(
+            full,
+            resources=tuple(
+                replace(
+                    resource,
+                    byte_length=resource.byte_length + 1,
+                )
+                if index == 0
+                else resource
+                for index, resource in enumerate(full.resources)
+            ),
+        )
+
+        _assert_catalog_error(
+            self,
+            CatalogErrorCode.CANDIDATE_INVALID,
+            lambda: self.catalog.activate([forged]),
+        )
+
+        self._assert_unchanged()
+        self.assertNotIn("resource-full", self.catalog.current)
+
+    def test_manifest_strictness_rejects_unknown_fields_and_merge_keys(self) -> None:
+        _, full, _ = _full_package(self, name="manifest-strict")
+        surprise_manifest = TRANSFORM_MANIFEST.replace(
+            "    purpose: transform\n",
+            "    purpose: transform\n    surprise: x\n",
+        )
+        merge_manifest = """\
+scripts:
+  normalize-input:
+    <<:
+      file: scripts/run.py
+      entrypoint: run
+      purpose: transform
+      inputSchema: schemas/input.schema.yaml
+      outputSchema: schemas/output.schema.yaml
+"""
+        cases = {
+            "top-level-extra": (
+                TRANSFORM_MANIFEST + "extra: true\n",
+                "unknown top-level",
+            ),
+            "entry-surprise": (surprise_manifest, "unknown or missing"),
+            "merge-key": (merge_manifest, "merge keys"),
+        }
+        for case_name, (manifest_text, expected_message) in cases.items():
+            with self.subTest(case=case_name):
+                forged = _with_snapshot_text(
+                    full,
+                    "scripts/manifest.yaml",
+                    manifest_text,
+                )
+                error = _assert_catalog_error(
+                    self,
+                    CatalogErrorCode.CANDIDATE_INVALID,
+                    lambda candidate=forged: self.catalog.activate([candidate]),
+                )
+                self.assertIn(expected_message, error.message)
+                self._assert_unchanged()
+                self.assertNotIn("manifest-strict", self.catalog.current)
+
+    def test_schema_paths_must_be_under_schemas_with_schema_yaml_suffix(self) -> None:
+        _, full, _ = _full_package(self, name="schema-prefix")
+        existing = full.scripts[0]
+        cases = {
+            "input-reference": replace(existing, input_schema="references/guide.md"),
+            "output-reference": replace(existing, output_schema="references/guide.md"),
+            "input-wrong-suffix": replace(
+                existing,
+                input_schema="schemas/input.schema.json",
+            ),
+        }
+        for case_name, script in cases.items():
+            with self.subTest(case=case_name):
+                forged = replace(full, scripts=(script,))
+                _assert_catalog_error(
+                    self,
+                    CatalogErrorCode.CANDIDATE_INVALID,
+                    lambda candidate=forged: self.catalog.activate([candidate]),
+                )
+                self._assert_unchanged()
+                self.assertNotIn("schema-prefix", self.catalog.current)
+
+    def test_candidate_metadata_field_types_are_rejected(self) -> None:
+        valid = self._valid_copy(name="metadata-skill")
+        cases: dict[str, dict[str, object]] = {
+            "description-empty": {"description": ""},
+            "description-blank": {"description": "   "},
+            "description-too-long": {"description": "x" * 1025},
+            "license-not-string": {"license": 1},
+            "compatibility-empty": {"compatibility": ""},
+            "compatibility-too-long": {"compatibility": "x" * 501},
+            "metadata-not-tuple": {"metadata": "owner=demo"},
+            "metadata-bad-pair-length": {"metadata": (("owner",),)},
+            "metadata-bad-pair-type": {"metadata": (("owner", 1),)},
+            "allowed-tools-not-tuple": {"allowed_tools": "read"},
+            "allowed-tools-not-strings": {"allowed_tools": ("read", 1)},
+        }
+        for case_name, changes in cases.items():
+            with self.subTest(case=case_name):
+                forged = replace(valid, **changes)
+                _assert_catalog_error(
+                    self,
+                    CatalogErrorCode.CANDIDATE_INVALID,
+                    lambda candidate=forged: self.catalog.activate([candidate]),
+                )
+                self._assert_unchanged()
+                self.assertNotIn("metadata-skill", self.catalog.current)
+
+    def test_skill_import_candidate_subclass_is_rejected(self) -> None:
+        base = self._valid_copy(name="subclass-skill")
+        forged = _CandidateSubclass(
+            **{
+                field.name: getattr(base, field.name)
+                for field in fields(SkillImportCandidate)
+            }
+        )
+
+        _assert_catalog_error(
+            self,
+            CatalogErrorCode.CANDIDATE_INVALID,
+            lambda: self.catalog.activate([forged]),
+        )
+
+        self._assert_unchanged()
+        self.assertNotIn("subclass-skill", self.catalog.current)
+
+
 class FailureDoesNotAdvanceGenerationTests(unittest.TestCase):
     """失败路径不产生新 generation，也不留下部分可见集合。"""
 
@@ -637,6 +921,7 @@ class FailureDoesNotAdvanceGenerationTests(unittest.TestCase):
         _, valid, valid_skill_md = _minimal_package(self, name="stable-skill")
         catalog = SkillCatalog()
         active = catalog.activate([valid])
+        baseline_signature = _generation_signature(active)
 
         _, duplicate_one, _ = _minimal_package(self, name="dup-skill", body="# one\n")
         _, duplicate_two, _ = _minimal_package(self, name="dup-skill", body="# two\n")
@@ -649,6 +934,7 @@ class FailureDoesNotAdvanceGenerationTests(unittest.TestCase):
         self.assertEqual(catalog.current.generation, active.generation)
         self.assertEqual(catalog.current.skill_ids(), ("stable-skill",))
         self.assertEqual(catalog.get("stable-skill").skill_md, valid_skill_md)
+        self.assertEqual(_generation_signature(catalog.current), baseline_signature)
 
 
 class ConcurrentCatalogTests(unittest.TestCase):
@@ -687,7 +973,8 @@ class ConcurrentCatalogTests(unittest.TestCase):
             for _ in range(reader_iterations):
                 try:
                     generation = catalog.current
-                    self.assertEqual(generation.generation, generation.generation)
+                    self.assertIsInstance(generation, CatalogGeneration)
+                    self.assertGreaterEqual(generation.generation, last_generation)
                     skill_ids = generation.skill_ids()
                     self.assertEqual(len(skill_ids), 1)
                     candidate = generation.get(skill_ids[0])
@@ -754,6 +1041,15 @@ class CatalogErrorContractTests(unittest.TestCase):
         self.assertEqual(error.details, {"skillId": "demo-skill"})
         self.assertIn("CATALOG_CANDIDATE_INVALID", str(error))
         self.assertIn("CATALOG_CANDIDATE_INVALID", repr(error))
+
+    def test_in_memory_yaml_disables_plugin_directory_scan(self) -> None:
+        self.assertEqual(catalog_module._InMemoryYAML().official_plug_ins(), [])
+        self.assertEqual(media_type_for_path("script.py"), "text/x-python")
+        self.assertEqual(media_type_for_path("schema.yaml"), "application/yaml")
+        self.assertEqual(
+            media_type_for_path("unknown.bin"),
+            "application/octet-stream",
+        )
 
     def test_catalog_error_is_the_only_failure_type_for_bad_generation(self) -> None:
         catalog = SkillCatalog()

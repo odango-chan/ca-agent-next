@@ -23,6 +23,7 @@ from .importer import (
     SkillImportError,
     SkillImportErrorCode,
     SkillImporter,
+    media_type_for_path,
 )
 from .catalog import (
     CATALOG_ERROR_CODES,
@@ -52,4 +53,5 @@ __all__ = [
     "SkillImportError",
     "SkillImportErrorCode",
     "SkillImporter",
+    "media_type_for_path",
 ]
