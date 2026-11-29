@@ -26,6 +26,7 @@ from __future__ import annotations
 import tempfile
 import threading
 import unittest
+from dataclasses import replace
 from pathlib import Path
 from unittest import mock
 
@@ -1425,6 +1426,330 @@ class ContinuationRecoveryTests(unittest.TestCase):
         self.assertTrue(outcomes[0].accepted)
         self.assertEqual(resolver.get_run(run.run_id).revision, 1)
         self.assertEqual(self._counts(providers), (1, 1, 1, 1, 1))
+
+
+class InputAndProviderHardeningTests(unittest.TestCase):
+    """FUP-03/FUP-04：精确输入类型与 Provider 失败归一化。"""
+
+    class _AlwaysEqStr(str):
+        def __eq__(self, other: object) -> bool:
+            return True
+
+        def __ne__(self, other: object) -> bool:
+            return False
+
+        def __hash__(self) -> int:
+            return str.__hash__(self)
+
+    class _DictSubclass(dict):
+        pass
+
+    class _TupleSubclass(tuple):
+        pass
+
+    def setUp(self) -> None:
+        self.catalog, self.candidates = _catalog(self, "skill-a")
+
+    def _bound(self):
+        resolver, _schema, _when, _selector, _facts, _ids = _build_resolver(
+            self.catalog, selector=_Selector(_skill("skill-a"))
+        )
+        outcome = resolver.resolve_new_event(_event())
+        self.assertEqual(outcome.status, ResolutionStatus.BOUND)
+        return resolver, outcome.run
+
+    def test_hostile_event_input_types_are_rejected(self) -> None:
+        resolver, _schema, _when, _selector, _facts, _ids = _build_resolver(
+            self.catalog
+        )
+        cases = {
+            "event-id-subclass": _event(
+                event_id=self._AlwaysEqStr("event-1")
+            ),
+            "payload-dict-subclass": _event(
+                payload=self._DictSubclass({"text": "hello"})
+            ),
+            "nested-dict-subclass": _event(
+                payload={"nested": self._DictSubclass({"text": "hello"})}
+            ),
+            "artifacts-tuple-subclass": _event(
+                artifacts=self._TupleSubclass(
+                    (EventArtifact("slot", "text/plain", b"data"),)
+                )
+            ),
+        }
+        for case_name, event in cases.items():
+            with self.subTest(case=case_name):
+                with self.assertRaises(ResolverError) as caught:
+                    resolver.resolve_new_event(event)
+                self.assertEqual(
+                    caught.exception.code, ResolverErrorCode.EVENT_INVALID
+                )
+        self.assertEqual(_ids.calls, 0)
+
+    def test_provider_return_values_require_exact_enum_types(self) -> None:
+        schema = _SchemaQualifier(
+            default=SchemaQualification(self._AlwaysEqStr("not-declared"))
+        )
+        resolver, _schema, _when, _selector, _facts, _ids = _build_resolver(
+            self.catalog, schema=schema
+        )
+        with self.assertRaises(ResolverError) as caught:
+            resolver.resolve_new_event(_event())
+        self.assertEqual(
+            caught.exception.code, ResolverErrorCode.PROVIDER_INVALID
+        )
+
+        when = _WhenEvaluator()
+        when.states["skill-a"] = self._AlwaysEqStr("true")
+        resolver, _schema, _when, _selector, _facts, _ids = _build_resolver(
+            self.catalog, when=when
+        )
+        with self.assertRaises(ResolverError) as caught:
+            resolver.resolve_new_event(_event())
+        self.assertEqual(
+            caught.exception.code, ResolverErrorCode.PROVIDER_INVALID
+        )
+
+        selector = _Selector(
+            SelectionDecision(
+                self._AlwaysEqStr("skill"),
+                skill_id="skill-a",
+            )
+        )
+        resolver, _schema, _when, _selector, _facts, _ids = _build_resolver(
+            self.catalog, selector=selector
+        )
+        with self.assertRaises(ResolverError) as caught:
+            resolver.resolve_new_event(_event())
+        self.assertEqual(
+            caught.exception.code, ResolverErrorCode.PROVIDER_INVALID
+        )
+
+    def test_model_skill_id_subclass_is_rejected_without_binding(self) -> None:
+        selector = _Selector(
+            SelectionDecision(
+                SelectionDecisionKind.SKILL,
+                skill_id=self._AlwaysEqStr("skill-a"),
+            )
+        )
+        resolver, _schema, _when, _selector, _facts, _ids = _build_resolver(
+            self.catalog, selector=selector
+        )
+        outcome = resolver.resolve_new_event(_event())
+        self.assertEqual(outcome.status, ResolutionStatus.REJECTED)
+        self.assertEqual(
+            outcome.code, ResolverErrorCode.MODEL_SELECTION_INVALID
+        )
+        self.assertIsNone(outcome.run)
+        self.assertEqual(_ids.calls, 0)
+
+    def test_non_model_provider_failures_are_normalized_and_side_effect_free(self) -> None:
+        class _BoomSchema:
+            def qualify(self, candidate, event):
+                raise ValueError("schema boom")
+
+        resolver, _schema, _when, _selector, _facts, _ids = _build_resolver(
+            self.catalog, schema=_BoomSchema()
+        )
+        with self.assertRaises(ResolverError) as caught:
+            resolver.resolve_new_event(_event())
+        self.assertEqual(
+            caught.exception.code, ResolverErrorCode.PROVIDER_INVALID
+        )
+        self.assertEqual(_ids.calls, 0)
+
+        class _BoomWhen:
+            def evaluate(self, candidate, event):
+                raise RuntimeError("when boom")
+
+        resolver, _schema, _when, _selector, _facts, _ids = _build_resolver(
+            self.catalog, when=_BoomWhen()
+        )
+        with self.assertRaises(ResolverError) as caught:
+            resolver.resolve_new_event(_event())
+        self.assertEqual(
+            caught.exception.code, ResolverErrorCode.PROVIDER_INVALID
+        )
+        self.assertEqual(_ids.calls, 0)
+
+        class _BoomFacts(_RunFacts):
+            def bind(self, event, candidate, catalog_generation):
+                raise LookupError("facts boom")
+
+        resolver, _schema, _when, _selector, _facts, _ids = _build_resolver(
+            self.catalog,
+            when=_WhenEvaluator(default=WhenState.TRUE),
+            facts=_BoomFacts(),
+        )
+        with self.assertRaises(ResolverError) as caught:
+            resolver.resolve_new_event(_event())
+        self.assertEqual(
+            caught.exception.code, ResolverErrorCode.PROVIDER_INVALID
+        )
+        self.assertEqual(_ids.calls, 0)
+
+        class _BoomIds(_RunIds):
+            def new_run_id(self):
+                raise OSError("id boom")
+
+        resolver, _schema, _when, _selector, _facts, _ids = _build_resolver(
+            self.catalog,
+            when=_WhenEvaluator(default=WhenState.TRUE),
+            ids=_BoomIds(),
+        )
+        with self.assertRaises(ResolverError) as caught:
+            resolver.resolve_new_event(_event())
+        self.assertEqual(
+            caught.exception.code, ResolverErrorCode.PROVIDER_INVALID
+        )
+
+    def test_hostile_continuation_input_types_are_rejected(self) -> None:
+        resolver, run = self._bound()
+        valid = ContinuationRequest(
+            protocol_identity=run.protocol_identity,
+            correlation_id=run.correlation_id,
+            message_id="message-1",
+            skill_id=run.skill_id,
+            catalog_generation=run.catalog_generation,
+            artifact_ref=run.artifact_ref,
+            node_position=run.node_position,
+            wait_position=run.wait_position,
+            payload={"text": "owner-result"},
+        )
+        cases = {
+            "message-id-subclass": replace(
+                valid, message_id=self._AlwaysEqStr("message-1")
+            ),
+            "payload-dict-subclass": replace(
+                valid, payload=self._DictSubclass({"text": "owner-result"})
+            ),
+        }
+        for case_name, request in cases.items():
+            with self.subTest(case=case_name):
+                with self.assertRaises(ResolverError) as caught:
+                    resolver.resolve_continuation(request)
+                self.assertEqual(
+                    caught.exception.code,
+                    ResolverErrorCode.CONTINUATION_INVALID,
+                )
+        self.assertTrue(resolver.get_run(run.run_id).ended is False)
+
+    def test_hostile_metaclass_eq_in_nested_json_is_rejected(self) -> None:
+        class _HostileMeta(type):
+            def __eq__(cls, other: object) -> bool:
+                raise RuntimeError("boom-meta-eq")
+
+            def __ne__(cls, other: object) -> bool:
+                raise RuntimeError("boom-meta-ne")
+
+            __hash__ = type.__hash__
+
+        class _HostileList(list, metaclass=_HostileMeta):
+            pass
+
+        class _HostileDict(dict, metaclass=_HostileMeta):
+            pass
+
+        class _HostileStr(str, metaclass=_HostileMeta):
+            pass
+
+        resolver, _schema, _when, _selector, _facts, _ids = _build_resolver(
+            self.catalog
+        )
+        cases = {
+            "list": {"value": _HostileList([1, 2])},
+            "dict": {"value": _HostileDict({"a": 1})},
+            "str": {"value": _HostileStr("text")},
+        }
+        for case_name, payload in cases.items():
+            with self.subTest(case=case_name):
+                with self.assertRaises(ResolverError) as caught:
+                    resolver.resolve_new_event(_event(payload=payload))
+                self.assertEqual(
+                    caught.exception.code, ResolverErrorCode.EVENT_INVALID
+                )
+        self.assertEqual(_ids.calls, 0)
+
+    def test_non_json_diagnostic_type_name_is_safe(self) -> None:
+        class _HostileMeta(type):
+            def __getattribute__(cls, name: str):
+                if name == "__name__":
+                    raise RuntimeError("boom-name")
+                return super().__getattribute__(name)
+
+        class _HostileValue(metaclass=_HostileMeta):
+            pass
+
+        resolver, _schema, _when, _selector, _facts, _ids = _build_resolver(
+            self.catalog
+        )
+        with self.assertRaises(ResolverError) as caught:
+            resolver.resolve_new_event(_event(payload={"bad": _HostileValue()}))
+        self.assertEqual(
+            caught.exception.code, ResolverErrorCode.EVENT_INVALID
+        )
+        self.assertEqual(_ids.calls, 0)
+
+    def test_provider_property_failure_is_normalized(self) -> None:
+        class _FlakyProvider:
+            def __init__(self) -> None:
+                self.inspections = 0
+
+            @property
+            def qualify(self):
+                self.inspections += 1
+                if self.inspections > 1:
+                    raise RuntimeError("boom-property")
+                return lambda candidate, event: SchemaQualification(
+                    SchemaQualificationKind.NOT_DECLARED
+                )
+
+        provider = _FlakyProvider()
+        resolver, _schema, _when, _selector, _facts, _ids = _build_resolver(
+            self.catalog, schema=provider
+        )
+        with self.assertRaises(ResolverError) as caught:
+            resolver.resolve_new_event(_event())
+        self.assertEqual(
+            caught.exception.code, ResolverErrorCode.PROVIDER_INVALID
+        )
+        self.assertEqual(_ids.calls, 0)
+
+    def test_uninspectable_provider_is_rejected_at_construction(self) -> None:
+        class _Uninspectable:
+            def __getattribute__(self, name: str):
+                raise RuntimeError("provider boom")
+
+        with self.assertRaises(ResolverError) as caught:
+            SkillResolver(
+                self.catalog,
+                schema_qualifier=_Uninspectable(),
+                when_evaluator=_WhenEvaluator(),
+                selection_model=_Selector(),
+                run_facts=_RunFacts(),
+                run_ids=_RunIds(),
+            )
+        self.assertEqual(
+            caught.exception.code, ResolverErrorCode.CONFIGURATION_INVALID
+        )
+
+    def test_catalog_subclass_is_rejected(self) -> None:
+        class _CatalogSubclass(SkillCatalog):
+            pass
+
+        with self.assertRaises(ResolverError) as caught:
+            SkillResolver(
+                _CatalogSubclass(),
+                schema_qualifier=_SchemaQualifier(),
+                when_evaluator=_WhenEvaluator(),
+                selection_model=_Selector(),
+                run_facts=_RunFacts(),
+                run_ids=_RunIds(),
+            )
+        self.assertEqual(
+            caught.exception.code, ResolverErrorCode.CONFIGURATION_INVALID
+        )
 
 
 if __name__ == "__main__":

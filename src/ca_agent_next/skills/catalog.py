@@ -142,6 +142,15 @@ _SKILL_ID_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 _GENERATION_TOKEN = object()
 
 
+def _safe_type_name(value: object) -> str:
+    """返回对象的类型名，不信任恶意 metaclass 的 ``__name__``。"""
+    try:
+        name = type(value).__name__
+    except Exception:  # noqa: BLE001 - 诊断字段不能成为第二个失败点
+        return "<unknown>"
+    return name if type(name) is str else "<unknown>"
+
+
 def _safe_skill_id(candidate: object) -> str | None:
     value = getattr(candidate, "skill_id", None)
     return value if type(value) is str else None
@@ -229,16 +238,23 @@ def _check_candidate_identity(candidate: object) -> None:
         )
     skill_id = _safe_skill_id(candidate)
     try:
-        actual_fields = list(vars(candidate))
+        raw_fields = vars(candidate)
     except TypeError:
         _raise(
             CatalogErrorCode.CANDIDATE_INVALID,
             "candidate has no inspectable instance field mapping",
             details={"reason": "candidate-fields"},
         )
+    if type(raw_fields) is not dict:
+        _raise(
+            CatalogErrorCode.CANDIDATE_INVALID,
+            "candidate instance field mapping must be a plain dict",
+            details={"reason": "candidate-fields"},
+        )
+    actual_fields = list(raw_fields)
     string_fields = {name for name in actual_fields if type(name) is str}
     non_string_types = sorted(
-        type(name).__name__ for name in actual_fields if type(name) is not str
+        _safe_type_name(name) for name in actual_fields if type(name) is not str
     )
     unknown = string_fields - _CANDIDATE_FIELD_NAMES
     missing = _CANDIDATE_FIELD_NAMES - string_fields
@@ -771,17 +787,17 @@ def _validate_resources(
                 details={"skillId": skill_id, "reason": "resource-entry-type"},
             )
         path = resource.path
+        _check_relative_snapshot_path(
+            path,
+            field="resources.path",
+            snapshot=snapshot,
+        )
         if path == _SKILL_MD_PATH:
             _raise(
                 CatalogErrorCode.CANDIDATE_INVALID,
                 "candidate resources must not include SKILL.md",
                 details={"skillId": skill_id, "path": path},
             )
-        _check_relative_snapshot_path(
-            path,
-            field="resources.path",
-            snapshot=snapshot,
-        )
         if path in seen:
             _raise(
                 CatalogErrorCode.CANDIDATE_INVALID,
@@ -890,7 +906,7 @@ def _materialize_batch(candidates: object) -> tuple[SkillImportCandidate, ...]:
         _raise(
             CatalogErrorCode.BATCH_INVALID,
             "candidate batch iteration failed",
-            details={"reason": type(exc).__name__},
+            details={"reason": _safe_type_name(exc)},
         )
     if not batch:
         _raise(
@@ -916,7 +932,7 @@ def _validate_batch(
             _raise(
                 CatalogErrorCode.CANDIDATE_INVALID,
                 "candidate cannot be copied for catalog residency",
-                details={"reason": type(exc).__name__},
+                details={"reason": _safe_type_name(exc)},
             )
         _validate_candidate(frozen)
         skill_id = frozen.skill_id
