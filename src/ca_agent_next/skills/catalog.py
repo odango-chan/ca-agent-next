@@ -1065,11 +1065,11 @@ class CatalogGeneration:
 
     def get(self, skill_id: str) -> SkillImportCandidate:
         """返回该代际中的 candidate；不存在时抛 ``CATALOG_SKILL_NOT_FOUND``。"""
-        if not isinstance(skill_id, str) or skill_id not in self.skills:
+        if type(skill_id) is not str or skill_id not in self.skills:
             _raise(
                 CatalogErrorCode.SKILL_NOT_FOUND,
                 "skill ID is not present in this catalog generation",
-                details={"skillId": skill_id if isinstance(skill_id, str) else None},
+                details={"skillId": skill_id if type(skill_id) is str else None},
             )
         return self.skills[skill_id]
 
@@ -1078,7 +1078,7 @@ class CatalogGeneration:
         return tuple(sorted(self.skills))
 
     def __contains__(self, skill_id: object) -> bool:
-        return isinstance(skill_id, str) and skill_id in self.skills
+        return type(skill_id) is str and skill_id in self.skills
 
     def __len__(self) -> int:
         return len(self.skills)
@@ -1148,7 +1148,7 @@ class SkillCatalog:
         完全一致，跨代际读取一律以 ``CATALOG_GENERATION_MISMATCH`` 拒绝。
         """
         if generation is not None:
-            if isinstance(generation, bool) or not isinstance(generation, int):
+            if type(generation) is not int:
                 _raise(
                     CatalogErrorCode.GENERATION_INVALID,
                     "explicit catalog generation must be an integer",
