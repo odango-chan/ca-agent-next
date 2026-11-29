@@ -209,3 +209,11 @@ Head 读回为 `e16347b1ab02496c554e5d2502ca83fada8ed9d1`；全部 check 已结�
 5. **P2-07**：把 PR body 的证据 Head/Base 更新到实际 `e16347b`/`432008c`（或下一次 amend 后的 Head），重跑 gate/CI 后记录。
 6. **P2-08/P2-09/P2-10**：补覆盖；拒绝重复 active ingress 义务；拒绝三元 ID 塌缩。
 7. 整改后由新的独立轮次复评；模块 PASS 仍不等于系统 AC-011-05。合入后再单独登记组合接线与真实 OpenAMSM E2E 的前置/阻塞状态；SR-011 保持 `DRAFT`，AC-011-01～06 保持 `BLOCKED / NOT_RUN`，不得以本模块评审替代真实 Host/系统证据。
+## 7. Review comment read-back
+
+- **Comment type:** new top-level PR comment（未编辑既有 comment/body）
+- **Comment databaseId:** `7257676196`
+- **Comment URL:** https://github.com/odango-chan/ca-agent-next/pull/150#issuecomment-7257676196
+- **Comment created_at:** 2026-11-29T14:55:03Z
+- **Artifact commit（本条追加前）:** `1164d0ecef6acf179e13f31257ba959455a5b8ff`
+- **PR state:** OPEN，非 Draft；本评审未 merge、未 mark ready、未修改 PR body。
