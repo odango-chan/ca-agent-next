@@ -7,6 +7,7 @@
 - **Head SHA:** `a86222b0b3676762f7dbf5bc1fc776a260f91a15`（父提交 `1f590f4683a2d78745041b310e0d5c4337f82241`）
 - **Reviewer:** DeepSeek Harness 子 Agent（deepseek-v4.1-flash-1017，独立上下文，未参与实现）
 - **Review branch:** `review/pr135-r3`
+- **Review Comment:** [#7253979978](https://github.com/odango-chan/ca-agent-next/pull/135#issuecomment-7253979978)（GraphQL `databaseId=7253979978`，new top-level comment，未改写历史评论）
 - **Scope:** `src/ca_agent_next/skills/catalog.py`（1089 行）、`skills/importer.py`（1941 行，本 PR 仅 `media_type_for_path` 改名导出）、`skills/__init__.py`（56 行）、`tests/test_catalog.py`（1169 行 / 36 tests）；SR-005 AC-005-01/03/04/06、F02 §5。
 - **增量:** `1f590f4..a86222b` = 2 文件 +157/−12（`catalog.py` +61/−11；`test_catalog.py` +96/−1）。重点复验 Round 2 的 P2-10～P2-16、P2-15b；同时重读整个模块与 Importer 边界。
 
@@ -141,4 +142,4 @@ catalog.get("evilstr")              # CATALOG_SKILL_NOT_FOUND（普通 str 查�
 
 - 本文件：`reviews/PR-135/round-3-a86222b.md`
 - Review branch：`review/pr135-r3`
-- PR 评论：发布后回读并回填（bookkeeping commit）。
+- PR 评论：`#7253979978` — https://github.com/odango-chan/ca-agent-next/pull/135#issuecomment-7253979978（GraphQL 回读 `databaseId`/`url`；Round 2/1 评论 ID 与时间戳未变，未编辑/删除任何既有评论）。
