@@ -342,6 +342,12 @@ class EventIdentityTests(unittest.TestCase):
         self.assertIsNone(conflict.run)
         self.assertIsNone(conflict.skill)
         self.assertEqual(conflict.available_modes, ())
+        changed_type = resolver.resolve_new_event(
+            _event(event_type="changed.event")
+        )
+        self.assertEqual(
+            changed_type.code, ResolverErrorCode.EVENT_IDENTITY_CONFLICT
+        )
         self.assertEqual(ids.calls, 1)
         self.assertEqual(
             (len(schema.calls), len(when.calls), len(selector.requests)),
