@@ -6,7 +6,7 @@ snapshot 文本读取边界，以及 Compiler/子进程隔离。
 
 运行方式：
 
-    python -m unittest discover -s tests -p test_importer.py -v
+    uv run --no-sync --locked --group dev --extra plugins python -m unittest discover -s tests -p test_importer.py -v
 """
 
 from __future__ import annotations
