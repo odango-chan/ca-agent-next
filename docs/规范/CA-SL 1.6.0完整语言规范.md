@@ -1,12 +1,12 @@
 # CA-SL 1.6.0 完整语言规范（中央设计稿）
 
 > 文档类型：CA-SL 作者语言规范（中央规范性设计稿）
-> 文档版本：0.2.11
+> 文档版本：0.2.13
 > 语言版本：CA-SL 1.6.0
 > languageTarget：connectionagent.io/v1.6.0（Next 中央设计已冻结；正式 ca-skills Schema / Golden / Release 尚未发布）
-> 状态：**DRAFT / REVIEW_REQUESTED**；CA-SL 1.6.0 唯一正式语言设计，languageTarget 已由 Next 中央冻结为 connectionagent.io/v1.6.0；正式作者 Schema / Golden / Release 尚未发布。Assurance 可选；有 Assurance Skill 时 `assurance/contract.yaml` 可声明顶层 `when`；`SKILL.md` Front Matter 不声明 when；无 Assurance Skill 不声明 when。
+> 状态：**RELEASE_CANDIDATE / CI_FREEZE_GATE**；CA-SL 1.6.0 唯一正式语言设计，languageTarget 已由 Next 中央冻结为 connectionagent.io/v1.6.0；正式作者 Schema / Golden / Release 尚未发布。Assurance 可选；有 Assurance Skill 时 `assurance/contract.yaml` 可声明顶层 `when`；`SKILL.md` Front Matter 不声明 when；无 Assurance Skill 不声明 when。
 > 全局评审范围：继承根目录 Agent.md 的 review_scope
-> 修订日期：2026-11-28
+> 修订日期：2026-11-30
 > 规范所有者：ca-agent-next（中央设计）；正式作者 Schema / Golden / Release 由 ca-skills 发布
 > 关联：IR-003、IR-008；Issue #40、#49；SR-023、SR-029、SR-013、SR-027、SR-032
 > 本文局部非目标：Compiler API / Artifact 字段级 Schema、Provider / Owner 发布物字段、Agent Runtime 实现、生产 Admission、签名、Trust Registry、生产 Qualification
@@ -411,6 +411,17 @@ when 不得读取 Context、Tool Result、Observation、Evidence、环境变量�
 5. when=false 或运行期求值错误的 Skill 必须排除，不能重新加入未声明 when 的候选集合。
 6. 模型提出候选集合外的 Skill ID 必须拒绝。不得走 unbound Generic Agent fallback。
 
+### 9.1 Event metadata 对 Publisher 的最小冻结契约（G0-04）
+
+本版本对 `when` **唯一公开的 Event metadata 字段为 `event.type`**。这是 Skill 选择的静态类型视图，不是第二份 Plugin Event Envelope / Host ingress Schema；Plugin Event payload 和协议级 envelope 的权威仍归 F06/Plugin，不得由 ca-skills 另立协议契约。
+
+- `event` 是 `when` 表达式中只读、不可赋值的结构化对象；其 1.6.0 静态成员集仅含 `type`。不得向 CEL 暴露 `event.id`、`event.time`、`event.source`、Host Run ID 等未由中央规范批准的字段。
+- `event.type` 是 **required、非空 string、不可 null**；值来自经过 Plugin Event 验证和 Host 规范化后的类型身份。选择期不得再次猜测、拼接、大小写折叠、trim、别名转换或用业务 request 字段补造该值。具体 ingress 归一化算法与合法值域仍由相应正式 Plugin Event Schema/F06 定义。
+- 缺失、null、空字符串或非 string 的 `event.type` 不是有效选择输入，Host 必须在调用 `when` 前拒绝；不得把这类输入作为 `when=false` 然后回退到无 `when` 的 Skill。
+- `event` 上的未公开成员访问，必须在静态 CEL 类型检查中以 `CEL_INVALID` 拒绝；不能因实际 ingress envelope 带有其他字段便把它们自动加入静态类型环境。
+- `input` 与 `event` 分离：`input` 的类型只从当前 Skill 的已声明 requestSchema 获得，完整 SBI 及 N1/N2 bytes/Codec Result 不在 `when` 的类型环境中。选择期不得依赖未来执行期 Codec 的输出。
+- ca-skills Publisher 应随 1.6.0 发布机器可读的本段字段定义和正反向 Golden，至少验证：有效 `event.type`、缺失/空/null/类型错误、引用未知 Event 成员、仅 `event.type` 且无 requestSchema、含 `input` 时的 requestSchema 门禁。Publisher 不得从附属历史 Event metadata 推导 1.6.0 新字段。
+
 ## 10. 异步 Operation 与 Host Runtime 控制边界
 
 **CA-SL 1.6.0 不定义 Skill 层的 `wait`、`await`、polling Node、Wait-only Node、`wait.output` 或 Wait 专用 timeout route。** Procedure 源码中出现这些字段或结构必须作为未知字段 / 不支持语法拒绝。
@@ -525,6 +536,8 @@ Compiler 必须先安全解析 YAML，再建立统一 AST / SourcePath，随后�
 | Capability 零 / 多 Callable，Callable 多 Capability | 静态拒绝，不生成部分 Artifact |
 | Operation 引用 observation kind 或 Observation 引用 MUTATION | 静态拒绝 |
 | 仅 event.type 的 when，无 requestSchema | 可通过 CEL 静态检查 |
+| when 访问未公开的 event metadata（如 event.id） | CEL_INVALID，拒绝；不得从实际 Envelope 动态推导新字段 |
+| Host 收到缺失/null/空/非字符串 event.type | 选择前 fail-closed，不退回无 when 候选 |
 | when 引用 input 但无 requestSchema | CEL_INVALID |
 | `input.requestType` 为可选字段 | 无 `has` 守卫时 `CEL_INVALID`；先 `has(input.requestType)` 再访问时通过类型检查 |
 | 3GPP `input.requestType == 1` | CEL 类型不匹配，`CEL_INVALID`，拒绝 |
@@ -566,7 +579,7 @@ Compiler 必须先安全解析 YAML，再建立统一 AST / SourcePath，随后�
 
 ## 18. 评审与发布门槛
 
-- 当前是中央完整设计稿，必须经独立设计评审后才能冻结。
+- 本文是经中央治理登记的 CA-SL 1.6.0 **CI 发布冻结候选**；正式 FROZEN / RELEASED 以 Next 设计 PR 合并、ca-skills Publisher CI 资格化、最终受审 SHA 和真实 Release Tag/资产为门禁。不能把 CI 结构检查冒充模型级独立设计评审或产品 Compiler PASS。
 - ca-skills 负责发布 1.6.0 作者 Schema、完整规范、机器 languageTarget、Golden 和正式 Release Record。
 - Compiler 负责新 Parser / AST / Check / Link / BuildRequest / BuildResult / Artifact / Verify；SR-013 / Compiler Issue [#62](https://github.com/odango-chan/ca-skill-compiler/issues/62) 负责 1.6.0 实现与产品证据；旧 #61 仅保留 v1alpha5 历史范围。
 - Owner / Provider 分别发布满足一对一映射的 Package；Host Context Publisher 只发布 Schema-only Package。
@@ -600,6 +613,8 @@ Host Context Schema-only Package 仍只经 `Contract.contexts` 引用，与 Open
 
 | 日期 | 版本 | 修订者/模型 | 章节 | 修改内容 | 原因 | 关联 |
 |---|---|---|---|---|---|---|
+| 2026-11-30 | 0.2.13 | ChatGPT / GPT-6 | 文档头、§18 | 记录用户已授权以 CI 执行 Publisher 冻结发布，维持设计与产品 Release 不混淆；明确最终发布 Gate | Next #157/#158；ca-skills #90/#91；Next #153 |
+| 2026-11-30 | 0.2.12 | ChatGPT GPT-6 | §9.1、§16 | 补齐 G0-04 Event metadata 发布前的最小机器契约和 Golden 门禁：仅 event.type、必要类型/非空/归一化边界与 fail-closed；不新增任何未批准 metadata | ca-skills #90 / Next #157 / G0 #153 |
 | 2026-11-26 | 0.1.0 | GPT-6（ChatGPT） | 全文 | 建立 CA-SL 1.6.0 完整作者语言规范中央设计稿，定义 Capability-only、contexts、when、Request Schema、Procedure、PredicateSet、Wait、Evidence、Outcome、无兼容及 v1alpha5 全文逐项处置 | 版本基线与 SR-029 局部语法草案不足以替代完整语言规范，防止 Harness 从历史文件自行推断 | Issue #12/#40；IR-008；SR-029、SR-013、SR-027 |
 | 2026-11-26 | 0.1.1 | GPT-6（ChatGPT） | §4、§16、修订记录 | 明确 requestSchema 指向 Skill 自有 Schema，Host Context Schema-only Package 仅通过 Contract.contexts 引用 | 避免将 Host Context Package 当作 Request Schema 根，统一 Contract.requestSchema 与 contexts 的不同所有权 | Issue #12/#40；SR-029、SR-030；PR #46 |
 | 2026-11-26 | 0.1.2 | GPT-6（ChatGPT） | 文档头、修订记录 | 补齐根 Agent.md review_scope 标准声明，保持完整规范进入独立评审时的统一治理范围 | 避免正式 CA-SL 规范稿因缺少全局评审范围而无法生成 Review Context | Issue #12/#40；PR #46 |
