@@ -140,6 +140,15 @@ R1-01 同一 Run 并发 handle_event/deliver 无锁；R1-02 malformed EventEnvel
 2. 按规范把受测 SHA `0ae32ec054a11c490bbc3da5fb29e73203bdc6e5`、Base `33fd011…`、命令、环境与逐 AC 正反例回填 SR-008 §6 与 Issue #145。
 3. 后续如再 main sync，仍应保持同一验证口径：先证 docs-only delta，再以子树/blob 等价证明代码未变，最后重跑 gate。
 
-## 9. PR Comment（待发布后回填）
+## 9. PR Comment（已发布并回读）
 
-- 状态：本文件首次提交时尚未发布；评论发布并回读 databaseId/URL 后由后续 commit 追加。
+- **评论类型:** PR #147 新增 top-level comment（未编辑既有评论/PR body）
+- **Comment marker:** `<!-- reviewer-pr147-round2 -->`
+- **Comment databaseId:** `7256579792`
+- **Comment URL:** https://github.com/odango-chan/ca-agent-next/pull/147#issuecomment-7256579792
+- **Created at:** `2026-11-29T13:29:43Z`（author `odango-chan`）
+- **Read-back:** GraphQL `repository.pullRequest(number:147).comments` 返回 `totalCount=2`；节点 `7256579792` 的 body 与发布草稿逐字符一致（2631 chars），Round-1 评论 `7256475371`（createdAt `2026-11-29T13:21:18Z`）未被修改。
+- **Artifact initial commit:** `90d5478aed57bc7a9c79a6936f4451ff008e5c4a`（`docs(review): add PR #147 round-2 main-sync review`）
+- **Artifact branch:** `review/pr147-r2` → `origin/review/pr147-r2`
+
+> 本次为**第二轮增量复核**：Round-1 的逐 AC 审计与 6 个 P2 不因 main sync 重新论证——代码树逐字节未变（见 §3），因此其结论继续有效。
