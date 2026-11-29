@@ -28,6 +28,8 @@ import ca_agent_next.skills as skills_package
 import ca_agent_next.skills.importer as importer_module
 
 from ca_agent_next.skills import (
+    MAX_SCHEMA_AMPLIFICATION_FACTOR,
+    MAX_SCHEMA_DISTINCT_NODES,
     MAX_SCHEMA_EXPANSION_NODES,
     MAX_TEXT_BYTES,
     SYSTEM_CAPABILITY_RESOURCE_READ,
@@ -1146,13 +1148,77 @@ properties:
                 check_schema.assert_not_called()
                 offline_refs.assert_not_called()
                 self.assertEqual(
-                    exception.details["reason"], "expansion budget exceeded"
+                    exception.details["reason"], "expansion amplification"
                 )
                 self.assertEqual(
                     exception.details["maxExpandedNodes"],
                     MAX_SCHEMA_EXPANSION_NODES,
                 )
+                self.assertEqual(
+                    exception.details["amplificationFactor"],
+                    MAX_SCHEMA_AMPLIFICATION_FACTOR,
+                )
+                self.assertGreater(
+                    exception.details["expandedNodes"],
+                    exception.details["distinctNodes"],
+                )
                 self.assertLess(elapsed, 1.0)
+
+    def test_large_flat_schemas_are_accepted(self) -> None:
+        cases = {
+            "properties-2047": {
+                "type": "object",
+                "properties": {
+                    f"p{index}": {"type": "string"} for index in range(2047)
+                },
+            },
+            "enum-4094": {
+                "type": "string",
+                "enum": [f"v{index}" for index in range(4094)],
+            },
+            "oneOf-2000": {
+                "oneOf": [{"type": "string"}] * 2000,
+            },
+            "properties-5000": {
+                "type": "object",
+                "properties": {
+                    f"p{index}": {"type": "string"} for index in range(5000)
+                },
+            },
+        }
+        for label, document in cases.items():
+            with self.subTest(label=label):
+                schema = json.dumps(document, separators=(",", ":")) + "\n"
+                self.assertLess(len(schema.encode("utf-8")), MAX_TEXT_BYTES)
+                package = _schema_package(
+                    self, {"schemas/large.schema.yaml": schema}
+                )
+                candidate = package.import_package()
+                self.assertEqual(
+                    candidate.snapshot.read_text("schemas/large.schema.yaml"),
+                    schema,
+                )
+
+    def test_schema_distinct_node_budget_is_enforced(self) -> None:
+        document = {
+            "type": "object",
+            "properties": {
+                f"p{index}": {"type": "string"} for index in range(50001)
+            },
+        }
+        with self.assertRaises(SkillImportError) as raised:
+            importer_module._check_schema_graph(document)
+        self.assertEqual(
+            raised.exception.code, SkillImportErrorCode.SCHEMA_FILE_INVALID
+        )
+        self.assertEqual(raised.exception.details["reason"], "schema too large")
+        self.assertEqual(
+            raised.exception.details["maxDistinctNodes"],
+            MAX_SCHEMA_DISTINCT_NODES,
+        )
+        self.assertGreater(
+            raised.exception.details["distinctNodes"], MAX_SCHEMA_DISTINCT_NODES
+        )
 
     def test_shared_defs_ref_schema_is_accepted(self) -> None:
         schema = """\
@@ -1230,6 +1296,51 @@ properties:
 """
         package = _schema_package(self, {"schemas/merge-flow.schema.yaml": schema})
         package.assert_rejected(SkillImportErrorCode.YAML_MERGE_KEY_UNSUPPORTED)
+
+    def test_anchored_merge_key_is_rejected(self) -> None:
+        schema = """\
+base: &base
+  type: object
+type: object
+properties:
+  child:
+    &anchor <<: *base
+    type: object
+"""
+        package = _schema_package(self, {"schemas/merge-anchor.schema.yaml": schema})
+        package.assert_rejected(SkillImportErrorCode.YAML_MERGE_KEY_UNSUPPORTED)
+
+    def test_explicit_merge_tag_is_rejected(self) -> None:
+        schema = """\
+base: &base
+  type: object
+type: object
+properties:
+  child:
+    !!merge '<<': *base
+    type: object
+"""
+        package = _schema_package(
+            self, {"schemas/merge-explicit.schema.yaml": schema}
+        )
+        package.assert_rejected(SkillImportErrorCode.YAML_MERGE_KEY_UNSUPPORTED)
+
+    def test_quoted_merge_text_key_is_accepted(self) -> None:
+        schema = """\
+type: object
+properties:
+  "<<":
+    type: string
+"""
+        package = _schema_package(
+            self, {"schemas/quoted-merge.schema.yaml": schema}
+        )
+
+        candidate = package.import_package()
+
+        self.assertEqual(
+            candidate.snapshot.read_text("schemas/quoted-merge.schema.yaml"), schema
+        )
 
     def test_literal_block_merge_text_is_accepted(self) -> None:
         schemas = {
@@ -1597,6 +1708,119 @@ def run(payload):
                 )
                 package.assert_rejected(expected)
 
+    def test_conditional_entrypoint_is_rejected(self) -> None:
+        sources = {
+            "if-false": (
+                "if False:\n"
+                "    def run(payload):\n"
+                "        return payload\n"
+            ),
+            "if-type-checking": (
+                "from typing import TYPE_CHECKING\n"
+                "if TYPE_CHECKING:\n"
+                "    def run(payload):\n"
+                "        return payload\n"
+            ),
+            "if-true": (
+                "if True:\n"
+                "    def run(payload):\n"
+                "        return payload\n"
+            ),
+            "try-body": (
+                "try:\n"
+                "    def run(payload):\n"
+                "        return payload\n"
+                "except Exception:\n"
+                "    pass\n"
+            ),
+            "for-body": (
+                "for _ in ():\n"
+                "    def run(payload):\n"
+                "        return payload\n"
+            ),
+            "with-body": (
+                "from contextlib import nullcontext\n"
+                "with nullcontext():\n"
+                "    def run(payload):\n"
+                "        return payload\n"
+            ),
+            "unconditional-plus-conditional": (
+                "def run(payload):\n"
+                "    return payload\n\n"
+                "if False:\n"
+                "    def run(payload):\n"
+                "        return payload\n"
+            ),
+        }
+        for label, source in sources.items():
+            with self.subTest(label=label):
+                package = _registry_package(
+                    self,
+                    _registry(_transform_entry()),
+                    extra_files={"scripts/normalize_qos.py": source},
+                )
+                with mock.patch.object(
+                    importer_module, "SkillImportCandidate"
+                ) as candidate:
+                    package.assert_rejected(
+                        SkillImportErrorCode.SCRIPT_CONTRACT_INVALID
+                    )
+                candidate.assert_not_called()
+
+    def test_deep_expression_scan_does_not_escape_recursion(self) -> None:
+        deep_binop = "1" + " + 1" * 500
+        deep_attribute = "payload" + ".a" * 500
+        deep_if_expression = "0"
+        for _ in range(500):
+            deep_if_expression = f"1 if True else ({deep_if_expression})"
+        cases = {
+            "binop-chain": f"value = {deep_binop}\n",
+            "attribute-chain": f"value = {deep_attribute}\n",
+            "decorator-argument": (
+                f"@wrap({deep_binop})\n"
+                "def other(payload):\n"
+                "    return payload\n"
+            ),
+            "default-argument": (
+                f"def other(value={deep_binop}):\n"
+                "    return value\n"
+            ),
+            "deep-if-expression": f"value = {deep_if_expression}\n",
+        }
+        for label, source in cases.items():
+            with self.subTest(label=label):
+                package = _registry_package(
+                    self,
+                    _registry(_transform_entry()),
+                    extra_files={"scripts/normalize_qos.py": source},
+                )
+                with mock.patch.object(
+                    importer_module, "SkillImportCandidate"
+                ) as candidate:
+                    package.assert_rejected(
+                        SkillImportErrorCode.SCRIPT_REGISTRY_INVALID
+                    )
+                candidate.assert_not_called()
+
+    def test_deep_expression_with_valid_entrypoint_is_accepted(self) -> None:
+        deep_binop = "1" + " + 1" * 500
+        source = (
+            "def run(payload):\n"
+            "    return payload\n\n"
+            f"value = {deep_binop}\n"
+        )
+        package = _registry_package(
+            self,
+            _registry(_transform_entry()),
+            extra_files={"scripts/normalize_qos.py": source},
+        )
+
+        candidate = package.import_package()
+
+        self.assertEqual(
+            [entry.script_id for entry in candidate.scripts], ["normalize-qos"]
+        )
+
     def test_empty_or_blank_script_id_is_rejected(self) -> None:
         for label, script_id in {
             "empty": '""',
@@ -1630,6 +1854,15 @@ def run(payload):
                 "    purpose: transform\n"
                 "    inputSchema: schemas/normalize-input.schema.yaml\n"
                 "    outputSchema: schemas/normalize-output.schema.yaml\n"
+            ),
+            "non-finite-schema-path": (
+                "scripts:\n"
+                "  normalize-qos:\n"
+                "    file: scripts/normalize_qos.py\n"
+                "    entrypoint: run\n"
+                "    purpose: transform\n"
+                "    inputSchema: schemas/normalize-input.schema.yaml\n"
+                "    outputSchema: .inf\n"
             ),
         }
         for label, registry_text in cases.items():
