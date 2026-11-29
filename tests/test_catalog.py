@@ -302,6 +302,29 @@ class MemoryOnlyCatalogTests(unittest.TestCase):
         self.assertEqual(catalog.get("source-skill").metadata, expected_metadata)
         self.assertNotEqual(candidate.description, catalog_snapshot.description)
 
+    def test_ac_005_01_snapshot_object_is_resident_not_shared(self) -> None:
+        _, candidate, _ = _full_package(self, name="snapshot-skill")
+        source_snapshot = candidate.snapshot
+        catalog = SkillCatalog()
+        catalog.activate([candidate])
+        expected_paths = catalog.get("snapshot-skill").snapshot.paths
+        expected_bytes = {
+            path: catalog.get("snapshot-skill").snapshot.read_bytes(path)
+            for path in expected_paths
+        }
+
+        tampered = MappingProxyType(
+            {path: b"tampered" for path in expected_paths}
+        )
+        object.__setattr__(source_snapshot, "_files", tampered)
+
+        stored = catalog.get("snapshot-skill").snapshot
+        self.assertEqual(stored.paths, expected_paths)
+        self.assertEqual(
+            {path: stored.read_bytes(path) for path in expected_paths},
+            expected_bytes,
+        )
+
 
 class GenerationLifetimeTests(unittest.TestCase):
     """generation 递增、不可变快照与 MappingProxyType。"""
@@ -703,6 +726,43 @@ class DirectCandidateInjectionTests(unittest.TestCase):
         self._assert_unchanged()
         self.assertNotIn("mismatch-skill", self.catalog.current)
 
+    def test_skill_id_format_and_front_matter_name_are_reconciled(self) -> None:
+        _, full, _ = _full_package(self, name="format-skill")
+        cases = {
+            "uppercase": "Format-Skill",
+            "space": "format skill",
+            "underscore": "format_skill",
+            "leading-hyphen": "-format-skill",
+            "trailing-hyphen": "format-skill-",
+            "double-hyphen": "format--skill",
+            "too-long": "a" * 65,
+            "mismatched-front-matter-name": "other-skill",
+        }
+        for case_name, skill_id in cases.items():
+            with self.subTest(case=case_name):
+                forged = replace(full, skill_id=skill_id)
+                _assert_catalog_error(
+                    self,
+                    CatalogErrorCode.CANDIDATE_INVALID,
+                    lambda candidate=forged: self.catalog.activate([candidate]),
+                )
+                self._assert_unchanged()
+
+    def test_empty_script_registry_is_rejected(self) -> None:
+        _, minimal, _ = _minimal_package(self, name="empty-registry")
+        candidate = _with_snapshot_text(
+            minimal,
+            "scripts/manifest.yaml",
+            "scripts: {}\n",
+        )
+
+        _assert_catalog_error(
+            self,
+            CatalogErrorCode.CANDIDATE_INVALID,
+            lambda: self.catalog.activate([candidate]),
+        )
+        self._assert_unchanged()
+        self.assertNotIn("empty-registry", self.catalog.current)
 
     def test_resource_media_type_is_reconciled(self) -> None:
         _, full, _ = _full_package(self, name="resource-full")
@@ -723,6 +783,30 @@ class DirectCandidateInjectionTests(unittest.TestCase):
 
         self._assert_unchanged()
         self.assertNotIn("resource-full", self.catalog.current)
+
+    def test_resource_media_type_must_be_an_exact_string(self) -> None:
+        _, full, _ = _full_package(self, name="resource-type")
+
+        class _AlwaysEqual:
+            def __eq__(self, other: object) -> bool:
+                return True
+
+            def __hash__(self) -> int:
+                return 0
+
+        forged = replace(
+            full,
+            resources=(
+                replace(full.resources[0], media_type=_AlwaysEqual()),
+                *full.resources[1:],
+            ),
+        )
+        _assert_catalog_error(
+            self,
+            CatalogErrorCode.CANDIDATE_INVALID,
+            lambda: self.catalog.activate([forged]),
+        )
+        self._assert_unchanged()
 
     def test_resource_counts_duplicates_and_skill_md_are_rejected(self) -> None:
         _, full, _ = _full_package(self, name="resource-full")
@@ -746,7 +830,6 @@ class DirectCandidateInjectionTests(unittest.TestCase):
                     media_type=media_type_for_path("references/extra.md"),
                 ),
             ),
-            "wrong-order": tuple(reversed(full.resources)),
         }
         for case_name, resources in cases.items():
             with self.subTest(case=case_name):
@@ -758,6 +841,18 @@ class DirectCandidateInjectionTests(unittest.TestCase):
                 )
                 self._assert_unchanged()
                 self.assertNotIn("resource-full", self.catalog.current)
+
+    def test_resource_order_is_not_significant(self) -> None:
+        _, full, _ = _full_package(self, name="resource-order")
+        reordered = replace(full, resources=tuple(reversed(full.resources)))
+        generation = self.catalog.activate([reordered])
+
+        stored = generation.get("resource-order")
+        self.assertIsNotNone(stored)
+        self.assertEqual(
+            {resource.path for resource in stored.resources},
+            {resource.path for resource in full.resources},
+        )
 
     def test_resource_byte_length_mismatch_is_rejected(self) -> None:
         _, full, _ = _full_package(self, name="resource-full")

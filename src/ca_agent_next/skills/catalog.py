@@ -38,6 +38,7 @@
 from __future__ import annotations
 
 import posixpath
+import re
 import threading
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, fields, replace
@@ -48,6 +49,7 @@ from ruamel.yaml import YAML
 from ruamel.yaml.nodes import MappingNode, SequenceNode
 
 from .importer import (
+    _split_front_matter,
     SYSTEM_CAPABILITY_RESOURCE_READ,
     SYSTEM_CAPABILITY_SCRIPT_EXECUTE,
     PackageSnapshot,
@@ -132,6 +134,7 @@ _ALLOWED_SYSTEM_CAPABILITIES = frozenset(
     (SYSTEM_CAPABILITY_RESOURCE_READ, SYSTEM_CAPABILITY_SCRIPT_EXECUTE)
 )
 _SCRIPT_PURPOSES = frozenset(("transform", "predicate"))
+_SKILL_ID_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 _YAML_MERGE_TAG = "tag:yaml.org,2002:merge"
 
 #: 仅 :class:`SkillCatalog` 可创建 CatalogGeneration 的模块私有令牌。
@@ -249,10 +252,14 @@ def _check_candidate_identity(candidate: object) -> None:
 def _copy_for_residency(candidate: SkillImportCandidate) -> SkillImportCandidate:
     """复制 candidate 顶层与嵌套 dataclass，避免源对象共享可变条目。
 
-    顶层字符串与 PackageSnapshot 不可变，但 ``scripts`` / ``resources``
-    元组里的 dataclass 仍是 mutable-by-``object.__setattr__`` 的 frozen
-    dataclass；``metadata`` 也重建 tuple。源 candidate 之后被篡改不会影响
-    Catalog 已驻留的快照。格式非法的容器保持原样，由后续校验拒绝。
+    顶层字符串不可变；``scripts`` / ``resources`` 元组里的 dataclass 是
+    frozen dataclass，但 ``object.__setattr__`` 仍可改写，因此逐项 ``replace``
+    复制。``PackageSnapshot`` 也重新构造为独立副本，避免源 candidate 的
+    snapshot 对象被 ``object.__setattr__`` 替换后影响驻留内容。``metadata``
+    重建 tuple。格式非法的容器保持原样，由后续校验拒绝。
+
+    边界：本复制对抗正常 API 与源对象篡改，不承诺对抗持有驻留对象的恶意
+    代码（Python ``object.__setattr__`` 可绕过 frozen）。
     """
     scripts = candidate.scripts
     if isinstance(scripts, tuple):
@@ -278,8 +285,12 @@ def _copy_for_residency(candidate: SkillImportCandidate) -> SkillImportCandidate
     capabilities = candidate.exposed_system_capabilities
     if isinstance(capabilities, tuple):
         capabilities = tuple(capabilities)
+    snapshot = candidate.snapshot
+    if type(snapshot) is PackageSnapshot:
+        snapshot = PackageSnapshot(snapshot._files)
     return replace(
         candidate,
+        snapshot=snapshot,
         scripts=scripts,
         resources=resources,
         metadata=metadata,
@@ -335,6 +346,12 @@ def _validate_candidate(candidate: SkillImportCandidate) -> None:
             CatalogErrorCode.CANDIDATE_INVALID,
             "candidate skill ID contains NUL",
             details={"skillId": skill_id},
+        )
+    if len(skill_id) > 64 or _SKILL_ID_RE.fullmatch(skill_id) is None:
+        _raise(
+            CatalogErrorCode.CANDIDATE_INVALID,
+            "candidate skill ID must be 1-64 lowercase letters, digits or single hyphens",
+            details={"skillId": skill_id, "reason": "skill-id-format"},
         )
     if (
         not isinstance(candidate.description, str)
@@ -408,9 +425,31 @@ def _validate_candidate(candidate: SkillImportCandidate) -> None:
             details={"skillId": skill_id, "path": _SKILL_MD_PATH},
         )
 
+    _validate_front_matter_name(candidate, skill_id=skill_id)
     _validate_scripts(candidate, snapshot, skill_id=skill_id)
     _validate_resources(candidate, snapshot, skill_id=skill_id)
     _validate_capabilities(candidate, skill_id=skill_id)
+
+
+def _validate_front_matter_name(
+    candidate: SkillImportCandidate, *, skill_id: str
+) -> None:
+    """校验 SKILL.md Front Matter ``name`` 与 candidate skill ID 一致。"""
+    try:
+        front_matter, _body = _split_front_matter(candidate.skill_md)
+        document = _InMemoryYAML(typ="safe").load(front_matter)
+    except Exception:  # noqa: BLE001 - 统一映射为 candidate 无效
+        _raise(
+            CatalogErrorCode.CANDIDATE_INVALID,
+            "candidate SKILL.md front matter cannot be parsed",
+            details={"skillId": skill_id, "reason": "front-matter"},
+        )
+    if not isinstance(document, Mapping) or document.get("name") != skill_id:
+        _raise(
+            CatalogErrorCode.CANDIDATE_INVALID,
+            "candidate SKILL.md front matter name disagrees with the skill ID",
+            details={"skillId": skill_id, "reason": "front-matter-name"},
+        )
 
 
 def _validate_scripts(
@@ -539,6 +578,12 @@ def _validate_scripts(
         _raise(
             CatalogErrorCode.CANDIDATE_INVALID,
             "candidate script manifest must declare a scripts mapping",
+            details={"skillId": skill_id, "path": _MANIFEST_PATH},
+        )
+    if len(raw_scripts) == 0:
+        _raise(
+            CatalogErrorCode.CANDIDATE_INVALID,
+            "candidate script manifest must declare a non-empty scripts mapping",
             details={"skillId": skill_id, "path": _MANIFEST_PATH},
         )
     if set(raw_scripts) != set(entries):
@@ -739,7 +784,10 @@ def _validate_resources(
                 "candidate resource byte length disagrees with its snapshot",
                 details={"skillId": skill_id, "path": path},
             )
-        if resource.media_type != media_type_for_path(path):
+        if (
+            type(resource.media_type) is not str
+            or resource.media_type != media_type_for_path(path)
+        ):
             _raise(
                 CatalogErrorCode.CANDIDATE_INVALID,
                 "candidate resource media type disagrees with the shared mapping",
@@ -752,9 +800,9 @@ def _validate_resources(
                 },
             )
     actual_paths = tuple(resource.path for resource in resources)
-    if actual_paths != expected_paths:
-        expected_set = set(expected_paths)
-        actual_set = set(actual_paths)
+    expected_set = set(expected_paths)
+    actual_set = set(actual_paths)
+    if actual_set != expected_set:
         _raise(
             CatalogErrorCode.CANDIDATE_INVALID,
             "candidate resources must exactly cover the snapshot files except SKILL.md",
@@ -866,9 +914,11 @@ class CatalogGeneration:
     """一个不可变 Catalog 快照。
 
     ``skills`` 以 :class:`types.MappingProxyType` 暴露；快照构造后不再改变。
-    构造受模块私有 ``_GENERATION_TOKEN`` 门控，只有 :class:`SkillCatalog`
-    可以创建“已激活”代际；调用方必须通过 ``current`` / ``pin()`` 获取权威
-    快照，不能自行伪造 generation 号。
+    构造受模块私有 ``_GENERATION_TOKEN`` 门控，作为**正常 API 的构造守卫**
+    （不是安全边界；可导入的 token 或 ``object.__new__`` 可被蓄意代码绕过）。
+    :class:`SkillCatalog` 是唯一权威代际来源；调用方必须通过 ``current`` /
+    ``pin()`` 获取权威快照，不能自行伪造 generation 号，也不应把本门控当作
+    跨信任域的安全控制。
     """
 
     generation: int
