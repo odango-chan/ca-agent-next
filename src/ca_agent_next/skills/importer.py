@@ -26,6 +26,7 @@ import os
 import posixpath
 import re
 import stat
+import urllib.parse
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -41,6 +42,7 @@ from ca_agent_next.plugins.errors import PluginError
 from ca_agent_next.plugins.manifest import check_offline_schema_refs
 
 __all__ = [
+    "MAX_SCHEMA_DEPTH",
     "MAX_TEXT_BYTES",
     "SYSTEM_CAPABILITY_RESOURCE_READ",
     "SYSTEM_CAPABILITY_SCRIPT_EXECUTE",
@@ -55,6 +57,10 @@ __all__ = [
 
 #: F05 §2.1 固定的单次文本读取上限（1 MiB）。
 MAX_TEXT_BYTES = 1024 * 1024
+
+#: Schema 文档允许的最大容器嵌套深度；更深的文档 fail-closed，避免把
+#: 递归型 Schema 交给 jsonschema 触发 ``RecursionError``。
+MAX_SCHEMA_DEPTH = 128
 
 #: F05 §2.1 / F04 §10.4 的 Host-owned system Capability。
 SYSTEM_CAPABILITY_RESOURCE_READ = "host.skill-resource.read"
@@ -109,6 +115,15 @@ _DEVELOPMENT_ARTIFACT_V1ALPHA1 = (
 )
 _V1ALPHA6 = "connectionagent.io/compiler-artifact/v1alpha6"
 
+#: YAML merge key（``<<:``）没有 JSON 数据模型等价物；出现即拒绝。
+_YAML_MERGE_KEY_RE = re.compile(r"^\s*<<\s*:", re.MULTILINE)
+
+#: JSON 数据模型允许的标量类型集合。
+_JSON_SCALAR_TYPES = (str, int, float, bool, type(None))
+
+#: 本地引用解析未命中时的哨兵。
+_MISSING = object()
+
 _MEDIA_TYPES = {
     ".md": "text/markdown",
     ".markdown": "text/markdown",
@@ -156,6 +171,9 @@ class SkillImportErrorCode:
     SCHEMA_REF_UNSUPPORTED = "SCHEMA_REF_UNSUPPORTED"
     SCRIPT_REGISTRY_INVALID = "SCRIPT_REGISTRY_INVALID"
     SCRIPT_CONTRACT_INVALID = "SCRIPT_CONTRACT_INVALID"
+
+    # YAML 解析边界
+    YAML_MERGE_KEY_UNSUPPORTED = "YAML_MERGE_KEY_UNSUPPORTED"
 
     # PackageSnapshot 文本读取（F05 §2.1 拒绝诊断）
     RESOURCE_PATH_INVALID = "RESOURCE_PATH_INVALID"
@@ -302,8 +320,11 @@ class PackageSnapshot:
                 )
             index[folded] = normalized
             copied[normalized] = bytes(data)
-        self._files = MappingProxyType(copied)
-        self._casefold_index = MappingProxyType(index)
+        object.__setattr__(self, "_files", MappingProxyType(copied))
+        object.__setattr__(self, "_casefold_index", MappingProxyType(index))
+
+    def __setattr__(self, name: str, value: object) -> None:
+        raise AttributeError("PackageSnapshot is immutable")
 
     @property
     def paths(self) -> tuple[str, ...]:
@@ -447,7 +468,7 @@ class SkillImporter:
 def _coerce_root(root: str | Path) -> str:
     try:
         root_path = os.fspath(root)
-    except TypeError:
+    except (TypeError, ValueError):
         _raise(
             SkillImportErrorCode.PACKAGE_UNREADABLE,
             "package root must be a filesystem path",
@@ -461,7 +482,7 @@ def _coerce_root(root: str | Path) -> str:
         )
     try:
         info = os.stat(root_path)
-    except OSError:
+    except (OSError, ValueError):
         _raise(
             SkillImportErrorCode.PACKAGE_UNREADABLE,
             "package root does not exist or is not accessible",
@@ -827,7 +848,13 @@ def _load_yaml(
     syntax_code: str,
     duplicate_code: str,
 ) -> object:
-    """按 YAML 1.2 安全解析单个文档，拒绝重复键与多文档。"""
+    """按 YAML 1.2 安全解析单个文档，拒绝重复键、多文档与 merge key。"""
+    if _YAML_MERGE_KEY_RE.search(text):
+        _raise(
+            SkillImportErrorCode.YAML_MERGE_KEY_UNSUPPORTED,
+            "YAML merge keys are not supported",
+            details={"location": location},
+        )
     yaml = YAML(typ="safe")
     yaml.version = (1, 2)
     yaml.allow_duplicate_keys = False
@@ -863,6 +890,104 @@ def _load_yaml(
     return documents[0]
 
 
+def _validate_json_model(document: object, *, code: str, location: str) -> None:
+    """迭代校验文档只含 JSON 数据模型值。
+
+    允许的容器是 ``dict`` / ``list``，标量是 ``str`` / ``int`` / ``float`` /
+    ``bool`` / ``None``；映射键必须是字符串。``bytes``（``!!binary``）、
+    ``set``（``!!set``）、日期、YAML 递归 alias 等一律拒绝。遍历使用显式
+    栈与 :func:`id` 去重，不依赖 Python 递归深度。
+    """
+    active: set[int] = set()
+    expanded: set[int] = set()
+    stack: list[tuple[object, bool]] = [(document, False)]
+    while stack:
+        node, exiting = stack.pop()
+        if isinstance(node, Mapping):
+            identity = id(node)
+            if exiting:
+                active.discard(identity)
+                expanded.add(identity)
+                continue
+            if identity in active:
+                _raise(
+                    code,
+                    "document contains a cyclic YAML alias",
+                    details={"location": location},
+                )
+            if identity in expanded:
+                continue
+            for key in node:
+                if not isinstance(key, str):
+                    _raise(
+                        code,
+                        "document mapping keys must be strings",
+                        details={"location": location, "keyType": type(key).__name__},
+                    )
+            active.add(identity)
+            stack.append((node, True))
+            for value in reversed(tuple(node.values())):
+                stack.append((value, False))
+        elif isinstance(node, list):
+            identity = id(node)
+            if exiting:
+                active.discard(identity)
+                expanded.add(identity)
+                continue
+            if identity in active:
+                _raise(
+                    code,
+                    "document contains a cyclic YAML alias",
+                    details={"location": location},
+                )
+            if identity in expanded:
+                continue
+            active.add(identity)
+            stack.append((node, True))
+            for item in reversed(tuple(node)):
+                stack.append((item, False))
+        elif isinstance(node, _JSON_SCALAR_TYPES):
+            continue
+        else:
+            _raise(
+                code,
+                "document contains a value outside the JSON data model",
+                details={"location": location, "valueType": type(node).__name__},
+            )
+
+
+def _check_schema_graph(document: Mapping[str, Any]) -> None:
+    """迭代检查 Schema 容器图没有环形 alias 且深度不超过上限。
+
+    ``deepest`` 以 :func:`id` 记录每个容器已展开的最大深度；共享 alias
+    （DAG）不会导致指数级遍历。命中环或超深都映射为
+    ``SCHEMA_FILE_INVALID``，绝不把递归型文档交给 jsonschema。
+    """
+    deepest: dict[int, int] = {}
+    stack: list[tuple[object, int]] = [(document, 1)]
+    while stack:
+        node, depth = stack.pop()
+        if not isinstance(node, (Mapping, list)):
+            continue
+        identity = id(node)
+        previous = deepest.get(identity)
+        if previous is not None and depth <= previous:
+            continue
+        deepest[identity] = depth
+        if depth > MAX_SCHEMA_DEPTH:
+            _raise(
+                SkillImportErrorCode.SCHEMA_FILE_INVALID,
+                "schema document exceeds the supported nesting depth",
+                details={"maxDepth": MAX_SCHEMA_DEPTH},
+            )
+        if isinstance(node, Mapping):
+            for value in node.values():
+                stack.append((value, depth + 1))
+        else:
+            for item in node:
+                stack.append((item, depth + 1))
+
+
 def _validate_front_matter(document: object, *, root_name: str) -> dict[str, Any]:
     if not isinstance(document, Mapping):
         _raise(
@@ -887,6 +1012,12 @@ def _validate_front_matter(document: object, *, root_name: str) -> dict[str, Any
                 "SKILL.md front matter contains an unknown top-level field",
                 details={"field": key},
             )
+
+    _validate_json_model(
+        document,
+        code=SkillImportErrorCode.FRONT_MATTER_FIELD_INVALID,
+        location="SKILL.md front matter",
+    )
 
     name = document.get("name")
     if not isinstance(name, str):
@@ -920,28 +1051,36 @@ def _validate_front_matter(document: object, *, root_name: str) -> dict[str, Any
             details={"field": "description"},
         )
 
-    license_value = document.get("license")
-    if license_value is not None and not isinstance(license_value, str):
-        _raise(
-            SkillImportErrorCode.FRONT_MATTER_FIELD_INVALID,
-            "license must be a string",
-            details={"field": "license"},
-        )
+    if "license" in document:
+        license_value = document["license"]
+        if not isinstance(license_value, str):
+            _raise(
+                SkillImportErrorCode.FRONT_MATTER_FIELD_INVALID,
+                "license must be a string",
+                details={"field": "license"},
+            )
+    else:
+        license_value = None
 
-    compatibility = document.get("compatibility")
-    if compatibility is not None and (
-        not isinstance(compatibility, str)
-        or not 1 <= len(compatibility) <= _COMPATIBILITY_MAX_LEN
-    ):
-        _raise(
-            SkillImportErrorCode.FRONT_MATTER_FIELD_INVALID,
-            "compatibility must be a string of 1-500 characters",
-            details={"field": "compatibility"},
+    if "compatibility" in document:
+        compatibility = document["compatibility"]
+        compatible_length = (
+            len(compatibility) if isinstance(compatibility, str) else 0
         )
+        if not isinstance(compatibility, str) or not 1 <= compatible_length <= (
+            _COMPATIBILITY_MAX_LEN
+        ):
+            _raise(
+                SkillImportErrorCode.FRONT_MATTER_FIELD_INVALID,
+                "compatibility must be a string of 1-500 characters",
+                details={"field": "compatibility"},
+            )
+    else:
+        compatibility = None
 
-    metadata_value = document.get("metadata")
     metadata: list[tuple[str, str]] = []
-    if metadata_value is not None:
+    if "metadata" in document:
+        metadata_value = document["metadata"]
         if not isinstance(metadata_value, Mapping):
             _raise(
                 SkillImportErrorCode.FRONT_MATTER_FIELD_INVALID,
@@ -957,9 +1096,9 @@ def _validate_front_matter(document: object, *, root_name: str) -> dict[str, Any
                 )
             metadata.append((key, value))
 
-    allowed_tools_value = document.get("allowed-tools")
     allowed_tools: tuple[str, ...] = ()
-    if allowed_tools_value is not None:
+    if "allowed-tools" in document:
+        allowed_tools_value = document["allowed-tools"]
         if not isinstance(allowed_tools_value, str):
             _raise(
                 SkillImportErrorCode.FRONT_MATTER_FIELD_INVALID,
@@ -1009,9 +1148,15 @@ def _validate_schemas(files: Mapping[str, bytes]) -> dict[str, Mapping[str, Any]
                 "schema document must be a YAML mapping",
                 details={"path": path},
             )
+        _validate_json_model(
+            document,
+            code=SkillImportErrorCode.SCHEMA_FILE_INVALID,
+            location=path,
+        )
+        _check_schema_graph(document)
         try:
             Draft202012Validator.check_schema(dict(document))
-        except SchemaError:
+        except (SchemaError, RecursionError, TypeError):
             _raise(
                 SkillImportErrorCode.SCHEMA_FILE_INVALID,
                 "schema document is not a valid Draft 2020-12 schema",
@@ -1024,6 +1169,12 @@ def _validate_schemas(files: Mapping[str, bytes]) -> dict[str, Mapping[str, Any]
                 SkillImportErrorCode.SCHEMA_REF_UNSUPPORTED,
                 "schema references must resolve offline inside the same document",
                 details={"path": path, "reason": exc.code},
+            )
+        except (RecursionError, TypeError):
+            _raise(
+                SkillImportErrorCode.SCHEMA_FILE_INVALID,
+                "schema reference closure exceeds the supported structure",
+                details={"path": path},
             )
         schemas[path] = document
     return schemas
@@ -1054,6 +1205,11 @@ def _load_script_registry(
             "script registry must be a YAML mapping",
             details={"path": _REGISTRY_PATH},
         )
+    _validate_json_model(
+        document,
+        code=SkillImportErrorCode.SCRIPT_REGISTRY_INVALID,
+        location=_REGISTRY_PATH,
+    )
     unknown_top = [str(key) for key in document if key != "scripts"]
     if unknown_top:
         _raise(
@@ -1137,10 +1293,12 @@ def _load_script_registry(
                 details={"scriptId": script_id},
             )
         tree = _parse_python_file(files[file_path], path=file_path, script_id=script_id)
-        top_level = {
-            node.name for node in tree.body if isinstance(node, ast.FunctionDef)
-        }
-        if entrypoint not in top_level:
+        matches = [
+            node
+            for node in tree.body
+            if isinstance(node, ast.FunctionDef) and node.name == entrypoint
+        ]
+        if not matches:
             _raise(
                 SkillImportErrorCode.SCRIPT_REGISTRY_INVALID,
                 "script entrypoint must be a top-level function definition",
@@ -1148,6 +1306,17 @@ def _load_script_registry(
                     "scriptId": script_id,
                     "file": file_path,
                     "entrypoint": entrypoint,
+                },
+            )
+        if len(matches) != 1:
+            _raise(
+                SkillImportErrorCode.SCRIPT_CONTRACT_INVALID,
+                "script entrypoint must be uniquely defined at top level",
+                details={
+                    "scriptId": script_id,
+                    "file": file_path,
+                    "entrypoint": entrypoint,
+                    "definitions": len(matches),
                 },
             )
         input_schema = _registry_schema_path(
@@ -1235,21 +1404,165 @@ def _registry_schema_path(
     return path
 
 
-def _schema_allows_object(schema: object) -> bool:
-    """判断 Schema 是否明确允许 JSON Object（不解析 ``$ref``）。"""
+def _resolve_local_ref(root: Mapping[str, Any], ref: object) -> object:
+    """解析同一文档内的 ``#`` / ``#/pointer`` / ``#anchor`` 引用。
+
+    外部引用已由 :func:`check_offline_schema_refs` 拒绝；本函数只为
+    Predicate inputSchema 的静态判断求值已通过离线闭包的本地引用。
+    无法解析时返回 :data:`_MISSING`，调用方按 fail-closed 处理。
+    """
+    if not isinstance(ref, str) or not ref.startswith("#"):
+        return _MISSING
+    fragment = urllib.parse.unquote(ref[1:])
+    if fragment == "":
+        return root
+    if fragment.startswith("/"):
+        current: object = root
+        for token in fragment[1:].split("/"):
+            token = token.replace("~1", "/").replace("~0", "~")
+            if isinstance(current, Mapping):
+                if token not in current:
+                    return _MISSING
+                current = current[token]
+            elif isinstance(current, list):
+                try:
+                    index = int(token)
+                except ValueError:
+                    return _MISSING
+                if index < 0 or index >= len(current):
+                    return _MISSING
+                current = current[index]
+            else:
+                return _MISSING
+        return current
+    stack: list[object] = [root]
+    seen: set[int] = set()
+    while stack:
+        node = stack.pop()
+        if isinstance(node, Mapping):
+            identity = id(node)
+            if identity in seen:
+                continue
+            seen.add(identity)
+            if (
+                node.get("$anchor") == fragment
+                or node.get("$dynamicAnchor") == fragment
+            ):
+                return node
+            stack.extend(node.values())
+        elif isinstance(node, list):
+            identity = id(node)
+            if identity in seen:
+                continue
+            seen.add(identity)
+            stack.extend(node)
+    return _MISSING
+
+
+def _deref(schema: object, root: Mapping[str, Any]) -> object:
+    """迭代解析本地 ``$ref`` 链；环或不可解析返回 :data:`_MISSING`。"""
+    current = schema
+    seen: set[int] = set()
+    while isinstance(current, Mapping) and "$ref" in current:
+        target = _resolve_local_ref(root, current.get("$ref"))
+        if target is _MISSING:
+            return _MISSING
+        identity = id(target)
+        if identity in seen:
+            return _MISSING
+        seen.add(identity)
+        current = target
+    return current
+
+
+def _type_includes(type_value: object, expected: str) -> bool:
+    if isinstance(type_value, str):
+        return type_value == expected
+    if isinstance(type_value, list):
+        return expected in type_value
+    return False
+
+
+def _schema_allows_type(schema: object, root: Mapping[str, Any], expected: str) -> bool:
+    """判断 Schema（可含本地 ``$ref``）是否明确允许 ``expected`` 类型。"""
     if not isinstance(schema, Mapping):
         return False
-    if "$ref" in schema or "$dynamicRef" in schema:
-        # 离线 $ref 已通过闭包检查，但这里不做引用求值；无法静态证明时拒绝。
-        return False
-    schema_type = schema.get("type")
-    if schema_type is None:
-        # 未声明 type 的 JSON Schema 允许任意 JSON 值，因此允许 object。
+    if "$ref" in schema:
+        target = _deref(schema, root)
+        if target is _MISSING or not isinstance(target, Mapping):
+            return False
+        if not _type_includes(target.get("type"), expected):
+            return False
+        # Draft 2020-12 允许 $ref 与同级关键字共同约束；同级 type 不得冲突。
+        sibling_type = schema.get("type")
+        return sibling_type is None or _type_includes(sibling_type, expected)
+    return _type_includes(schema.get("type"), expected)
+
+
+def _allows_object_type(type_value: object) -> bool:
+    """未声明 type 的 Schema 允许任意 JSON 值，因此也允许 object。"""
+    if type_value is None:
         return True
-    if isinstance(schema_type, str):
-        return schema_type == "object"
-    if isinstance(schema_type, list):
-        return "object" in schema_type
+    return _type_includes(type_value, "object")
+
+
+def _schema_allows_object(schema: object, root: Mapping[str, Any]) -> bool:
+    """判断 Schema（可含本地 ``$ref``）是否明确允许 JSON Object。"""
+    if not isinstance(schema, Mapping):
+        return False
+    if "$ref" in schema:
+        target = _deref(schema, root)
+        if target is _MISSING or not isinstance(target, Mapping):
+            return False
+        if not _allows_object_type(target.get("type")):
+            return False
+        return _allows_object_type(schema.get("type"))
+    return _allows_object_type(schema.get("type"))
+
+
+def _has_refs_projection(schema: object, root: Mapping[str, Any]) -> bool:
+    """``{refs: string[]}`` 形状：object 且 ``refs`` 为 string 数组。"""
+    resolved = _deref(schema, root)
+    if resolved is _MISSING or not isinstance(resolved, Mapping):
+        return False
+    if not _schema_allows_object(schema, root):
+        return False
+    properties = resolved.get("properties")
+    if not isinstance(properties, Mapping) or "refs" not in properties:
+        return False
+    refs_schema = properties["refs"]
+    if not _schema_allows_type(refs_schema, root, "array"):
+        return False
+    refs_resolved = _deref(refs_schema, root)
+    if not isinstance(refs_resolved, Mapping):
+        return False
+    items = refs_resolved.get("items")
+    return _schema_allows_type(items, root, "string")
+
+
+def _evidence_projection_is_supported(
+    schema: object, root: Mapping[str, Any]
+) -> bool:
+    """Evidence projection 必须是 ``{parameterName: {refs: string[]}}``。
+
+    Evidence 固定为对象；参数名可以来自 ``properties`` 或
+    ``additionalProperties``。每个参数值必须是对象并声明 ``refs`` 为
+    string 数组。空 ``{}``、``type: object`` 之类无法证明 projection 的
+    Schema 一律拒绝。
+    """
+    if not _schema_allows_object(schema, root):
+        return False
+    resolved = _deref(schema, root)
+    if resolved is _MISSING or not isinstance(resolved, Mapping):
+        return False
+    properties = resolved.get("properties")
+    if isinstance(properties, Mapping) and properties:
+        return all(
+            _has_refs_projection(value, root) for value in properties.values()
+        )
+    additional = resolved.get("additionalProperties")
+    if isinstance(additional, Mapping):
+        return _has_refs_projection(additional, root)
     return False
 
 
@@ -1257,23 +1570,37 @@ def _check_predicate_input_schema(
     schema: Mapping[str, Any], *, script_id: str, path: str
 ) -> None:
     """Predicate inputSchema 必须覆盖 Host 注入的 Evidence projection。"""
-    if not _schema_allows_object(schema):
+    if not _schema_allows_object(schema, schema):
         _raise(
             SkillImportErrorCode.SCRIPT_CONTRACT_INVALID,
             "predicate inputSchema must describe an object",
             details={"scriptId": script_id, "path": path},
         )
-    properties = schema.get("properties")
+    resolved = _deref(schema, schema)
+    if resolved is _MISSING or not isinstance(resolved, Mapping):
+        _raise(
+            SkillImportErrorCode.SCRIPT_CONTRACT_INVALID,
+            "predicate inputSchema must be statically resolvable",
+            details={"scriptId": script_id, "path": path},
+        )
+    properties = resolved.get("properties")
     if not isinstance(properties, Mapping) or "evidence" not in properties:
         _raise(
             SkillImportErrorCode.SCRIPT_CONTRACT_INVALID,
             "predicate inputSchema must declare the evidence property",
             details={"scriptId": script_id, "path": path},
         )
-    evidence_schema = properties["evidence"]
-    if not _schema_allows_object(evidence_schema):
+    business_parameters = [name for name in properties if name != "evidence"]
+    if not business_parameters:
         _raise(
             SkillImportErrorCode.SCRIPT_CONTRACT_INVALID,
-            "predicate inputSchema evidence property must allow an object",
+            "predicate inputSchema must declare at least one business parameter",
+            details={"scriptId": script_id, "path": path},
+        )
+    if not _evidence_projection_is_supported(properties["evidence"], schema):
+        _raise(
+            SkillImportErrorCode.SCRIPT_CONTRACT_INVALID,
+            "predicate evidence must describe the fixed "
+            "{parameter: {refs: string[]}} projection",
             details={"scriptId": script_id, "path": path},
         )
