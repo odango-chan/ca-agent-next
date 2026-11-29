@@ -1,0 +1,16 @@
+{
+  "suite": "total",
+  "pattern": "test*.py",
+  "discovered": 391,
+  "tests_run": 391,
+  "passed": 391,
+  "failures": 0,
+  "errors": 0,
+  "skipped": 0,
+  "expected_failures": 0,
+  "unexpected_successes": 0,
+  "loader_errors": 0,
+  "loader_error_messages": [],
+  "discovery_exception": null,
+  "exit_code": 0
+}

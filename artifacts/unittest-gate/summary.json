@@ -1,0 +1,70 @@
+{
+  "generated_at": "2026-11-29T02:50:30.948888+00:00",
+  "repo_root": "/Users/xiaotuanzi/ConnectionAgent/ca-agent-next",
+  "python_version": "3.14.6",
+  "python_executable": "/Users/xiaotuanzi/ConnectionAgent/ca-agent-next/.venv/bin/python",
+  "suites": {
+    "host": {
+      "suite": "host",
+      "pattern": "test_host.py",
+      "discovered": 52,
+      "tests_run": 52,
+      "passed": 52,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "expected_failures": 0,
+      "unexpected_successes": 0,
+      "loader_errors": 0,
+      "discovery_exception": null,
+      "exit_code": 0
+    },
+    "plugin": {
+      "suite": "plugin",
+      "pattern": "test_plugin.py",
+      "discovered": 93,
+      "tests_run": 93,
+      "passed": 93,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "expected_failures": 0,
+      "unexpected_successes": 0,
+      "loader_errors": 0,
+      "discovery_exception": null,
+      "exit_code": 0
+    },
+    "review-context": {
+      "suite": "review-context",
+      "pattern": "test_review_context.py",
+      "discovered": 86,
+      "tests_run": 86,
+      "passed": 86,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "expected_failures": 0,
+      "unexpected_successes": 0,
+      "loader_errors": 0,
+      "discovery_exception": null,
+      "exit_code": 0
+    },
+    "total": {
+      "suite": "total",
+      "pattern": "test*.py",
+      "discovered": 391,
+      "tests_run": 391,
+      "passed": 391,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "expected_failures": 0,
+      "unexpected_successes": 0,
+      "loader_errors": 0,
+      "discovery_exception": null,
+      "exit_code": 0
+    }
+  },
+  "overall_exit_code": 0,
+  "exit_code": 0
+}
