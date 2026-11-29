@@ -322,7 +322,7 @@ class PackageSnapshot:
         for path, data in files.items():
             normalized = _check_relative_path(
                 path,
-                code=SkillImportErrorCode.RESOURCE_PATH_INVALID,
+                code=SkillImportErrorCode.PACKAGE_PATH_INVALID,
                 field="snapshot.path",
             )
             if not isinstance(data, (bytes, bytearray)):
