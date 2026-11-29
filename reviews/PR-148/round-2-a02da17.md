@@ -116,8 +116,11 @@
 
 ## 7. 评论与 Artifact 回填
 
-- **Top-level comment databaseId/URL:** 待本轮评论创建后回读追加。
-- **First artifact push commit:** 待首次推送后回填。
+- **Top-level comment databaseId/URL:** `7256896422` / https://github.com/odango-chan/ca-agent-next/pull/148#issuecomment-7256896422
+- **Posted at:** 2026-11-29T13:54:47Z（2026-11-29 21:54 Asia/Shanghai）
+- **Posting mode:** 新 top-level comment；未编辑 Round 1 评论 `7256721299` 或 PR 正文。
+- **First artifact push commit:** `686be79f7c58b24c07ff1e5228b210e9d0b54836`（本轮评论链接指向该版本；本记录追加后另有 Artifact 提交）。
+- **Read-back:** GraphQL `repository.pullRequest.comments(last:3)` 返回 `databaseId=7256896422`、URL 与题头一致；Round 1 评论仍为 `7256721299`。
 - **Review branch:** `review/pr148-r2`；**Reviewed head:** `a02da172027dea61d249dfc08ccc4b86cc712a22`。
 
 <!-- COMMENT_IDS -->
