@@ -196,7 +196,7 @@ Front Matter 直注（两个既有 candidate：minimal 与 full）与 Script man
 
 ## 9. 评审评论回填
 
-- **Comment databaseId:** `PENDING`
-- **Comment URL:** `PENDING`
+- **Comment databaseId:** `7254370351`
+- **Comment URL:** https://github.com/odango-chan/ca-agent-next/pull/138#issuecomment-7254370351
 - **发布方式:** 新的 top-level PR comment；未编辑/删除既有评论或 PR body。
 - **Post-fix 复审入口:** 修复 R2-01（建议一并 R2-02/R2-03）后，以新的 Head SHA 重新固定快照复审。
