@@ -1,16 +1,16 @@
 # SR-010：OpenAMSM 工具插件与按需编解码集成
 
 > 文档类型：软件需求（SR）  
-> SR 版本：0.2.17
-> 状态：整项 DRAFT；AC-010-01～05 Host 模块已实现并合入 main（PR #126，merge `f23c7e7`；第五轮独立复核 APPROVE_FOR_READY，0 P0/0 P1）；正式 Provider 2.0.0 互操作、AC-010-06a/06b/07/08/09/10 与系统 E2E 仍 NOT_RUN/BLOCKED。
-> 下一步：按后续依赖推进 AC-010-06a/06b/07/08/09/10 与正式 Provider 2.0.0 互操作（ca-client-tools SR-026）；整项在全部 AC/系统验收前保持 DRAFT。
+> SR 版本：0.2.18
+> 状态：整项 DRAFT；AC-010-01～05 Host 模块已合入 main（PR #126，merge `f23c7e7`），但合并后独立复核（[PR #126 Review Comment](https://github.com/odango-chan/ca-agent-next/pull/126#issuecomment-7248610899)，固定受审 Head `bfc4972`）判定 NEEDS_REVISION：P1-01 使 AC-010-03 的 fail-closed 边界未通过，需整改后重新复核；AC-010-01/02/04（限定触发项）/05 为模块 PASS；正式 Provider 2.0.0 互操作、AC-010-06a/06b/07/08/09/10 与系统 E2E 仍 NOT_RUN/BLOCKED。
+> 下一步：整改合并后复核 P1-01（Schema 求值异常必须收敛并 abort staged、清理 active/terminal）与 P2-01/P2-03，提交后重新独立复核；随后按依赖推进 AC-010-06a/06b/07/08/09/10 与正式 Provider 2.0.0 互操作（ca-client-tools SR-026）；整项在全部 AC/系统验收前保持 DRAFT。
 > 阶段依据：[独立评审 #74](https://github.com/odango-chan/ca-agent-next/issues/74#issuecomment-7210244694)，评审 Head `ee73ad48f9cf4132561f7a72065086ef00bb3606`；本轮登记与实施入口见 [SR 总索引 §2.4](../治理/SR%20总索引.md)。  
 > 工作项：[阶段工作项 #94](https://github.com/odango-chan/ca-agent-next/issues/94)。
 > 创建日期：2026-11-25  
 > 修订日期：2026-11-29\
 > 所属阶段：Phase G  
 > 上游需求：[IR-005](../IR/IR%20总登记册.md#ir-005)  
-> 设计依据：[Plugin平台设计说明书](../设计说明书/F03-Plugin平台/Plugin平台设计说明书.md) v0.3.12 §8/§10；[Tool Interface 与 Provider 集成设计](../设计说明书/F03-Plugin平台/Tool%20Interface%20与%20Provider%20集成设计说明书.md) v0.4.12 §8.1～8.3；[Context与Artifact管理设计说明书](../设计说明书/F05-Context与Artifact管理/Context与Artifact管理设计说明书.md) v0.4.16 §5～6、§9～11；[公共契约与所有权规范](../规范/公共契约与所有权规范.md) v0.2.7 §2、5、6、8、10\
+> 设计依据：[Plugin平台设计说明书](../设计说明书/F03-Plugin平台/Plugin平台设计说明书.md) v0.3.13 §8/§10；[Tool Interface 与 Provider 集成设计](../设计说明书/F03-Plugin平台/Tool%20Interface%20与%20Provider%20集成设计说明书.md) v0.4.12 §8.1～8.3；[Context与Artifact管理设计说明书](../设计说明书/F05-Context与Artifact管理/Context与Artifact管理设计说明书.md) v0.4.17 §5～6、§9～11；[公共契约与所有权规范](../规范/公共契约与所有权规范.md) v0.2.7 §2、5、6、8、10\
 > Acceptance：OM-04、OM-10、OM-13（见[演示验收基线](../验收与实施/演示验收基线.md)）  
 > 全局评审范围：继承根目录 Agent.md 的 review_scope  
 > 本文局部非目标：见第 3 节
@@ -89,22 +89,23 @@
 | GitHub Issue | [阶段工作项 #94](https://github.com/odango-chan/ca-agent-next/issues/94)（限定范围） |
 | 实施 PR | [#126](https://github.com/odango-chan/ca-agent-next/pull/126)（**MERGED**；受审 Head `bfc4972`，merge `f23c7e7915b8ce48dba20fb8cec24df8e3f5fde0`） |
 | Commit | 产品 `aac298b`（首版 `c90b29b`；四轮复核整改）；文档 Head `bfc4972`；merge `f23c7e7` |
-| 实施状态 | IMPLEMENTED（模块 AC-010-01～05 PASS；整项仍 DRAFT） |
-| 验收证据 | 本仓 81 项 `test_artifact_channel.py`；全量 gate 368/368；第五轮独立复核 APPROVE_FOR_READY（0 P0/0 P1）；required checks 全绿；AC-010-06a/06b/07/08/09/10 仍 NOT_RUN/BLOCKED |
+| 实施状态 | PARTIAL（AC-010-01/02/04 限定触发项/05 模块 PASS；AC-010-03 因合并后复核 P1-01 未通过，整改中；整项仍 DRAFT） |
+| 验收证据 | 本仓 81 项 `test_artifact_channel.py`；全量 gate 368/368；required checks 全绿；合并后独立复核记录见 [PR #126 comment 7248610899](https://github.com/odango-chan/ca-agent-next/pull/126#issuecomment-7248610899) 与 [Artifact](https://github.com/odango-chan/ca-agent-next/blob/9e3d37feee71ff0a688afe0722d32fabf62ed71e/reviews/PR-126/round-5-bfc4972.md)（NEEDS_REVISION：1 P1/3 P2）；AC-010-06a/06b/07/08/09/10 仍 NOT_RUN/BLOCKED |
 
 ca-agent-next PR #1 是设计基线 PR，不是本 SR 的实现 PR，不得在此标记实施完成。
 
-### 6.1 本轮 Host ArtifactStore / Channel v2 实施证据（已合并）
+### 6.1 本轮 Host ArtifactStore / Channel v2 实施证据（已合并；合并后复核待整改）
 
 - **设计基线：**`ca-agent-next main@d46f5414a1c9cd2a283531c78745872449894aa2`（分支已合并该 main；先前候选基于 `bb5fcdb`，无 SR-010 语义变化）；未改变 AC、接口或设计语义。
 - **合并：**PR #126 受审 Head `bfc4972`，merge `f23c7e7915b8ce48dba20fb8cec24df8e3f5fde0`；main 已校验包含实现文件。
 - **实现：**`src/ca_agent_next/artifacts/`（Host-owned Store + `ca-host.artifact-store/v2` loopback channel）与 `src/ca_agent_next/plugins/provider_v2.py`（唯一 Manager 内的 Provider v2 stdio Driver）。
 - **AC-010-01：**通过唯一 `PluginManager.register_driver` 初始化；缺 channel 时 artifact-bearing binding 为 `NOT_CONFIGURED`，非 artifact binding 可派发；显式非法 limits 在进程启动前返回 `PROVIDER_CONFIGURATION_INVALID`（无 marker/远端 I/O）；catalog 必须完整分区请求 backend；identity/catalogVersion 不匹配 fail-closed。
 - **AC-010-02：**`artifactRef` 固定 `art_<43 base64url>` 随机 opaque token，不含 Invocation/slot/path/URL；同一 `(invocation, slot)` 的重复输入/输出均拒绝；跨 Invocation、错误 direction/slot、过期引用均拒绝；模型自造 `artifactRef` 在注入前递归移除，仅 Host 对当前 Invocation 已授权引用可写入私有 slot，且注入前再次 `authorize`/TTL 校验。
-- **AC-010-03：**v2 GET/POST 只校验引用绑定、mediaType、精确 `Content-Length` 与声明长度配额；默认 Host limits 对齐 F05 v2 基线（1 MiB / 4 MiB / 8 / 3 s / 600 s）；POST 在读取前执行 per-artifact 与 aggregate 预检，响应不含 `X-CA-Artifact-Sha256`/checksum/digest；POST 只形成不可读 staged 输出，Host 校验必需/重复 slot、可选的 catalog `responseSchema`、结果 `artifactRef` 完整覆盖后通过 `os.replace` 一次性提交全部输出；没有 `responseSchema` 时该 binding 没有可校验的输出 Schema 契约，正式 Provider 须由 SR-026 发布后声明；任何错误、Schema 不符、缺失/伪造/未引用 staged 都 abort 全部 staged，提交前不可读。
+- **AC-010-03：**v2 GET/POST 只校验引用绑定、mediaType、精确 `Content-Length` 与声明长度配额；默认 Host limits 对齐 F05 v2 基线（1 MiB / 4 MiB / 8 / 3 s / 600 s）；POST 在读取前执行 per-artifact 与 aggregate 预检，响应不含 `X-CA-Artifact-Sha256`/checksum/digest；POST 只形成不可读 staged 输出，Host 校验必需/重复 slot、可选的 catalog `responseSchema`、结果 `artifactRef` 完整覆盖后通过 `os.replace` 一次性提交全部输出；没有 `responseSchema` 时该 binding 没有可校验的输出 Schema 契约，正式 Provider 须由 SR-026 发布后声明；设计要求任何错误、Schema 不符、缺失/伪造/未引用 staged 都 abort 全部 staged，提交前不可读。**合并后独立复核发现 P1-01：带外部 `$ref` 的 `responseSchema` 求值异常（`jsonschema._WrappedReferencingError`）与深层嵌套 result 的 `RecursionError` 未被收敛，staged/active/terminal 清理被跳过，AC-010-03 边界 FAIL。**
 - **AC-010-04：**cancel、per-call 超时、Provider 退出、部分上传、配额超限、frame-too-large 写失败均清除 staged/已发布材料；per-call 超时只放弃当前 Invocation 并通过不占 `maxInFlight` 的控制 cancel 尽力取消，不终止共享 Provider；Provider 退出时 pending 收敛为明确终态；pending 表在每个终态响应原子移除，正常调用与无法取消的超时都不耗尽 `maxInFlight`；完成 ID 记入有界 tombstone，禁止顺序/终结窗口重用；后台 TTL 清理并回收 released/completed 空状态。
 - **AC-010-05：**无 channel 时 no-decode plain binding 正常派发且测试 Provider `codecCalls=0`；artifact-bearing binding 在写 invoke 帧前被拒绝；未发布 backend 为 `NOT_IMPLEMENTED`，不进入 invoke。
-- **独立复核：**首轮固定 `c90b29b` 给出 NEEDS_REVISION（0 P0 / 2 P1 / 9 P2）；第二轮固定 `7bef9e0` 再次给出 NEEDS_REVISION，指出 pending 表泄漏、Schema/result-ref 完整性、POST 聚合配额、终态状态滞留、并发预占、超时全局终止、deadline 传播与 Windows 清理等。第三轮固定 `403f4f5` 再次给出 NEEDS_REVISION，指出 abandon cancel 仍占 `maxInFlight`、非法 timeout 污染预占、顺序/终结窗口重复 ID、默认 limits 过宽、channel 总 deadline 与文档过期。第四轮固定 `4ac6f3f` 再次给出 NEEDS_REVISION，指出显式 cancel 仍占用 `maxInFlight`、非有限 config timeout 在 spawn 后失败、reader RecursionError 导致失聪、abandoned 集合无界、ArtifactError 逃逸、非 ASCII Authorization、completed 仍可 POST、catalog effect 可缺失、header 无总 deadline。上述可复现项已在本候选（`4f6431e`/`debec8c`/`aac298b`）整改并新增负例。第五轮独立复核固定 `bfc4972` 给出 **APPROVE_FOR_READY**（0 P0 / 0 P1；4 项非阻断 P2 文本/顺序项），并独立重跑 81/81、368/368、compileall 与 required checks。模型复核不等同 GitHub 平台人员审批；本仓库 required approving review count 为 0。
+- **独立复核：**首轮固定 `c90b29b` 给出 NEEDS_REVISION（0 P0 / 2 P1 / 9 P2）；第二轮固定 `7bef9e0` 再次给出 NEEDS_REVISION，指出 pending 表泄漏、Schema/result-ref 完整性、POST 聚合配额、终态状态滞留、并发预占、超时全局终止、deadline 传播与 Windows 清理等。第三轮固定 `403f4f5` 再次给出 NEEDS_REVISION，指出 abandon cancel 仍占 `maxInFlight`、非法 timeout 污染预占、顺序/终结窗口重复 ID、默认 limits 过宽、channel 总 deadline 与文档过期。第四轮固定 `4ac6f3f` 再次给出 NEEDS_REVISION，指出显式 cancel 仍占用 `maxInFlight`、非有限 config timeout 在 spawn 后失败、reader RecursionError 导致失聪、abandoned 集合无界、ArtifactError 逃逸、非 ASCII Authorization、completed 仍可 POST、catalog effect 可缺失、header 无总 deadline。上述可复现项已在 `4f6431e`/`debec8c`/`aac298b` 整改并新增负例。**注意：以上四轮在合并前均未按 SR 管理规范 §8.3 留存 GitHub 正式评审记录（`REVIEW_NOT_RECORDED`），不得作为 APPROVE 依据。**
+- **合并后补录复核（正式记录）：**合并后全新上下文独立复核固定受审 Head `bfc4972`（Base `d46f541`），结论 **NEEDS_REVISION**（0 P0 / 1 P1 / 3 P2）：P1-01 外部 `$ref`/深层 result 触发未捕获异常，`_finalize_outputs` 未 abort staged，且 `_active`/`_terminal` 清理路径被跳过；P2-01 有界 tombstone 淘汰后 Invocation ID 可复用并消费旧 sealed 输入；P2-02 aggregate 预检非原子；P2-03 部分负例断言弱化。完整报告：[PR #126 comment 7248610899](https://github.com/odango-chan/ca-agent-next/pull/126#issuecomment-7248610899)，归档 [reviews/PR-126/round-5-bfc4972.md](../../reviews/PR-126/round-5-bfc4972.md)（固定 SHA `9e3d37f`）。该复核独立重跑 81/81、368/368、compileall 与 required checks；模型复核不等同 GitHub 平台人员审批，本仓库 required approving review count 为 0。
 - **验证环境与命令：**
 
 | 环境 | 命令 | 结果 |
@@ -176,3 +177,4 @@ ca-agent-next PR #1 是设计基线 PR，不是本 SR 的实现 PR，不得在�
 | 2026-11-29 | 0.2.15 | DeepSeek Harness（执行模型） | 文档头、§6、§6.1、修订记录 | 记录第四轮复核与 `debec8c` 整改：显式 cancel 控制帧不计 maxInFlight、config timeout 有限校验、完成 Invocation 拒绝 POST、catalog effect 必填、非 ASCII Authorization、reader 异常收敛、abandoned 有界、预派发失败可重试、channel 总 deadline；79/79 与 366/366 | 关闭第四轮阻断项并保留第五轮复评与正式互操作 NOT_RUN | Issue #94；PR #126 |
 | 2026-11-29 | 0.2.16 | DeepSeek Harness（执行模型） | 文档头、§6、§6.1、修订记录 | 补记 cancel-ack pending 收敛、idle state TTL 回收、control future 关闭与 stale-response 有界；81/81 与 368/368 | 关闭第四轮复验残留 P2，避免再次耗尽容量或无限积累状态 | Issue #94；PR #126 |
 | 2026-11-29 | 0.2.17 | DeepSeek Harness（执行模型） | 文档头、§6、§6.1、修订记录 | 记录 PR #126 MERGED、merge `f23c7e7`、第五轮 APPROVE_FOR_READY（0 P0/0 P1）、81/368 与 required checks 全绿；修正修订顺序 | 将模块 AC-010-01～05 从候选提升为已合入实现，整项仍 DRAFT | Issue #94；PR #126 |
+| 2026-11-29 | 0.2.18 | DeepSeek Harness / deepseek-v4.1-flash-1017 | 文档头、§6、§6.1、修订记录 | 以合并后补录的独立复核（PR #126 comment 7248610899）替换未留存的“第五轮 APPROVE”；记录 1 P1（P1-01 fail-closed）/3 P2 与 AC-010-03 边界 FAIL，改状态为 PARTIAL，登记整改下一动作 | 修正不可审计的 APPROVE 表述，按 §8.3 以 GitHub 留存记录为准 | Issue #94；SR-010；PR #126/#130 |

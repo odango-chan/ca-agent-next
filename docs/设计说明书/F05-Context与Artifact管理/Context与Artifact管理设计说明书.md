@@ -1,8 +1,8 @@
 # Context 与 Artifact 管理设计说明书
 
 > 文档类型：机制设计说明书  
-> 文档版本：0.4.17
-> 状态：ca-host.artifact-store/v1 保留为历史冻结契约（要求 SHA-256，Provider v1.2.0 已消费）；新 1.6.0 Demo 目标为 ca-host.artifact-store/v2（无 hash，Next 中央设计已固定）；Next Python Host / ArtifactStore / v2 Channel 的 AC-010-01～05 模块已实现并合入 main（PR #126 merge `f23c7e7`；第五轮独立复核 APPROVE_FOR_READY），正式 Provider 2.0.0 互操作与系统 E2E 仍 NOT_RUN。
+> 文档版本：0.4.18
+> 状态：ca-host.artifact-store/v1 保留为历史冻结契约（要求 SHA-256，Provider v1.2.0 已消费）；新 1.6.0 Demo 目标为 ca-host.artifact-store/v2（无 hash，Next 中央设计已固定）；Next Python Host / ArtifactStore / v2 Channel 的 AC-010-01～05 模块已实现并合入 main（PR #126 merge `f23c7e7`），合并后独立复核为 NEEDS_REVISION（P1-01 使 AC-010-03 fail-closed 边界未通过，整改中），正式 Provider 2.0.0 互操作与系统 E2E 仍 NOT_RUN。
 > 功能归属：F05 — Context 与 Artifact 管理  
 > 关联 SR：SR-009；交叉 SR：SR-007、SR-010、SR-011、SR-015、SR-017、SR-030、SR-032\
 > 关联 IR：IR-004、IR-005、IR-006、IR-008  
@@ -448,4 +448,5 @@ Demo 必须具备：本地 Host-owned ArtifactStore、精确 slot、相对路径
 | 2026-11-28 | 0.4.14 | GPT-6（ChatGPT） | 文档头、§9、§11、修订记录 | 明确 Host 在 dispatch 前核验 deliveryId/responseObligationId/responseChannelId 三元权威映射；补充非空但错误 obligation、跨 Run/代际/Channel、重复/过期负例与 Plugin 非空校验的区别 | 将 SR-009 P2-05 的身份合法性明确分配给 Host；SR-011 AC-011-05 的系统负例 NOT_RUN，不冒称模块 PASS | Issue #50/#74/#75/#116；PR #115 |
 | 2026-11-28 | 0.4.15 | GPT-6（ChatGPT） | §6.2 历史 v1 摘要段、文档头、修订记录 | 明确旧 v1 SHA-256 只属外部 Provider v1.2.0 既有契约，撤销“Next 只实现这一旧校验协议”的活动误导；Next 1.6.0 唯一实施 v2 no-hash，无 v1 兼容/Adapter | 消除同一文档 v1 历史段与 v2 现行 Demo 限制互相矛盾的 P1 风险，保留原始历史契约仅供审计 | Issue #50/#113；SR-010；PR #115 |
 | 2026-11-29 | 0.4.16 | DeepSeek Harness / deepseek-v4.1-flash-1017 | 文档头、§6.2、§17、修订记录 | 将 v2 Host Channel / ArtifactStore 从 NOT_IMPLEMENTED 更新为 AC-010-01～05 模块实现候选（PR #126），保留正式 Provider 互操作与 E2E NOT_RUN | 避免权威设计文档继续声明已实现路径必须禁用 | Issue #94；SR-010；PR #126 |
-| 2026-11-29 | 0.4.17 | DeepSeek Harness / deepseek-v4.1-flash-1017 | 文档头、§6.2、§17、修订记录 | 将 AC-010-01～05 Host Channel/ArtifactStore 从候选更新为已合入 main（PR #126 merge f23c7e7，第五轮 APPROVE）；保留正式互操作/E2E NOT_RUN | 区分模块实施完成与产品/系统验收 | Issue #94；SR-010；PR #126 |
+| 2026-11-29 | 0.4.17 | DeepSeek Harness / deepseek-v4.1-flash-1017 | 文档头、§6.2、§17、修订记录 | 将 AC-010-01～05 Host Channel/ArtifactStore 从候选更新为已合入 main（PR #126 merge f23c7e7）；保留正式互操作/E2E NOT_RUN | 区分模块实施完成与产品/系统验收 | Issue #94；SR-010；PR #126 |
+| 2026-11-29 | 0.4.18 | DeepSeek Harness / deepseek-v4.1-flash-1017 | 文档头、修订记录 | 登记合并后独立复核 NEEDS_REVISION（P1-01，AC-010-03 fail-closed 边界 FAIL）与整改状态 | 以 GitHub 留存复核为准，不沿用未留存的 APPROVE 表述 | Issue #94；SR-010；PR #126/#130 |
