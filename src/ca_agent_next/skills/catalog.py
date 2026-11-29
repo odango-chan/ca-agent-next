@@ -906,7 +906,7 @@ def _materialize_batch(candidates: object) -> tuple[SkillImportCandidate, ...]:
         _raise(
             CatalogErrorCode.BATCH_INVALID,
             "candidate batch iteration failed",
-            details={"reason": type(exc).__name__},
+            details={"reason": _safe_type_name(exc)},
         )
     if not batch:
         _raise(
@@ -932,7 +932,7 @@ def _validate_batch(
             _raise(
                 CatalogErrorCode.CANDIDATE_INVALID,
                 "candidate cannot be copied for catalog residency",
-                details={"reason": type(exc).__name__},
+                details={"reason": _safe_type_name(exc)},
             )
         _validate_candidate(frozen)
         skill_id = frozen.skill_id

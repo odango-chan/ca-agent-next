@@ -511,15 +511,25 @@ def _safe_type_name(value: object) -> str:
     return name if type(name) is str else "<unknown>"
 
 
-def _invoke_provider(provider_name: str, function: object, *args: object) -> object:
-    """调用注入 Provider，并把非 ResolverError 失败映射为稳定错误。"""
-    if not callable(function):
-        _raise(
-            ResolverErrorCode.PROVIDER_INVALID,
-            f"{provider_name} provider is not callable",
-            details={"provider": provider_name},
-        )
+def _invoke_provider(
+    provider_name: str,
+    provider: object,
+    method_name: str,
+    *args: object,
+) -> object:
+    """读取并调用注入 Provider，把任意失败映射为稳定错误。
+
+    方法读取也放在 ``try`` 内：Provider 可以通过 property/``__getattribute__``
+    在调用期失败，不能让该异常穿透 Resolver 的失败类型契约。
+    """
     try:
+        function = getattr(provider, method_name)
+        if not callable(function):
+            _raise(
+                ResolverErrorCode.PROVIDER_INVALID,
+                f"{provider_name} provider method is not callable",
+                details={"provider": provider_name, "method": method_name},
+            )
         return function(*args)
     except ResolverError:
         raise
@@ -529,6 +539,7 @@ def _invoke_provider(provider_name: str, function: object, *args: object) -> obj
             f"{provider_name} provider failed",
             details={
                 "provider": provider_name,
+                "method": method_name,
                 "exceptionType": _safe_type_name(exc),
             },
         )
@@ -616,7 +627,7 @@ def _canonical_json_value(
                 code=code,
             )
         return normalized
-    if type(value) in (list, tuple):
+    if type(value) is list or type(value) is tuple:
         return [
             _canonical_json_value(
                 item,
@@ -629,7 +640,7 @@ def _canonical_json_value(
     _raise(
         code,
         "canonical content contains a non-JSON value",
-        details={"path": path, "valueType": type(value).__name__},
+        details={"path": path, "valueType": _safe_type_name(value)},
     )
     return None  # pragma: no cover - _raise 后不可达
 
@@ -726,7 +737,7 @@ def _canonical_event_content(event: EventEnvelope) -> bytes:
         _raise(
             ResolverErrorCode.EVENT_INVALID,
             "event content cannot be canonicalized",
-            details={"reason": type(exc).__name__},
+            details={"reason": _safe_type_name(exc)},
         )
         raise  # pragma: no cover - _raise 后不可达
 
@@ -811,7 +822,7 @@ def _canonical_continuation_content(request: ContinuationRequest) -> bytes:
         _raise(
             ResolverErrorCode.CONTINUATION_INVALID,
             "continuation content cannot be canonicalized",
-            details={"reason": type(exc).__name__},
+            details={"reason": _safe_type_name(exc)},
         )
         raise  # pragma: no cover - _raise 后不可达
 
@@ -1013,7 +1024,8 @@ class SkillResolver:
             candidate = generation.get(skill_id)
             qualification = _invoke_provider(
                 "schema_qualifier",
-                self._schema_qualifier.qualify,
+                self._schema_qualifier,
+                "qualify",
                 candidate,
                 event,
             )
@@ -1056,7 +1068,8 @@ class SkillResolver:
         for candidate in schema_qualified:
             evaluation = _invoke_provider(
                 "when_evaluator",
-                self._when_evaluator.evaluate,
+                self._when_evaluator,
+                "evaluate",
                 candidate,
                 event,
             )
@@ -1244,7 +1257,8 @@ class SkillResolver:
         modes = derive_available_modes(candidate)
         facts = _invoke_provider(
             "run_facts",
-            self._run_facts.bind,
+            self._run_facts,
+            "bind",
             event,
             candidate,
             generation.generation,
@@ -1272,7 +1286,7 @@ class SkillResolver:
                 field_name="run_facts.wait_position",
                 code=ResolverErrorCode.PROVIDER_INVALID,
             )
-        run_id = _invoke_provider("run_ids", self._run_ids.new_run_id)
+        run_id = _invoke_provider("run_ids", self._run_ids, "new_run_id")
         run_id = _require_text(
             run_id,
             field_name="run_ids.new_run_id",

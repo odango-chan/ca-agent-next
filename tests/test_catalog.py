@@ -1051,6 +1051,41 @@ class DirectCandidateInjectionTests(unittest.TestCase):
         self.assertEqual(_HostileDict.iterations, 0)
         self._assert_unchanged()
 
+    def test_batch_iteration_error_type_name_is_safe(self) -> None:
+        class _HostileMeta(type):
+            def __getattribute__(cls, name: str):
+                if name == "__name__":
+                    raise RuntimeError("boom-name")
+                return super().__getattribute__(name)
+
+        class _HostileBatchError(Exception, metaclass=_HostileMeta):
+            pass
+
+        class _BoomBatch:
+            def __iter__(self):
+                raise _HostileBatchError("boom-batch")
+
+        _assert_catalog_error(
+            self,
+            CatalogErrorCode.BATCH_INVALID,
+            lambda: self.catalog.activate(_BoomBatch()),
+        )
+        self._assert_unchanged()
+
+    def test_hostile_snapshot_files_mapping_is_normalized(self) -> None:
+        class _HostileFiles(dict):
+            def items(self):
+                raise RuntimeError("boom-items")
+
+        _, full, _ = _full_package(self, name="snapshot-files-forge")
+        object.__setattr__(full.snapshot, "_files", _HostileFiles(full.snapshot._files))
+        _assert_catalog_error(
+            self,
+            CatalogErrorCode.CANDIDATE_INVALID,
+            lambda: self.catalog.activate([full]),
+        )
+        self._assert_unchanged()
+
     def test_empty_script_registry_is_rejected(self) -> None:
         _, minimal, _ = _minimal_package(self, name="empty-registry")
         candidate = _with_snapshot_text(

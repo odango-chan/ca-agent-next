@@ -1428,9 +1428,6 @@ class ContinuationRecoveryTests(unittest.TestCase):
         self.assertEqual(self._counts(providers), (1, 1, 1, 1, 1))
 
 
-if __name__ == "__main__":
-    unittest.main()
-
 class InputAndProviderHardeningTests(unittest.TestCase):
     """FUP-03/FUP-04：精确输入类型与 Provider 失败归一化。"""
 
@@ -1638,6 +1635,87 @@ class InputAndProviderHardeningTests(unittest.TestCase):
                 )
         self.assertTrue(resolver.get_run(run.run_id).ended is False)
 
+    def test_hostile_metaclass_eq_in_nested_json_is_rejected(self) -> None:
+        class _HostileMeta(type):
+            def __eq__(cls, other: object) -> bool:
+                raise RuntimeError("boom-meta-eq")
+
+            def __ne__(cls, other: object) -> bool:
+                raise RuntimeError("boom-meta-ne")
+
+            __hash__ = type.__hash__
+
+        class _HostileList(list, metaclass=_HostileMeta):
+            pass
+
+        class _HostileDict(dict, metaclass=_HostileMeta):
+            pass
+
+        class _HostileStr(str, metaclass=_HostileMeta):
+            pass
+
+        resolver, _schema, _when, _selector, _facts, _ids = _build_resolver(
+            self.catalog
+        )
+        cases = {
+            "list": {"value": _HostileList([1, 2])},
+            "dict": {"value": _HostileDict({"a": 1})},
+            "str": {"value": _HostileStr("text")},
+        }
+        for case_name, payload in cases.items():
+            with self.subTest(case=case_name):
+                with self.assertRaises(ResolverError) as caught:
+                    resolver.resolve_new_event(_event(payload=payload))
+                self.assertEqual(
+                    caught.exception.code, ResolverErrorCode.EVENT_INVALID
+                )
+        self.assertEqual(_ids.calls, 0)
+
+    def test_non_json_diagnostic_type_name_is_safe(self) -> None:
+        class _HostileMeta(type):
+            def __getattribute__(cls, name: str):
+                if name == "__name__":
+                    raise RuntimeError("boom-name")
+                return super().__getattribute__(name)
+
+        class _HostileValue(metaclass=_HostileMeta):
+            pass
+
+        resolver, _schema, _when, _selector, _facts, _ids = _build_resolver(
+            self.catalog
+        )
+        with self.assertRaises(ResolverError) as caught:
+            resolver.resolve_new_event(_event(payload={"bad": _HostileValue()}))
+        self.assertEqual(
+            caught.exception.code, ResolverErrorCode.EVENT_INVALID
+        )
+        self.assertEqual(_ids.calls, 0)
+
+    def test_provider_property_failure_is_normalized(self) -> None:
+        class _FlakyProvider:
+            def __init__(self) -> None:
+                self.inspections = 0
+
+            @property
+            def qualify(self):
+                self.inspections += 1
+                if self.inspections > 1:
+                    raise RuntimeError("boom-property")
+                return lambda candidate, event: SchemaQualification(
+                    SchemaQualificationKind.NOT_DECLARED
+                )
+
+        provider = _FlakyProvider()
+        resolver, _schema, _when, _selector, _facts, _ids = _build_resolver(
+            self.catalog, schema=provider
+        )
+        with self.assertRaises(ResolverError) as caught:
+            resolver.resolve_new_event(_event())
+        self.assertEqual(
+            caught.exception.code, ResolverErrorCode.PROVIDER_INVALID
+        )
+        self.assertEqual(_ids.calls, 0)
+
     def test_uninspectable_provider_is_rejected_at_construction(self) -> None:
         class _Uninspectable:
             def __getattribute__(self, name: str):
@@ -1672,3 +1750,7 @@ class InputAndProviderHardeningTests(unittest.TestCase):
         self.assertEqual(
             caught.exception.code, ResolverErrorCode.CONFIGURATION_INVALID
         )
+
+
+if __name__ == "__main__":
+    unittest.main()
