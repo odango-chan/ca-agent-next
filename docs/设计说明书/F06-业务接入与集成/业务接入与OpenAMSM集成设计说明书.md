@@ -1,7 +1,7 @@
 # 业务接入与 OpenAMSM 集成设计说明书
 
 > 文档类型：业务集成设计说明书  
-> 文档版本：0.3.13
+> 文档版本：0.3.14
 > 状态：**设计待评审**（CA-SL 1.6.0 Capability-first；实施及发布 NOT_RUN）
 > 功能归属：F06 — 业务接入与集成；EC04、EC05、EC07  
 > 关联 IR：IR-004、IR-005、IR-006  
@@ -203,7 +203,7 @@ Fixture 根固定为 `testdata/fixtures/event-contract/v1/`。每个 case 目录
 | `continuation-n2-rel-rsp/` | 正例 | N2-only `PDU_RES_REL_RSP` |
 | `continuation-dual-n1-0xd4-n2-rel-rsp/` | 正例（双路） | 单请求单 Event 同时含 `n1.confirmation` 与 `n2.confirmation`，两路 discriminator/Content-ID 均保留 |
 | `negative-conflict-new-continuation/` | 负例 | N1 `0xC9`/`0xD1` + N2 completion response，整单拒绝 |
-| `negative-conflict-continuation-request-type/` | 负例 | N1 `0xD4` + N2 非 completion，整单拒绝 |
+| `negative-unsupported-continuation-n2/` | 负例 | N1 `0xD4` + N2 非 completion，整单拒绝 |
 | `negative-missing-discriminator/` | 负例 | Update 无 N1、无 N2 completion 分类，拒绝且不发布 Event |
 | `negative-unknown-n1-message-type/` | 负例 | N1 头不足 4 字节、EPD 非 `0x2e` 或消息类型非 `0xC9`/`0xD1`/`0xD4` |
 | `negative-unknown-n2-type/` | 负例 | `n2SmInfoType` 未知或不属于固定分类集合 |
@@ -215,10 +215,26 @@ Fixture 根固定为 `testdata/fixtures/event-contract/v1/`。每个 case 目录
 | `negative-multipart-malformed/` | 负例 | 非法 multipart header、缺 JSON part、多个 JSON part 或非法 JSON |
 | `negative-unknown-envelope-field/` | 负例 | wrapper/`discriminator`/descriptor 出现未知 key |
 | `negative-n2-ext1-continuation/` | 负例 | continuation 携带 `n2SmInfoExt1`；当前无冻结 Ext1 continuation slot，必须拒绝，不得丢弃/并入 |
+| `negative-artifact-missing/` | 负例 | continuation 没有任何 confirmation descriptor，或 descriptor 与 discriminator 不对应；`CONTINUATION_ARTIFACT_MISSING` |
+| `negative-artifact-mismatch/` | 负例 | confirmation descriptor 数量/类型与 discriminator 不一一对应或 slot 错配；`CONTINUATION_ARTIFACT_MISMATCH` |
 
 #### 4.2.7 Fail-closed 总则
 
-所有负例必须在发布 `ingress.event` 前拒绝：不得创建 Event/Run，不得发布部分 Artifact，不得把错误输入“修正”为合法 Event；已写入的本次 staging 临时文件按 F05 清理。拒绝类别至少覆盖：
+所有负例必须在发布 `ingress.event` 前拒绝：不得创建 Event/Run，不得发布部分 Artifact，不得把错误输入“修正”为合法 Event；已写入的本次 staging 临时文件按 F05 清理。
+
+**唯一拒绝标签与优先级**（同一输入命中多个条件时，按以下顺序取第一个标签，`expected.reject.json` 不得多标签并列）：
+
+1. multipart/boundary/JSON part/声明长度失败 → `REJECT_MULTIPART_INVALID`；
+2. wrapper、`discriminator` 或 descriptor 未知 key → `REJECT_UNKNOWN_ENVELOPE_FIELD`；
+3. N1 头/EPD/类型不支持 → `REJECT_N1_TYPE_UNSUPPORTED`；N2 类型未知/缺失/自由字符串/不支持 → `REJECT_N2_TYPE_UNSUPPORTED`；
+4. 新操作与 continuation 冲突 → `REJECT_CONFLICT_NEW_CONTINUATION`；`0xD4` + 非三类 completion N2 → `REJECT_UNSUPPORTED_CONTINUATION_N2`；
+5. Update 无任何可分类 N1/N2 → `REJECT_MISSING_DISCRIMINATOR`；
+6. Content-ID/part/slot/mediaType/类型配对失败 → `REJECT_CONTENT_ID_MISMATCH`；
+7. continuation Ext1/未声明 Ext1 slot → `REJECT_N2_EXT1_UNSUPPORTED`；
+8. ack/delivery 的 Host 身份泄漏 → `REJECT_HOST_IDENTITY_LEAK`；
+9. continuation 零 confirmation descriptor → `CONTINUATION_ARTIFACT_MISSING`；descriptor 与 discriminator 数量/类型不一一对应 → `CONTINUATION_ARTIFACT_MISMATCH`。
+
+拒绝类别至少覆盖：
 
 | 稳定拒绝标签（`expected.reject.json`） | 触发条件 |
 |---|---|
@@ -515,3 +531,4 @@ Create → Modify → Release 的顺序、Owner authoritative state、Receipt / 
 | 2026-11-29 | 0.3.11 | DeepSeek Harness / deepseek-v4.1-flash-1017 | 文档头、§4.1、新增 §4.2、修订记录 | 固定 Event payload 封闭形状、Update 可选 `n2.request`、N1 `0xD4` 与三类 N2 continuation、同请求双路、Schema/fixture 目标路径、fail-closed 矩阵与旧 ack 句取代；并按 R1-05/06/03/04/02 修正 multipart/jsonData 与 TS29571 CommonData 来源、已知 N2 值分类、Content-ID 归一化、Create 空二进制正例和开放 request 的身份禁止范围 | 关闭 #103 的 AC-017-02 设计输入缺口，使目标仓 Schema/fixture 可据固定 OpenAPI 实现；不把候选 `0.1.0` 当正式发布，也不宣称实现或测试 PASS | Issue #103；#95；SR-017；PR #146；ca-openamsm-plugin#3 |
 | 2026-11-29 | 0.3.12 | DeepSeek Harness / deepseek-v4.1-flash-1017 | §4.2.2、§4.2.3、§4.2.4、§4.2.5、§4.2.6、§4.2.7、修订记录 | 按 PR #146 Round 2 修正：delivery.result 必须回显 deliveryId 但禁止其他 Host 身份；Content-ID 由 Plugin 解析层归一化；continuation 双 slot 用 anyOf 而非静态 requiredness；CFM/NTY/MOD_IND 与 0xCC/0xCD 归入稳定 unsupported 分类；明确开放 request 不按身份字段拒绝 | 消除 R2-01 P1 与 R2-02～R2-05；不改变设计状态或实现证据 | Issue #103；PR #146；R2-01～R2-05 |
 | 2026-11-29 | 0.3.13 | DeepSeek Harness / deepseek-v4.1-flash-1017 | §4.2.2、§4.2.5、§4.2.7、修订记录 | 按 PR #146 Round 3 修正：区分 normalized payload 与 IPC envelope；明确 continuation payload schema 不校验 artifacts，Plugin/Host 在 ingress 边界强制 confirmation descriptor 并给出稳定码；建立唯一 `expected.reject.json` 标签表；消除 conflict/unsupported 混用 | 关闭 R3-01/R3-02 与 R2-02/R2-04/R2-05 残余；仍不宣称实现/测试 PASS | Issue #103；PR #146；R3-01/R3-02 |
+| 2026-11-29 | 0.3.14 | DeepSeek Harness / deepseek-v4.1-flash-1017 | §4.2.6、§4.2.7、修订记录 | 按 PR #148 Round 1 修正：把 `negative-conflict-continuation-request-type` 更名为 `negative-unsupported-continuation-n2`；新增 artifact missing/mismatch 固定负例；为 12 个拒绝标签定义唯一优先级，消除冲突/不支持/缺失/描述符错配重叠 | 关闭 R1-03/R1-04/R1-05；不改变实现或 AC 状态 | Issue #103；PR #148；R1-03～R1-05 |
