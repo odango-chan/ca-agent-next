@@ -393,17 +393,6 @@ scripts:
 - event.type：Host 验证后的规范化 Event 类型字符串；
 - input：当前规范化 Event payload，静态类型来自本 Skill 的 requestSchema。
 
-### 9.1 Event metadata 对 Publisher 的最小冻结契约（G0-04）
-
-本版本对 `when` **唯一公开的 Event metadata 字段为 `event.type`**。这是 Skill 选择的静态类型视图，不是第二份 Plugin Event Envelope / Host ingress Schema；Plugin Event payload 和协议级 envelope 的权威仍归 F06/Plugin，不得由 ca-skills 另立协议契约。
-
-- `event` 是 `when` 表达式中只读、不可赋值的结构化对象；其 1.6.0 静态成员集仅含 `type`。不得向 CEL 暴露 `event.id`、`event.time`、`event.source`、Host Run ID 等未由中央规范批准的字段。
-- `event.type` 是 **required、非空 string、不可 null**；值来自经过 Plugin Event 验证和 Host 规范化后的类型身份。选择期不得再次猜测、拼接、大小写折叠、trim、别名转换或用业务 request 字段补造该值。具体 ingress 归一化算法与合法值域仍由相应正式 Plugin Event Schema/F06 定义。
-- 缺失、null、空字符串或非 string 的 `event.type` 不是有效选择输入，Host 必须在调用 `when` 前拒绝；不得把这类输入作为 `when=false` 然后回退到无 `when` 的 Skill。
-- `event` 上的未公开成员访问，必须在静态 CEL 类型检查中以 `CEL_INVALID` 拒绝；不能因实际 ingress envelope 带有其他字段便把它们自动加入静态类型环境。
-- `input` 与 `event` 分离：`input` 的类型只从当前 Skill 的已声明 requestSchema 获得，完整 SBI 及 N1/N2 bytes/Codec Result 不在 `when` 的类型环境中。选择期不得依赖未来执行期 Codec 的输出。
-- ca-skills Publisher 应随 1.6.0 发布机器可读的本段字段定义和正反向 Golden，至少验证：有效 `event.type`、缺失/空/null/类型错误、引用未知 Event 成员、仅 `event.type` 且无 requestSchema、含 `input` 时的 requestSchema 门禁。Publisher 不得从附属历史 Event metadata 推导 1.6.0 新字段。
-
 when 不得读取 Context、Tool Result、Observation、Evidence、环境变量、时钟或可变 Host 状态；不得调用 Tool、查询网络或产生副作用。
 
 1.6.0 CEL Profile（本设计冻结候选）：
@@ -421,6 +410,17 @@ when 不得读取 Context、Tool Result、Observation、Evidence、环境变量�
 4. 没有显式 true 匹配时，未声明 when 的有效 Skill 构成语义候选集合；集合为空则停止或请求输入。
 5. when=false 或运行期求值错误的 Skill 必须排除，不能重新加入未声明 when 的候选集合。
 6. 模型提出候选集合外的 Skill ID 必须拒绝。不得走 unbound Generic Agent fallback。
+
+### 9.1 Event metadata 对 Publisher 的最小冻结契约（G0-04）
+
+本版本对 `when` **唯一公开的 Event metadata 字段为 `event.type`**。这是 Skill 选择的静态类型视图，不是第二份 Plugin Event Envelope / Host ingress Schema；Plugin Event payload 和协议级 envelope 的权威仍归 F06/Plugin，不得由 ca-skills 另立协议契约。
+
+- `event` 是 `when` 表达式中只读、不可赋值的结构化对象；其 1.6.0 静态成员集仅含 `type`。不得向 CEL 暴露 `event.id`、`event.time`、`event.source`、Host Run ID 等未由中央规范批准的字段。
+- `event.type` 是 **required、非空 string、不可 null**；值来自经过 Plugin Event 验证和 Host 规范化后的类型身份。选择期不得再次猜测、拼接、大小写折叠、trim、别名转换或用业务 request 字段补造该值。具体 ingress 归一化算法与合法值域仍由相应正式 Plugin Event Schema/F06 定义。
+- 缺失、null、空字符串或非 string 的 `event.type` 不是有效选择输入，Host 必须在调用 `when` 前拒绝；不得把这类输入作为 `when=false` 然后回退到无 `when` 的 Skill。
+- `event` 上的未公开成员访问，必须在静态 CEL 类型检查中以 `CEL_INVALID` 拒绝；不能因实际 ingress envelope 带有其他字段便把它们自动加入静态类型环境。
+- `input` 与 `event` 分离：`input` 的类型只从当前 Skill 的已声明 requestSchema 获得，完整 SBI 及 N1/N2 bytes/Codec Result 不在 `when` 的类型环境中。选择期不得依赖未来执行期 Codec 的输出。
+- ca-skills Publisher 应随 1.6.0 发布机器可读的本段字段定义和正反向 Golden，至少验证：有效 `event.type`、缺失/空/null/类型错误、引用未知 Event 成员、仅 `event.type` 且无 requestSchema、含 `input` 时的 requestSchema 门禁。Publisher 不得从附属历史 Event metadata 推导 1.6.0 新字段。
 
 ## 10. 异步 Operation 与 Host Runtime 控制边界
 
@@ -611,9 +611,9 @@ Host Context Schema-only Package 仍只经 `Contract.contexts` 引用，与 Open
 
 ## 修订记录
 
-| 2026-11-30 | 0.2.12 | ChatGPT GPT-6 | §9.1、§16 | 补齐 G0-04 Event metadata 发布前的最小机器契约和 Golden 门禁：仅 event.type、必要类型/非空/归一化边界与 fail-closed；不新增任何未批准 metadata | ca-skills #90 / Next #157 / G0 #153 |
 | 日期 | 版本 | 修订者/模型 | 章节 | 修改内容 | 原因 | 关联 |
 |---|---|---|---|---|---|---|
+| 2026-11-30 | 0.2.12 | ChatGPT GPT-6 | §9.1、§16 | 补齐 G0-04 Event metadata 发布前的最小机器契约和 Golden 门禁：仅 event.type、必要类型/非空/归一化边界与 fail-closed；不新增任何未批准 metadata | ca-skills #90 / Next #157 / G0 #153 |
 | 2026-11-26 | 0.1.0 | GPT-6（ChatGPT） | 全文 | 建立 CA-SL 1.6.0 完整作者语言规范中央设计稿，定义 Capability-only、contexts、when、Request Schema、Procedure、PredicateSet、Wait、Evidence、Outcome、无兼容及 v1alpha5 全文逐项处置 | 版本基线与 SR-029 局部语法草案不足以替代完整语言规范，防止 Harness 从历史文件自行推断 | Issue #12/#40；IR-008；SR-029、SR-013、SR-027 |
 | 2026-11-26 | 0.1.1 | GPT-6（ChatGPT） | §4、§16、修订记录 | 明确 requestSchema 指向 Skill 自有 Schema，Host Context Schema-only Package 仅通过 Contract.contexts 引用 | 避免将 Host Context Package 当作 Request Schema 根，统一 Contract.requestSchema 与 contexts 的不同所有权 | Issue #12/#40；SR-029、SR-030；PR #46 |
 | 2026-11-26 | 0.1.2 | GPT-6（ChatGPT） | 文档头、修订记录 | 补齐根 Agent.md review_scope 标准声明，保持完整规范进入独立评审时的统一治理范围 | 避免正式 CA-SL 规范稿因缺少全局评审范围而无法生成 Review Context | Issue #12/#40；PR #46 |
