@@ -1,7 +1,7 @@
 # 业务接入与 OpenAMSM 集成设计说明书
 
 > 文档类型：业务集成设计说明书  
-> 文档版本：0.3.18
+> 文档版本：0.3.19
 > 状态：**设计待评审**（CA-SL 1.6.0 Capability-first；实施及发布 NOT_RUN）
 > 功能归属：F06 — 业务接入与集成；EC04、EC05、EC07  
 > 关联 IR：IR-004、IR-005、IR-006  
@@ -206,7 +206,7 @@ Fixture 根固定为 `testdata/fixtures/event-contract/v1/`。每个 case 目录
 | `negative-unsupported-continuation-n2/` | 负例 | N1 `0xD4` + 固定 enum 内已知但非三类 completion 的 N2，整单拒绝（`REJECT_UNSUPPORTED_CONTINUATION_N2`） |
 | `negative-missing-discriminator/` | 负例 | Update 无 N1、无 N2 completion 分类，拒绝且不发布 Event |
 | `negative-unknown-n1-message-type/` | 负例 | N1 头不足 4 字节、EPD 非 `0x2e` 或消息类型非 `0xC9`/`0xD1`/`0xD4` |
-| `negative-unknown-n2-type/` | 负例 | `n2SmInfoType` 未知/自由字符串/固定 enum 之外，或已知非 completion 但与 `0xC9`/`0xD1` 组合/无 `0xD4`（`REJECT_N2_TYPE_UNSUPPORTED`） |
+| `negative-unknown-n2-type/` | 负例 | `n2SmInfoType` 未知/自由字符串/固定 enum 之外，或 N2-only 的已知非 completion（`REJECT_N2_TYPE_UNSUPPORTED`）。`0xC9`/`0xD1` + 已知非 completion 是有效的 `nsmf.update-sm-context`，见 `update-modify-0xc9-n1-n2/` 正例 |
 | `negative-content-id-missing/` | 负例 | JSON 引用的 Content-ID 没有对应 part |
 | `negative-content-id-duplicate/` | 负例 | 重复 Content-ID 或同一 part 被多个 JSON 字段引用 |
 | `negative-unreferenced-part/` | 负例 | 未被 JSON 引用的额外 binary part |
@@ -228,7 +228,7 @@ Fixture 根固定为 `testdata/fixtures/event-contract/v1/`。每个 case 目录
 1. multipart/boundary/JSON part/声明长度失败 → `REJECT_MULTIPART_INVALID`；
 2. wrapper、`discriminator`、descriptor、`ingress.ack` 或 `delivery.result` 出现**已知禁止的 Host 身份 key**（runId/skillId/artifactRef/responseObligationId/deliveryId/responseChannelId/correlationId，含嵌套）→ `REJECT_HOST_IDENTITY_LEAK`（delivery.result 的 deliveryId 回显例外）；该步先于通用未知 key；
 3. 其余 wrapper/discriminator/descriptor 未知 key → `REJECT_UNKNOWN_ENVELOPE_FIELD`；
-4. N1 头/EPD/类型不支持 → `REJECT_N1_TYPE_UNSUPPORTED`；N2 类型未知/自由字符串/固定 enum 之外，或已知非 completion 但不满足 `0xD4` continuation 条件 → `REJECT_N2_TYPE_UNSUPPORTED`；
+4. N1 头/EPD/类型不支持 → `REJECT_N1_TYPE_UNSUPPORTED`；N2 类型未知/自由字符串/固定 enum 之外，或 N2-only 已知非 completion（无 `0xC9`/`0xD1` 新操作分类、无 `0xD4`）→ `REJECT_N2_TYPE_UNSUPPORTED`。`0xC9`/`0xD1` + 已知非 completion N2 是有效新操作，不进入本拒绝；
 5. 新操作与 continuation 冲突 → `REJECT_CONFLICT_NEW_CONTINUATION`；`0xD4` + 固定 enum 内已知但非三类 completion 的 N2 → `REJECT_UNSUPPORTED_CONTINUATION_N2`。该标签与通用 `REJECT_N2_TYPE_UNSUPPORTED` 的触发集合互斥（第 4 步）；不得同时输出；
 6. Update 无任何可分类 N1/N2 → `REJECT_MISSING_DISCRIMINATOR`；
 7. Content-ID/part/slot/mediaType/类型配对失败 → `REJECT_CONTENT_ID_MISMATCH`；
@@ -243,7 +243,7 @@ Fixture 根固定为 `testdata/fixtures/event-contract/v1/`。每个 case 目录
 | `REJECT_UNSUPPORTED_CONTINUATION_N2` | **仅** `0xD4` 与固定 enum 内已知但非三类 completion 的 N2 同现；未知/自由字符串归 `REJECT_N2_TYPE_UNSUPPORTED`；不得与 `REJECT_CONFLICT_*` 混用 |
 | `REJECT_MISSING_DISCRIMINATOR` | Update 没有任何可分类 N1/N2 |
 | `REJECT_N1_TYPE_UNSUPPORTED` | N1 头 malformed、EPD 非 `0x2e`、消息类型未知或不在 `0xC9`/`0xD1`/`0xD4`（含 `0xCC`/`0xCD`） |
-| `REJECT_N2_TYPE_UNSUPPORTED` | N2 类型未知、缺失、自由字符串或不在三类 completion/本 profile 已知分类集合 |
+| `REJECT_N2_TYPE_UNSUPPORTED` | N2 类型未知、缺失、自由字符串/固定 enum 之外，或 N2-only 已知非 completion；`0xC9`/`0xD1` + 已知非 completion 是有效新操作，不归此类 |
 | `REJECT_CONTENT_ID_MISMATCH` | 引用缺失、重复 Content-ID、同一 part 多引用、未引用 part、错 slot/mediaType、N2 类型与 part 不配对、归一化后 `Content-ID` ≠ JSON `contentId` |
 | `REJECT_MULTIPART_INVALID` | boundary/header/JSON part 非法、缺 JSON part、多个 JSON part、part 截断或声明长度与实际不符 |
 | `REJECT_UNKNOWN_ENVELOPE_FIELD` | wrapper、`discriminator` 或 Artifact descriptor 出现**非身份类**未知 key；已知禁止 Host 身份 key 按 `REJECT_HOST_IDENTITY_LEAK`；`request` 内的未知 OAS3 字段保留，不使用本标签 |
@@ -537,3 +537,4 @@ Create → Modify → Release 的顺序、Owner authoritative state、Receipt / 
 | 2026-11-29 | 0.3.16 | DeepSeek Harness / deepseek-v4.1-flash-1017 | §4.2.3、§4.2.4、§4.2.5、§4.2.6、修订记录 | 按 PR #148 Round 3 修正：artifact MISSING/MISMATCH 严格按 descriptor 数量互斥；N2 已知非 completion 与自由字符串标签拆分；增加 `negative-host-identity-leak` 固定 fixture；修正 fixture 描述 | 处理 R3-02/R3-03/R3-04；不改变实现或 AC 状态；后续复核继续 | Issue #103；PR #148；R3-02～R3-04 |
 | 2026-11-29 | 0.3.17 | DeepSeek Harness / deepseek-v4.1-flash-1017 | §4.2.6、§4.2.7、修订记录 | 按 PR #148 Round 4 修正：已知 Host 身份 key 优先于通用未知 key；N2 已知非 completion 与 free/unknown 标签彻底互斥；fixture 描述收窄 | 关闭 R4-02/R4-03；不改变实现或 AC 状态 | Issue #103；PR #148；R4-02/R4-03 |
 | 2026-11-29 | 0.3.18 | DeepSeek Harness / deepseek-v4.1-flash-1017 | §4.2.6、§4.2.7、修订记录 | 按 PR #148 Round 5 修正：步骤交叉引用改到第 5/4 步；UNKNOWN 限定非身份类未知 key；HOST fixture 写明 ingress.ack/delivery.result；revision 行补 §4.2.6 | 处理 R5-02/R5-03/R5-04；不改变实现或 AC 状态；R6 复核继续 | Issue #103；PR #148；R5-02～R5-04 |
+| 2026-11-29 | 0.3.19 | DeepSeek Harness / deepseek-v4.1-flash-1017 | §4.2.6、§4.2.7、修订记录 | 按 PR #4 Round 2 P2-06 修正：`0xC9`/`0xD1` + 已知非 completion N2 明确为有效新操作；N2-only/未知/自由字符串才归 `REJECT_N2_TYPE_UNSUPPORTED`；与 §4.2.3/§4.2.4/正例一致 | 关闭目标仓评审指出的设计 authority erratum；AC-017-02 仍 NOT PASS | Issue #103；ca-openamsm-plugin#4；P2-06 |
