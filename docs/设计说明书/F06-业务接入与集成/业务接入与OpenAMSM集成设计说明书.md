@@ -118,12 +118,12 @@ SBI requestSchema 是 Skill 选择期正式 Request Schema 根；Skill-owned G.4
 #### 4.2.1 固定来源与字段所有权
 
 - **OpenAPI 来源**：`env-openamsm@dc83ccbf5be54dcc7112dd43ba95ea6fa5975550` 的 [`TS29502_Nsmf_PDUSession.yaml`](https://github.com/odango-chan/env-openamsm/blob/dc83ccbf5be54dcc7112dd43ba95ea6fa5975550/upstream/openamsm/lib/sbi/support/r19-20260402-openapitools-7.20.0/standard/TS29502_Nsmf_PDUSession.yaml)，git blob `3572be0315a782691ce8b5546b7bc1d5b22fcd64`，OpenAPI 3.0.0 / `info.version=1.4.0`（TS 29.502 V19.5.0）。
-- `PostSmContexts` 的 requestBody 直接 `$ref` `SmContextCreateData`；`UpdateSmContext` 的 requestBody 直接 `$ref` `SmContextUpdateData`；`smContextRef` 是 `/sm-contexts/{smContextRef}/modify` 的 path parameter，不是 `SmContextUpdateData` body 字段。
-- operationId、`request` 内的字段名和值、`n2SmInfoType` / `n2SmInfoTypeExt1` 的 enum 字符串、`n1SmMsg` / `n2SmInfo` / `n2SmInfoExt1` 的 `contentId` 全部来自该文件。Next 只定义 normalized wrapper key（`operationId`、`smContextRef`、`request`、`discriminator`）和 slot 名，不定义新的 3GPP 属性、别名或默认值。
+- `PostSmContexts` 只有 `multipart/related`，其 `properties.jsonData` 属性 `$ref` `SmContextCreateData`；`UpdateSmContext` 的 `application/json` requestBody 直接 `$ref` `SmContextUpdateData`，其 `multipart/related` 同样经 `properties.jsonData` 引用。`smContextRef` 是 `/sm-contexts/{smContextRef}/modify` 的 path parameter，不是 `SmContextUpdateData` body 字段。
+- **CommonData 来源**：`RefToBinaryData.contentId` 不在 TS29502 内定义，而来自同 release 的 [`TS29571_CommonData.yaml`](https://github.com/odango-chan/env-openamsm/blob/dc83ccbf5be54dcc7112dd43ba95ea6fa5975550/upstream/openamsm/lib/sbi/support/r19-20260402-openapitools-7.20.0/standard/TS29571_CommonData.yaml)，blob `e09e9bb4aef0cf24aee008da06b1ef0023475efb`，描述为“value of the Content-ID header”。TS29502 仍固定 operationId、`request` 字段名/值、`n2SmInfoType` / `n2SmInfoTypeExt1` 的 enum 与 `n1SmMsg` / `n2SmInfo` / `n2SmInfoExt1` 的引用属性；Next 只定义 normalized wrapper key（`operationId`、`smContextRef`、`request`、`discriminator`）和 slot 名，不定义新的 3GPP 属性、别名或默认值。
 
 #### 4.2.2 payload 封闭形状
 
-`ingress.event.payload` 是下列四键的封闭对象，`additionalProperties: false`。不得添加 `runId`、`skillId`、`artifactRef`、`responseObligationId`、`deliveryId`、`responseChannelId`、`correlationId` 或其他 Host 身份：
+`ingress.event.payload` 是下列四键的封闭对象，`additionalProperties: false`。不得添加 `runId`、`skillId`、`artifactRef`、`responseObligationId`、`deliveryId`、`responseChannelId`、`correlationId` 或其他 Host 身份。该身份禁止范围适用于 normalized wrapper、`discriminator`、Artifact descriptor 及 Plugin 生成的 ack/delivery；原始 OAS3 `request` 按 §4.2.2 保留开放对象，Plugin 不扫描/改写其合法 3GPP 字段，也绝不向其中注入 Host 身份：
 
 ```json
 {
@@ -147,7 +147,7 @@ SBI requestSchema 是 Skill 选择期正式 Request Schema 根；Skill-owned G.4
 - `nsmf.update-sm-context` 的 plugin declaration 必须声明 `n2.request` 为可选（`required: false`），不得把 OAS3 可选 N2 输入升格为必需；`n2Ext1.request` 仅在选定 Ext1 profile 时声明为可选。
 - 当 `request.n2SmInfo.contentId` 实际引用 multipart part 时，恰好一个 part 映射到 `n2.request`，保留原 `contentId`、`mediaType`、`byteLength`；当 JSON 未引用 N2 时不得产生空的 `n2.request` descriptor，缺省不是错误。
 - Update 请求只要携带 N2 part，就必须同时携带 `request.n2SmInfoType`，否则无法完成新操作/continuation 分类，必须拒绝。该要求是 Next 分类规则，不改变固定 OAS3 中 `n2SmInfoType` 的 optional 声明。
-- `n2SmInfoType` 为非 completion 值时只能与 `0xC9` / `0xD1` 组合成 `nsmf.update-sm-context`；为三种 completion response 时只能进入 continuation（见 §4.2.4）。未知/未在固定 enum 中声明的值必须 fail-closed，不得猜测为 completion。
+- `n2SmInfoType` 为非 completion 值时只能与 `0xC9` / `0xD1` 组合成 `nsmf.update-sm-context`；为三种 completion response 时只能进入 continuation（见 §4.2.4）。固定 TS29502 enum 中其余已知值（如 `PDU_RES_MOD_CFM`、`PDU_RES_NTY`、`PDU_RES_MOD_IND`）以及前向兼容自由字符串在本 Demo profile 中都不是 continuation completion；与 `0xD4` 组合时拒绝，无 N1 时因缺少 `0xC9`/`0xD1` 新操作分类而拒绝，不得猜测为三类 completion。未知/未在固定 enum 中声明的值一律 fail-closed。
 - `n2SmInfoTypeExt1` 在固定 OAS3 中独立可选。携带 `n2SmInfoExt1` part 时，若同时声明 `n2SmInfoTypeExt1`，其值必须是固定 enum 字符串并与 Ext1 part/`n2Ext1.request` slot 配对；类型与 part 不配对必须拒绝。Ext1 不参与 continuation 分类。
 - 同一个 multipart part 不得被 `n1SmMsg`、`n2SmInfo`、`n2SmInfoExt1` 中的多个字段引用；重复引用、引用不存在、未被任何 JSON 字段引用的额外 part、错 slot 或错 media type 都必须拒绝，不能静默丢弃或合并。
 
@@ -169,7 +169,7 @@ SBI requestSchema 是 Skill 选择期正式 Request Schema 根；Skill-owned G.4
 
 | Package 相对路径 | 用途 | 机器约束 |
 |---|---|---|
-| `plugin.yaml` | Package Manifest 与三个 Event declaration | `connectionagent.io/plugin-package/v1alpha1`；Event type 精确等于 §4.1；`n2.request`/`n2Ext1.request` 可选，`n1.request`/`n1.confirmation` 的 requiredness 按实际 operation profile，不得由 OAS3 optional 反推为 required |
+| `plugin.yaml` | Package Manifest 与三个 Event declaration | `connectionagent.io/plugin-package/v1alpha1`；Event type 精确等于 §4.1；`n2.request`/`n2Ext1.request` 可选；`n1.request`/`n1.confirmation` 的 requiredness 由该 Event 的实际 operation profile 与 JSON 二进制引用决定，不得由 OAS3 optional 反推为 required；Create 的 JSON 不引用 N1/N2/Ext1 二进制时合法，且必须有 `create-no-binary/` 正例证明空 binary 不被强制声明 |
 | `schemas/create-sm-context.request.schema.json` | `nsmf.create-sm-context` payload | `operationId` 为 `const`；封闭 wrapper；`request` 为开放对象；`discriminator`/`smContextRef` 不得出现 |
 | `schemas/update-sm-context.request.schema.json` | `nsmf.update-sm-context` payload | `operationId` 为 `const`；`smContextRef` 必填；`discriminator.n1MessageType` enum 仅 `0xC9`/`0xD1`；封闭 wrapper |
 | `schemas/update-sm-context.continuation.schema.json` | `nsmf.update-sm-context.continuation` payload | `operationId` 为 `const`；`smContextRef` 必填；`discriminator` 至少一路，enum 仅 `0xD4` 与三种 completion；封闭 wrapper |
@@ -187,11 +187,13 @@ Fixture 根固定为 `testdata/fixtures/event-contract/v1/`。每个 case 目录
 - `parts/<contentId>.bin`：原始 N1/N2/N2 Ext1 bytes，文件名与 JSON `contentId` 一致，测试 Host 按对应 mediaType 和 `Content-ID: <contentId>` 构造 multipart；
 - `expected.event.json`（正例）：期望 `eventType`、`payload`（含 `operationId`/`smContextRef`/`request`/`discriminator`）和 Artifact 的 `slot`/`mediaType`/`contentId`/`byteLength`；动态 `eventId`/`ingressId`/`responseChannelId`/`stagingPath` 单独断言格式和相对根，不写死；
 - `expected.reject.json`（负例）：`emitsEvent=false` 与稳定的设计拒绝类别；该标签不是 IPC `error.code`，Plugin 的实际错误码由其 Package 契约冻结。
+- **Content-ID 归一化**：multipart `Content-ID` header 允许恰好一对尖括号并由 Host 去掉，去掉 header 的可选前导/尾随空白；归一化后的 token 与 JSON `contentId` 必须逐字符相等，大小写不折叠、不做 percent/URL 解码、不补/删字符。空/仅空白、归一化后不等、重复 Content-ID 均按 §4.2.7 fail-closed。
 
 | case 目录 | 类型 | 必须断言 |
 |---|---|---|
 | `create-n1-n2/` | 正例 | Create `PostSmContexts`，N1/N2 两路引用、Content-ID/slot 精确、request 原样 |
 | `create-unknown-request-field/` | 正例 | `request` 内未知/未来 OAS3 字段保留，不因 Plugin Schema 删除 |
+| `create-no-binary/` | 正例 | Create JSON 不引用任何 N1/N2/Ext1 part；不得产生空 descriptor，不得因 manifest requiredness 误拒 |
 | `update-modify-0xc9-n1-n2/` | 正例 | 新 Modify，`n1MessageType=0xC9`，可选 `n2.request` 同时存在 |
 | `update-ue-release-0xd1/` | 正例 | 新 UE-requested Release，`n1MessageType=0xD1`，不是 network-initiated ReleaseSMContext |
 | `update-modify-n2-ext1/` | 正例 | Update 的 `n2Ext1.request` 可选 slot、类型/part 配对 |
@@ -222,7 +224,7 @@ Fixture 根固定为 `testdata/fixtures/event-contract/v1/`。每个 case 目录
 |---|---|
 | 新操作/continuation 冲突 | `0xC9`/`0xD1` 与三种 N2 completion 同现；`0xD4` 与 N2 非 completion 同现；两路 discriminator 或 `request.n2SmInfoType` 互相矛盾 |
 | 缺失/未知 discriminator | Update 没有任何可分类 N1/N2；N1 头 malformed 或消息类型未知；N2 类型未知或缺失而无法分类 |
-| Content-ID/part 错配 | 引用缺失、重复 Content-ID、同一 part 多引用、未引用 part、错 slot/mediaType、N2 类型与 part 不配对 |
+| Content-ID/part 错配 | 引用缺失、重复 Content-ID、同一 part 多引用、未引用 part、错 slot/mediaType、N2 类型与 part 不配对；`Content-ID` 归一化后与 JSON `contentId` 不逐字符相等 |
 | multipart 截断/非法 | boundary/header/JSON part 非法、缺 JSON part、多个 JSON part、part 截断或声明长度与实际不符 |
 | normalized 未知字段 | wrapper、`discriminator` 或 Artifact descriptor 出现未知 key；`request` 内的未知 OAS3 字段按 §4.2.2 保留，不在此类拒绝 |
 | `n2SmInfoExt1` 不支持 | continuation 携带 Ext1；或 Create/Update 的 manifest 未声明 `n2Ext1.request`、JSON 引用不存在/重复/错配时仍携带 Ext1 |
@@ -505,4 +507,4 @@ Create → Modify → Release 的顺序、Owner authoritative state、Receipt / 
 | 2026-11-28 | 0.3.7 | GPT-6.2（ChatGPT） | §4.1、§13.7、§14 | 将最小 NAS discriminator 归入 T0 ingress；分离 ca-client-tools 共享 classifier library API 与 T2 Agent-callable Codec Tool；明确 classifier 未发布前 SR-009 AC-009-04 生产绑定 BLOCKED | 消除 T0/T1 阶段矛盾，防止 Plugin 复制 parser、调用完整解码器或猜测外部 API | Issue #12；SR-009；ca-client-tools #18/#39 |
 | 2026-11-28 | 0.3.9 | GPT-6（ChatGPT） | 文档头、§2、§4.1、修订记录 | 选择性吸收 #117 F06 v0.3.8 的 T0 0xD4 与 classifier 所有权、仅 Update 必需 discriminator 规则，并明确 Create N1/N2/Ext1 的原版 OAS3 可选引用及 continuation Ext1 fail-closed | 关闭 #116 P2-01/06/10 和 #117 新发现的 Create manifest required 设计缺口；不误报当前模块测试 | Issue #50/#116；PR #115/#117 |
 | 2026-11-28 | 0.3.10 | GPT-6（ChatGPT） | §10 OpenAMSM Plugin 实现审计、文档头、修订记录 | 更新先前“未实现”过期状态：源仓 PR #1 `8fc1cd2` 已修订设计，PR #3 `4232b20` 已有实际 Go 候选及双平台 CI #46141123128 SUCCESS；保留 main 尚未合入、Host/系统/生产 T0 NOT_RUN/BLOCKED | 避免漏报既有独立模块进展，同时不拿未合并模块测试冒充 Next Runtime / OpenAMSM E2E PASS | Issue #50/#116；PR #115；ca-openamsm-plugin#1/#3 |
-| 2026-11-29 | 0.3.11 | DeepSeek Harness / deepseek-v4.1-flash-1017 | 文档头、§4.1、新增 §4.2、修订记录 | 固定 Event payload 封闭形状、Update 可选 `n2.request`、N1 `0xD4` 与三类 N2 continuation、同请求双路、Schema/fixture 目标路径、fail-closed 矩阵与旧 ack 句取代；不改变 §4.1 既有权责 | 关闭 #103 的 AC-017-02 设计输入缺口，使目标仓 Schema/fixture 可据固定 OpenAPI 实现；不把候选 `0.1.0` 当正式发布，也不宣称实现或测试 PASS | Issue #103；#95；SR-017；ca-openamsm-plugin#3 |
+| 2026-11-29 | 0.3.11 | DeepSeek Harness / deepseek-v4.1-flash-1017 | 文档头、§4.1、新增 §4.2、修订记录 | 固定 Event payload 封闭形状、Update 可选 `n2.request`、N1 `0xD4` 与三类 N2 continuation、同请求双路、Schema/fixture 目标路径、fail-closed 矩阵与旧 ack 句取代；并按 R1-05/06/03/04/02 修正 multipart/jsonData 与 TS29571 CommonData 来源、已知 N2 值分类、Content-ID 归一化、Create 空二进制正例和开放 request 的身份禁止范围 | 关闭 #103 的 AC-017-02 设计输入缺口，使目标仓 Schema/fixture 可据固定 OpenAPI 实现；不把候选 `0.1.0` 当正式发布，也不宣称实现或测试 PASS | Issue #103；#95；SR-017；PR #146；ca-openamsm-plugin#3 |
