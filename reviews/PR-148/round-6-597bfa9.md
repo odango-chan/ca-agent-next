@@ -123,6 +123,6 @@
 
 ## 7. 评论与 Artifact 回填
 
-- **Top-level comment databaseId/URL:** 待回填（评论发布并回读后更新）
-- **Posted at:** 待回填
-- **Artifact commit / branch:** 本轮首个 Artifact 提交（`review/pr148-r6`）；回填提交在其后。
+- **Top-level comment databaseId/URL:** `7257412592` / https://github.com/odango-chan/ca-agent-next/pull/148#issuecomment-7257412592
+- **Posted at:** 2026-11-29T14:34:44Z
+- **Artifact commit / branch:** 首个 Artifact 提交 `d0a7ee508ae0cc0c4d03da54e834bd4b04804f5c`（`review/pr148-r6`）；本回填提交在其后。
