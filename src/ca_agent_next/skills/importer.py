@@ -52,6 +52,7 @@ __all__ = [
     "SYSTEM_CAPABILITY_RESOURCE_READ",
     "SYSTEM_CAPABILITY_SCRIPT_EXECUTE",
     "PackageSnapshot",
+    "media_type_for_path",
     "ResourceEntry",
     "ScriptEntry",
     "SkillImportCandidate",
@@ -275,7 +276,11 @@ def _validate_entry_name(name: object, *, parent: str) -> None:
         )
 
 
-def _media_type(path: str) -> str:
+def media_type_for_path(path: str) -> str:
+    """返回包根相对路径对应的共享资源媒体类型。
+
+    这是 Importer 与 Catalog 共用的唯一映射；调用方只传已校验的相对路径。
+    """
     suffix = posixpath.splitext(path)[1].lower()
     return _MEDIA_TYPES.get(suffix, "application/octet-stream")
 
@@ -461,7 +466,7 @@ class SkillImporter:
             ResourceEntry(
                 path=path,
                 byte_length=len(files[path]),
-                media_type=_media_type(path),
+                media_type=media_type_for_path(path),
             )
             for path in sorted(files)
             if path != _SKILL_MD

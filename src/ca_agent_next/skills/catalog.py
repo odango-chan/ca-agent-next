@@ -1,0 +1,1089 @@
+"""SR-005 进程内不可变 SkillCatalog（本仓 Skill 链路阶段）。
+
+本模块只接收 SR-004 已经验证过的 :class:`SkillImportCandidate`，在内存中
+构造不可变 Catalog generation，并在整批校验通过后原子激活。它不读取宿主
+文件系统、不调用 Importer、Compiler 或子进程，也不解析 CEL / when 程序；
+这些仍属于 SR-004 / SR-013 / SR-006 的范围。
+
+设计依据：
+
+- ``docs/SR/SR-005-技能目录与条件程序消费.md`` §2、§3、§4、§5
+  （AC-005-01/03/04/06）与 §5.1；
+- ``docs/设计说明书/F02-Skill管理与选择/Skill管理与选择设计说明书.md``
+  §5（Catalog 生命周期、不可变快照、generation、Invocation pinning）；
+- ``docs/SR/SR-004-已发布技能包导入.md`` 与 ``skills/importer.py`` 中
+  :class:`SkillImportCandidate` / :class:`PackageSnapshot` /
+  :class:`ScriptEntry` 的真实字段。
+
+实现选择：
+
+- :meth:`SkillCatalog.activate` 明确**拒绝空批次**
+  （``CATALOG_BATCH_EMPTY``）。Catalog 的激活入口只服务显式 Skill
+  import/update；空批次不是一次更新，若允许会让 generation 无意义递增并
+  让“激活成功”失去可审计语义。
+- 只接受精确的 :class:`SkillImportCandidate`（包括拒绝其子类）和精确的
+  :class:`PackageSnapshot`。当前阶段没有正式的 1.6.0 Assurance Artifact，
+  ``has_assurance=True``、未知 Artifact/Capability 字段一律拒绝，不做
+  Schema-only 降级，也不回退旧 compiler。
+- 激活驻留时复制 candidate 顶层字段以及 ``scripts`` / ``resources`` 中的
+  dataclass 和 ``metadata`` tuple；源 candidate 此后被篡改不会改变已驻留
+  快照。``get()`` 返回的 frozen dataclass 仍可能被 Python 的
+  ``object.__setattr__`` 改写，Catalog 的不可变性承诺覆盖代际/映射与源对象
+  隔离，而不是阻止持有者绕过 Python 的 frozen 限制。
+- 校验只看 candidate 与已驻留的内存 snapshot；``PackageSnapshot`` 是导入时
+  建立的只读字节快照，不表示宿主路径，因此本模块不会触碰符号链接或任何
+  文件系统条目。
+"""
+
+from __future__ import annotations
+
+import posixpath
+import re
+import threading
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass, fields, replace
+from types import MappingProxyType
+from typing import Any
+
+from ruamel.yaml import YAML
+from ruamel.yaml.nodes import MappingNode, SequenceNode
+
+from .importer import (
+    _split_front_matter,
+    SYSTEM_CAPABILITY_RESOURCE_READ,
+    SYSTEM_CAPABILITY_SCRIPT_EXECUTE,
+    PackageSnapshot,
+    ResourceEntry,
+    ScriptEntry,
+    SkillImportCandidate,
+    SkillImportError,
+    media_type_for_path,
+)
+
+__all__ = [
+    "CATALOG_ERROR_CODES",
+    "CatalogError",
+    "CatalogErrorCode",
+    "CatalogGeneration",
+    "SkillCatalog",
+]
+
+
+class CatalogErrorCode:
+    """SkillCatalog 的固定错误码（稳定机器接口，只作为字符串常量集合）。"""
+
+    BATCH_EMPTY = "CATALOG_BATCH_EMPTY"
+    BATCH_INVALID = "CATALOG_BATCH_INVALID"
+    CANDIDATE_INVALID = "CATALOG_CANDIDATE_INVALID"
+    DUPLICATE_SKILL_ID = "CATALOG_DUPLICATE_SKILL_ID"
+    GENERATION_INVALID = "CATALOG_GENERATION_INVALID"
+    GENERATION_MISMATCH = "CATALOG_GENERATION_MISMATCH"
+    SKILL_NOT_FOUND = "CATALOG_SKILL_NOT_FOUND"
+
+
+CATALOG_ERROR_CODES = frozenset(
+    value
+    for name, value in vars(CatalogErrorCode).items()
+    if name.isupper() and isinstance(value, str)
+)
+
+
+class CatalogError(Exception):
+    """SkillCatalog 的唯一公开失败类型。
+
+    ``code`` 是 :class:`CatalogErrorCode` 中的常量；``message`` 只用于诊断；
+    ``details`` 只包含安全的结构化上下文（Skill ID、相对路径、字段名、
+    数量等），不包含原始异常文本或绝对宿主路径。
+    """
+
+    def __init__(
+        self,
+        code: str,
+        message: str,
+        *,
+        details: Mapping[str, Any] | None = None,
+    ) -> None:
+        self.code = code
+        self.message = message
+        self.details = dict(details or {})
+        super().__init__(f"{code}: {message}")
+
+    def __repr__(self) -> str:  # pragma: no cover - 便于诊断
+        return f"CatalogError(code={self.code!r}, message={self.message!r})"
+
+
+def _raise(
+    code: str,
+    message: str,
+    *,
+    details: Mapping[str, Any] | None = None,
+) -> None:
+    raise CatalogError(code, message, details=details)
+
+
+#: ``SkillImportCandidate`` 的全部 dataclass 字段；实例 ``__dict__`` 的键
+#: 必须严格等于该集合。这样 ``object.__setattr__`` 注入的旧 Artifact、
+#: requestSchema root、capabilityBindings 等未知属性会被拒绝，而不是被
+#: Catalog 静默忽略。
+_CANDIDATE_FIELD_NAMES = frozenset(field.name for field in fields(SkillImportCandidate))
+
+_MANIFEST_PATH = "scripts/manifest.yaml"
+_SKILL_MD_PATH = "SKILL.md"
+
+_ALLOWED_SYSTEM_CAPABILITIES = frozenset(
+    (SYSTEM_CAPABILITY_RESOURCE_READ, SYSTEM_CAPABILITY_SCRIPT_EXECUTE)
+)
+_SCRIPT_PURPOSES = frozenset(("transform", "predicate"))
+_SKILL_ID_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+_YAML_MERGE_TAG = "tag:yaml.org,2002:merge"
+
+#: 仅 :class:`SkillCatalog` 可创建 CatalogGeneration 的模块私有令牌。
+_GENERATION_TOKEN = object()
+
+
+def _safe_skill_id(candidate: object) -> str | None:
+    value = getattr(candidate, "skill_id", None)
+    return value if isinstance(value, str) else None
+
+
+def _check_relative_snapshot_path(
+    path: object,
+    *,
+    field: str,
+    snapshot: PackageSnapshot,
+    required_prefix: str | None = None,
+    required_suffix: str | None = None,
+) -> str:
+    """校验包根相对路径并确认它存在于内存 snapshot。
+
+    与 Importer 已建立的 snapshot 语义一致：POSIX 相对路径、无 NUL /
+    反斜杠 / 绝对路径、``posixpath.normpath`` 后不变、无空段 / ``.`` /
+    ``..``。snapshot 只保存文件字节，不保存链接元数据，因此这里不需要也
+    不能解析符号链接。
+    """
+    if not isinstance(path, str) or path == "":
+        _raise(
+            CatalogErrorCode.CANDIDATE_INVALID,
+            "candidate script path must be a non-empty string",
+            details={"field": field},
+        )
+    if "\x00" in path:
+        _raise(
+            CatalogErrorCode.CANDIDATE_INVALID,
+            "candidate script path contains NUL",
+            details={"field": field},
+        )
+    if "\\" in path:
+        _raise(
+            CatalogErrorCode.CANDIDATE_INVALID,
+            "candidate script path must use forward slashes",
+            details={"field": field, "path": path},
+        )
+    if path.startswith("/"):
+        _raise(
+            CatalogErrorCode.CANDIDATE_INVALID,
+            "candidate script path must be relative to the package root",
+            details={"field": field, "path": path},
+        )
+    if path != posixpath.normpath(path):
+        _raise(
+            CatalogErrorCode.CANDIDATE_INVALID,
+            "candidate script path is not normalized",
+            details={"field": field, "path": path},
+        )
+    if any(part in ("", ".", "..") for part in path.split("/")):
+        _raise(
+            CatalogErrorCode.CANDIDATE_INVALID,
+            "candidate script path escapes the package root",
+            details={"field": field, "path": path},
+        )
+    if required_prefix is not None and not path.startswith(required_prefix):
+        _raise(
+            CatalogErrorCode.CANDIDATE_INVALID,
+            "candidate script path is outside the required package directory",
+            details={"field": field, "path": path},
+        )
+    if required_suffix is not None and not path.endswith(required_suffix):
+        _raise(
+            CatalogErrorCode.CANDIDATE_INVALID,
+            "candidate script path has an unsupported file extension",
+            details={"field": field, "path": path},
+        )
+    if path not in snapshot:
+        _raise(
+            CatalogErrorCode.CANDIDATE_INVALID,
+            "candidate references a path that is not present in the package snapshot",
+            details={"field": field, "path": path},
+        )
+    return path
+
+
+def _check_candidate_identity(candidate: object) -> None:
+    """校验 candidate 的类型、实例字段集合与 Skill ID。"""
+    if type(candidate) is not SkillImportCandidate:
+        _raise(
+            CatalogErrorCode.CANDIDATE_INVALID,
+            "catalog activation only accepts SkillImportCandidate instances",
+            details={"reason": "candidate-type"},
+        )
+    skill_id = _safe_skill_id(candidate)
+    try:
+        actual_fields = set(vars(candidate))
+    except TypeError:
+        _raise(
+            CatalogErrorCode.CANDIDATE_INVALID,
+            "candidate has no inspectable instance field mapping",
+            details={"reason": "candidate-fields"},
+        )
+    unknown = actual_fields - _CANDIDATE_FIELD_NAMES
+    missing = _CANDIDATE_FIELD_NAMES - actual_fields
+    if unknown or missing:
+        _raise(
+            CatalogErrorCode.CANDIDATE_INVALID,
+            "candidate instance fields do not match the supported dataclass fields",
+            details={
+                "skillId": skill_id,
+                "unknown": sorted(unknown),
+                "missing": sorted(missing),
+            },
+        )
+
+
+def _copy_for_residency(candidate: SkillImportCandidate) -> SkillImportCandidate:
+    """复制 candidate 顶层与嵌套 dataclass，避免源对象共享可变条目。
+
+    顶层字符串不可变；``scripts`` / ``resources`` 元组里的 dataclass 是
+    frozen dataclass，但 ``object.__setattr__`` 仍可改写，因此逐项 ``replace``
+    复制。``PackageSnapshot`` 也重新构造为独立副本，避免源 candidate 的
+    snapshot 对象被 ``object.__setattr__`` 替换后影响驻留内容。``metadata``
+    重建 tuple。格式非法的容器保持原样，由后续校验拒绝。
+
+    边界：本复制对抗正常 API 与源对象篡改，不承诺对抗持有驻留对象的恶意
+    代码（Python ``object.__setattr__`` 可绕过 frozen）。
+    """
+    scripts = candidate.scripts
+    if isinstance(scripts, tuple):
+        scripts = tuple(
+            replace(entry) if type(entry) is ScriptEntry else entry
+            for entry in scripts
+        )
+    resources = candidate.resources
+    if isinstance(resources, tuple):
+        resources = tuple(
+            replace(entry) if type(entry) is ResourceEntry else entry
+            for entry in resources
+        )
+    metadata = candidate.metadata
+    if isinstance(metadata, tuple):
+        metadata = tuple(
+            tuple(pair) if type(pair) is tuple else pair
+            for pair in metadata
+        )
+    allowed_tools = candidate.allowed_tools
+    if isinstance(allowed_tools, tuple):
+        allowed_tools = tuple(allowed_tools)
+    capabilities = candidate.exposed_system_capabilities
+    if isinstance(capabilities, tuple):
+        capabilities = tuple(capabilities)
+    snapshot = candidate.snapshot
+    if type(snapshot) is PackageSnapshot:
+        snapshot = PackageSnapshot(snapshot._files)
+    return replace(
+        candidate,
+        snapshot=snapshot,
+        scripts=scripts,
+        resources=resources,
+        metadata=metadata,
+        allowed_tools=allowed_tools,
+        exposed_system_capabilities=capabilities,
+    )
+
+
+def _validate_metadata(candidate: SkillImportCandidate, *, skill_id: str) -> None:
+    metadata = candidate.metadata
+    if not isinstance(metadata, tuple):
+        _raise(
+            CatalogErrorCode.CANDIDATE_INVALID,
+            "candidate metadata must be a tuple of string pairs",
+            details={"skillId": skill_id, "reason": "metadata-type"},
+        )
+    for pair in metadata:
+        if (
+            not isinstance(pair, tuple)
+            or len(pair) != 2
+            or not all(isinstance(item, str) for item in pair)
+        ):
+            _raise(
+                CatalogErrorCode.CANDIDATE_INVALID,
+                "candidate metadata entries must be string pairs",
+                details={"skillId": skill_id, "reason": "metadata-entry"},
+            )
+
+
+def _validate_allowed_tools(candidate: SkillImportCandidate, *, skill_id: str) -> None:
+    allowed_tools = candidate.allowed_tools
+    if not isinstance(allowed_tools, tuple) or not all(
+        isinstance(item, str) for item in allowed_tools
+    ):
+        _raise(
+            CatalogErrorCode.CANDIDATE_INVALID,
+            "candidate allowed tools must be a tuple of strings",
+            details={"skillId": skill_id, "reason": "allowed-tools-type"},
+        )
+
+
+def _validate_candidate(candidate: SkillImportCandidate) -> None:
+    """对单个 candidate 执行全部内存校验；不读取文件系统。"""
+    skill_id = _safe_skill_id(candidate)
+    if skill_id is None or skill_id == "" or skill_id != skill_id.strip():
+        _raise(
+            CatalogErrorCode.CANDIDATE_INVALID,
+            "candidate skill ID must be a non-empty stable string",
+            details={"skillId": skill_id},
+        )
+    if "\x00" in skill_id:
+        _raise(
+            CatalogErrorCode.CANDIDATE_INVALID,
+            "candidate skill ID contains NUL",
+            details={"skillId": skill_id},
+        )
+    if len(skill_id) > 64 or _SKILL_ID_RE.fullmatch(skill_id) is None:
+        _raise(
+            CatalogErrorCode.CANDIDATE_INVALID,
+            "candidate skill ID must be 1-64 lowercase letters, digits or single hyphens",
+            details={"skillId": skill_id, "reason": "skill-id-format"},
+        )
+    if (
+        not isinstance(candidate.description, str)
+        or not candidate.description.strip()
+        or len(candidate.description) > 1024
+    ):
+        _raise(
+            CatalogErrorCode.CANDIDATE_INVALID,
+            "candidate description must be a non-empty string of at most 1024 characters",
+            details={"skillId": skill_id, "reason": "description"},
+        )
+    if candidate.license is not None and not isinstance(candidate.license, str):
+        _raise(
+            CatalogErrorCode.CANDIDATE_INVALID,
+            "candidate license must be a string or None",
+            details={"skillId": skill_id, "reason": "license"},
+        )
+    if candidate.compatibility is not None and (
+        not isinstance(candidate.compatibility, str)
+        or not 1 <= len(candidate.compatibility) <= 500
+    ):
+        _raise(
+            CatalogErrorCode.CANDIDATE_INVALID,
+            "candidate compatibility must be a string of 1-500 characters or None",
+            details={"skillId": skill_id, "reason": "compatibility"},
+        )
+    _validate_metadata(candidate, skill_id=skill_id)
+    _validate_allowed_tools(candidate, skill_id=skill_id)
+    if candidate.has_assurance is not False:
+        _raise(
+            CatalogErrorCode.CANDIDATE_INVALID,
+            "assurance candidates are not supported in the current catalog stage",
+            details={"skillId": skill_id, "reason": "assurance"},
+        )
+
+    snapshot = candidate.snapshot
+    if type(snapshot) is not PackageSnapshot:
+        _raise(
+            CatalogErrorCode.CANDIDATE_INVALID,
+            "candidate snapshot must be a PackageSnapshot",
+            details={"skillId": skill_id, "reason": "snapshot-type"},
+        )
+    if not isinstance(candidate.skill_md, str):
+        _raise(
+            CatalogErrorCode.CANDIDATE_INVALID,
+            "candidate SKILL.md content must be text",
+            details={"skillId": skill_id, "reason": "skill-md-type"},
+        )
+    if _SKILL_MD_PATH not in snapshot:
+        _raise(
+            CatalogErrorCode.CANDIDATE_INVALID,
+            "candidate snapshot must contain SKILL.md",
+            details={"skillId": skill_id, "path": _SKILL_MD_PATH},
+        )
+    try:
+        snapshot_skill_md = snapshot.read_text(_SKILL_MD_PATH)
+    except SkillImportError as exc:
+        _raise(
+            CatalogErrorCode.CANDIDATE_INVALID,
+            "candidate snapshot SKILL.md cannot be read as text",
+            details={
+                "skillId": skill_id,
+                "path": _SKILL_MD_PATH,
+                "reason": exc.code,
+            },
+        )
+    if snapshot_skill_md != candidate.skill_md:
+        _raise(
+            CatalogErrorCode.CANDIDATE_INVALID,
+            "candidate SKILL.md text does not match its package snapshot",
+            details={"skillId": skill_id, "path": _SKILL_MD_PATH},
+        )
+
+    _validate_front_matter_name(candidate, skill_id=skill_id)
+    _validate_scripts(candidate, snapshot, skill_id=skill_id)
+    _validate_resources(candidate, snapshot, skill_id=skill_id)
+    _validate_capabilities(candidate, skill_id=skill_id)
+
+
+def _validate_front_matter_name(
+    candidate: SkillImportCandidate, *, skill_id: str
+) -> None:
+    """校验 SKILL.md Front Matter ``name`` 与 candidate skill ID 一致。"""
+    try:
+        front_matter, _body = _split_front_matter(candidate.skill_md)
+        document = _InMemoryYAML(typ="safe").load(front_matter)
+    except Exception:  # noqa: BLE001 - 统一映射为 candidate 无效
+        _raise(
+            CatalogErrorCode.CANDIDATE_INVALID,
+            "candidate SKILL.md front matter cannot be parsed",
+            details={"skillId": skill_id, "reason": "front-matter"},
+        )
+    if not isinstance(document, Mapping) or document.get("name") != skill_id:
+        _raise(
+            CatalogErrorCode.CANDIDATE_INVALID,
+            "candidate SKILL.md front matter name disagrees with the skill ID",
+            details={"skillId": skill_id, "reason": "front-matter-name"},
+        )
+
+
+def _validate_scripts(
+    candidate: SkillImportCandidate,
+    snapshot: PackageSnapshot,
+    *,
+    skill_id: str,
+) -> None:
+    scripts = candidate.scripts
+    if not isinstance(scripts, tuple):
+        _raise(
+            CatalogErrorCode.CANDIDATE_INVALID,
+            "candidate scripts must be a tuple",
+            details={"skillId": skill_id, "reason": "scripts-type"},
+        )
+    entries: dict[str, ScriptEntry] = {}
+    for entry in scripts:
+        if type(entry) is not ScriptEntry:
+            _raise(
+                CatalogErrorCode.CANDIDATE_INVALID,
+                "candidate script entries must be ScriptEntry instances",
+                details={"skillId": skill_id, "reason": "script-entry-type"},
+            )
+        script_id = entry.script_id
+        if not isinstance(script_id, str) or script_id == "" or script_id != script_id.strip():
+            _raise(
+                CatalogErrorCode.CANDIDATE_INVALID,
+                "candidate script ID must be a non-empty stable string",
+                details={"skillId": skill_id, "scriptId": script_id},
+            )
+        if "\x00" in script_id:
+            _raise(
+                CatalogErrorCode.CANDIDATE_INVALID,
+                "candidate script ID contains NUL",
+                details={"skillId": skill_id, "scriptId": script_id},
+            )
+        if script_id in entries:
+            _raise(
+                CatalogErrorCode.CANDIDATE_INVALID,
+                "candidate contains duplicate script IDs",
+                details={"skillId": skill_id, "scriptId": script_id},
+            )
+        if entry.purpose not in _SCRIPT_PURPOSES:
+            _raise(
+                CatalogErrorCode.CANDIDATE_INVALID,
+                "candidate script purpose must be transform or predicate",
+                details={"skillId": skill_id, "scriptId": script_id},
+            )
+        if not isinstance(entry.entrypoint, str) or entry.entrypoint == "":
+            _raise(
+                CatalogErrorCode.CANDIDATE_INVALID,
+                "candidate script entrypoint must be a non-empty string",
+                details={"skillId": skill_id, "scriptId": script_id},
+            )
+        _check_relative_snapshot_path(
+            entry.file,
+            field=f"scripts.{script_id}.file",
+            snapshot=snapshot,
+            required_prefix="scripts/",
+            required_suffix=".py",
+        )
+        _check_relative_snapshot_path(
+            entry.input_schema,
+            field=f"scripts.{script_id}.inputSchema",
+            snapshot=snapshot,
+            required_prefix="schemas/",
+            required_suffix=".schema.yaml",
+        )
+        if entry.purpose == "transform":
+            _check_relative_snapshot_path(
+                entry.output_schema,
+                field=f"scripts.{script_id}.outputSchema",
+                snapshot=snapshot,
+                required_prefix="schemas/",
+                required_suffix=".schema.yaml",
+            )
+        elif entry.output_schema is not None:
+            _raise(
+                CatalogErrorCode.CANDIDATE_INVALID,
+                "predicate script entries must not declare an output schema",
+                details={"skillId": skill_id, "scriptId": script_id},
+            )
+        entries[script_id] = entry
+
+    if _MANIFEST_PATH not in snapshot:
+        if entries:
+            _raise(
+                CatalogErrorCode.CANDIDATE_INVALID,
+                "candidate declares scripts without a script manifest in its snapshot",
+                details={"skillId": skill_id, "path": _MANIFEST_PATH},
+            )
+        return
+
+    try:
+        manifest_text = snapshot.read_text(_MANIFEST_PATH)
+    except SkillImportError as exc:
+        _raise(
+            CatalogErrorCode.CANDIDATE_INVALID,
+            "candidate script manifest cannot be read as text",
+            details={
+                "skillId": skill_id,
+                "path": _MANIFEST_PATH,
+                "reason": exc.code,
+            },
+        )
+    document = _load_manifest(manifest_text, skill_id=skill_id)
+    if not isinstance(document, Mapping):
+        _raise(
+            CatalogErrorCode.CANDIDATE_INVALID,
+            "candidate script manifest must be a mapping",
+            details={"skillId": skill_id, "path": _MANIFEST_PATH},
+        )
+    unknown_top = sorted(str(key) for key in document if key != "scripts")
+    if unknown_top:
+        _raise(
+            CatalogErrorCode.CANDIDATE_INVALID,
+            "candidate script manifest contains unknown top-level fields",
+            details={
+                "skillId": skill_id,
+                "path": _MANIFEST_PATH,
+                "fields": unknown_top,
+            },
+        )
+    raw_scripts = document.get("scripts")
+    if not isinstance(raw_scripts, Mapping):
+        _raise(
+            CatalogErrorCode.CANDIDATE_INVALID,
+            "candidate script manifest must declare a scripts mapping",
+            details={"skillId": skill_id, "path": _MANIFEST_PATH},
+        )
+    if len(raw_scripts) == 0:
+        _raise(
+            CatalogErrorCode.CANDIDATE_INVALID,
+            "candidate script manifest must declare a non-empty scripts mapping",
+            details={"skillId": skill_id, "path": _MANIFEST_PATH},
+        )
+    if set(raw_scripts) != set(entries):
+        _raise(
+            CatalogErrorCode.CANDIDATE_INVALID,
+            "candidate script entries do not match the script manifest",
+            details={
+                "skillId": skill_id,
+                "path": _MANIFEST_PATH,
+                "reason": "script-id-set",
+            },
+        )
+    for script_id, entry in entries.items():
+        raw_entry = raw_scripts[script_id]
+        if not isinstance(raw_entry, Mapping):
+            _raise(
+                CatalogErrorCode.CANDIDATE_INVALID,
+                "candidate script manifest entry must be a mapping",
+                details={"skillId": skill_id, "scriptId": script_id},
+            )
+        allowed_fields = {"file", "entrypoint", "purpose", "inputSchema"}
+        if entry.purpose == "transform":
+            allowed_fields.add("outputSchema")
+        elif "outputSchema" in raw_entry:
+            _raise(
+                CatalogErrorCode.CANDIDATE_INVALID,
+                "predicate script manifest entry must not declare outputSchema",
+                details={"skillId": skill_id, "scriptId": script_id},
+            )
+        unknown_fields = sorted(
+            str(key) for key in raw_entry if key not in allowed_fields
+        )
+        missing_fields = sorted(allowed_fields - set(raw_entry))
+        if unknown_fields or missing_fields:
+            _raise(
+                CatalogErrorCode.CANDIDATE_INVALID,
+                "candidate script manifest entry has unknown or missing fields",
+                details={
+                    "skillId": skill_id,
+                    "scriptId": script_id,
+                    "path": _MANIFEST_PATH,
+                    "unknown": unknown_fields,
+                    "missing": missing_fields,
+                },
+            )
+        expected = {
+            "file": entry.file,
+            "entrypoint": entry.entrypoint,
+            "purpose": entry.purpose,
+            "inputSchema": entry.input_schema,
+        }
+        if entry.purpose == "transform":
+            expected["outputSchema"] = entry.output_schema
+        for field_name, expected_value in expected.items():
+            if raw_entry.get(field_name) != expected_value:
+                _raise(
+                    CatalogErrorCode.CANDIDATE_INVALID,
+                    "candidate script entry disagrees with its script manifest",
+                    details={
+                        "skillId": skill_id,
+                        "scriptId": script_id,
+                        "field": field_name,
+                        "path": _MANIFEST_PATH,
+                    },
+                )
+
+
+class _InMemoryYAML(YAML):
+    """不扫描 ruamel 插件目录的 safe YAML 加载器。
+
+    ``ruamel.yaml`` 0.18.x 的 ``YAML.__init__`` 会调用本方法并用 ``glob``
+    扫描自身包目录寻找插件；Catalog 的校验只允许使用内存数据，因此覆盖
+    插件发现并显式返回空列表。升级 ruamel 时需要复核该钩子仍存在，否则
+    会重新引入目录扫描。
+    """
+
+    def official_plug_ins(self) -> list[str]:
+        return []
+
+
+def _reject_yaml_merge_keys(yaml: YAML, text: str, *, skill_id: str) -> None:
+    """拒绝 YAML ``<<`` merge key（块式与 flow mapping 均覆盖）。
+
+    只检查 compose 后 MappingNode 的 key tag；quoted ``"<<"`` 或 block
+    scalar 内容不会被误判。compose 失败时交给 load_all 统一产生语法错误。
+    """
+    try:
+        root = yaml.compose(text)
+    except Exception:  # noqa: BLE001 - 非法 YAML 由解析路径统一拒绝
+        return
+    if root is None:
+        return
+    stack: list[object] = [root]
+    seen: set[int] = set()
+    while stack:
+        node = stack.pop()
+        if not isinstance(node, (MappingNode, SequenceNode)):
+            continue
+        identity = id(node)
+        if identity in seen:
+            continue
+        seen.add(identity)
+        if isinstance(node, MappingNode):
+            for key_node, value_node in node.value:
+                if key_node.tag == _YAML_MERGE_TAG:
+                    _raise(
+                        CatalogErrorCode.CANDIDATE_INVALID,
+                        "candidate script manifest must not use YAML merge keys",
+                        details={"skillId": skill_id, "path": _MANIFEST_PATH},
+                    )
+                stack.append(key_node)
+                stack.append(value_node)
+        else:
+            stack.extend(node.value)
+
+
+def _load_manifest(text: str, *, skill_id: str) -> object:
+    """解析候选内存 snapshot 中的 Script Registry（不触碰文件系统）。"""
+    yaml = _InMemoryYAML(typ="safe")
+    yaml.version = (1, 2)
+    yaml.allow_duplicate_keys = False
+    _reject_yaml_merge_keys(yaml, text, skill_id=skill_id)
+    try:
+        documents = [document for document in yaml.load_all(text)]
+    except Exception:  # noqa: BLE001 - ruamel 的异常类型随版本变化
+        _raise(
+            CatalogErrorCode.CANDIDATE_INVALID,
+            "candidate script manifest is not valid YAML 1.2",
+            details={"skillId": skill_id, "path": _MANIFEST_PATH},
+        )
+    if len(documents) != 1:
+        _raise(
+            CatalogErrorCode.CANDIDATE_INVALID,
+            "candidate script manifest must contain exactly one YAML document",
+            details={
+                "skillId": skill_id,
+                "path": _MANIFEST_PATH,
+                "documents": len(documents),
+            },
+        )
+    return documents[0]
+
+
+def _validate_resources(
+    candidate: SkillImportCandidate,
+    snapshot: PackageSnapshot,
+    *,
+    skill_id: str,
+) -> None:
+    resources = candidate.resources
+    if not isinstance(resources, tuple):
+        _raise(
+            CatalogErrorCode.CANDIDATE_INVALID,
+            "candidate resources must be a tuple",
+            details={"skillId": skill_id, "reason": "resources-type"},
+        )
+    expected_paths = tuple(path for path in snapshot.paths if path != _SKILL_MD_PATH)
+    seen: set[str] = set()
+    for resource in resources:
+        if type(resource) is not ResourceEntry:
+            _raise(
+                CatalogErrorCode.CANDIDATE_INVALID,
+                "candidate resource entries must be ResourceEntry instances",
+                details={"skillId": skill_id, "reason": "resource-entry-type"},
+            )
+        path = resource.path
+        if path == _SKILL_MD_PATH:
+            _raise(
+                CatalogErrorCode.CANDIDATE_INVALID,
+                "candidate resources must not include SKILL.md",
+                details={"skillId": skill_id, "path": path},
+            )
+        _check_relative_snapshot_path(
+            path,
+            field="resources.path",
+            snapshot=snapshot,
+        )
+        if path in seen:
+            _raise(
+                CatalogErrorCode.CANDIDATE_INVALID,
+                "candidate resources contain a duplicate path",
+                details={"skillId": skill_id, "path": path},
+            )
+        seen.add(path)
+        try:
+            actual_bytes = snapshot.read_bytes(path)
+        except SkillImportError:
+            _raise(
+                CatalogErrorCode.CANDIDATE_INVALID,
+                "candidate resource is not present in the package snapshot",
+                details={"skillId": skill_id, "path": path},
+            )
+        if type(resource.byte_length) is not int or resource.byte_length != len(
+            actual_bytes
+        ):
+            _raise(
+                CatalogErrorCode.CANDIDATE_INVALID,
+                "candidate resource byte length disagrees with its snapshot",
+                details={"skillId": skill_id, "path": path},
+            )
+        if (
+            type(resource.media_type) is not str
+            or resource.media_type != media_type_for_path(path)
+        ):
+            _raise(
+                CatalogErrorCode.CANDIDATE_INVALID,
+                "candidate resource media type disagrees with the shared mapping",
+                details={
+                    "skillId": skill_id,
+                    "path": path,
+                    "mediaType": resource.media_type
+                    if isinstance(resource.media_type, str)
+                    else None,
+                },
+            )
+    actual_paths = tuple(resource.path for resource in resources)
+    expected_set = set(expected_paths)
+    actual_set = set(actual_paths)
+    if actual_set != expected_set:
+        _raise(
+            CatalogErrorCode.CANDIDATE_INVALID,
+            "candidate resources must exactly cover the snapshot files except SKILL.md",
+            details={
+                "skillId": skill_id,
+                "missing": sorted(expected_set - actual_set),
+                "unexpected": sorted(actual_set - expected_set),
+                "expectedCount": len(expected_paths),
+                "actualCount": len(actual_paths),
+            },
+        )
+
+
+def _validate_capabilities(candidate: SkillImportCandidate, *, skill_id: str) -> None:
+    capabilities = candidate.exposed_system_capabilities
+    if not isinstance(capabilities, tuple) or not all(
+        isinstance(item, str) for item in capabilities
+    ):
+        _raise(
+            CatalogErrorCode.CANDIDATE_INVALID,
+            "candidate system capabilities must be a tuple of strings",
+            details={"skillId": skill_id, "reason": "capabilities-type"},
+        )
+    unknown = set(capabilities) - _ALLOWED_SYSTEM_CAPABILITIES
+    if unknown:
+        _raise(
+            CatalogErrorCode.CANDIDATE_INVALID,
+            "candidate declares unsupported system capabilities",
+            details={"skillId": skill_id, "unknown": sorted(unknown)},
+        )
+    if SYSTEM_CAPABILITY_RESOURCE_READ not in capabilities:
+        _raise(
+            CatalogErrorCode.CANDIDATE_INVALID,
+            "candidate must retain the resource read system capability",
+            details={"skillId": skill_id, "reason": "capabilities"},
+        )
+    has_scripts = bool(candidate.scripts)
+    has_script_capability = SYSTEM_CAPABILITY_SCRIPT_EXECUTE in capabilities
+    if has_scripts is not has_script_capability:
+        _raise(
+            CatalogErrorCode.CANDIDATE_INVALID,
+            "candidate script execution capability disagrees with its script registry",
+            details={"skillId": skill_id, "reason": "capabilities"},
+        )
+
+
+def _materialize_batch(candidates: object) -> tuple[SkillImportCandidate, ...]:
+    """把任意 iterable 物化为 tuple；失败只抛 CatalogError。"""
+    if isinstance(candidates, (str, bytes, bytearray)):
+        _raise(
+            CatalogErrorCode.BATCH_INVALID,
+            "candidate batch must be an iterable of SkillImportCandidate values",
+            details={"reason": "batch-type"},
+        )
+    try:
+        batch = tuple(candidates)  # type: ignore[arg-type]
+    except TypeError:
+        _raise(
+            CatalogErrorCode.BATCH_INVALID,
+            "candidate batch is not iterable",
+            details={"reason": "batch-type"},
+        )
+    except Exception as exc:  # noqa: BLE001 - 迭代器异常也必须是稳定 CatalogError
+        _raise(
+            CatalogErrorCode.BATCH_INVALID,
+            "candidate batch iteration failed",
+            details={"reason": type(exc).__name__},
+        )
+    if not batch:
+        _raise(
+            CatalogErrorCode.BATCH_EMPTY,
+            "catalog activation requires at least one candidate",
+            details={"reason": "empty-batch"},
+        )
+    return batch
+
+
+def _validate_batch(
+    batch: tuple[SkillImportCandidate, ...],
+) -> dict[str, SkillImportCandidate]:
+    """整批校验并返回可驻留的 candidate 副本；任一失败不产生部分结果。"""
+    validated: dict[str, SkillImportCandidate] = {}
+    for candidate in batch:
+        _check_candidate_identity(candidate)
+        # 先冻结实例字段副本，避免调用方在后续校验/驻留期间通过
+        # object.__setattr__ 改写 Catalog 已持有的 candidate。
+        try:
+            frozen = _copy_for_residency(candidate)
+        except Exception as exc:  # noqa: BLE001 - dataclasses 的失败也归一化
+            _raise(
+                CatalogErrorCode.CANDIDATE_INVALID,
+                "candidate cannot be copied for catalog residency",
+                details={"reason": type(exc).__name__},
+            )
+        _validate_candidate(frozen)
+        skill_id = frozen.skill_id
+        if skill_id in validated:
+            _raise(
+                CatalogErrorCode.DUPLICATE_SKILL_ID,
+                "catalog activation batch contains a duplicate skill ID",
+                details={"skillId": skill_id},
+            )
+        validated[skill_id] = frozen
+    return validated
+
+
+@dataclass(frozen=True, slots=True, init=False)
+class CatalogGeneration:
+    """一个不可变 Catalog 快照。
+
+    ``skills`` 以 :class:`types.MappingProxyType` 暴露；快照构造后不再改变。
+    构造受模块私有 ``_GENERATION_TOKEN`` 门控，作为**正常 API 的构造守卫**
+    （不是安全边界；可导入的 token 或 ``object.__new__`` 可被蓄意代码绕过）。
+    :class:`SkillCatalog` 是唯一权威代际来源；调用方必须通过 ``current`` /
+    ``pin()`` 获取权威快照，不能自行伪造 generation 号，也不应把本门控当作
+    跨信任域的安全控制。
+    """
+
+    generation: int
+    skills: Mapping[str, SkillImportCandidate]
+
+    def __init__(
+        self,
+        generation: int,
+        skills: Mapping[str, SkillImportCandidate],
+        *,
+        _token: object | None = None,
+    ) -> None:
+        if _token is not _GENERATION_TOKEN:
+            _raise(
+                CatalogErrorCode.GENERATION_INVALID,
+                "catalog generations can only be created by SkillCatalog.activate",
+                details={"field": "generation"},
+            )
+        if isinstance(generation, bool) or not isinstance(generation, int):
+            _raise(
+                CatalogErrorCode.GENERATION_INVALID,
+                "catalog generation must be an integer",
+                details={"field": "generation"},
+            )
+        if generation < 0:
+            _raise(
+                CatalogErrorCode.GENERATION_INVALID,
+                "catalog generation must not be negative",
+                details={"field": "generation"},
+            )
+        if not isinstance(skills, Mapping):
+            _raise(
+                CatalogErrorCode.GENERATION_INVALID,
+                "catalog generation skills must be a mapping",
+                details={"field": "skills"},
+            )
+        copied: dict[str, SkillImportCandidate] = {}
+        for skill_id, candidate in skills.items():
+            if not isinstance(skill_id, str) or skill_id == "":
+                _raise(
+                    CatalogErrorCode.GENERATION_INVALID,
+                    "catalog generation skill IDs must be non-empty strings",
+                    details={"field": "skills"},
+                )
+            if type(candidate) is not SkillImportCandidate:
+                _raise(
+                    CatalogErrorCode.GENERATION_INVALID,
+                    "catalog generation may only contain SkillImportCandidate values",
+                    details={"skillId": skill_id, "field": "skills"},
+                )
+            copied[skill_id] = candidate
+        object.__setattr__(self, "generation", generation)
+        object.__setattr__(self, "skills", MappingProxyType(copied))
+
+    def get(self, skill_id: str) -> SkillImportCandidate:
+        """返回该代际中的 candidate；不存在时抛 ``CATALOG_SKILL_NOT_FOUND``。"""
+        if not isinstance(skill_id, str) or skill_id not in self.skills:
+            _raise(
+                CatalogErrorCode.SKILL_NOT_FOUND,
+                "skill ID is not present in this catalog generation",
+                details={"skillId": skill_id if isinstance(skill_id, str) else None},
+            )
+        return self.skills[skill_id]
+
+    def skill_ids(self) -> tuple[str, ...]:
+        """返回该代际可见 Skill ID 的稳定排序元组。"""
+        return tuple(sorted(self.skills))
+
+    def __contains__(self, skill_id: object) -> bool:
+        return isinstance(skill_id, str) and skill_id in self.skills
+
+    def __len__(self) -> int:
+        return len(self.skills)
+
+
+class SkillCatalog:
+    """Host / Core-owned 的进程内 Skill Catalog。
+
+    当前代际的引用由 ``threading.RLock`` 保护；:class:`CatalogGeneration`
+    本身不可变，因此调用方可在无锁情况下安全读取已取得的代际快照。
+    """
+
+    __slots__ = ("_lock", "_current")
+
+    def __init__(self) -> None:
+        self._lock = threading.RLock()
+        self._current = CatalogGeneration(0, {}, _token=_GENERATION_TOKEN)
+
+    @property
+    def current(self) -> CatalogGeneration:
+        """当前不可变代际快照。"""
+        with self._lock:
+            return self._current
+
+    @property
+    def generation(self) -> int:
+        """当前代际号。"""
+        with self._lock:
+            return self._current.generation
+
+    def skill_ids(self) -> tuple[str, ...]:
+        """当前代际可见 Skill ID。"""
+        return self.current.skill_ids()
+
+    def __contains__(self, skill_id: object) -> bool:
+        return skill_id in self.current
+
+    def activate(self, candidates: Iterable[SkillImportCandidate]) -> CatalogGeneration:
+        """校验整批 candidate 并原子激活新代际。
+
+        新代际**整批替换**当前可见集合，而不是在旧集合上合并；调用方更新
+        单个 Skill 时应提交完整的目标集合。空批次以
+        ``CATALOG_BATCH_EMPTY`` 拒绝。校验全部在构建新 snapshot 前完成；
+        任一失败都不会改变当前 generation 或可见 Skill 集合。成功时
+        generation 单调 +1，并返回新快照。
+        """
+        batch = _materialize_batch(candidates)
+        validated = _validate_batch(batch)
+        with self._lock:
+            snapshot = CatalogGeneration(
+                self._current.generation + 1,
+                validated,
+                _token=_GENERATION_TOKEN,
+            )
+            self._current = snapshot
+            return snapshot
+
+    def get(
+        self,
+        skill_id: str,
+        *,
+        generation: int | None = None,
+    ) -> SkillImportCandidate:
+        """按当前代际或显式代际读取 candidate。
+
+        ``generation=None`` 使用读取瞬间的当前代际；显式代际必须与当前代际
+        完全一致，跨代际读取一律以 ``CATALOG_GENERATION_MISMATCH`` 拒绝。
+        """
+        if generation is not None:
+            if isinstance(generation, bool) or not isinstance(generation, int):
+                _raise(
+                    CatalogErrorCode.GENERATION_INVALID,
+                    "explicit catalog generation must be an integer",
+                    details={"field": "generation"},
+                )
+            if generation < 0:
+                _raise(
+                    CatalogErrorCode.GENERATION_INVALID,
+                    "explicit catalog generation must not be negative",
+                    details={"field": "generation"},
+                )
+        with self._lock:
+            current = self._current
+        if generation is not None and generation != current.generation:
+            _raise(
+                CatalogErrorCode.GENERATION_MISMATCH,
+                "explicit catalog generation does not match the active generation",
+                details={
+                    "requestedGeneration": generation,
+                    "activeGeneration": current.generation,
+                },
+            )
+        return current.get(skill_id)
+
+    def pin(self) -> CatalogGeneration:
+        """固定当前代际快照；后续激活不影响该对象（Invocation pinning）。"""
+        with self._lock:
+            return self._current
