@@ -1,7 +1,7 @@
 # 业务接入与 OpenAMSM 集成设计说明书
 
 > 文档类型：业务集成设计说明书  
-> 文档版本：0.3.15
+> 文档版本：0.3.16
 > 状态：**设计待评审**（CA-SL 1.6.0 Capability-first；实施及发布 NOT_RUN）
 > 功能归属：F06 — 业务接入与集成；EC04、EC05、EC07  
 > 关联 IR：IR-004、IR-005、IR-006  
@@ -147,7 +147,7 @@ SBI requestSchema 是 Skill 选择期正式 Request Schema 根；Skill-owned G.4
 - `nsmf.update-sm-context` 的 plugin declaration 必须声明 `n2.request` 为可选（`required: false`），不得把 OAS3 可选 N2 输入升格为必需；`n2Ext1.request` 仅在选定 Ext1 profile 时声明为可选。
 - 当 `request.n2SmInfo.contentId` 实际引用 multipart part 时，恰好一个 part 映射到 `n2.request`，保留原 `contentId`、`mediaType`、`byteLength`；当 JSON 未引用 N2 时不得产生空的 `n2.request` descriptor，缺省不是错误。
 - Update 请求只要携带 N2 part，就必须同时携带 `request.n2SmInfoType`，否则无法完成新操作/continuation 分类，必须拒绝。该要求是 Next 分类规则，不改变固定 OAS3 中 `n2SmInfoType` 的 optional 声明。
-- 只有 `PDU_RES_SETUP_RSP`、`PDU_RES_MOD_RSP`、`PDU_RES_REL_RSP` 三种 N2 completion 进入 continuation（见 §4.2.4）。固定 TS29502 enum 中其余已知值（如 `PDU_RES_MOD_CFM`、`PDU_RES_NTY`、`PDU_RES_MOD_IND`）以及前向兼容自由字符串不在本 Demo profile 的 continuation 或 new-operation 分类集合内，遇到即 `N2_TYPE_UNSUPPORTED`；不得映射为三类 completion，也不得与 `0xC9`/`0xD1` 组合成新操作。未知/未在固定 enum 中声明的值同样 fail-closed。N1 消息类型 `0xCC`/`0xCD` 等不在 `0xC9`/`0xD1`/`0xD4` 集合内的值统一为 `N1_TYPE_UNSUPPORTED`，不得猜测为已支持操作。
+- 只有 `PDU_RES_SETUP_RSP`、`PDU_RES_MOD_RSP`、`PDU_RES_REL_RSP` 三种 N2 completion 进入 continuation（见 §4.2.4）。固定 TS29502 enum 内的其余已知值（如 `PDU_RES_MOD_CFM`、`PDU_RES_NTY`、`PDU_RES_MOD_IND`）在本 Demo profile 中不是 completion：与 `0xD4` 组合时使用 `REJECT_UNSUPPORTED_CONTINUATION_N2`；没有 `0xC9`/`0xD1` 新操作分类或与其他 N1 组合时使用 `REJECT_N2_TYPE_UNSUPPORTED`。前向兼容自由字符串、未知/未在固定 enum 中声明的值一律 `REJECT_N2_TYPE_UNSUPPORTED`；不得映射为三类 completion。N1 消息类型 `0xCC`/`0xCD` 等不在 `0xC9`/`0xD1`/`0xD4` 集合内的值统一为 `REJECT_N1_TYPE_UNSUPPORTED`，不得猜测为已支持操作。
 - `n2SmInfoTypeExt1` 在固定 OAS3 中独立可选。携带 `n2SmInfoExt1` part 时，若同时声明 `n2SmInfoTypeExt1`，其值必须是固定 enum 字符串并与 Ext1 part/`n2Ext1.request` slot 配对；类型与 part 不配对必须拒绝。Ext1 不参与 continuation 分类。
 - 同一个 multipart part 不得被 `n1SmMsg`、`n2SmInfo`、`n2SmInfoExt1` 中的多个字段引用；重复引用、引用不存在、未被任何 JSON 字段引用的额外 part、错 slot 或错 media type 都必须拒绝，不能静默丢弃或合并。
 
@@ -159,7 +159,7 @@ SBI requestSchema 是 Skill 选择期正式 Request Schema 根；Skill-owned G.4
 | 仅 N2 completion response | `nsmf.update-sm-context.continuation` | `n2SmInfoType` 为三种 completion 之一 | `n2.confirmation` |
 | N1 `0xD4` + 同一请求的 N2 completion response | `nsmf.update-sm-context.continuation` | 同时保留 `n1MessageType="0xD4"` 和 `n2SmInfoType` | `n1.confirmation` + `n2.confirmation` |
 | N1 `0xC9`/`0xD1` + N2 completion response | 拒绝整个 ingress | 冲突 | 不发布 Event |
-| N1 `0xD4` + 非三类 completion 的 N2 类型 | 拒绝整个 ingress（`REJECT_UNSUPPORTED_CONTINUATION_N2`） | 不支持 | 不发布 Event |
+| N1 `0xD4` + 固定 enum 内已知但非三类 completion 的 N2 | 拒绝整个 ingress（`REJECT_UNSUPPORTED_CONTINUATION_N2`） | 不支持 | 不发布 Event |
 
 同请求双路是**一个** continuation Event，不是两个 Event，也不得按到达顺序拆成两帧。两个 Artifact descriptor 各自保留原 Content-ID、slot、mediaType 和 byteLength；`discriminator` 同时保留两路分类。`request.n2SmInfoType` 与 `discriminator.n2SmInfoType` 同时存在时必须相等；不等即拒绝。Host 仍以同一个 ingress 创建/关联响应义务，具体 Run/generation/releaseTxn 匹配归 Host/Owner，不由 Plugin 推断。
 
@@ -172,7 +172,7 @@ SBI requestSchema 是 Skill 选择期正式 Request Schema 根；Skill-owned G.4
 | `plugin.yaml` | Package Manifest 与三个 Event declaration | `connectionagent.io/plugin-package/v1alpha1`；Event type 精确等于 §4.1；`n2.request`/`n2Ext1.request` 可选；`n1.request`/`n1.confirmation` 的 requiredness 由该 Event 的实际 operation profile 与 JSON 二进制引用决定，不得由 OAS3 optional 反推为 required；Create 的 JSON 不引用 N1/N2/Ext1 二进制时合法，且必须有 `create-no-binary/` 正例证明空 binary 不被强制声明 |
 | `schemas/create-sm-context.request.schema.json` | `nsmf.create-sm-context` payload | `operationId` 为 `const`；封闭 wrapper；`request` 为开放对象；`discriminator`/`smContextRef` 不得出现 |
 | `schemas/update-sm-context.request.schema.json` | `nsmf.update-sm-context` payload | `operationId` 为 `const`；`smContextRef` 必填；`discriminator.n1MessageType` enum 仅 `0xC9`/`0xD1`；封闭 wrapper |
-| `schemas/update-sm-context.continuation.schema.json` | `nsmf.update-sm-context.continuation` payload | `operationId` 为 `const`；`smContextRef` 必填；`discriminator` 至少一路，enum 仅 `0xD4` 与三种 completion；封闭 wrapper。**该文件只校验四键 payload，不能校验 `artifacts[]`**：`plugin.yaml` 的 `n1.confirmation`/`n2.confirmation` 均声明 optional，Plugin 在发布 `ingress.event` 前、Host 在接收后各自校验至少一个 confirmation descriptor 存在且与 discriminator 对应；零 descriptor 或 descriptor 多于 discriminator 时以 `CONTINUATION_ARTIFACT_MISSING`/`CONTINUATION_ARTIFACT_MISMATCH` 拒绝。不得在 payload schema 写 anyOf/静态 requiredness 来冒充 Artifact 校验 |
+| `schemas/update-sm-context.continuation.schema.json` | `nsmf.update-sm-context.continuation` payload | `operationId` 为 `const`；`smContextRef` 必填；`discriminator` 至少一路，enum 仅 `0xD4` 与三种 completion；封闭 wrapper。**该文件只校验四键 payload，不能校验 `artifacts[]`**：`plugin.yaml` 的 `n1.confirmation`/`n2.confirmation` 均声明 optional，Plugin 在发布 `ingress.event` 前、Host 在接收后各自校验至少一个 confirmation descriptor 存在且与 discriminator 对应；零 descriptor → `CONTINUATION_ARTIFACT_MISSING`；至少一个 descriptor 但数量/类型/slot 与 discriminator 不一一对应 → `CONTINUATION_ARTIFACT_MISMATCH`。不得在 payload schema 写 anyOf/静态 requiredness 来冒充 Artifact 校验 |
 | `schemas/sbi-response.schema.json` | Delivery 的 Host-supplied response body | body 由 Host 提供；Plugin 不改写、不生成 Location 或业务字段 |
 
 上述 Schema 必须把 `request` 声明为开放对象（保留固定 OAS3 JSON），把 wrapper、`discriminator` 和 Artifact descriptor 声明为封闭对象；不得用 `additionalProperties: false` 截断合法 OAS3 request。
@@ -215,8 +215,9 @@ Fixture 根固定为 `testdata/fixtures/event-contract/v1/`。每个 case 目录
 | `negative-multipart-malformed/` | 负例 | 非法 multipart header、缺 JSON part、多个 JSON part 或非法 JSON |
 | `negative-unknown-envelope-field/` | 负例 | wrapper/`discriminator`/descriptor 出现未知 key |
 | `negative-n2-ext1-continuation/` | 负例 | continuation 携带 `n2SmInfoExt1`；当前无冻结 Ext1 continuation slot，必须拒绝，不得丢弃/并入 |
-| `negative-artifact-missing/` | 负例 | continuation 没有任何 confirmation descriptor，或 descriptor 与 discriminator 不对应；`CONTINUATION_ARTIFACT_MISSING` |
-| `negative-artifact-mismatch/` | 负例 | confirmation descriptor 数量/类型与 discriminator 不一一对应或 slot 错配；`CONTINUATION_ARTIFACT_MISMATCH` |
+| `negative-artifact-missing/` | 负例 | continuation 没有任何 confirmation descriptor；`CONTINUATION_ARTIFACT_MISSING` |
+| `negative-artifact-mismatch/` | 负例 | 至少一个 confirmation descriptor 存在，但数量/类型与 discriminator 不一一对应或 slot 错配；`CONTINUATION_ARTIFACT_MISMATCH` |
+| `negative-host-identity-leak/` | 负例 | normalized wrapper/discriminator/descriptor/ack/delivery 出现禁止 Host 身份（含嵌套）；`REJECT_HOST_IDENTITY_LEAK` |
 
 #### 4.2.7 Fail-closed 总则
 
@@ -533,3 +534,4 @@ Create → Modify → Release 的顺序、Owner authoritative state、Receipt / 
 | 2026-11-29 | 0.3.13 | DeepSeek Harness / deepseek-v4.1-flash-1017 | §4.2.2、§4.2.5、§4.2.7、修订记录 | 按 PR #146 Round 3 修正：区分 normalized payload 与 IPC envelope；明确 continuation payload schema 不校验 artifacts，Plugin/Host 在 ingress 边界强制 confirmation descriptor 并给出稳定码；建立唯一 `expected.reject.json` 标签表；消除 conflict/unsupported 混用 | 关闭 R3-01/R3-02 与 R2-02/R2-04/R2-05 残余；仍不宣称实现/测试 PASS | Issue #103；PR #146；R3-01/R3-02 |
 | 2026-11-29 | 0.3.14 | DeepSeek Harness / deepseek-v4.1-flash-1017 | §4.2.6、§4.2.7、修订记录 | 按 PR #148 Round 1 修正：把 `negative-conflict-continuation-request-type` 更名为 `negative-unsupported-continuation-n2`；新增 artifact missing/mismatch 固定负例；为 12 个拒绝标签定义唯一优先级，消除冲突/不支持/缺失/描述符错配重叠 | 关闭 R1-03/R1-04/R1-05；不改变实现或 AC 状态 | Issue #103；PR #148；R1-03～R1-05 |
 | 2026-11-29 | 0.3.15 | DeepSeek Harness / deepseek-v4.1-flash-1017 | §4.2.4、§4.2.7、修订记录 | 按 PR #148 Round 2 修正：`0xD4` + 已知非三类 completion N2 使用 `REJECT_UNSUPPORTED_CONTINUATION_N2` 并优先于通用 N2_TYPE；artifact MISSING/MISMATCH 以 descriptor 是否存在互斥划分；消除标签重叠 | 关闭 R2-02/R2-03；不改变实现或 AC 状态 | Issue #103；PR #148；R2-02/R2-03 |
+| 2026-11-29 | 0.3.16 | DeepSeek Harness / deepseek-v4.1-flash-1017 | §4.2.6、§4.2.7、修订记录 | 按 PR #148 Round 3 修正：artifact MISSING/MISMATCH 严格按 descriptor 数量互斥；N2 已知非 completion 与自由字符串标签拆分；增加 `negative-host-identity-leak` 固定 fixture；修正 fixture 描述 | 关闭 R3-02/R3-03/R3-04；不改变实现或 AC 状态 | Issue #103；PR #148；R3-02～R3-04 |
