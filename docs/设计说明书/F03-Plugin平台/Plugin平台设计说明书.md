@@ -1,13 +1,13 @@
 # Plugin 平台设计说明书
 
 > 文档类型：机制设计说明书  
-> 状态：**设计待评审**（CA-SL 1.6.0 Capability-first 增量设计；实施及外部发布仍 NOT_RUN）
+> 状态：**设计待评审**（CA-SL 1.6.0 Capability-first 增量设计；Provider v2 Driver 模块候选已实现，外部发布与正式互操作仍 NOT_RUN）
 > 文档版本：0.3.12
 > 功能归属：F03 — Plugin 平台  
 > 关联 SR：SR-003、SR-010、SR-032    
 > 全局评审范围：继承根目录 Agent.md 的 review_scope    
 > 本文局部非目标：以本文范围与非目标章节为准；无额外扩展  
-> 修订日期：2026-11-27\
+> 修订日期：2026-11-29\
 > 适用范围：Python Plugin Manager、独立进程 Plugin、Package、IPC 与 Extension 分发  
 > 对应规范：[插件包与进程通信协议规范](../../规范/插件包与进程通信协议规范.md)
 
