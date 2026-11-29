@@ -1,10 +1,10 @@
 # SR-029：Capability-first Skill 作者接口与 Callable 一对一绑定
 
 > 文档类型：软件需求（SR）  
-> SR 版本：0.2.11  
-> 状态：待评审 / DESIGN_READY_FOR_REVIEW；非实施 READY；新版规范/产品 NOT_RELEASED
+> SR 版本：0.2.12  
+> 状态：待评审 / DESIGN_READY_FOR_REVIEW；非实施 READY；CA-SL 1.6.0 作者语言已正式发布，Owner/Provider/Compiler/Bundle 产品未发布
 > 创建日期：2026-11-26  
-> 修订日期：2026-11-28\
+> 修订日期：2026-11-30\
 > 上游需求：[IR-008](../IR/IR%20总登记册.md#ir-008)；关联需求：[IR-003](../IR/IR%20总登记册.md#ir-003)  
 > 功能：F02、F03.05、F04、F06、F08、F09、EC02  
 > 设计 Issue：[ca-agent-next #40](https://github.com/odango-chan/ca-agent-next/issues/40)  
@@ -13,6 +13,13 @@
 > 历史设计起点：PR #44 原 Head `7f83bf6135d4572dca7d3d5bdb6243765440b0f6`（不包含本 SR 文件）；#44/#45 已合入恢复分支。当前整合设计快照为 PR #46 Head `c0d89e68371f0205a874873d6c277f31d10c019b` 与恢复分支 `c806def7ddc262b4b3c96574a78f360a679ac8d2`，后续独立评审必须重新固定实际新 SHA。
 > 工作分支：docs/issue-40-casl-160-capability-design-review
 > 本 SR 性质：中央架构与规范设计；不授权修改任何下游实现仓
+
+## 0.A CA-SL 语言发布与 Owner 待签认的分层事实（2026-11-30）
+
+- 语言发布层已完成：[`ca-skills ca-sl-1.6.0`](https://github.com/odango-chan/ca-skills/releases/tag/ca-sl-1.6.0)，正式 tag 对应 commit `ce6301fd83f7e214044c7c13c3dcc400a6ec0b95`，Publisher CI SUCCESS；固定 Next 权威设计 commit `9061fe45a5f36d529dc3060348355c6909ad98a7`，机器 `languageTarget=connectionagent.io/v1.6.0`。G0-01～04 仅是语言发布物 PRESENT，24 项语义 Golden 尚未由 Compiler 产品执行，不能作为 Checker/Runtime PASS。
+- Owner 发布层仍缺失：`env-openamsm` 的历史 24 Capability / 25 membership 是 v1alpha4，两个 Parser 的输入均带 `parse_n1=1` 并输出协议解码字段。按 [SR-025 §0.1](SR-025-MAS%20Owner%20Interface%20Package%20Publisher.md) 提议双移除、事件拆分与 Reconcile 内部化后的 **22/22 候选**；尚需 Owner 分别签认及实际 1.6.0 Package/Schema/Golden/Release，不能称 22/22 已冻结。
+- Provider 发布层仍缺失：首批 0xD1 的 `Codec READ`、两个通用查询收敛为 **3/3** 的目标不变；0xC9、NGAP 另行资格化，不由首批 0xD1 自动推得；Provider 2.0.0 正式 Interface Package 尚未发布。
+- SR-029 设计与 Publisher、Compiler 实施状态**独立**：本 SR 当前仍非整项 READY；本段仅覆盖已发生的语言 Release 与候选 Owner 决策，不追认任何旧 v1alpha5/new 1.6.0 混合消费。
 
 ## 0. 设计评审与无兼容门槛
 
@@ -321,3 +328,4 @@ Owner 待决事项在 Next [Issue #40](https://github.com/odango-chan/ca-agent-n
 | 2026-11-28 | 0.2.10 | GPT-6（ChatGPT） | §3、§6、§10～13、修订记录 | #46 与 #45 三方整合：保存三份 MAS Procedure 13/2/8 独立复评依据与 #45 Owner Parser 待签认、Codec 3/3/T1-T2 资格化门槛；保持 1.6.0-only、原历史分支修订账本可追溯 | 防止 24/24 固定口径回退和历史批准冒充已发布产品 | Issue #12；#40；#113；PR #45；#46 |
 | 2026-11-28 | 0.2.10-integration-fix | GPT-6（ChatGPT） | 文档头与修订记录 | 修正整合期间版本/验收时点一致性，不改变产品状态 | 保持历史证据与新 1.6.0 设计边界 | Issue #12；PR #45；#46 |
 | 2026-11-28 | 0.2.11 | GPT-6（ChatGPT） | §1、§5、§7、修订记录 | 与中央 CA-SL 1.6.0 v0.2.10、Compiler v0.2.22 §5.1.1 核对：唯一 languageTarget 已固定为 connectionagent.io/v1.6.0；正式作者/Compiler Schema、Golden、Publisher Release 与外部 API 仍未发布，Capability Binding 与实施资格不自动满足 | 关闭“languageTarget 尚待猜测/冻结”的现行设计歧义，避免重新开放已定版本决策或把设计冻结当作生产发布 | Issue #40/#50；PR #115 |
+| 2026-11-30 | 0.2.12 | GPT-6（ChatGPT） | 文档头、§0.A | 回填 CA-SL 1.6.0 GitHub Release 与 Owner 双移除待签认 22/22 候选；保留 Provider 3/3 未发布 | 防止已发布语言继续误报 NOT_RELEASED，同时避免把 Owner 推导成员数冒充正式 Package | Next #153/#113；ca-skills #90；SR-025/026 |
