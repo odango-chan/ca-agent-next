@@ -866,7 +866,9 @@ def _split_front_matter(text: str) -> tuple[str, str]:
 _YAML_MERGE_TAG = "tag:yaml.org,2002:merge"
 
 
-def _reject_yaml_merge_keys(text: str, *, location: str) -> None:
+def _reject_yaml_merge_keys(
+    text: str, *, location: str, yaml: YAML | None = None
+) -> None:
     """用 ``YAML.compose()`` 的 MappingNode key tag 拒绝 ``<<`` merge 键。
 
     只检查 key 节点的 tag 是否为 ``tag:yaml.org,2002:merge``，因此块式与
@@ -874,7 +876,8 @@ def _reject_yaml_merge_keys(text: str, *, location: str) -> None:
     ``"<<"`` 与 literal / folded block 标量内容不会被误判。compose 失败时
     交给 :func:`_load_yaml` 的解析路径统一产生稳定语法错误。
     """
-    yaml = YAML(typ="safe")
+    if yaml is None:
+        yaml = YAML(typ="safe")
     yaml.version = (1, 2)
     try:
         root = yaml.compose(text)
@@ -912,12 +915,18 @@ def _load_yaml(
     location: str,
     syntax_code: str,
     duplicate_code: str,
+    yaml: YAML | None = None,
 ) -> object:
-    """按 YAML 1.2 安全解析单个文档，拒绝重复键、多文档与 merge key。"""
-    _reject_yaml_merge_keys(text, location=location)
-    yaml = YAML(typ="safe")
+    """按 YAML 1.2 安全解析单个文档，拒绝重复键、多文档与 merge key。
+
+    可注入 ``yaml`` 实例，使调用方复用不扫目录的加载器；默认仍创建标准
+    ``YAML(typ="safe")``，既有 Importer 行为不变。
+    """
+    if yaml is None:
+        yaml = YAML(typ="safe")
     yaml.version = (1, 2)
     yaml.allow_duplicate_keys = False
+    _reject_yaml_merge_keys(text, location=location, yaml=yaml)
     try:
         documents = [document for document in yaml.load_all(text)]
     except Exception as exc:  # ruamel 的异常类型随版本变化，按类别分流
