@@ -1,7 +1,7 @@
 # 业务接入与 OpenAMSM 集成设计说明书
 
 > 文档类型：业务集成设计说明书  
-> 文档版本：0.3.14
+> 文档版本：0.3.15
 > 状态：**设计待评审**（CA-SL 1.6.0 Capability-first；实施及发布 NOT_RUN）
 > 功能归属：F06 — 业务接入与集成；EC04、EC05、EC07  
 > 关联 IR：IR-004、IR-005、IR-006  
@@ -159,7 +159,7 @@ SBI requestSchema 是 Skill 选择期正式 Request Schema 根；Skill-owned G.4
 | 仅 N2 completion response | `nsmf.update-sm-context.continuation` | `n2SmInfoType` 为三种 completion 之一 | `n2.confirmation` |
 | N1 `0xD4` + 同一请求的 N2 completion response | `nsmf.update-sm-context.continuation` | 同时保留 `n1MessageType="0xD4"` 和 `n2SmInfoType` | `n1.confirmation` + `n2.confirmation` |
 | N1 `0xC9`/`0xD1` + N2 completion response | 拒绝整个 ingress | 冲突 | 不发布 Event |
-| N1 `0xD4` + 非三类 completion 的 N2 类型 | 拒绝整个 ingress（`N2_TYPE_UNSUPPORTED`） | 不支持 | 不发布 Event |
+| N1 `0xD4` + 非三类 completion 的 N2 类型 | 拒绝整个 ingress（`REJECT_UNSUPPORTED_CONTINUATION_N2`） | 不支持 | 不发布 Event |
 
 同请求双路是**一个** continuation Event，不是两个 Event，也不得按到达顺序拆成两帧。两个 Artifact descriptor 各自保留原 Content-ID、slot、mediaType 和 byteLength；`discriminator` 同时保留两路分类。`request.n2SmInfoType` 与 `discriminator.n2SmInfoType` 同时存在时必须相等；不等即拒绝。Host 仍以同一个 ingress 创建/关联响应义务，具体 Run/generation/releaseTxn 匹配归 Host/Owner，不由 Plugin 推断。
 
@@ -222,17 +222,17 @@ Fixture 根固定为 `testdata/fixtures/event-contract/v1/`。每个 case 目录
 
 所有负例必须在发布 `ingress.event` 前拒绝：不得创建 Event/Run，不得发布部分 Artifact，不得把错误输入“修正”为合法 Event；已写入的本次 staging 临时文件按 F05 清理。
 
-**唯一拒绝标签与优先级**（同一输入命中多个条件时，按以下顺序取第一个标签，`expected.reject.json` 不得多标签并列）：
+**唯一拒绝标签与优先级**（同一输入命中多个条件时，按以下顺序取第一个标签，`expected.reject.json` 不得多标签并列；`0xD4` + 固定 enum 内非三类 completion 的已知 N2 使用第 4 步的专用标签，不再落到第 3 步）：
 
 1. multipart/boundary/JSON part/声明长度失败 → `REJECT_MULTIPART_INVALID`；
 2. wrapper、`discriminator` 或 descriptor 未知 key → `REJECT_UNKNOWN_ENVELOPE_FIELD`；
-3. N1 头/EPD/类型不支持 → `REJECT_N1_TYPE_UNSUPPORTED`；N2 类型未知/缺失/自由字符串/不支持 → `REJECT_N2_TYPE_UNSUPPORTED`；
-4. 新操作与 continuation 冲突 → `REJECT_CONFLICT_NEW_CONTINUATION`；`0xD4` + 非三类 completion N2 → `REJECT_UNSUPPORTED_CONTINUATION_N2`；
+3. N1 头/EPD/类型不支持 → `REJECT_N1_TYPE_UNSUPPORTED`；N2 类型未知/自由字符串/固定 enum 之外 → `REJECT_N2_TYPE_UNSUPPORTED`；
+4. 新操作与 continuation 冲突 → `REJECT_CONFLICT_NEW_CONTINUATION`；`0xD4` + 固定 enum 内但非三类 completion 的已知 N2 → `REJECT_UNSUPPORTED_CONTINUATION_N2`。该标签优先于通用 `REJECT_N2_TYPE_UNSUPPORTED`；不得同时输出；
 5. Update 无任何可分类 N1/N2 → `REJECT_MISSING_DISCRIMINATOR`；
 6. Content-ID/part/slot/mediaType/类型配对失败 → `REJECT_CONTENT_ID_MISMATCH`；
 7. continuation Ext1/未声明 Ext1 slot → `REJECT_N2_EXT1_UNSUPPORTED`；
 8. ack/delivery 的 Host 身份泄漏 → `REJECT_HOST_IDENTITY_LEAK`；
-9. continuation 零 confirmation descriptor → `CONTINUATION_ARTIFACT_MISSING`；descriptor 与 discriminator 数量/类型不一一对应 → `CONTINUATION_ARTIFACT_MISMATCH`。
+9. continuation 零 confirmation descriptor → `CONTINUATION_ARTIFACT_MISSING`；至少一个 descriptor 存在但数量/类型/slot 与 discriminator 不一一对应 → `CONTINUATION_ARTIFACT_MISMATCH`。两者互斥，按是否存在 descriptor 判定。
 
 拒绝类别至少覆盖：
 
@@ -248,8 +248,8 @@ Fixture 根固定为 `testdata/fixtures/event-contract/v1/`。每个 case 目录
 | `REJECT_UNKNOWN_ENVELOPE_FIELD` | wrapper、`discriminator` 或 Artifact descriptor 出现未知 key；`request` 内的未知 OAS3 字段保留，不使用本标签 |
 | `REJECT_N2_EXT1_UNSUPPORTED` | continuation 携带 Ext1；或 manifest 未声明 `n2Ext1.request`、JSON 引用不存在/重复/错配时仍携带 Ext1 |
 | `REJECT_HOST_IDENTITY_LEAK` | normalized wrapper、`discriminator`、descriptor、`ingress.ack` 或 `delivery.result` 出现禁止的 Host 身份；`delivery.result` 的 `deliveryId` 是唯一必须回显项，不算泄漏；原始 OAS3 `request` 内合法字段不按本类拒绝 |
-| `CONTINUATION_ARTIFACT_MISSING` | continuation 没有任何 `n1.confirmation`/`n2.confirmation` descriptor，或 descriptor 与 discriminator 不对应 |
-| `CONTINUATION_ARTIFACT_MISMATCH` | confirmation descriptor 数量/类型与 discriminator 不一一对应或 slot 错配 |
+| `CONTINUATION_ARTIFACT_MISSING` | continuation 没有任何 `n1.confirmation`/`n2.confirmation` descriptor |
+| `CONTINUATION_ARTIFACT_MISMATCH` | 至少一个 confirmation descriptor 存在，但数量/类型与 discriminator 不一一对应或 slot 错配 |
 
 #### 4.2.8 Host 身份与旧 ack 句的取代
 
@@ -532,3 +532,4 @@ Create → Modify → Release 的顺序、Owner authoritative state、Receipt / 
 | 2026-11-29 | 0.3.12 | DeepSeek Harness / deepseek-v4.1-flash-1017 | §4.2.2、§4.2.3、§4.2.4、§4.2.5、§4.2.6、§4.2.7、修订记录 | 按 PR #146 Round 2 修正：delivery.result 必须回显 deliveryId 但禁止其他 Host 身份；Content-ID 由 Plugin 解析层归一化；continuation 双 slot 用 anyOf 而非静态 requiredness；CFM/NTY/MOD_IND 与 0xCC/0xCD 归入稳定 unsupported 分类；明确开放 request 不按身份字段拒绝 | 消除 R2-01 P1 与 R2-02～R2-05；不改变设计状态或实现证据 | Issue #103；PR #146；R2-01～R2-05 |
 | 2026-11-29 | 0.3.13 | DeepSeek Harness / deepseek-v4.1-flash-1017 | §4.2.2、§4.2.5、§4.2.7、修订记录 | 按 PR #146 Round 3 修正：区分 normalized payload 与 IPC envelope；明确 continuation payload schema 不校验 artifacts，Plugin/Host 在 ingress 边界强制 confirmation descriptor 并给出稳定码；建立唯一 `expected.reject.json` 标签表；消除 conflict/unsupported 混用 | 关闭 R3-01/R3-02 与 R2-02/R2-04/R2-05 残余；仍不宣称实现/测试 PASS | Issue #103；PR #146；R3-01/R3-02 |
 | 2026-11-29 | 0.3.14 | DeepSeek Harness / deepseek-v4.1-flash-1017 | §4.2.6、§4.2.7、修订记录 | 按 PR #148 Round 1 修正：把 `negative-conflict-continuation-request-type` 更名为 `negative-unsupported-continuation-n2`；新增 artifact missing/mismatch 固定负例；为 12 个拒绝标签定义唯一优先级，消除冲突/不支持/缺失/描述符错配重叠 | 关闭 R1-03/R1-04/R1-05；不改变实现或 AC 状态 | Issue #103；PR #148；R1-03～R1-05 |
+| 2026-11-29 | 0.3.15 | DeepSeek Harness / deepseek-v4.1-flash-1017 | §4.2.4、§4.2.7、修订记录 | 按 PR #148 Round 2 修正：`0xD4` + 已知非三类 completion N2 使用 `REJECT_UNSUPPORTED_CONTINUATION_N2` 并优先于通用 N2_TYPE；artifact MISSING/MISMATCH 以 descriptor 是否存在互斥划分；消除标签重叠 | 关闭 R2-02/R2-03；不改变实现或 AC 状态 | Issue #103；PR #148；R2-02/R2-03 |
