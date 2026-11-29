@@ -83,7 +83,7 @@
 
 | SR | 第三轮独立模型评审结论 | 限定范围 / 未解决边界 | 实施主状态 |
 |---|---|---|---|
-| SR-004 | APPROVE_FOR_READY（限定；模块已实现） | 无 Assurance Package 子路径 Importer 已合入 main（PR #133 merge `d24e8fa`；5 轮复核最终 APPROVE，0 P0/0 P1）；AC-004-01/02/05/06A 模块 PASS（124/515，双平台 CI 515/515）；AC-004-03/04/06B 依赖正式 1.6.0 输入，整项不 READY | DRAFT（模块 IMPLEMENTED） |
+| SR-004 | 第三轮设计评审结论 APPROVE_FOR_READY（限定）；实施复核见主状态 | 无 Assurance Package 子路径；AC-004-03/04/06B 依赖正式 1.6.0 输入，整项不 READY | DRAFT（模块 IMPLEMENTED：PR #133 merge `d24e8fa`；5 轮复核最终 APPROVE，0 P0/0 P1；AC-004-01/02/05/06A PASS，124/515，双平台 CI 515/515） |
 | SR-005 | APPROVE_FOR_READY（限定） | Catalog 原子激活/热路径；AC-005-06 需区分 Importer 与 Catalog 证据归属 | DRAFT |
 | SR-006 | APPROVE_FOR_READY（限定） | 直接文本、when 三态、幂等冲突与原代际 Continuation | DRAFT |
 | SR-007 | CHANGES_REQUESTED | P1：AC-007-05 缺 Owner Proof 完整身份字段与同 ID Proof 负例 | DRAFT |
