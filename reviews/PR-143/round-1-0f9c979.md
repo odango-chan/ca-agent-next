@@ -152,5 +152,14 @@ FUP-06 结论：**CLOSED**。行为、注解、docstring 与 JSON object 语义�
 3. 整项 SR-005 / SR-006 仍 **DRAFT**；AC-005-02/05、AC-006-05 与 Host Runtime 接入仍 **BLOCKED**；本评审不改变上述状态，不作产品/系统 E2E 声明。
 4. 未修改产品代码或测试，未 merge，未 mark ready。
 
+## 评审评论回读
+
+- **类型:** 新增 top-level review comment；未编辑/删除既有评论，未编辑 PR body。
+- **Posted:** 2026-11-29T11:28:41Z
+- **databaseId:** `7255138221`
+- **URL:** https://github.com/odango-chan/ca-agent-next/pull/143#issuecomment-7255138221
+- **GraphQL 回读:** `comments(last: 1)` 返回上述 databaseId/URL，body 以 `## PR #143 Round 1 独立评审（Head \`0f9c979\` / Base \`b485116\`）` 开头，作者 `odango-chan`。
+- **评审文件首个 commit:** `2c92f6294ef40b118a5776842e5ed33e72797703`；本节追加后的最终 HEAD 以远端 `review/pr143-r1` 为准。
+
 ---
-（评审评论回读结果将在评论发布后追加到本文件并再次 push。）
+（End of review artifact.）
