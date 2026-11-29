@@ -502,6 +502,38 @@ class RunIdSource(Protocol):
 # ---------------------------------------------------------------------------
 
 
+def _safe_type_name(value: object) -> str:
+    """返回对象的类型名，不信任恶意 metaclass 的 ``__name__``。"""
+    try:
+        name = type(value).__name__
+    except Exception:  # noqa: BLE001 - 诊断字段不能成为第二个失败点
+        return "<unknown>"
+    return name if type(name) is str else "<unknown>"
+
+
+def _invoke_provider(provider_name: str, function: object, *args: object) -> object:
+    """调用注入 Provider，并把非 ResolverError 失败映射为稳定错误。"""
+    if not callable(function):
+        _raise(
+            ResolverErrorCode.PROVIDER_INVALID,
+            f"{provider_name} provider is not callable",
+            details={"provider": provider_name},
+        )
+    try:
+        return function(*args)
+    except ResolverError:
+        raise
+    except Exception as exc:  # noqa: BLE001 - Provider 失败必须 fail-closed
+        _raise(
+            ResolverErrorCode.PROVIDER_INVALID,
+            f"{provider_name} provider failed",
+            details={
+                "provider": provider_name,
+                "exceptionType": _safe_type_name(exc),
+            },
+        )
+
+
 def _require_text(
     value: object,
     *,
@@ -510,7 +542,7 @@ def _require_text(
     max_length: int = EVENT_MAX_IDENTITY_LENGTH,
     allow_empty: bool = False,
 ) -> str:
-    if not isinstance(value, str):
+    if type(value) is not str:
         _raise(code, f"{field_name} must be a string", details={"field": field_name})
     if not allow_empty and value == "":
         _raise(code, f"{field_name} must not be empty", details={"field": field_name})
@@ -554,13 +586,13 @@ def _canonical_json_value(
             "canonical content nesting exceeds the supported depth",
             details={"path": path},
         )
-    if value is None or isinstance(value, str):
+    if value is None or type(value) is str:
         return value
-    if isinstance(value, bool):
+    if type(value) is bool:
         return value
-    if isinstance(value, int):
+    if type(value) is int:
         return value
-    if isinstance(value, float):
+    if type(value) is float:
         if not math.isfinite(value):
             _raise(
                 code,
@@ -568,10 +600,10 @@ def _canonical_json_value(
                 details={"path": path},
             )
         return value
-    if isinstance(value, Mapping):
+    if type(value) is dict:
         normalized: dict[str, object] = {}
         for key, item in value.items():
-            if not isinstance(key, str):
+            if type(key) is not str:
                 _raise(
                     code,
                     "canonical content mapping keys must be strings",
@@ -584,7 +616,7 @@ def _canonical_json_value(
                 code=code,
             )
         return normalized
-    if isinstance(value, (list, tuple)):
+    if type(value) in (list, tuple):
         return [
             _canonical_json_value(
                 item,
@@ -609,24 +641,23 @@ def _validate_event_envelope(event: object) -> EventEnvelope:
             "resolver only accepts EventEnvelope instances",
             details={"reason": "event-type"},
         )
-    assert isinstance(event, EventEnvelope)
     _require_text(event.protocol_identity, field_name="protocol_identity")
     _require_text(event.correlation_id, field_name="correlation_id")
     _require_text(event.event_id, field_name="event_id")
     _require_text(event.event_type, field_name="event_type")
-    if not isinstance(event.payload, Mapping):
+    if type(event.payload) is not dict:
         _raise(
             ResolverErrorCode.EVENT_INVALID,
             "event payload must be a mapping",
             details={"field": "payload"},
         )
-    if not isinstance(event.business_metadata, Mapping):
+    if type(event.business_metadata) is not dict:
         _raise(
             ResolverErrorCode.EVENT_INVALID,
             "event business metadata must be a mapping",
             details={"field": "business_metadata"},
         )
-    if not isinstance(event.artifacts, tuple):
+    if type(event.artifacts) is not tuple:
         _raise(
             ResolverErrorCode.EVENT_INVALID,
             "event artifacts must be a tuple",
@@ -718,7 +749,6 @@ def _validate_continuation_request(request: object) -> ContinuationRequest:
             "resolver only accepts ContinuationRequest instances",
             details={"reason": "continuation-type"},
         )
-    assert isinstance(request, ContinuationRequest)
     for field_name in (
         "protocol_identity",
         "correlation_id",
@@ -733,9 +763,7 @@ def _validate_continuation_request(request: object) -> ContinuationRequest:
             field_name=field_name,
             code=ResolverErrorCode.CONTINUATION_INVALID,
         )
-    if isinstance(request.catalog_generation, bool) or not isinstance(
-        request.catalog_generation, int
-    ):
+    if type(request.catalog_generation) is not int:
         _raise(
             ResolverErrorCode.CONTINUATION_INVALID,
             "continuation catalog generation must be an integer",
@@ -747,7 +775,7 @@ def _validate_continuation_request(request: object) -> ContinuationRequest:
             "continuation catalog generation must not be negative",
             details={"field": "catalog_generation"},
         )
-    if not isinstance(request.payload, Mapping):
+    if type(request.payload) is not dict:
         _raise(
             ResolverErrorCode.CONTINUATION_INVALID,
             "continuation payload must be a mapping",
@@ -802,7 +830,7 @@ def _validate_diagnostic(
                 details={"provider": provider, "field": "diagnostic"},
             )
         return None
-    if not isinstance(value, str) or value == "":
+    if type(value) is not str or value == "":
         _raise(
             ResolverErrorCode.PROVIDER_INVALID,
             f"{provider} diagnostic must be a non-empty string",
@@ -883,7 +911,7 @@ class SkillResolver:
         run_facts: RunFactSource,
         run_ids: RunIdSource,
     ) -> None:
-        if not isinstance(catalog, SkillCatalog):
+        if type(catalog) is not SkillCatalog:
             _raise(
                 ResolverErrorCode.CONFIGURATION_INVALID,
                 "resolver requires a SkillCatalog instance",
@@ -896,7 +924,19 @@ class SkillResolver:
             ("run_facts", run_facts, "bind"),
             ("run_ids", run_ids, "new_run_id"),
         ):
-            if not callable(getattr(provider, method, None)):
+            try:
+                implementation = getattr(provider, method, None)
+            except Exception as exc:  # noqa: BLE001 - Provider 不能中断构造
+                _raise(
+                    ResolverErrorCode.CONFIGURATION_INVALID,
+                    "resolver provider is not inspectable",
+                    details={
+                        "provider": name,
+                        "method": method,
+                        "exceptionType": _safe_type_name(exc),
+                    },
+                )
+            if not callable(implementation):
                 _raise(
                     ResolverErrorCode.CONFIGURATION_INVALID,
                     "resolver provider does not implement its required method",
@@ -971,20 +1011,29 @@ class SkillResolver:
         schema_qualified: list[SkillImportCandidate] = []
         for skill_id in generation.skill_ids():
             candidate = generation.get(skill_id)
-            qualification = self._schema_qualifier.qualify(candidate, event)
+            qualification = _invoke_provider(
+                "schema_qualifier",
+                self._schema_qualifier.qualify,
+                candidate,
+                event,
+            )
             if type(qualification) is not SchemaQualification:
                 _raise(
                     ResolverErrorCode.PROVIDER_INVALID,
                     "schema qualifier must return SchemaQualification",
                     details={"provider": "schema_qualifier", "skillId": skill_id},
                 )
-            if qualification.kind not in SCHEMA_QUALIFICATION_KINDS:
+            qualification_kind = qualification.kind
+            if (
+                type(qualification_kind) is not str
+                or qualification_kind not in SCHEMA_QUALIFICATION_KINDS
+            ):
                 _raise(
                     ResolverErrorCode.PROVIDER_INVALID,
                     "schema qualifier returned an unknown qualification kind",
                     details={"provider": "schema_qualifier", "skillId": skill_id},
                 )
-            if qualification.kind == SchemaQualificationKind.REJECTED:
+            if qualification_kind == SchemaQualificationKind.REJECTED:
                 detail = _validate_diagnostic(
                     qualification.diagnostic,
                     provider="schema_qualifier",
@@ -1005,7 +1054,12 @@ class SkillResolver:
         explicit: list[SkillImportCandidate] = []
         semantic: list[SkillImportCandidate] = []
         for candidate in schema_qualified:
-            evaluation = self._when_evaluator.evaluate(candidate, event)
+            evaluation = _invoke_provider(
+                "when_evaluator",
+                self._when_evaluator.evaluate,
+                candidate,
+                event,
+            )
             if type(evaluation) is not WhenEvaluation:
                 _raise(
                     ResolverErrorCode.PROVIDER_INVALID,
@@ -1015,7 +1069,8 @@ class SkillResolver:
                         "skillId": candidate.skill_id,
                     },
                 )
-            if evaluation.state not in WHEN_STATES:
+            when_state = evaluation.state
+            if type(when_state) is not str or when_state not in WHEN_STATES:
                 _raise(
                     ResolverErrorCode.PROVIDER_INVALID,
                     "when evaluator returned an unknown state",
@@ -1024,11 +1079,11 @@ class SkillResolver:
                         "skillId": candidate.skill_id,
                     },
                 )
-            if evaluation.state == WhenState.TRUE:
+            if when_state == WhenState.TRUE:
                 explicit.append(candidate)
-            elif evaluation.state == WhenState.ABSENT:
+            elif when_state == WhenState.ABSENT:
                 semantic.append(candidate)
-            elif evaluation.state == WhenState.FALSE:
+            elif when_state == WhenState.FALSE:
                 diagnostics.append(
                     SkillDiagnostic(
                         skill_id=candidate.skill_id,
@@ -1120,7 +1175,7 @@ class SkillResolver:
                 ResolverErrorCode.MODEL_FAILED,
                 generation.generation,
                 diagnostics=tuple(diagnostics),
-                detail=f"selection model failed: {type(exc).__name__}",
+                detail=f"selection model failed: {_safe_type_name(exc)}",
             )
         if type(decision) is not SelectionDecision:
             _raise(
@@ -1128,14 +1183,18 @@ class SkillResolver:
                 "selection model must return SelectionDecision",
                 details={"provider": "selection_model"},
             )
-        if decision.kind not in SELECTION_DECISION_KINDS:
+        decision_kind = decision.kind
+        if (
+            type(decision_kind) is not str
+            or decision_kind not in SELECTION_DECISION_KINDS
+        ):
             _raise(
                 ResolverErrorCode.PROVIDER_INVALID,
                 "selection model returned an unknown decision kind",
                 details={"provider": "selection_model"},
             )
 
-        if decision.kind == SelectionDecisionKind.CAPABILITY:
+        if decision_kind == SelectionDecisionKind.CAPABILITY:
             return _rejected(
                 ResolverErrorCode.MODEL_CAPABILITY_DENIED,
                 generation.generation,
@@ -1146,7 +1205,7 @@ class SkillResolver:
                 ),
             )
 
-        if decision.kind == SelectionDecisionKind.ABSTAIN:
+        if decision_kind == SelectionDecisionKind.ABSTAIN:
             return _rejected(
                 rejection_code,
                 generation.generation,
@@ -1155,7 +1214,7 @@ class SkillResolver:
             )
 
         skill_id = decision.skill_id
-        if not isinstance(skill_id, str) or skill_id == "":
+        if type(skill_id) is not str or skill_id == "":
             return _rejected(
                 ResolverErrorCode.MODEL_SELECTION_INVALID,
                 generation.generation,
@@ -1183,7 +1242,13 @@ class SkillResolver:
     ) -> ResolutionOutcome:
         correlation_key = (event.protocol_identity, event.correlation_id)
         modes = derive_available_modes(candidate)
-        facts = self._run_facts.bind(event, candidate, generation.generation)
+        facts = _invoke_provider(
+            "run_facts",
+            self._run_facts.bind,
+            event,
+            candidate,
+            generation.generation,
+        )
         if type(facts) is not RunFacts:
             _raise(
                 ResolverErrorCode.PROVIDER_INVALID,
@@ -1207,7 +1272,7 @@ class SkillResolver:
                 field_name="run_facts.wait_position",
                 code=ResolverErrorCode.PROVIDER_INVALID,
             )
-        run_id = self._run_ids.new_run_id()
+        run_id = _invoke_provider("run_ids", self._run_ids.new_run_id)
         run_id = _require_text(
             run_id,
             field_name="run_ids.new_run_id",
@@ -1408,7 +1473,7 @@ def derive_available_modes(candidate: SkillImportCandidate) -> tuple[str, ...]:
     LLM-guided。该函数**不是** ``supportedModes`` 声明字段，也不在绑定前
     参与任何选择；实际模式选择属于后续 Runtime 阶段。
     """
-    if not isinstance(candidate, SkillImportCandidate):
+    if type(candidate) is not SkillImportCandidate:
         _raise(
             ResolverErrorCode.CONFIGURATION_INVALID,
             "available modes require a bound SkillImportCandidate",

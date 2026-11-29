@@ -981,6 +981,76 @@ class DirectCandidateInjectionTests(unittest.TestCase):
         )
         self._assert_unchanged()
 
+    def test_resource_path_type_is_checked_before_equality(self) -> None:
+        class _RaisingEqStr(str):
+            comparisons = 0
+
+            def __eq__(self, other: object) -> bool:
+                type(self).comparisons += 1
+                raise RuntimeError("boom-eq")
+
+            def __ne__(self, other: object) -> bool:
+                type(self).comparisons += 1
+                raise RuntimeError("boom-ne")
+
+            def __hash__(self) -> int:
+                return str.__hash__(self)
+
+        _, full, _ = _full_package(self, name="resource-path-forge")
+        first = replace(
+            full.resources[0],
+            path=_RaisingEqStr(full.resources[0].path),
+        )
+        forged = replace(full, resources=(first, *full.resources[1:]))
+        _RaisingEqStr.comparisons = 0
+        _assert_catalog_error(
+            self,
+            CatalogErrorCode.CANDIDATE_INVALID,
+            lambda: self.catalog.activate([forged]),
+        )
+        self.assertEqual(_RaisingEqStr.comparisons, 0)
+        self._assert_unchanged()
+
+    def test_candidate_field_diagnostics_do_not_invoke_hostile_metaclass(self) -> None:
+        class _HostileMeta(type):
+            def __getattribute__(cls, name: str):
+                if name == "__name__":
+                    raise RuntimeError("boom-name")
+                return super().__getattribute__(name)
+
+        class _HostileKey(metaclass=_HostileMeta):
+            pass
+
+        _, full, _ = _full_package(self, name="field-meta-forge")
+        forged = replace(full)
+        forged.__dict__[_HostileKey()] = "unexpected"
+        _assert_catalog_error(
+            self,
+            CatalogErrorCode.CANDIDATE_INVALID,
+            lambda: self.catalog.activate([forged]),
+        )
+        self._assert_unchanged()
+
+    def test_hostile_instance_field_mapping_is_rejected_without_iteration(self) -> None:
+        class _HostileDict(dict):
+            iterations = 0
+
+            def __iter__(self):
+                type(self).iterations += 1
+                raise RuntimeError("boom-iter")
+
+        _, full, _ = _full_package(self, name="field-dict-forge")
+        forged = replace(full)
+        object.__setattr__(forged, "__dict__", _HostileDict(forged.__dict__))
+        _HostileDict.iterations = 0
+        _assert_catalog_error(
+            self,
+            CatalogErrorCode.CANDIDATE_INVALID,
+            lambda: self.catalog.activate([forged]),
+        )
+        self.assertEqual(_HostileDict.iterations, 0)
+        self._assert_unchanged()
+
     def test_empty_script_registry_is_rejected(self) -> None:
         _, minimal, _ = _minimal_package(self, name="empty-registry")
         candidate = _with_snapshot_text(
