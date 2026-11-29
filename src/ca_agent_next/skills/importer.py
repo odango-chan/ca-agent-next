@@ -1464,22 +1464,58 @@ class _TopLevelBindingScan(ast.NodeVisitor):
     def _bind(self, kind: str, node: ast.AST) -> None:
         self.bindings.append((kind, getattr(node, "lineno", 0)))
 
+    def _visit_arguments(self, arguments: ast.arguments) -> None:
+        """访问 def/lambda 头部在定义时求值的表达式（不含函数体）。"""
+        for default in arguments.defaults:
+            self.visit(default)
+        for default in arguments.kw_defaults:
+            if default is not None:
+                self.visit(default)
+        all_arguments = (
+            arguments.posonlyargs
+            + arguments.args
+            + arguments.kwonlyargs
+            + ([arguments.vararg] if arguments.vararg else [])
+            + ([arguments.kwarg] if arguments.kwarg else [])
+        )
+        for argument in all_arguments:
+            if argument.annotation is not None:
+                self.visit(argument.annotation)
+
+    def _visit_function_header(
+        self, node: ast.FunctionDef | ast.AsyncFunctionDef
+    ) -> None:
+        for decorator in node.decorator_list:
+            self.visit(decorator)
+        self._visit_arguments(node.args)
+        if node.returns is not None:
+            self.visit(node.returns)
+
     def visit_FunctionDef(self, node: ast.FunctionDef) -> None:
         if node.name == self.target:
             self._bind("sync-function", node)
-        # 函数体是局部作用域，不是模块顶层绑定。
+        # 函数体是局部作用域；头部表达式仍在模块作用域求值。
+        self._visit_function_header(node)
 
     def visit_AsyncFunctionDef(self, node: ast.AsyncFunctionDef) -> None:
         if node.name == self.target:
             self._bind("async-function", node)
+        self._visit_function_header(node)
 
     def visit_ClassDef(self, node: ast.ClassDef) -> None:
         if node.name == self.target:
             self._bind("class", node)
+        for decorator in node.decorator_list:
+            self.visit(decorator)
+        for base in node.bases:
+            self.visit(base)
+        for keyword in node.keywords:
+            self.visit(keyword.value)
+        # 类体是独立作用域，不产生模块顶层绑定。
 
     def visit_Lambda(self, node: ast.Lambda) -> None:
-        # lambda 体是独立作用域；其默认参数表达式也不构成脚本入口习惯。
-        return
+        # lambda 体是独立作用域；默认参数/注解在模块作用域求值。
+        self._visit_arguments(node.args)
 
     def visit_Assign(self, node: ast.Assign) -> None:
         for target in node.targets:

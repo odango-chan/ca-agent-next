@@ -1572,6 +1572,21 @@ def run(payload):
                 "    pass\n",
                 SkillImportErrorCode.SCRIPT_REGISTRY_INVALID,
             ),
+            "decorator-named-expression-rebinds": (
+                "def run(payload):\n"
+                "    return payload\n\n"
+                "@(run := lambda function: function)\n"
+                "def other(payload):\n"
+                "    return payload\n",
+                SkillImportErrorCode.SCRIPT_CONTRACT_INVALID,
+            ),
+            "default-named-expression-rebinds": (
+                "def run(payload):\n"
+                "    return payload\n\n"
+                "def other(value=(run := None)):\n"
+                "    return value\n",
+                SkillImportErrorCode.SCRIPT_CONTRACT_INVALID,
+            ),
         }
         for label, (source, expected) in cases.items():
             with self.subTest(label=label):
