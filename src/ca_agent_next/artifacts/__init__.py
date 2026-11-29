@@ -21,6 +21,7 @@ AC-010-01～05。本模块不定义 Provider v2 的 catalog / invoke DTO；那�
 from __future__ import annotations
 
 import base64
+import hashlib
 import hmac
 import json
 import math
@@ -33,6 +34,7 @@ import tempfile
 import threading
 import time
 import uuid
+from collections import deque
 from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import Enum
@@ -56,6 +58,7 @@ ARTIFACT_CHANNEL_API_VERSION = "ca-host.artifact-store/v2"
 
 _REF_PATTERN = re.compile(r"^art_[A-Za-z0-9_-]{43}$")
 _MAX_ERROR_BODY = 4096
+_TOMBSTONE_KEY_MAX = 256
 
 
 class ArtifactErrorCode:
@@ -202,6 +205,9 @@ class _StagedEntry:
     path: Path
     created_at: float
     byte_length: int = 0
+    # 声明长度预留：POST 在读取 body 之前即原子占用聚合配额，abort/commit/
+    # expire 通过移除 entry 精确释放。
+    reserved_bytes: int = 0
     open: bool = True
 
 
@@ -215,6 +221,20 @@ class _InvocationState:
     release_reason: str | None = None
     completed_at: float | None = None
     created_at: float = 0.0
+
+
+def _tombstone_key(invocation_id: str) -> str:
+    """有界墓碑键：短 ID 加 ``raw:`` 前缀，超长 ID 只保留 sha256 摘要。
+
+    两段命名空间互斥，避免 caller 构造 ``sha256:<64hex>`` 形式的短 ID
+    与真实摘要键碰撞而被误拒。
+    """
+    if len(invocation_id) <= _TOMBSTONE_KEY_MAX:
+        return "raw:" + invocation_id
+    digest = hashlib.sha256(
+        invocation_id.encode("utf-8", "surrogatepass")
+    ).hexdigest()
+    return "sha256:" + digest
 
 
 def _new_ref() -> str:
@@ -242,6 +262,10 @@ class ArtifactStore:
         self._entries: dict[str, _Entry] = {}
         self._staged: dict[str, _StagedEntry] = {}
         self._invocations: dict[str, _InvocationState] = {}
+        # 有界 completed 墓碑：state 可被 expire() 回收，但终态 ID 在
+        # 最近 4096 个终态内不得重新登记；与 driver 的 _terminal_order 同规模。
+        self._completed_order: deque[str] = deque(maxlen=4096)
+        self._completed_set: set[str] = set()
         self._closed = False
         self._owner_root_created = False
         if root is None:
@@ -271,6 +295,13 @@ class ArtifactStore:
         invocation = _non_blank(invocation_id, "invocationId")
         with self._lock:
             self._require_open()
+            if _tombstone_key(invocation) in self._completed_set:
+                # 即使终态 state 已被 expire() 回收，也要先看有界墓碑，
+                # 避免在墓碑窗口内重新登记同一 ID。
+                raise ArtifactError(
+                    ArtifactErrorCode.ARTIFACT_REFERENCE_INVALID,
+                    "invocation is already completed",
+                )
             state = self._invocations.get(invocation)
             if state is None:
                 state = _InvocationState(
@@ -282,18 +313,41 @@ class ArtifactStore:
                     ArtifactErrorCode.ARTIFACT_NOT_FOUND,
                     "invocation artifacts were released",
                 )
+            if state.completed_at is not None:
+                # 终态 state 尚未被 expire() 回收（仍有输出或 TTL 未到）时，
+                # 同样拒绝重新登记。
+                raise ArtifactError(
+                    ArtifactErrorCode.ARTIFACT_REFERENCE_INVALID,
+                    "invocation is already completed",
+                )
             for slot, media_type in dict(output_slots or {}).items():
                 _non_blank(slot, "slot")
                 _non_blank(media_type, "mediaType")
                 state.output_slots[slot] = media_type
 
     def seal_invocation(self, invocation_id: str) -> None:
-        """标记 Invocation 已终结；空状态可由 expire() 回收。"""
+        """标记 Invocation 已终结、清除输入并写入有界 completed 墓碑。
+
+        空状态可由 ``expire()`` 回收，但终态 ID 在最近 4096 个终态的墓碑
+        窗口内仍禁止重新登记；墓碑淘汰后允许复用，此时旧输入已被清除、
+        旧输出已随 TTL 过期，不会读到旧材料。
+        """
         invocation = _non_blank(invocation_id, "invocationId")
         with self._lock:
             state = self._invocations.get(invocation)
-            if state is not None and state.completed_at is None:
-                state.completed_at = self._clock()
+            if state is not None:
+                if state.completed_at is None:
+                    state.completed_at = self._clock()
+                # 只有真实登记过的 Invocation 才进入墓碑；seal 未知 ID 不应
+                # 阻塞它未来的合法登记（生产路径不可达）。
+                self._remember_completed_locked(_tombstone_key(invocation))
+            for ref in [
+                ref
+                for ref, entry in self._entries.items()
+                if entry.binding.invocation_id == invocation
+                and entry.binding.direction is ArtifactDirection.INPUT
+            ]:
+                self._drop_entry_locked(ref)
 
     def check_output_capacity(self, invocation_id: str, byte_length: int) -> None:
         """POST 前按声明长度检查聚合配额，避免 Provider 误以为已接受。"""
@@ -321,13 +375,9 @@ class ArtifactStore:
                     ArtifactErrorCode.ARTIFACT_REFERENCE_INVALID,
                     "invocation is already completed",
                 )
-            staged_total = sum(
-                entry.byte_length
-                for entry in self._staged.values()
-                if entry.invocation_id == invocation
-            )
+            reserved_total = self._staged_usage_locked(invocation)
             if (
-                state.aggregate_bytes + staged_total + byte_length
+                state.aggregate_bytes + reserved_total + byte_length
                 > self._limits.max_aggregate_bytes
             ):
                 raise ArtifactError(
@@ -364,11 +414,33 @@ class ArtifactStore:
         invocation_id: str,
         slot: str,
         media_type: str,
+        *,
+        declared_bytes: int | None = None,
     ) -> StagedOutput:
-        """开始一次流式输出；``finish()`` 后仍需整体提交才可读。"""
+        """开始一次流式输出；``finish()`` 后仍需整体提交才可读。
+
+        ``declared_bytes`` 是调用方在读取/写入 body 前声明的长度。给定该值时
+        本方法在同一把 Store 锁内完成聚合容量预检并预留声明长度，避免两个
+        并发 POST 各自通过只读预检后共同越过 ``maxAggregateBytes``。
+        """
         invocation = _non_blank(invocation_id, "invocationId")
         slot_name = _non_blank(slot, "slot")
         media = _non_blank(media_type, "mediaType")
+        if declared_bytes is not None:
+            if (
+                not isinstance(declared_bytes, int)
+                or isinstance(declared_bytes, bool)
+                or declared_bytes < 0
+            ):
+                raise ArtifactError(
+                    ArtifactErrorCode.ARTIFACT_TRANSFER_FAILED,
+                    "artifact length is invalid",
+                )
+            if declared_bytes > self._limits.max_artifact_bytes:
+                raise ArtifactError(
+                    ArtifactErrorCode.ARTIFACT_QUOTA_EXCEEDED,
+                    "artifact exceeds maxArtifactBytes",
+                )
         with self._lock:
             self._require_open()
             state = self._invocations.get(invocation)
@@ -403,6 +475,17 @@ class ArtifactStore:
                     ArtifactErrorCode.ARTIFACT_QUOTA_EXCEEDED,
                     "invocation attachments exceed maxAttachments",
                 )
+            reserved = declared_bytes or 0
+            if (
+                state.aggregate_bytes
+                + self._staged_usage_locked(invocation)
+                + reserved
+                > self._limits.max_aggregate_bytes
+            ):
+                raise ArtifactError(
+                    ArtifactErrorCode.ARTIFACT_QUOTA_EXCEEDED,
+                    "invocation aggregate bytes exceed maxAggregateBytes",
+                )
             state.attachments += 1
             path = self._new_staging_path("upload")
             entry = _StagedEntry(
@@ -412,6 +495,7 @@ class ArtifactStore:
                 media_type=media,
                 path=path,
                 created_at=self._clock(),
+                reserved_bytes=reserved,
             )
             self._staged[entry.artifact_ref] = entry
         try:
@@ -681,6 +765,8 @@ class ArtifactStore:
                 state.released = True
                 state.aggregate_bytes = 0
                 state.attachments = 0
+            self._completed_order.clear()
+            self._completed_set.clear()
         shutil.rmtree(self._work, ignore_errors=True)
         if self._owner_root_created:
             shutil.rmtree(self._root, ignore_errors=True)
@@ -712,6 +798,11 @@ class ArtifactStore:
         payload = bytes(data)
         with self._lock:
             self._require_open()
+            if _tombstone_key(invocation) in self._completed_set:
+                raise ArtifactError(
+                    ArtifactErrorCode.ARTIFACT_REFERENCE_INVALID,
+                    "invocation is already completed",
+                )
             state = self._invocations.get(invocation)
             if state is None:
                 state = _InvocationState(
@@ -865,6 +956,29 @@ class ArtifactStore:
             for entry in self._staged.values()
         )
 
+    def _remember_completed_locked(self, tombstone_key: str) -> None:
+        """记录有界 completed 墓碑；超出上限淘汰最旧（此时允许复用）。"""
+        if not tombstone_key or tombstone_key in self._completed_set:
+            return
+        if len(self._completed_order) == self._completed_order.maxlen:
+            self._completed_set.discard(self._completed_order[0])
+        self._completed_order.append(tombstone_key)
+        self._completed_set.add(tombstone_key)
+
+    def _finish_staged(self, entry: _StagedEntry) -> None:
+        """finish 成功后释放未写入部分的声明预留，只按实际字节计数。"""
+        with self._lock:
+            entry.reserved_bytes = 0
+            entry.open = False
+
+    def _staged_usage_locked(self, invocation_id: str) -> int:
+        """该 Invocation 已预留但尚未提交的聚合字节（含声明长度）。"""
+        return sum(
+            max(entry.reserved_bytes, entry.byte_length)
+            for entry in self._staged.values()
+            if entry.invocation_id == invocation_id
+        )
+
     def _discard_staged(self, artifact_ref: str) -> bool:
         with self._lock:
             return self._discard_staged_locked(artifact_ref)
@@ -928,6 +1042,16 @@ class StagedOutput:
                 )
             payload = bytes(chunk)
             if (
+                self._entry.reserved_bytes
+                and self._entry.byte_length + len(payload)
+                > self._entry.reserved_bytes
+            ):
+                self._abort_locked()
+                raise ArtifactError(
+                    ArtifactErrorCode.ARTIFACT_TRANSFER_FAILED,
+                    "artifact exceeds the declared length",
+                )
+            if (
                 self._entry.byte_length + len(payload)
                 > self._store.limits.max_artifact_bytes
             ):
@@ -957,7 +1081,9 @@ class StagedOutput:
                 ) from None
             finally:
                 self._stream.close()
-            self._entry.open = False
+            # finish 后实际长度已确定：未写入的声明长度立即释放，已写入
+            # 字节仍通过 _staged_usage_locked 计入聚合配额，直到 commit。
+            self._store._finish_staged(self._entry)
             self._outcome = "finished"
             return self._entry.artifact_ref
 
@@ -1005,16 +1131,33 @@ class _ChannelHandler(BaseHTTPRequestHandler):
         channel: ArtifactChannelServer = self.server.artifact_channel  # type: ignore[attr-defined]
         timeout = channel.request_timeout_seconds
         self._request_deadline = time.monotonic() + timeout
+        self._deadline_expired = threading.Event()
         self.connection.settimeout(timeout)
         self._deadline_timer = threading.Timer(timeout, self._abort_request)
         self._deadline_timer.daemon = True
         self._deadline_timer.start()
 
     def _abort_request(self) -> None:
+        # 先置位再半关闭读方向：让 handler 在 finish/201 前看到明确的
+        # deadline 状态，同时保留写方向以返回 400 错误体。
+        self._deadline_expired.set()
         try:
-            self.connection.shutdown(socket.SHUT_RDWR)
+            self.connection.shutdown(socket.SHUT_RD)
         except OSError:
             pass
+
+    def _deadline_reached(self) -> bool:
+        return self._deadline_expired.is_set() or (
+            time.monotonic() >= self._request_deadline
+        )
+
+    def _abort_for_deadline(self, staged: StagedOutput) -> None:
+        staged.abort()
+        self._send_error(
+            400,
+            ArtifactErrorCode.ARTIFACT_TRANSFER_FAILED,
+            "artifact upload exceeded the request deadline",
+        )
 
     def finish(self) -> None:
         timer = getattr(self, "_deadline_timer", None)
@@ -1095,6 +1238,17 @@ class _ChannelHandler(BaseHTTPRequestHandler):
             self._send_error(404, ArtifactErrorCode.ARTIFACT_NOT_FOUND,
                              "artifact endpoint is unknown")
             return
+        # v2 契约明确不含 SHA-256/checksum/digest；携带此类 header 的 POST
+        # 必须 fail-closed，不能静默忽略后接受内容。
+        for key in self.headers.keys():
+            lowered = key.lower()
+            if "sha256" in lowered or "digest" in lowered or "checksum" in lowered:
+                self._send_error(
+                    400,
+                    ArtifactErrorCode.ARTIFACT_TRANSFER_FAILED,
+                    "artifact digest headers are not supported",
+                )
+                return
         invocation_id = self.headers.get("X-CA-Invocation")
         slot = self.headers.get("X-CA-Slot")
         media_type = self.headers.get("Content-Type")
@@ -1119,7 +1273,9 @@ class _ChannelHandler(BaseHTTPRequestHandler):
             return
         try:
             channel.store.check_output_capacity(invocation_id, length)
-            staged = channel.store.begin_output(invocation_id, slot, media_type)
+            staged = channel.store.begin_output(
+                invocation_id, slot, media_type, declared_bytes=length
+            )
         except ArtifactError as error:
             self._send_artifact_error(error)
             return
@@ -1140,7 +1296,15 @@ class _ChannelHandler(BaseHTTPRequestHandler):
                     return
                 staged.write(chunk)
                 remaining -= len(chunk)
+            if self._deadline_reached():
+                self._abort_for_deadline(staged)
+                return
             artifact_ref = staged.finish()
+            # finish 可能耗时（fsync/Store 锁）；在响应前再次确认 deadline，
+            # 命中则丢弃 staged，绝不发布 201。
+            if self._deadline_reached():
+                self._abort_for_deadline(staged)
+                return
         except ArtifactError as error:
             staged.abort()
             self._send_artifact_error(error)
@@ -1149,6 +1313,9 @@ class _ChannelHandler(BaseHTTPRequestHandler):
             staged.abort()
             self._send_error(400, ArtifactErrorCode.ARTIFACT_TRANSFER_FAILED,
                              "artifact upload failed")
+            return
+        if self._deadline_reached():
+            self._abort_for_deadline(staged)
             return
         body = json.dumps(
             {"artifactRef": artifact_ref}, separators=(",", ":")

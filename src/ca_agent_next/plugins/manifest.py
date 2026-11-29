@@ -34,6 +34,7 @@ __all__ = [
     "EventBinding",
     "ResponseBinding",
     "PluginManifest",
+    "check_offline_schema_refs",
     "load_manifest",
     "validate_instance",
 ]
@@ -500,6 +501,25 @@ def _load_schema(
         ) from None
     _check_local_refs(document, document, location)
     return path, document
+
+
+def check_offline_schema_refs(
+    document: Mapping[str, Any], *, location: str = "schema"
+) -> None:
+    """公开的离线引用闭包校验入口。
+
+    与 Manifest 加载共用 :func:`_check_local_refs` 的同一套语义，供 Provider
+    catalog 等其它需要完全离线求值的 Schema 复用；失败抛出
+    :class:`PluginError`（``MANIFEST_SCHEMA_INVALID``），调用方负责映射到
+    自己的稳定错误码，不得另建一套引用规则。
+    """
+    if not isinstance(document, Mapping):
+        raise PluginError(
+            PluginErrorCode.MANIFEST_SCHEMA_INVALID,
+            "schema document must be a JSON object",
+            details={"location": location},
+        )
+    _check_local_refs(document, document, location)
 
 
 def _check_local_refs(

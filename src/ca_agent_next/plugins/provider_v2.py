@@ -51,6 +51,7 @@ from .driver import (
     ToolInvocationHandle,
 )
 from .errors import PluginError, PluginErrorCode
+from .manifest import check_offline_schema_refs
 from .manager import (
     CancelledOutcome,
     DeliveryOutcome,
@@ -1064,6 +1065,27 @@ class StdioProviderV2Driver(ProviderV2ToolsExtensionDriver):
                 PluginErrorCode.PROVIDER_BINDING_CATALOG_INVALID,
                 "catalog responseSchema is not a valid JSON Schema",
             ) from None
+        except Exception:
+            raise PluginError(
+                PluginErrorCode.PROVIDER_BINDING_CATALOG_INVALID,
+                "catalog responseSchema could not be validated offline",
+            ) from None
+        # catalog 阶段必须完成离线引用闭包校验：远程/外部 ``$ref``、
+        # ``$dynamicRef`` 与不可解析 fragment 一律拒绝，否则求值阶段会抛出
+        # 非 ValidationError 的引用错误并逃出 finalize。
+        try:
+            check_offline_schema_refs(dict(schema), location="responseSchema")
+        except PluginError as error:
+            raise PluginError(
+                PluginErrorCode.PROVIDER_BINDING_CATALOG_INVALID,
+                "catalog responseSchema must be self-contained and offline-resolvable",
+                details={"reason": error.message, **dict(error.details)},
+            ) from None
+        except Exception:
+            raise PluginError(
+                PluginErrorCode.PROVIDER_BINDING_CATALOG_INVALID,
+                "catalog responseSchema references could not be validated offline",
+            ) from None
         return dict(schema)
 
     def _parse_slots(self, raw: object, direction: str) -> list[ArtifactSlotSpec]:
@@ -1210,146 +1232,183 @@ class StdioProviderV2Driver(ProviderV2ToolsExtensionDriver):
             active = self._active.get(invocation_id)
         callable_id = active.callable_id if active is not None else ""
         try:
+            outcome = self._resolve_outcome(active, invocation_id, request_id, future)
+        except Exception:  # noqa: BLE001 - 求值异常必须收敛为明确的 ToolOutcome
+            self._discard_staged(invocation_id)
+            self._release_invocation(invocation_id, "finalization failed")
+            outcome = ToolOutcome(
+                invocation_id=invocation_id,
+                callable_id=callable_id,
+                status=ToolStatus.ERROR,
+                error={
+                    "code": PluginErrorCode.REMOTE_RESPONSE_INVALID,
+                    "message": "provider invoke result could not be finalized",
+                },
+                message_id=request_id,
+            )
+        finally:
+            # 无论成功、错误还是异常，active/terminal/seal 都必须收敛；否则
+            # 会留下可复用的 active 或跳过 staged 清理。
+            with self._lock:
+                self._active.pop(invocation_id, None)
+                self._remember_terminal_locked(invocation_id)
+            self._seal(invocation_id)
+        return outcome
+
+    def _resolve_outcome(
+        self,
+        active: _ActiveInvocation | None,
+        invocation_id: str,
+        request_id: str,
+        future: Future[Any],
+    ) -> ToolOutcome:
+        callable_id = active.callable_id if active is not None else ""
+        try:
             result = future.result()
         except PluginError as error:
             if error.code == PluginErrorCode.CALL_CANCELLED:
                 self._release_invocation(invocation_id, "provider cancelled")
-                outcome = ToolOutcome(
+                return ToolOutcome(
                     invocation_id=invocation_id,
                     callable_id=callable_id,
                     status=ToolStatus.CANCELLED,
                     error={"code": error.code, "message": error.message},
                     message_id=request_id,
                 )
-            elif error.code == PluginErrorCode.PROCESS_EXITED:
+            if error.code == PluginErrorCode.PROCESS_EXITED:
                 self._release_invocation(invocation_id, "provider exited")
-                outcome = ToolOutcome(
+                return ToolOutcome(
                     invocation_id=invocation_id,
                     callable_id=callable_id,
                     status=ToolStatus.ABORTED,
                     error={"code": error.code, "message": error.message},
                     message_id=request_id,
                 )
-            else:
-                self._discard_staged(invocation_id)
-                outcome = ToolOutcome(
-                    invocation_id=invocation_id,
-                    callable_id=callable_id,
-                    status=ToolStatus.ERROR,
-                    error={"code": error.code, "message": error.message},
-                    message_id=request_id,
-                )
-        else:
-            if active is None:
-                outcome = ToolOutcome(
-                    invocation_id=invocation_id,
-                    callable_id=callable_id,
-                    status=ToolStatus.ERROR,
-                    error={
-                        "code": PluginErrorCode.REMOTE_RESPONSE_INVALID,
-                        "message": "invocation terminal state is unknown",
-                    },
-                    message_id=request_id,
-                )
-            elif not isinstance(result, Mapping):
-                self._discard_staged(invocation_id)
-                outcome = ToolOutcome(
-                    invocation_id=invocation_id,
-                    callable_id=callable_id,
-                    status=ToolStatus.ERROR,
-                    error={
-                        "code": PluginErrorCode.REMOTE_RESPONSE_INVALID,
-                        "message": "provider invoke result must be an object",
-                    },
-                    message_id=request_id,
-                )
-            else:
-                failure = self._finalize_outputs(active, result)
-                if failure is not None:
-                    outcome = ToolOutcome(
-                        invocation_id=invocation_id,
-                        callable_id=callable_id,
-                        status=ToolStatus.ERROR,
-                        error={"code": failure.code, "message": failure.message},
-                        message_id=request_id,
-                    )
-                else:
-                    outcome = ToolOutcome(
-                        invocation_id=invocation_id,
-                        callable_id=callable_id,
-                        status=ToolStatus.RESULT,
-                        result=dict(result),
-                        message_id=request_id,
-                    )
-        with self._lock:
-            self._active.pop(invocation_id, None)
-            self._remember_terminal_locked(invocation_id)
-        self._seal(invocation_id)
-        return outcome
+            self._discard_staged(invocation_id)
+            return ToolOutcome(
+                invocation_id=invocation_id,
+                callable_id=callable_id,
+                status=ToolStatus.ERROR,
+                error={"code": error.code, "message": error.message},
+                message_id=request_id,
+            )
+        if active is None:
+            return ToolOutcome(
+                invocation_id=invocation_id,
+                callable_id=callable_id,
+                status=ToolStatus.ERROR,
+                error={
+                    "code": PluginErrorCode.REMOTE_RESPONSE_INVALID,
+                    "message": "invocation terminal state is unknown",
+                },
+                message_id=request_id,
+            )
+        if not isinstance(result, Mapping):
+            self._discard_staged(invocation_id)
+            return ToolOutcome(
+                invocation_id=invocation_id,
+                callable_id=callable_id,
+                status=ToolStatus.ERROR,
+                error={
+                    "code": PluginErrorCode.REMOTE_RESPONSE_INVALID,
+                    "message": "provider invoke result must be an object",
+                },
+                message_id=request_id,
+            )
+        failure = self._finalize_outputs(active, result)
+        if failure is not None:
+            return ToolOutcome(
+                invocation_id=invocation_id,
+                callable_id=callable_id,
+                status=ToolStatus.ERROR,
+                error={"code": failure.code, "message": failure.message},
+                message_id=request_id,
+            )
+        return ToolOutcome(
+            invocation_id=invocation_id,
+            callable_id=callable_id,
+            status=ToolStatus.RESULT,
+            result=dict(result),
+            message_id=request_id,
+        )
 
     def _finalize_outputs(
         self, active: _ActiveInvocation, result: Mapping[str, Any]
     ) -> PluginError | None:
-        """整体校验 Schema、slot 与引用后原子发布输出。"""
+        """整体校验 Schema、slot 与引用后原子发布输出。
+
+        任何非 ``BaseException`` 异常（包括引用求值错误、``RecursionError``
+        与 ``TypeError``）都必须丢弃 staged 并收敛为
+        ``REMOTE_RESPONSE_INVALID``，不得逃出 Invocation 的终结清理路径。
+        """
+        try:
+            return self._finalize_outputs_checked(active, result)
+        except PluginError as error:
+            self._discard_staged(active.invocation_id)
+            return error
+        except ArtifactError as error:
+            self._discard_staged(active.invocation_id)
+            return PluginError(error.code, error.message)
+        except Exception:  # noqa: BLE001 - 求值/遍历异常一律 fail-closed
+            self._discard_staged(active.invocation_id)
+            return PluginError(
+                PluginErrorCode.REMOTE_RESPONSE_INVALID,
+                "provider invoke result could not be evaluated",
+            )
+
+    def _finalize_outputs_checked(
+        self, active: _ActiveInvocation, result: Mapping[str, Any]
+    ) -> PluginError | None:
         store = self._store
         if active.result_schema is not None:
             payload = result.get("response", result)
             try:
                 Draft202012Validator(dict(active.result_schema)).validate(payload)
             except (ValidationError, TypeError, ValueError):
-                if store is not None:
-                    store.abort_staged(active.invocation_id)
-                return PluginError(
+                raise PluginError(
                     PluginErrorCode.REMOTE_RESPONSE_INVALID,
                     "provider invoke result does not match responseSchema",
-                )
+                ) from None
         if store is None or not active.binding.output_slots:
             return None
-        try:
-            staged = store.staged_for(active.invocation_id)
-            by_slot: dict[str, list[Any]] = {}
-            for item in staged:
-                by_slot.setdefault(item.slot, []).append(item)
-            for spec in active.binding.output_slots:
-                items = by_slot.get(spec.slot, [])
-                if len(items) > 1:
-                    raise PluginError(
-                        PluginErrorCode.REMOTE_RESPONSE_INVALID,
-                        "provider published a duplicate output slot",
-                    )
-                if spec.required and len(items) != 1:
-                    raise PluginError(
-                        PluginErrorCode.REMOTE_RESPONSE_INVALID,
-                        "required output artifact is missing from the invoke result",
-                        details={"slot": spec.slot},
-                    )
-            declared = {spec.slot for spec in active.binding.output_slots}
-            if any(item.slot not in declared for item in staged):
+        staged = store.staged_for(active.invocation_id)
+        by_slot: dict[str, list[Any]] = {}
+        for item in staged:
+            by_slot.setdefault(item.slot, []).append(item)
+        for spec in active.binding.output_slots:
+            items = by_slot.get(spec.slot, [])
+            if len(items) > 1:
                 raise PluginError(
                     PluginErrorCode.REMOTE_RESPONSE_INVALID,
-                    "provider published an undeclared output slot",
+                    "provider published a duplicate output slot",
                 )
-            referenced: set[str] = set()
-            _collect_result_refs(result, referenced)
-            staged_refs = {item.artifact_ref for item in staged}
-            if referenced - staged_refs:
+            if spec.required and len(items) != 1:
                 raise PluginError(
                     PluginErrorCode.REMOTE_RESPONSE_INVALID,
-                    "provider result references an artifact that was not staged",
+                    "required output artifact is missing from the invoke result",
+                    details={"slot": spec.slot},
                 )
-            if staged_refs - referenced:
-                raise PluginError(
-                    PluginErrorCode.REMOTE_RESPONSE_INVALID,
-                    "staged output is not referenced by the invoke result",
-                )
-            if staged:
-                store.commit_outputs(active.invocation_id)
-        except PluginError as error:
-            store.abort_staged(active.invocation_id)
-            return error
-        except ArtifactError as error:
-            store.abort_staged(active.invocation_id)
-            return PluginError(error.code, error.message)
+        declared = {spec.slot for spec in active.binding.output_slots}
+        if any(item.slot not in declared for item in staged):
+            raise PluginError(
+                PluginErrorCode.REMOTE_RESPONSE_INVALID,
+                "provider published an undeclared output slot",
+            )
+        referenced: set[str] = set()
+        _collect_result_refs(result, referenced)
+        staged_refs = {item.artifact_ref for item in staged}
+        if referenced - staged_refs:
+            raise PluginError(
+                PluginErrorCode.REMOTE_RESPONSE_INVALID,
+                "provider result references an artifact that was not staged",
+            )
+        if staged_refs - referenced:
+            raise PluginError(
+                PluginErrorCode.REMOTE_RESPONSE_INVALID,
+                "staged output is not referenced by the invoke result",
+            )
+        if staged:
+            store.commit_outputs(active.invocation_id)
         return None
 
     def _seal(self, invocation_id: str) -> None:

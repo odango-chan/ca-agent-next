@@ -270,10 +270,17 @@ def _handle_invoke(request_id: str, params: dict[str, Any]) -> None:
         if mode == "no_result_ref":
             result_ref = None
         http_status = "invalid" if mode == "schema_invalid_result" else 200
-        _respond(
-            request_id,
-            True,
-            result={
+        if mode == "deep_nested_result":
+            # 深度跟随运行时 recursionlimit（上限 5000），artifactRef 置于
+            # 最深层，使 Host 的结果遍历 (_collect_result_refs) 触发
+            # RecursionError；避免宿主提高上限后翻转为正常 RESULT。
+            nested_depth = min(5000, sys.getrecursionlimit() + 50)
+            deep_result: Any = {"artifactRef": result_ref}
+            for _ in range(nested_depth):
+                deep_result = {"nested": deep_result}
+            result: Any = deep_result
+        else:
+            result = {
                 "backendOperationId": backend_id,
                 "httpStatus": http_status,
                 "received": received,
@@ -281,8 +288,8 @@ def _handle_invoke(request_id: str, params: dict[str, Any]) -> None:
                 "artifactRef": result_ref,
                 "outputPostStatus": output_status,
                 "channelConfigured": channel is not None,
-            },
-        )
+            }
+        _respond(request_id, True, result=result)
         _trace(
             "invoke_result",
             requestId=request_id,
