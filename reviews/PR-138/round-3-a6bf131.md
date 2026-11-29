@@ -137,7 +137,7 @@ Python 为 `/Users/xiaotuanzi/ConnectionAgent/ca-agent-next/.venv/bin/python`，
 
 ## 6. 回归、过严性与 Importer 行为
 
-- **正例仍激活：** minimal（SKILL.md-only）与 full（license/compatibility/metadata/allowed-tools/scripts/schemas/resources）同时激活，generation=1，`skill_ids() == ('full-skill','minimal-skill')`，全部字段与 snapshot 字节逐项一致；第二个 full 包单独激活 generation=1。
+- **正例仍激活：** minimal（SKILL.md-only）与 full（license/compatibility/metadata/allowed-tools/scripts/schemas/resources）同时激活，generation=1，`skill_ids() == ('full-skill','minimal-skill')`，全部字段与 snapshot 字节逐项一致；第二个 full 包单独激活 generation=1。另以真实 predicate 包（`purpose='predicate'`、`output_schema=None`、含 evidence projection 的 inputSchema）验证：正常激活 generation=1，`purpose` 与 `None` 原样驻留。
 - **失败不改变状态：** 在已有 generation=1 的 Catalog 上注入 `file='scripts/evil.py'` 的 candidate，抛 `CatalogError` 后 generation 仍为 1，驻留 candidate 的完整签名不变；首轮失败时 generation 保持 0、可见集合为空。
 - **源对象隔离：** 激活后 `object.__setattr__` 篡改源 candidate 的 `description`/`scripts[0].file`，驻留内容不变。
 - **不过严：** 真实 Importer 产出的 candidate 全部为内建类型（实测：`scripts`/`resources`/`exposed_system_capabilities`/`metadata`/`allowed_tools` 为 `tuple`，所有 ScriptEntry 字段为 `str`，metadata pair 为 `tuple[str, str]`，`byte_length` 为 `int`，`has_assurance` 为 `bool`），因此精确类型检查不会拒绝合法包。精确类型是 Catalog 直注路径的既有契约（只接受 Importer 验证过的 candidate），不属于对公开 API 的意外收紧。
