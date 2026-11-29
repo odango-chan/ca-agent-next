@@ -37,7 +37,7 @@
 | `python -m compileall -q src tests` | exit 0 |
 | `git diff --check b485116..HEAD` | exit 0（无空白错误） |
 | `gh pr view 143 --json headRefOid,statusCheckRollup` | head 匹配；CI 最终 **6 success + 1 skipped**（Bootstrap Policy Check skipped），Ubuntu 3.12 与 Windows 3.14.6 module tests 均 pass |
-| 独立探针 | FUP-05 主矩阵通过但发现 2 条绕过（R1-01）；FUP-06 行为/注解/文档全部符合（R1-03 仅诊断措辞） |
+| 独立探针 | FUP-05 主矩阵通过但发现 3 种绕过变体（2 种异常逃逸 + 1 种成功驻留非精确键，R1-01）；FUP-06 行为/注解/文档全部符合（R1-03 仅诊断措辞） |
 
 ## FUP-05 独立探针
 
@@ -57,6 +57,7 @@
 | 10 | **绕过**：`MappingProxyType` 包 dict 子类，其 `__iter__` 隐藏 hostile 键 | 仅 `CatalogError` | 校验视图 `['SKILL.md']`、`items()` 视图含 hostile 键；`PackageSnapshot.__contains__` 触发 `__eq__`，**`RuntimeError: hidden-key-eq` 逃逸**；generation 不变 | **FAIL（R1-01）** |
 | 11 | **绕过**：`MappingProxyType` 包 dict 子类，`items()` 谎报 hostile 键 | 仅 `CatalogError` | 同上，`RuntimeError: boom-bypass-eq` 逃逸；comparisons=3 | **FAIL（R1-01，同一根因）** |
 | 12 | `items()` 抛自造 `CatalogError("SPOOFED_CODE", details={...})` | 稳定错误码 | 原样传出 `code='SPOOFED_CODE'`、攻击者 details | R1-02 |
+| 13 | **绕过（成功变体）**：`MappingProxyType` 包 dict 子类，`__iter__` 隐藏“容忍比较”的 hostile 键 | 拒绝，或驻留键仍为精确 str | 激活**成功**（generation+1）；驻留 `snapshot.paths` 类型为 `['str', 'TolerantKey']`，`all(type(p) is str ...)` = **False** | **FAIL（R1-01，同一根因）** |
 
 ### R1-01 根因链
 
@@ -77,7 +78,16 @@ comparisons: 3
 state unchanged: True
 ```
 
-影响：`SkillCatalog.activate` 对同进程恶意 candidate 仍可抛非 `CatalogError`；不改变 generation/可见集（失败前未驻留），但 FUP-05 明确要求的错误类型契约未达成；若 hostile 键以额外文件形式通过后续校验，还可能进入驻留 snapshot。
+成功变体证据（节选）：
+
+```text
+validation view: ['SKILL.md', 'references/guide.md']
+items view: [('SKILL.md', 68), ('references/guide.md', 8)]
+[BYPASS] resident hidden-key activation SUCCEEDED gen=2
+         path_types=['str', 'TolerantKey'] exact_key_invariant=False
+```
+
+影响有两层：(a) `SkillCatalog.activate` 对同进程恶意 candidate 仍可抛非 `CatalogError`（#10/#11），FUP-05 的“唯一错误类型”契约未达成；(b) 即使不触发异常，hostile 键也可随成功激活进入驻留 snapshot（#13），`_validate_snapshot_storage` 宣称的“只含精确 `str` 键”不变量对驻留内容为假。无 generation 部分写入，失败路径仍 fail-closed，故不构成 P0；但这是 PR 唯一 FUP-05 目标的直接失效。
 
 ## FUP-06 独立探针
 
@@ -138,7 +148,7 @@ FUP-06 结论：**CLOSED**。行为、注解、docstring 与 JSON object 语义�
 
 | ID | 状态 | 依据 |
 |---|---|---|
-| FUP-05 | **NOT CLOSED** | 主矩阵 9 项通过、2 项失败（#10/#11，同一根因的绕过，`RuntimeError` 仍逃逸，R1-01）；#12 为 R1-02 探针 |
+| FUP-05 | **NOT CLOSED** | 主矩阵 9 项通过、3 项失败（#10/#11 逃逸 `RuntimeError`，#13 驻留非精确键，均同一根因 R1-01）；#12 为 R1-02 探针 |
 | FUP-06 | **CLOSED** | Event/continuation 顶层与嵌套仅接受精确 JSON 内建类型；4 类 Mapping 均按文档码拒绝；注解/docstring 精确 dict；bool/int 区分正确；仅余 R1-03 措辞问题 |
 
 ## Verdict
