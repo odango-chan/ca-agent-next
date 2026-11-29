@@ -155,3 +155,15 @@ Gate stderr 出现 `TRUSTED_SHA_FAIL_CLOSED: ValueError: MERGE_GROUP_NOT_QUALIFI
 - 边界：AC-006-05 BLOCKED；整项 SR-006 仍 DRAFT；不声称系统 EX、Runtime 主循环或真实 Assurance/CEL 互操作。
 
 > 若项目将 `EventEnvelope`/Provider 构造视为**不可信跨信任域边界**（例如允许第三方 Plugin 直接构造），则 R1-01/R1-02 应升级为 P1，需在合并前改为精确类型并收敛异常；按当前仓库对 PR #138 的定级，本轮保持 P2。
+## 发表记录（PR 评论）
+
+- **类型：** 新建 top-level comment（未编辑/删除既有评论，未修改 PR body）
+- **databaseId：** `7254635219`
+- **URL：** https://github.com/odango-chan/ca-agent-next/pull/139#issuecomment-7254635219
+- **GraphQL 回读：** 通过 `repository.pullRequest(number:139).comments(last:10)` 按隐藏标记
+  `<!-- review:PR-139:round-1:5a45a68 -->` 回读 author=`odango-chan`、bodyLength=3217，
+  databaseId 与 REST 返回的 issue comment id 一致。
+- **产物提交：** `1f354ea7c84b4d104dc62d090883ab269b9906f6`（本轮首次 push）；本发表记录为
+  该提交之后的追加提交。
+- **分支：** `review/pr139-r1`（`origin` 同名分支）；仅含 `reviews/PR-139/round-1-5a45a68.md`，
+  未修改产品代码/测试，未合并、未标记 ready。
