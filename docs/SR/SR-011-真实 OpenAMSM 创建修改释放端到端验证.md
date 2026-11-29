@@ -1,15 +1,15 @@
 # SR-011：真实 OpenAMSM 创建修改释放端到端验证
 
 > 文档类型：软件需求（SR）  
-> SR 版本：0.3.7\
-> 状态：整项 DRAFT；限定设计已认可，等待直接依赖。AC-011-06 静态架构断言。  
-> 下一步：已获限定设计认可。组合实现具备后检查 Core 零业务分支；01～05 等同批 Bundle、Compiler Verify、Provider/Owner Package 和隔离对端。  
+> SR 版本：0.3.8\
+> 状态：整项 DRAFT；AC-011-05 **Host 模块前置 PASS**（PR #150 MERGED）；系统组合与 AC-011-01～04/06 仍 BLOCKED/NOT_RUN。  
+> 下一步：真实隔离环境、同批 1.6.0 Bundle/Provider/Owner Package 与 Host response-obligation 生产接线；系统 E2E 未运行。  
 > 阶段依据：[独立评审 #75](https://github.com/odango-chan/ca-agent-next/issues/75#issuecomment-7210271472)，评审 Head `ee73ad48f9cf4132561f7a72065086ef00bb3606`；本轮登记与实施入口见 [SR 总索引 §2.4](../治理/SR%20总索引.md)。
 > 创建日期：2026-11-25  
-> 修订日期：2026-11-28\
+> 修订日期：2026-11-29\
 > 所属阶段：Phase H  
 > 上游需求：[IR-005](../IR/IR%20总登记册.md#ir-005)  
-> 设计依据：[业务接入与OpenAMSM集成设计说明书](../设计说明书/F06-业务接入与集成/业务接入与OpenAMSM集成设计说明书.md) v0.3.10 §4.1、§5～10；[Context与Artifact管理设计说明书](../设计说明书/F05-Context与Artifact管理/Context与Artifact管理设计说明书.md) v0.4.15 §2～12；[演示验收基线](../验收与实施/演示验收基线.md) v0.3.29 §2～10\
+> 设计依据：[业务接入与OpenAMSM集成设计说明书](../设计说明书/F06-业务接入与集成/业务接入与OpenAMSM集成设计说明书.md) v0.3.18 §4.1、§4.2、§5～10；[Context与Artifact管理设计说明书](../设计说明书/F05-Context与Artifact管理/Context与Artifact管理设计说明书.md) v0.4.19 §2～12；[演示验收基线](../验收与实施/演示验收基线.md) v0.3.29 §2～10\
 > Acceptance：EX-20、OM-09、OM-11、OM-12（见[演示验收基线](../验收与实施/演示验收基线.md)）  
 > 全局评审范围：继承根目录 Agent.md 的 review_scope  
 > 本文局部非目标：见第 3 节
@@ -84,13 +84,13 @@
 | 项目 | 当前值 |
 |---|---|
 | 实施仓库 | ca-agent-next（组合验收）。env-5gc-sim 为输入对端，读取已提供的请求/重放 fixture；需要修改对端时另按该仓 SR 登记 |
-| GitHub Issue | [#118](https://github.com/odango-chan/ca-agent-next/issues/118) 仅追踪 AC-011-05 / P2-05 的 Host 三元身份系统负例待办；整项实施未启动，其余实施 Issue 未创建 |
-| 实施 PR | 未创建 |
-| Commit | 无 |
-| 实施状态 | NOT_STARTED |
-| 验收证据 | NOT_RUN |
+| GitHub Issue | [#149](https://github.com/odango-chan/ca-agent-next/issues/149)（AC-011-05 Host 模块前置）；[#118](https://github.com/odango-chan/ca-agent-next/issues/118)（系统负例追踪） |
+| 实施 PR | [#150](https://github.com/odango-chan/ca-agent-next/pull/150) MERGED（受审 Head `0c85ddf`、merge `4578073`） |
+| Commit | `fa7ac81`/`027d36f`（Host 模块 + 测试），`aaf6ca9`/`0c85ddf`（P1 整改） |
+| 实施状态 | AC-011-05 Host 模块前置 IMPLEMENTED；系统 E2E 与 01～04/06 仍 BLOCKED/NOT_RUN |
+| 验收证据 | test_host_obligation 41/41；host+artifact 156/156；gate 677/677；Round 1 NEEDS_REVISION（1 P1/10 P2）→ Round 2 APPROVE_FOR_READY（0 P0/0 P1/6 P2）[#7258062180](https://github.com/odango-chan/ca-agent-next/pull/150#issuecomment-7258062180) |
 
-ca-agent-next PR #1 是设计基线 PR，不是本 SR 的实现 PR，不得在此标记实施完成。
+ca-agent-next PR #1 是设计基线 PR，不是本 SR 的实现 PR。PR #150 只完成 AC-011-05 的 Host 模块前置；真实 OpenAMSM、Provider/Owner Package 与系统组合 E2E 仍未运行，整项不升级 VERIFIED。
 
 ## 7. 变更与替代关系
 
@@ -129,3 +129,4 @@ ca-agent-next PR #1 是设计基线 PR，不是本 SR 的实现 PR，不得在�
 | 2026-11-28 | 0.3.6 | GPT-6（ChatGPT） | 文档头、设计依据、修订记录 | 同步 F06 v0.3.10（外部 Plugin 候选已存在但未合并）与 F05 v0.4.15（旧 v1 hash 仅历史）；保持 AC-011-05 Host 三元负例 BLOCKED/NOT_RUN | 防止真实 E2E 验收依赖旧模块状态与错误 hash 要求，模块 CI 不能代替系统 E2E | Issue #50/#75/#116；PR #115 |
 
 | 2026-11-28 | 0.3.7 | Codex / GPT-6 | §6 | 登记 #118 仅追踪 AC-011-05/P2-05 待办，保持整项实施未启动、其余实施 Issue 未创建 | 使专项待办与整项实施状态分开追踪 | Issue #118；Issue #50；PR #115 |
+| 2026-11-29 | 0.3.8 | DeepSeek Harness（lead） | 文档头、§4、§6、修订记录 | 回填 PR #150 Host 模块前置与两轮评审；保持系统 E2E/01～04/06 BLOCKED | 完成模块合入后回填，不把模块 PASS 提升整项 | Issue #149；PR #150；merge 4578073 |

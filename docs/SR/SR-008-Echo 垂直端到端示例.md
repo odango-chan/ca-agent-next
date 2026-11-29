@@ -1,12 +1,12 @@
 # SR-008：Echo 垂直端到端示例
 
 > 文档类型：软件需求（SR）  
-> SR 版本：0.2.4\
-> 状态：整项 DRAFT；限定设计已认可，等待直接依赖。AC-008-01/04（SKILL.md-only）。  
-> 下一步：已获限定设计认可。接入 A 批真实 Importer、Catalog、Resolver 后验证 Fake Model、文本 Delivery、重放与越权拒绝；02/03/05 等 Echo Interface、Bundle 和组合环境。  
+> SR 版本：0.2.5\
+> 状态：整项 DRAFT；AC-008-01/04 **模块 PASS**（PR #147 MERGED）；AC-008-02/03/05 与 EX-17 BLOCKED/NOT_RUN。  
+> 下一步：正式 1.6.0 Echo Assurance Bundle、Compiler Verify 与独立进程 Host+Go Plugin 组合；AC-008-02/03/05 未运行。  
 > 阶段依据：[独立评审 #72](https://github.com/odango-chan/ca-agent-next/issues/72#issuecomment-7210341882)，评审 Head `ee73ad48f9cf4132561f7a72065086ef00bb3606`；本轮登记与实施入口见 [SR 总索引 §2.4](../治理/SR%20总索引.md)。
 > 创建日期：2026-11-25  
-> 修订日期：2026-11-27\
+> 修订日期：2026-11-29\
 > 所属阶段：Phase F  
 > 上游需求：[IR-004](../IR/IR%20总登记册.md#ir-004)  
 > 设计依据：[演示验收基线](../验收与实施/演示验收基线.md) v0.3.24 §1～6；[实施路线与阶段门槛](../验收与实施/实施路线与阶段门槛.md) v0.2.16 §6\
@@ -105,13 +105,13 @@ scenarios/model.json 是 SR-008 将交付的本地脚本夹具，按场景给出
 | 项目 | 当前值 |
 |---|---|
 | 实施仓库 | ca-agent-next |
-| GitHub Issue | 未创建 |
-| 实施 PR | 未创建 |
-| Commit | 无 |
-| 实施状态 | NOT_STARTED |
-| 验收证据 | NOT_RUN |
+| GitHub Issue | [#145](https://github.com/odango-chan/ca-agent-next/issues/145) |
+| 实施 PR | [#147](https://github.com/odango-chan/ca-agent-next/pull/147) MERGED（受审 Head `0ae32ec`、merge `5863eb9`） |
+| Commit | `2c98ef2`/`2448e05`/`f039546`（模块 + 测试），`0ae32ec`（main sync） |
+| 实施状态 | 模块 IMPLEMENTED（AC-008-01/04，顺序/单 channel 范围）；整项仍 DRAFT |
+| 验收证据 | test_echo 16/16；catalog 52/52；resolver 53/53；importer 124/124；gate 636/636 两次；Round 1/2 独立评审 APPROVE_FOR_READY（0 P0/0 P1），6 项非阻断 P2）[#7256475371](https://github.com/odango-chan/ca-agent-next/pull/147#issuecomment-7256475371)、[#7256579792](https://github.com/odango-chan/ca-agent-next/pull/147#issuecomment-7256579792) |
 
-ca-agent-next PR #1 是设计基线 PR，不是本 SR 的实现 PR，不得在此标记实施完成。
+ca-agent-next PR #1 是设计基线 PR，不是本 SR 的实现 PR。PR #147 只完成 SKILL.md-only 模块切片；AC-008-02/03/05、正式 Bundle/Compiler Verify 与独立进程 EX-17 仍未运行，整项不升级 VERIFIED。
 
 ## 7. 变更与替代关系
 
@@ -147,3 +147,4 @@ ca-agent-next PR #1 是设计基线 PR，不是本 SR 的实现 PR，不得在�
 | 2026-11-27 | 0.2.2 | GPT-6（ChatGPT） | 第三轮设计自评/历史修订表 | guide/deterministic/guided 三种独立进程场景、READ 与越权零分发可按文档复核；同批正式 Echo 发布物尚缺；将第二轮结论保留为历史、登记第三轮独立复评候选并按版本整理记录 | 设计范围可供外部评审而不提前授权代码实施或夸大 AC 状态 | Issue #12；PR #46；SR-008 |
 | 2026-11-27 | 0.2.3 | GPT-6（ChatGPT） | 文档头、设计依据、修订记录 | 将实施路线版本更新至 v0.2.16，删除重复的 0.1.1 历史修订行 | 处理独立模型 Review #6082541121 的 R3-SR008-01/02，保持修订账本唯一且引用当前权威版本 | Issue #12；PR #46；Review #6082541121 |
 | 2026-11-27 | 0.2.4 | Codex / GPT-6 | 文档头 | 登记限定设计已认可，等待直接依赖及 AC 范围 | 按单项独立评审推进 | Issue #12、#72；PR #46 |
+| 2026-11-29 | 0.2.5 | DeepSeek Harness（lead） | 文档头、§6、修订记录 | 回填 PR #147 合并、AC-008-01/04 模块证据与非阻断 P2；保持 02/03/05/EX-17 BLOCKED | 完成模块合入后回填，不把模块 PASS 提升整项 | Issue #145；PR #147；merge 5863eb9 |
