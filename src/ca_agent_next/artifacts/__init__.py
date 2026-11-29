@@ -224,9 +224,13 @@ class _InvocationState:
 
 
 def _tombstone_key(invocation_id: str) -> str:
-    """有界墓碑键：超长 caller-supplied ID 只保留 sha256 摘要。"""
+    """有界墓碑键：短 ID 加 ``raw:`` 前缀，超长 ID 只保留 sha256 摘要。
+
+    两段命名空间互斥，避免 caller 构造 ``sha256:<64hex>`` 形式的短 ID
+    与真实摘要键碰撞而被误拒。
+    """
     if len(invocation_id) <= _TOMBSTONE_KEY_MAX:
-        return invocation_id
+        return "raw:" + invocation_id
     digest = hashlib.sha256(
         invocation_id.encode("utf-8", "surrogatepass")
     ).hexdigest()
@@ -952,14 +956,14 @@ class ArtifactStore:
             for entry in self._staged.values()
         )
 
-    def _remember_completed_locked(self, invocation_id: str) -> None:
+    def _remember_completed_locked(self, tombstone_key: str) -> None:
         """记录有界 completed 墓碑；超出上限淘汰最旧（此时允许复用）。"""
-        if not invocation_id or invocation_id in self._completed_set:
+        if not tombstone_key or tombstone_key in self._completed_set:
             return
         if len(self._completed_order) == self._completed_order.maxlen:
             self._completed_set.discard(self._completed_order[0])
-        self._completed_order.append(invocation_id)
-        self._completed_set.add(invocation_id)
+        self._completed_order.append(tombstone_key)
+        self._completed_set.add(tombstone_key)
 
     def _finish_staged(self, entry: _StagedEntry) -> None:
         """finish 成功后释放未写入部分的声明预留，只按实际字节计数。"""
@@ -1127,18 +1131,33 @@ class _ChannelHandler(BaseHTTPRequestHandler):
         channel: ArtifactChannelServer = self.server.artifact_channel  # type: ignore[attr-defined]
         timeout = channel.request_timeout_seconds
         self._request_deadline = time.monotonic() + timeout
+        self._deadline_expired = threading.Event()
         self.connection.settimeout(timeout)
         self._deadline_timer = threading.Timer(timeout, self._abort_request)
         self._deadline_timer.daemon = True
         self._deadline_timer.start()
 
     def _abort_request(self) -> None:
-        # 只关闭读方向：让阻塞中的 rfile.read 立即返回 EOF，handler 仍可在
-        # 写方向返回明确的 400，而不是与 SHUT_RDWR 竞争成静默断连。
+        # 先置位再半关闭读方向：让 handler 在 finish/201 前看到明确的
+        # deadline 状态，同时保留写方向以返回 400 错误体。
+        self._deadline_expired.set()
         try:
             self.connection.shutdown(socket.SHUT_RD)
         except OSError:
             pass
+
+    def _deadline_reached(self) -> bool:
+        return self._deadline_expired.is_set() or (
+            time.monotonic() >= self._request_deadline
+        )
+
+    def _abort_for_deadline(self, staged: StagedOutput) -> None:
+        staged.abort()
+        self._send_error(
+            400,
+            ArtifactErrorCode.ARTIFACT_TRANSFER_FAILED,
+            "artifact upload exceeded the request deadline",
+        )
 
     def finish(self) -> None:
         timer = getattr(self, "_deadline_timer", None)
@@ -1277,7 +1296,15 @@ class _ChannelHandler(BaseHTTPRequestHandler):
                     return
                 staged.write(chunk)
                 remaining -= len(chunk)
+            if self._deadline_reached():
+                self._abort_for_deadline(staged)
+                return
             artifact_ref = staged.finish()
+            # finish 可能耗时（fsync/Store 锁）；在响应前再次确认 deadline，
+            # 命中则丢弃 staged，绝不发布 201。
+            if self._deadline_reached():
+                self._abort_for_deadline(staged)
+                return
         except ArtifactError as error:
             staged.abort()
             self._send_artifact_error(error)
@@ -1286,6 +1313,9 @@ class _ChannelHandler(BaseHTTPRequestHandler):
             staged.abort()
             self._send_error(400, ArtifactErrorCode.ARTIFACT_TRANSFER_FAILED,
                              "artifact upload failed")
+            return
+        if self._deadline_reached():
+            self._abort_for_deadline(staged)
             return
         body = json.dumps(
             {"artifactRef": artifact_ref}, separators=(",", ":")

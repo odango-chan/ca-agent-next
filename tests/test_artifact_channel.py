@@ -27,6 +27,7 @@ from unittest import mock
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
+from ca_agent_next import artifacts as artifacts_module
 from ca_agent_next.artifacts import (
     ARTIFACT_CHANNEL_API_VERSION,
     ArtifactChannelServer,
@@ -585,6 +586,7 @@ class ArtifactStoreTests(_StoreTestCase):
         # 墓碑只保存有界键：短键原样、超长键为 sha256: + 64 hex。
         keys = list(store._completed_set)
         self.assertEqual(len(keys), 1)
+        self.assertTrue(keys[0].startswith("sha256:"))
         self.assertLessEqual(len(keys[0]), 7 + 64)
         self.assertNotIn(long_id, store._completed_set)
         with self.assertRaises(ArtifactError) as context:
@@ -601,6 +603,37 @@ class ArtifactStoreTests(_StoreTestCase):
         self.assertEqual(store.inputs_for(long_id), ())
         self.assertIsNone(store.binding(old_input.artifact_ref))
         self.assertEqual(store.outputs_for(long_id), ())
+
+    def test_tombstone_key_namespace_prevents_sha256_collision(self) -> None:
+        clock = [1000.0]
+        store = ArtifactStore(
+            self._tmp,
+            limits=ArtifactLimits(ttl_seconds=5),
+            clock=lambda: clock[0],
+        )
+        self.addCleanup(store.close)
+        lookalike = "sha256:" + "a" * 64
+        store.create_invocation(lookalike, output_slots={"decoded": JSON_MEDIA})
+        store.seal_invocation(lookalike)
+        clock[0] += 6
+        store.expire()
+        self.assertIn("raw:" + lookalike, store._completed_set)
+        self.assertNotIn(lookalike, store._completed_set)
+        with self.assertRaises(ArtifactError) as context:
+            store.create_invocation(lookalike)
+        self.assertEqual(
+            context.exception.code, ArtifactErrorCode.ARTIFACT_REFERENCE_INVALID
+        )
+        with self.assertRaises(ArtifactError) as context:
+            store.publish_input(lookalike, "n1Message", NAS_MEDIA, b"x")
+        self.assertEqual(
+            context.exception.code, ArtifactErrorCode.ARTIFACT_REFERENCE_INVALID
+        )
+        with self.assertRaises(ArtifactError) as context:
+            store.publish_output(lookalike, "decoded", JSON_MEDIA, b"x")
+        self.assertEqual(
+            context.exception.code, ArtifactErrorCode.ARTIFACT_REFERENCE_INVALID
+        )
 
     def test_seal_unknown_invocation_does_not_block_future_create(self) -> None:
         store = self._store()
@@ -1089,7 +1122,8 @@ class ArtifactChannelTests(_StoreTestCase):
             time.sleep(0.5)
             data = _read_http_response(connection)
         elapsed = time.monotonic() - started
-        self.assertLess(elapsed, 2.0)
+        # 正常 deadline 响应远小于 1s；_read_http_response 的 2s 上限仅防挂起。
+        self.assertLess(elapsed, 1.0)
         head, separator, body = data.partition(b"\r\n\r\n")
         self.assertTrue(
             separator, f"incomplete HTTP response: {data[:200]!r}"
@@ -1104,6 +1138,48 @@ class ArtifactChannelTests(_StoreTestCase):
         self.assertIn(b"ARTIFACT_", body)
         self.assertEqual(store.outputs_for("inv-slow"), ())
         self.assertEqual(store.staged_for("inv-slow"), ())
+
+    def test_post_finish_deadline_discards_staged_without_201(self) -> None:
+        store = ArtifactStore(
+            self._tmp,
+            limits=ArtifactLimits(
+                max_artifact_bytes=8,
+                max_aggregate_bytes=64,
+                max_attachments=4,
+                request_timeout_ms=200,
+            ),
+        )
+        self.addCleanup(store.close)
+        channel = ArtifactChannelServer(store).start()
+        self.addCleanup(channel.stop)
+        store.create_invocation("inv-finish", output_slots={"decoded": JSON_MEDIA})
+        contract = channel.contract()
+        headers = {
+            "Authorization": f"Bearer {contract['processToken']}",
+            "X-CA-Invocation": "inv-finish",
+            "X-CA-Slot": "decoded",
+            "Content-Type": JSON_MEDIA,
+        }
+        original_finish = artifacts_module.StagedOutput.finish
+
+        def delayed_finish(staged_output):
+            time.sleep(0.55)
+            return original_finish(staged_output)
+
+        with mock.patch.object(
+            artifacts_module.StagedOutput, "finish", delayed_finish
+        ):
+            status, _, body = _http(
+                f"{contract['baseUrl']}/v2/artifacts",
+                method="POST",
+                headers=headers,
+                body=b"12345678",
+            )
+        # finish 超过 deadline 后必须丢弃 staged 并返回 400，绝不能 201。
+        self.assertEqual(status, 400)
+        self.assertIn(b"ARTIFACT_", body)
+        self.assertEqual(store.staged_for("inv-finish"), ())
+        self.assertEqual(store.outputs_for("inv-finish"), ())
 
     def test_channel_max_attachments_is_enforced(self) -> None:
         store = ArtifactStore(
