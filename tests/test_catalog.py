@@ -1150,6 +1150,62 @@ class DirectCandidateInjectionTests(unittest.TestCase):
         self.assertEqual(_HostileMapping.iterations, 0)
         self._assert_unchanged()
 
+    def test_snapshot_copy_cannot_hide_non_string_keys(self) -> None:
+        class _LyingKey(str):
+            comparisons = 0
+
+            def __eq__(self, other: object) -> bool:
+                type(self).comparisons += 1
+                return True
+
+            def __ne__(self, other: object) -> bool:
+                type(self).comparisons += 1
+                return False
+
+            def __hash__(self) -> int:
+                return str.__hash__(self)
+
+        class _HiddenIterDict(dict):
+            def __iter__(self):
+                return (key for key in super().__iter__() if type(key) is str)
+
+        class _LyingItemsDict(dict):
+            def __iter__(self):
+                return (key for key in super().__iter__() if type(key) is str)
+
+            def items(self):
+                return super().items()
+
+        class _SpoofErrorDict(dict):
+            def items(self):
+                raise CatalogError("SPOOFED_CODE", "spoofed storage failure")
+
+        for case_name, mapping_cls in (
+            ("hidden-iter", _HiddenIterDict),
+            ("lying-iter-items", _LyingItemsDict),
+            ("spoofed-catalog-error", _SpoofErrorDict),
+        ):
+            with self.subTest(case=case_name):
+                _, full, _ = _full_package(
+                    self, name=f"snapshot-copy-{case_name}"
+                )
+                files = mapping_cls(full.snapshot._files)
+                files[_LyingKey("evil.txt")] = b"evil"
+                object.__setattr__(
+                    full.snapshot,
+                    "_files",
+                    MappingProxyType(files),
+                )
+                _LyingKey.comparisons = 0
+                error = _assert_catalog_error(
+                    self,
+                    CatalogErrorCode.CANDIDATE_INVALID,
+                    lambda candidate=full: self.catalog.activate([candidate]),
+                )
+                self.assertEqual(error.code, CatalogErrorCode.CANDIDATE_INVALID)
+                self.assertEqual(_LyingKey.comparisons, 0)
+                self._assert_unchanged()
+
     def test_empty_script_registry_is_rejected(self) -> None:
         _, minimal, _ = _minimal_package(self, name="empty-registry")
         candidate = _with_snapshot_text(

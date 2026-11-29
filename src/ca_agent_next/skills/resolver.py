@@ -662,13 +662,13 @@ def _validate_event_envelope(event: object) -> EventEnvelope:
     if type(event.payload) is not dict:
         _raise(
             ResolverErrorCode.EVENT_INVALID,
-            "event payload must be a mapping",
+            "event payload must be a plain JSON object (dict)",
             details={"field": "payload"},
         )
     if type(event.business_metadata) is not dict:
         _raise(
             ResolverErrorCode.EVENT_INVALID,
-            "event business metadata must be a mapping",
+            "event business metadata must be a plain JSON object (dict)",
             details={"field": "business_metadata"},
         )
     if type(event.artifacts) is not tuple:
@@ -792,7 +792,7 @@ def _validate_continuation_request(request: object) -> ContinuationRequest:
     if type(request.payload) is not dict:
         _raise(
             ResolverErrorCode.CONTINUATION_INVALID,
-            "continuation payload must be a mapping",
+            "continuation payload must be a plain JSON object (dict)",
             details={"field": "payload"},
         )
     return request

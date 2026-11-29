@@ -976,13 +976,16 @@ def _validate_batch(
         # object.__setattr__ 改写 Catalog 已持有的 candidate。
         try:
             frozen = _copy_for_residency(candidate)
-        except CatalogError:
-            raise
-        except Exception as exc:  # noqa: BLE001 - dataclasses 的失败也归一化
+        except Exception as exc:  # noqa: BLE001 - 复制/存储失败统一归一化
             _raise(
                 CatalogErrorCode.CANDIDATE_INVALID,
                 "candidate cannot be copied for catalog residency",
                 details={"reason": _safe_type_name(exc)},
+            )
+        if type(frozen.snapshot) is PackageSnapshot:
+            _validate_snapshot_storage(
+                frozen.snapshot,
+                skill_id=_safe_skill_id(frozen),
             )
         _validate_candidate(frozen)
         skill_id = frozen.skill_id

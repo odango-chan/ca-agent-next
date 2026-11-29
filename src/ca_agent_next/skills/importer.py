@@ -240,7 +240,7 @@ def _check_relative_path(path: object, *, code: str, field: str) -> str:
     ``normpath`` 才能规范化的形式。调用方仍须用 Package snapshot 或文件
     集合确认该路径确实存在。
     """
-    if not isinstance(path, str) or path == "":
+    if type(path) is not str or path == "":
         _raise(code, "package relative path must be a non-empty string", details={"field": field})
     if "\x00" in path:
         _raise(code, "package relative path contains NUL", details={"field": field})
