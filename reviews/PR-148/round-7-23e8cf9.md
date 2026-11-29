@@ -57,3 +57,9 @@
 规则要求 **0 P0/0 P1 且 R6-01/R6-02 全部闭合** 才可 `APPROVE_FOR_READY`。R6-01 已闭合，但 **R6-02 仅部分闭合**（F03 账本与索引行仍不实、章节列仍不完整），且本轮还残留 F06 0.3.17 的 false closure、并新增一处未入账的 F06 规范句改动，故本轮为 **NEEDS_REVISION**（P2 合入阻断）。本轮无 P0/P1、无新设计矛盾；R7-03 的文本本身与既有契约一致，属账本/可追溯性问题。
 
 结论只覆盖固定 Head `23e8cf9`；不表示 AC-017-02 PASS、SR-017 READY、目标仓实施/测试 PASS；未合入、未标 ready、未编辑既有评论或 PR 正文。本评论 databaseId/URL 回读后追加至本 Artifact 并推送。
+
+## 评论与 Artifact 回填
+
+- **Top-level comment databaseId/URL:** `7257546390` / https://github.com/odango-chan/ca-agent-next/pull/148#issuecomment-7257546390
+- **Posted at:** 2026-11-29T14:45:02Z
+- **Artifact commit / branch:** 首个 Artifact 提交 `0c586412c15af5a78e7c679cc97b5dea85ee8f75`（`review/pr148-r7`）；本回填提交在其后。
