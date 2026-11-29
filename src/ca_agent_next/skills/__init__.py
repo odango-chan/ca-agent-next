@@ -35,6 +35,7 @@ from .catalog import (
     SkillCatalog,
 )
 from .resolver import (
+    CONTINUATION_MESSAGE_VERSION,
     EVENT_CONTENT_VERSION,
     EVENT_MAX_IDENTITY_LENGTH,
     EXECUTION_MODES,
@@ -43,6 +44,8 @@ from .resolver import (
     RESOLUTION_STATUSES,
     RESOLVER_CODES,
     RESOLVER_MAX_TEXT_LENGTH,
+    ContinuationOutcome,
+    ContinuationRequest,
     EventArtifact,
     EventEnvelope,
     RequestSchemaQualifier,
@@ -72,6 +75,7 @@ from .resolver import (
 
 __all__ = [
     "CATALOG_ERROR_CODES",
+    "CONTINUATION_MESSAGE_VERSION",
     "CatalogError",
     "CatalogErrorCode",
     "CatalogGeneration",
@@ -90,6 +94,8 @@ __all__ = [
     "RESOLVER_MAX_TEXT_LENGTH",
     "SYSTEM_CAPABILITY_RESOURCE_READ",
     "SYSTEM_CAPABILITY_SCRIPT_EXECUTE",
+    "ContinuationOutcome",
+    "ContinuationRequest",
     "EventArtifact",
     "EventEnvelope",
     "PackageSnapshot",

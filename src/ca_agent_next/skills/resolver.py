@@ -37,7 +37,7 @@ import json
 import math
 import threading
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Protocol
 
 from .catalog import CatalogGeneration, SkillCatalog
@@ -53,9 +53,11 @@ __all__ = [
     "RESOLUTION_STATUSES",
     "RESOLVER_CODES",
     "RESOLVER_MAX_TEXT_LENGTH",
-    "RequestSchemaQualifier",
+    "ContinuationOutcome",
+    "ContinuationRequest",
     "EventArtifact",
     "EventEnvelope",
+    "RequestSchemaQualifier",
     "ResolutionOutcome",
     "ResolutionStatus",
     "ResolverError",
@@ -127,6 +129,15 @@ class ResolverErrorCode:
     WHEN_FALSE = "RESOLVER_WHEN_FALSE"
     WHEN_ERROR = "RESOLVER_WHEN_ERROR"
     SKILL_BOUND = "RESOLVER_SKILL_BOUND"
+    CONTINUATION_INVALID = "RESOLVER_CONTINUATION_INVALID"
+    CONTINUATION_NOT_FOUND = "RESOLVER_CONTINUATION_NOT_FOUND"
+    CONTINUATION_MESSAGE_CONFLICT = "RESOLVER_CONTINUATION_MESSAGE_CONFLICT"
+    CONTINUATION_RUN_ENDED = "RESOLVER_CONTINUATION_RUN_ENDED"
+    CONTINUATION_NOT_WAITING = "RESOLVER_CONTINUATION_NOT_WAITING"
+    CONTINUATION_IDENTITY_MISMATCH = "RESOLVER_CONTINUATION_IDENTITY_MISMATCH"
+    CONTINUATION_STALE = "RESOLVER_CONTINUATION_STALE"
+    CONTINUATION_RESUMED = "RESOLVER_CONTINUATION_RESUMED"
+    RUN_NOT_FOUND = "RESOLVER_RUN_NOT_FOUND"
 
 
 RESOLVER_CODES = frozenset(
@@ -370,6 +381,8 @@ class ResolverRun:
     artifact_ref: str
     node_position: str
     wait_position: str | None = None
+    ended: bool = False
+    revision: int = 0
 
 
 @dataclass(frozen=True)
@@ -383,6 +396,43 @@ class ResolutionOutcome:
     skill: SkillImportCandidate | None = None
     available_modes: tuple[str, ...] = ()
     diagnostics: tuple[SkillDiagnostic, ...] = ()
+    detail: str | None = None
+
+
+@dataclass(frozen=True)
+class ContinuationRequest:
+    """一条 continuation 消息。
+
+    ``protocol_identity`` + ``correlation_id`` 是**唯一**的原 Run 查找键；
+    ``skill_id``、``catalog_generation``、``artifact_ref``、``node_position``、
+    ``wait_position`` 是消息夹带的事实声明，只能用于与**原 Run 快照**逐项
+    校验，绝不能用来重新绑定或重定向。``message_id`` 是该消息的投递身份，
+    同一 ``message_id`` + 同一规范化内容按原结果幂等应答。
+    """
+
+    protocol_identity: str
+    correlation_id: str
+    message_id: str
+    skill_id: str
+    catalog_generation: int
+    artifact_ref: str
+    node_position: str
+    wait_position: str
+    payload: Mapping[str, Any] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class ContinuationOutcome:
+    """continuation 结果；拒绝时 ``run``/``skill`` 为 ``None``。
+
+    ``accepted=True`` 的结果（含幂等重放）中的 ``run`` 与 ``skill`` 全部来自
+    原 Run 快照及其固定 Catalog generation，而不是当前代际或消息声明。
+    """
+
+    accepted: bool
+    code: str
+    run: ResolverRun | None = None
+    skill: SkillImportCandidate | None = None
     detail: str | None = None
 
 
@@ -485,16 +535,23 @@ def _require_text(
     return value
 
 
-def _canonical_json_value(value: object, *, path: str, depth: int = 0) -> object:
+def _canonical_json_value(
+    value: object,
+    *,
+    path: str,
+    depth: int = 0,
+    code: str = ResolverErrorCode.EVENT_INVALID,
+) -> object:
     """把 JSON 数据递归规范化；拒绝非 JSON 类型与非有限浮点数。
 
     只用于 Event/Artifact 内容身份与 continuation 消息摘要，不用于业务
-    payload 解码或 typed input 构造。
+    payload 解码或 typed input 构造。``code`` 决定失败时使用的稳定错误码
+    （New Event 与 continuation 输入分别映射到各自错误域）。
     """
     if depth > 64:
         _raise(
-            ResolverErrorCode.EVENT_INVALID,
-            "event content nesting exceeds the supported depth",
+            code,
+            "canonical content nesting exceeds the supported depth",
             details={"path": path},
         )
     if value is None or isinstance(value, str):
@@ -506,8 +563,8 @@ def _canonical_json_value(value: object, *, path: str, depth: int = 0) -> object
     if isinstance(value, float):
         if not math.isfinite(value):
             _raise(
-                ResolverErrorCode.EVENT_INVALID,
-                "event content must not contain NaN or infinity",
+                code,
+                "canonical content must not contain NaN or infinity",
                 details={"path": path},
             )
         return value
@@ -516,22 +573,30 @@ def _canonical_json_value(value: object, *, path: str, depth: int = 0) -> object
         for key, item in value.items():
             if not isinstance(key, str):
                 _raise(
-                    ResolverErrorCode.EVENT_INVALID,
-                    "event content mapping keys must be strings",
+                    code,
+                    "canonical content mapping keys must be strings",
                     details={"path": path},
                 )
             normalized[key] = _canonical_json_value(
-                item, path=f"{path}.{key}", depth=depth + 1
+                item,
+                path=f"{path}.{key}",
+                depth=depth + 1,
+                code=code,
             )
         return normalized
     if isinstance(value, (list, tuple)):
         return [
-            _canonical_json_value(item, path=f"{path}[{index}]", depth=depth + 1)
+            _canonical_json_value(
+                item,
+                path=f"{path}[{index}]",
+                depth=depth + 1,
+                code=code,
+            )
             for index, item in enumerate(value)
         ]
     _raise(
-        ResolverErrorCode.EVENT_INVALID,
-        "event content contains a non-JSON value",
+        code,
+        "canonical content contains a non-JSON value",
         details={"path": path, "valueType": type(value).__name__},
     )
     return None  # pragma: no cover - _raise 后不可达
@@ -646,6 +711,83 @@ def event_content_digest(event: EventEnvelope) -> str:
     return hashlib.sha256(_canonical_event_content(validated)).hexdigest()
 
 
+def _validate_continuation_request(request: object) -> ContinuationRequest:
+    if type(request) is not ContinuationRequest:
+        _raise(
+            ResolverErrorCode.CONTINUATION_INVALID,
+            "resolver only accepts ContinuationRequest instances",
+            details={"reason": "continuation-type"},
+        )
+    assert isinstance(request, ContinuationRequest)
+    for field_name in (
+        "protocol_identity",
+        "correlation_id",
+        "message_id",
+        "skill_id",
+        "artifact_ref",
+        "node_position",
+        "wait_position",
+    ):
+        _require_text(
+            getattr(request, field_name),
+            field_name=field_name,
+            code=ResolverErrorCode.CONTINUATION_INVALID,
+        )
+    if isinstance(request.catalog_generation, bool) or not isinstance(
+        request.catalog_generation, int
+    ):
+        _raise(
+            ResolverErrorCode.CONTINUATION_INVALID,
+            "continuation catalog generation must be an integer",
+            details={"field": "catalog_generation"},
+        )
+    if request.catalog_generation < 0:
+        _raise(
+            ResolverErrorCode.CONTINUATION_INVALID,
+            "continuation catalog generation must not be negative",
+            details={"field": "catalog_generation"},
+        )
+    if not isinstance(request.payload, Mapping):
+        _raise(
+            ResolverErrorCode.CONTINUATION_INVALID,
+            "continuation payload must be a mapping",
+            details={"field": "payload"},
+        )
+    return request
+
+
+def _canonical_continuation_content(request: ContinuationRequest) -> bytes:
+    document = {
+        "contentVersion": CONTINUATION_MESSAGE_VERSION,
+        "messageId": request.message_id,
+        "skillId": request.skill_id,
+        "catalogGeneration": request.catalog_generation,
+        "artifactRef": request.artifact_ref,
+        "nodePosition": request.node_position,
+        "waitPosition": request.wait_position,
+        "payload": _canonical_json_value(
+            request.payload,
+            path="continuation.payload",
+            code=ResolverErrorCode.CONTINUATION_INVALID,
+        ),
+    }
+    try:
+        return json.dumps(
+            document,
+            ensure_ascii=False,
+            allow_nan=False,
+            sort_keys=True,
+            separators=(",", ":"),
+        ).encode("utf-8")
+    except (RecursionError, UnicodeEncodeError) as exc:
+        _raise(
+            ResolverErrorCode.CONTINUATION_INVALID,
+            "continuation content cannot be canonicalized",
+            details={"reason": type(exc).__name__},
+        )
+        raise  # pragma: no cover - _raise 后不可达
+
+
 def _validate_diagnostic(
     value: object,
     *,
@@ -698,13 +840,26 @@ class _EventRecord:
     outcome: ResolutionOutcome
 
 
+@dataclass(frozen=True)
+class _ContinuationReceipt:
+    """一条已接受的 continuation 消息及其原结果。"""
+
+    digest: str
+    outcome: ContinuationOutcome
+
+
 @dataclass
 class _RunState:
-    """Resolver 内部 Run 状态；只由本模块持有，不暴露可变字段。"""
+    """Resolver 内部 Run 状态；只由本模块持有，不暴露可变字段。
+
+    ``generation`` 是选择瞬间固定的不可变 Catalog 快照；continuation 用它
+    按原 Run 的 ``skill_id`` 取回 Skill 内容，绝不读取当前代际。
+    """
 
     run: ResolverRun
     generation: CatalogGeneration
-    skill: SkillImportCandidate
+    wait_consumed: bool = False
+    receipts: dict[str, _ContinuationReceipt] = field(default_factory=dict)
 
 
 class SkillResolver:
@@ -756,6 +911,7 @@ class SkillResolver:
         self._lock = threading.RLock()
         self._events: dict[tuple[str, str], _EventRecord] = {}
         self._runs: dict[str, _RunState] = {}
+        self._runs_by_correlation: dict[tuple[str, str], str] = {}
 
     # -- 新 Event ---------------------------------------------------------
 
@@ -783,6 +939,21 @@ class SkillResolver:
                         "content"
                     ),
                 )
+            correlation_key = (
+                validated.protocol_identity,
+                validated.correlation_id,
+            )
+            if correlation_key in self._runs_by_correlation:
+                outcome = _rejected(
+                    ResolverErrorCode.EVENT_CORRELATION_CONFLICT,
+                    pinned.generation,
+                    detail=(
+                        "correlation is already bound to another Run; a "
+                        "continuation lookup must stay unambiguous"
+                    ),
+                )
+                self._events[key] = _EventRecord(digest=digest, outcome=outcome)
+                return outcome
             outcome = self._resolve_in_generation(pinned, validated)
             self._events[key] = _EventRecord(digest=digest, outcome=outcome)
             return outcome
@@ -965,7 +1136,6 @@ class SkillResolver:
             )
 
         if decision.kind == SelectionDecisionKind.CAPABILITY:
-            capability = decision.capability_id
             return _rejected(
                 ResolverErrorCode.MODEL_CAPABILITY_DENIED,
                 generation.generation,
@@ -1011,6 +1181,7 @@ class SkillResolver:
         candidate: SkillImportCandidate,
         diagnostics: list[SkillDiagnostic],
     ) -> ResolutionOutcome:
+        correlation_key = (event.protocol_identity, event.correlation_id)
         modes = derive_available_modes(candidate)
         facts = self._run_facts.bind(event, candidate, generation.generation)
         if type(facts) is not RunFacts:
@@ -1061,8 +1232,8 @@ class SkillResolver:
         self._runs[run_id] = _RunState(
             run=run,
             generation=generation,
-            skill=candidate,
         )
+        self._runs_by_correlation[correlation_key] = run_id
         return ResolutionOutcome(
             status=ResolutionStatus.BOUND,
             code=ResolverErrorCode.SKILL_BOUND,
@@ -1072,6 +1243,157 @@ class SkillResolver:
             available_modes=modes,
             diagnostics=tuple(diagnostics),
         )
+
+    # -- continuation -----------------------------------------------------
+
+    def get_run(self, run_id: str) -> ResolverRun:
+        """读取 Run 当前不可变快照；未知 Run 以 ``RUN_NOT_FOUND`` 拒绝。"""
+        validated = _require_text(
+            run_id,
+            field_name="run_id",
+            code=ResolverErrorCode.CONTINUATION_INVALID,
+        )
+        with self._lock:
+            state = self._runs.get(validated)
+            if state is None:
+                _raise(
+                    ResolverErrorCode.RUN_NOT_FOUND,
+                    "run ID is not present in this resolver",
+                    details={"runId": validated},
+                )
+            return state.run
+
+    def complete_run(self, run_id: str) -> ResolverRun:
+        """由 Runtime 通知 Run 已结束；幂等。结束后只允许原结果重放。"""
+        validated = _require_text(
+            run_id,
+            field_name="run_id",
+            code=ResolverErrorCode.CONTINUATION_INVALID,
+        )
+        with self._lock:
+            state = self._runs.get(validated)
+            if state is None:
+                _raise(
+                    ResolverErrorCode.RUN_NOT_FOUND,
+                    "run ID is not present in this resolver",
+                    details={"runId": validated},
+                )
+            if state.run.ended:
+                return state.run
+            state.run = replace(
+                state.run,
+                ended=True,
+                revision=state.run.revision + 1,
+            )
+            return state.run
+
+    def resolve_continuation(
+        self,
+        request: ContinuationRequest,
+    ) -> ContinuationOutcome:
+        """按协议身份 + correlation 恢复原 Run。
+
+        查找只使用 ``(protocol_identity, correlation_id)``。Skill、Artifact、
+        Catalog generation 与 Node/Wait 位置均读取原 Run 及其固定 generation
+        快照，不调用 Schema/when/模型 Provider，也不重新选择。消息夹带的
+        Skill/generation/Artifact/位置必须与快照逐项一致。
+
+        幂等优先级：同一 ``message_id`` + 同一内容的重放总是返回原结果（即使
+        Run 已结束）；同 ID 异内容以 ``CONTINUATION_MESSAGE_CONFLICT`` 拒绝；
+        新消息在 Run 已结束、未在 Wait、身份不符或 Wait 已被消费时拒绝。所有
+        拒绝与重放都不新增 Run、不改变原结果。
+        """
+        validated = _validate_continuation_request(request)
+        digest = hashlib.sha256(
+            _canonical_continuation_content(validated)
+        ).hexdigest()
+        lookup_key = (validated.protocol_identity, validated.correlation_id)
+        with self._lock:
+            run_id = self._runs_by_correlation.get(lookup_key)
+            if run_id is None:
+                return _continuation_rejected(
+                    ResolverErrorCode.CONTINUATION_NOT_FOUND,
+                    detail=(
+                        "no Run is bound to this protocol identity and correlation"
+                    ),
+                )
+            state = self._runs[run_id]
+
+            # 完全重复的投递按原结果幂等应答，且不消耗新的 Wait/mutation。
+            receipt = state.receipts.get(validated.message_id)
+            if receipt is not None:
+                if receipt.digest == digest:
+                    return receipt.outcome
+                return _continuation_rejected(
+                    ResolverErrorCode.CONTINUATION_MESSAGE_CONFLICT,
+                    detail=(
+                        "continuation message ID was already accepted with "
+                        "different normalized content"
+                    ),
+                )
+
+            if state.run.ended:
+                return _continuation_rejected(
+                    ResolverErrorCode.CONTINUATION_RUN_ENDED,
+                    detail="the original Run has already ended",
+                )
+            if state.run.wait_position is None:
+                return _continuation_rejected(
+                    ResolverErrorCode.CONTINUATION_NOT_WAITING,
+                    detail="the original Run has no pending Wait position",
+                )
+
+            mismatched: list[str] = []
+            if validated.skill_id != state.run.skill_id:
+                mismatched.append("skill_id")
+            if validated.catalog_generation != state.run.catalog_generation:
+                mismatched.append("catalog_generation")
+            if validated.artifact_ref != state.run.artifact_ref:
+                mismatched.append("artifact_ref")
+            if validated.node_position != state.run.node_position:
+                mismatched.append("node_position")
+            if validated.wait_position != state.run.wait_position:
+                mismatched.append("wait_position")
+            if mismatched:
+                return _continuation_rejected(
+                    ResolverErrorCode.CONTINUATION_IDENTITY_MISMATCH,
+                    detail=(
+                        "continuation embedded identity does not match the "
+                        "original Run: " + ", ".join(mismatched)
+                    ),
+                )
+
+            # 同一 Wait 位置已被前一条 continuation 消费：新消息是迟到消息，
+            # 隔离拒绝，不唤醒新 Run，也不改变已返回的原结果。
+            if state.wait_consumed:
+                return _continuation_rejected(
+                    ResolverErrorCode.CONTINUATION_STALE,
+                    detail=(
+                        "the original Wait position was already resumed by an "
+                        "earlier continuation; late message is isolated"
+                    ),
+                )
+
+            resumed_run = replace(
+                state.run,
+                revision=state.run.revision + 1,
+            )
+            # Skill 内容只从原 Run 固定的 Catalog generation 取回；当前代际
+            # 可能已替换同名 Skill，但不得重定向在途 continuation。
+            pinned_skill = state.generation.get(resumed_run.skill_id)
+            outcome = ContinuationOutcome(
+                accepted=True,
+                code=ResolverErrorCode.CONTINUATION_RESUMED,
+                run=resumed_run,
+                skill=pinned_skill,
+            )
+            state.run = resumed_run
+            state.wait_consumed = True
+            state.receipts[validated.message_id] = _ContinuationReceipt(
+                digest=digest,
+                outcome=outcome,
+            )
+            return outcome
 
 
 # ---------------------------------------------------------------------------
@@ -1118,5 +1440,18 @@ def _rejected(
         code=code,
         catalog_generation=catalog_generation,
         diagnostics=diagnostics,
+        detail=detail,
+    )
+
+
+def _continuation_rejected(
+    code: str,
+    *,
+    detail: str | None = None,
+) -> ContinuationOutcome:
+    """构造 continuation 拒绝结果；不暴露 Run/Skill 绑定，不产生新 Run。"""
+    return ContinuationOutcome(
+        accepted=False,
+        code=code,
         detail=detail,
     )

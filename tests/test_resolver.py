@@ -12,8 +12,9 @@
 - AC-006-04：多个 true 只在精确集合内消歧；集合外或空返回明确拒绝。
 - AC-006-07：无候选澄清、无 Generic Agent 回退、无 Tool dispatch。
 
-AC-006-05（typed input / 真实 CEL）与本仓阶段无关，仍为 BLOCKED；continuation
-（AC-006-06）的验收在后续提交补充。
+AC-006-05（typed input / 真实 CEL）与本仓阶段无关，仍为 BLOCKED；AC-006-06
+的 continuation 只在协议身份 + correlation 查找原 Run，Skill/Artifact/
+generation/Node/Wait 全部取自原 Run 快照，合法重复幂等、迟到隔离。
 
 运行方式::
 
@@ -32,6 +33,8 @@ import ca_agent_next.skills.resolver as resolver_module
 from ca_agent_next.skills import (
     RESOLUTION_STATUSES,
     RESOLVER_CODES,
+    ContinuationOutcome,
+    ContinuationRequest,
     EventArtifact,
     EventEnvelope,
     ResolutionOutcome,
@@ -580,6 +583,41 @@ class RequestSchemaQualificationTests(unittest.TestCase):
             ],
         )
 
+    def test_ac_006_02_same_skill_matches_one_event_and_rejects_another(self) -> None:
+        catalog, _ = _catalog(self, "skill-a")
+        schema = _SchemaQualifier(
+            {
+                ("skill-a", "matching.event"): SchemaQualification(
+                    SchemaQualificationKind.PASSED
+                ),
+                ("skill-a", "mismatched.event"): _rejected_schema(
+                    "required property text is missing"
+                ),
+            }
+        )
+        selector = _Selector(_skill("skill-a"))
+        resolver, _s, when, _sel, _facts, ids = _build_resolver(
+            catalog, schema=schema, selector=selector
+        )
+
+        matched = resolver.resolve_new_event(_event(event_type="matching.event"))
+        self.assertEqual(matched.status, ResolutionStatus.BOUND)
+        mismatched = resolver.resolve_new_event(
+            _event(
+                event_id="event-2",
+                event_type="mismatched.event",
+                correlation_id="correlation-2",
+            )
+        )
+        self.assertEqual(mismatched.status, ResolutionStatus.CLARIFICATION)
+        self.assertEqual(
+            mismatched.code, ResolverErrorCode.NO_SEMANTIC_CANDIDATE
+        )
+        self.assertEqual(len(schema.calls), 2)
+        self.assertEqual(len(when.calls), 1)
+        self.assertEqual(len(selector.requests), 1)
+        self.assertEqual(ids.calls, 1)
+
     def test_ac_006_02_passed_and_not_declared_continue(self) -> None:
         catalog, _ = _catalog(self, "skill-a", "skill-b")
         schema = _SchemaQualifier(
@@ -900,6 +938,34 @@ class SkillFirstOrderingTests(unittest.TestCase):
             derive_available_modes(candidates["skill-a"]), ("llm-guided",)
         )
 
+    def test_new_events_pin_the_generation_visible_at_selection_time(self) -> None:
+        catalog = SkillCatalog()
+        version_one = _candidate(self, "skill-a", body="# V1\n\nfirst content\n")
+        catalog.activate([version_one])
+        selector = _Selector(_skill("skill-a"), _skill("skill-a"))
+        resolver, _schema, _when, _sel, _facts, _ids = _build_resolver(
+            catalog, selector=selector
+        )
+        first = resolver.resolve_new_event(_event(event_id="event-1"))
+        self.assertEqual(first.run.catalog_generation, 1)
+        self.assertIn("first content", first.skill.skill_md)
+
+        version_two = _candidate(
+            self, "skill-a", body="# V2\n\nsecond content\n"
+        )
+        catalog.activate([version_two])
+        second = resolver.resolve_new_event(
+            _event(event_id="event-2", correlation_id="correlation-2")
+        )
+        self.assertEqual(second.run.catalog_generation, 2)
+        self.assertIn("second content", second.skill.skill_md)
+
+        # 旧 Event 的重放仍返回原 generation/内容的原结果。
+        replay = resolver.resolve_new_event(_event(event_id="event-1"))
+        self.assertIs(replay, first)
+        self.assertEqual(replay.run.catalog_generation, 1)
+        self.assertIn("first content", replay.skill.skill_md)
+
     def test_selection_request_carries_no_typed_input(self) -> None:
         catalog, _ = _catalog(self, "skill-a")
         selector = _Selector(_skill("skill-a"))
@@ -969,6 +1035,390 @@ class ResolverContractTests(unittest.TestCase):
                 _event(event_id="event-2", correlation_id="correlation-2")
             )
         self.assertEqual(caught.exception.code, ResolverErrorCode.RUN_ID_COLLISION)
+
+
+class ContinuationRecoveryTests(unittest.TestCase):
+    """AC-006-06：协议身份 + correlation 的精确原 Run 恢复。"""
+
+    def _bound_run(
+        self,
+        *,
+        wait_position: str | None = "wait-operation",
+    ):
+        catalog, candidates = _catalog(self, "skill-a")
+        selector = _Selector(_skill("skill-a"))
+        facts = _RunFacts(wait_position=wait_position)
+        resolver, schema, when, _sel, _facts, ids = _build_resolver(
+            catalog, selector=selector, facts=facts
+        )
+        outcome = resolver.resolve_new_event(_event())
+        self.assertEqual(outcome.status, ResolutionStatus.BOUND)
+        self.assertIsNotNone(outcome.run)
+        return resolver, outcome.run, catalog, candidates, (
+            schema,
+            when,
+            selector,
+            facts,
+            ids,
+        )
+
+    @staticmethod
+    def _counts(providers) -> tuple[int, ...]:
+        schema, when, selector, facts, ids = providers
+        return (
+            len(schema.calls),
+            len(when.calls),
+            len(selector.requests),
+            len(facts.calls),
+            ids.calls,
+        )
+
+    def _request(
+        self,
+        run: ResolverRun,
+        *,
+        message_id: str = "message-1",
+        payload: dict | None = None,
+        **overrides,
+    ) -> ContinuationRequest:
+        wait_position = overrides.get("wait_position", run.wait_position)
+        return ContinuationRequest(
+            protocol_identity=overrides.get(
+                "protocol_identity", run.protocol_identity
+            ),
+            correlation_id=overrides.get("correlation_id", run.correlation_id),
+            message_id=message_id,
+            skill_id=overrides.get("skill_id", run.skill_id),
+            catalog_generation=overrides.get(
+                "catalog_generation", run.catalog_generation
+            ),
+            artifact_ref=overrides.get("artifact_ref", run.artifact_ref),
+            node_position=overrides.get("node_position", run.node_position),
+            wait_position=wait_position,
+            payload={"text": "owner-result"} if payload is None else payload,
+        )
+
+    def test_ac_006_06_continuation_restores_original_run_fields(self) -> None:
+        resolver, run, _catalog_obj, _candidates, providers = self._bound_run()
+        before = self._counts(providers)
+
+        outcome = resolver.resolve_continuation(self._request(run))
+        self.assertTrue(outcome.accepted)
+        self.assertEqual(outcome.code, ResolverErrorCode.CONTINUATION_RESUMED)
+        self.assertIsNotNone(outcome.run)
+        self.assertIsNotNone(outcome.skill)
+        assert outcome.run is not None and outcome.skill is not None
+        self.assertEqual(outcome.run.run_id, run.run_id)
+        self.assertEqual(outcome.run.protocol_identity, run.protocol_identity)
+        self.assertEqual(outcome.run.correlation_id, run.correlation_id)
+        self.assertEqual(outcome.run.skill_id, run.skill_id)
+        self.assertEqual(outcome.run.catalog_generation, run.catalog_generation)
+        self.assertEqual(outcome.run.artifact_ref, run.artifact_ref)
+        self.assertEqual(outcome.run.node_position, run.node_position)
+        self.assertEqual(outcome.run.wait_position, run.wait_position)
+        self.assertEqual(outcome.run.revision, 1)
+        self.assertEqual(outcome.skill.skill_id, run.skill_id)
+        self.assertIs(resolver.get_run(run.run_id), outcome.run)
+        # 零重选、零 CEL 重算、零新增 Run。
+        self.assertEqual(self._counts(providers), before)
+
+    def test_ac_006_06_duplicate_replays_original_result_idempotently(self) -> None:
+        resolver, run, _catalog_obj, _candidates, providers = self._bound_run()
+        first = resolver.resolve_continuation(
+            self._request(run, payload={"a": 1, "b": [2, 3]})
+        )
+        self.assertTrue(first.accepted)
+        self.assertEqual(resolver.get_run(run.run_id).revision, 1)
+
+        duplicate = resolver.resolve_continuation(
+            self._request(run, payload={"b": [2, 3], "a": 1})
+        )
+        self.assertIs(duplicate, first)
+        self.assertEqual(resolver.get_run(run.run_id).revision, 1)
+        self.assertEqual(self._counts(providers), (1, 1, 1, 1, 1))
+
+    def test_ac_006_06_same_message_id_changed_content_conflicts(self) -> None:
+        resolver, run, _catalog_obj, _candidates, providers = self._bound_run()
+        first = resolver.resolve_continuation(
+            self._request(run, payload={"text": "one"})
+        )
+        self.assertTrue(first.accepted)
+
+        conflict = resolver.resolve_continuation(
+            self._request(run, payload={"text": "two"})
+        )
+        self.assertFalse(conflict.accepted)
+        self.assertEqual(
+            conflict.code, ResolverErrorCode.CONTINUATION_MESSAGE_CONFLICT
+        )
+        self.assertIsNone(conflict.run)
+        # 用原内容重发仍得到原结果，证明冲突拒绝没有覆盖 receipt。
+        replay = resolver.resolve_continuation(
+            self._request(run, payload={"text": "one"})
+        )
+        self.assertIs(replay, first)
+        self.assertEqual(self._counts(providers), (1, 1, 1, 1, 1))
+
+    def test_ac_006_06_wrong_correlation_is_not_found(self) -> None:
+        resolver, run, _catalog_obj, _candidates, providers = self._bound_run()
+        wrong = resolver.resolve_continuation(
+            self._request(run, correlation_id="wrong-correlation")
+        )
+        self.assertFalse(wrong.accepted)
+        self.assertEqual(wrong.code, ResolverErrorCode.CONTINUATION_NOT_FOUND)
+        self.assertIsNone(wrong.run)
+        self.assertEqual(resolver.get_run(run.run_id).revision, 0)
+
+        accepted = resolver.resolve_continuation(self._request(run))
+        self.assertTrue(accepted.accepted)
+        self.assertEqual(self._counts(providers), (1, 1, 1, 1, 1))
+
+    def test_ac_006_06_forged_identity_is_rejected_without_mutation(self) -> None:
+        resolver, run, _catalog_obj, _candidates, providers = self._bound_run()
+        counter = 0
+        forged_variants = (
+            {"skill_id": "forged-skill"},
+            {"catalog_generation": run.catalog_generation + 1},
+            {"artifact_ref": "fixture-artifact://forged"},
+            {"node_position": "node-write"},
+            {"wait_position": "wait-other"},
+        )
+        for overrides in forged_variants:
+            counter += 1
+            with self.subTest(field=next(iter(overrides))):
+                forged = resolver.resolve_continuation(
+                    self._request(
+                        run, message_id=f"forged-{counter}", **overrides
+                    )
+                )
+                self.assertFalse(forged.accepted)
+                self.assertEqual(
+                    forged.code,
+                    ResolverErrorCode.CONTINUATION_IDENTITY_MISMATCH,
+                )
+                self.assertIsNone(forged.run)
+                self.assertEqual(resolver.get_run(run.run_id).revision, 0)
+
+        # 所有伪造拒绝都未消费 Wait，合法消息仍可恢复。
+        accepted = resolver.resolve_continuation(self._request(run))
+        self.assertTrue(accepted.accepted)
+        self.assertEqual(self._counts(providers), (1, 1, 1, 1, 1))
+
+    def test_ac_006_06_ended_run_rejects_new_message_but_replays_receipts(self) -> None:
+        resolver, run, _catalog_obj, _candidates, providers = self._bound_run()
+        first = resolver.resolve_continuation(self._request(run))
+        self.assertTrue(first.accepted)
+
+        ended = resolver.complete_run(run.run_id)
+        self.assertTrue(ended.ended)
+        self.assertEqual(ended.revision, 2)
+        self.assertIs(resolver.complete_run(run.run_id), ended)
+
+        rejected = resolver.resolve_continuation(
+            self._request(run, message_id="message-2")
+        )
+        self.assertFalse(rejected.accepted)
+        self.assertEqual(rejected.code, ResolverErrorCode.CONTINUATION_RUN_ENDED)
+        self.assertIsNone(rejected.run)
+
+        # 已接受消息的原样重放仍按原结果幂等应答，且不改变当前已结束状态。
+        replay = resolver.resolve_continuation(self._request(run))
+        self.assertIs(replay, first)
+        self.assertTrue(resolver.get_run(run.run_id).ended)
+        self.assertEqual(self._counts(providers), (1, 1, 1, 1, 1))
+
+    def test_ac_006_06_late_message_is_isolated(self) -> None:
+        resolver, run, _catalog_obj, _candidates, providers = self._bound_run()
+        first = resolver.resolve_continuation(self._request(run))
+        self.assertTrue(first.accepted)
+        current = resolver.get_run(run.run_id)
+
+        for message_id in ("late-1", "late-2"):
+            late = resolver.resolve_continuation(
+                self._request(run, message_id=message_id)
+            )
+            self.assertFalse(late.accepted)
+            self.assertEqual(late.code, ResolverErrorCode.CONTINUATION_STALE)
+            self.assertIsNone(late.run)
+            self.assertIs(resolver.get_run(run.run_id), current)
+
+        replay = resolver.resolve_continuation(self._request(run))
+        self.assertIs(replay, first)
+        self.assertEqual(self._counts(providers), (1, 1, 1, 1, 1))
+
+    def test_ac_006_06_pins_original_catalog_generation(self) -> None:
+        catalog = SkillCatalog()
+        version_one = _candidate(
+            self, "skill-a", body="# V1\n\nversion one content\n"
+        )
+        catalog.activate([version_one])
+        selector = _Selector(_skill("skill-a"))
+        resolver, schema, when, _sel, facts, ids = _build_resolver(
+            catalog, selector=selector
+        )
+        resolved = resolver.resolve_new_event(_event())
+        self.assertEqual(resolved.status, ResolutionStatus.BOUND)
+        assert resolved.run is not None
+        run = resolved.run
+        self.assertEqual(run.catalog_generation, 1)
+
+        # 激活同 Skill ID 的新内容；在途 continuation 不得被重定向。
+        version_two = _candidate(
+            self, "skill-a", body="# V2\n\nversion two content\n"
+        )
+        catalog.activate([version_two])
+        self.assertEqual(catalog.generation, 2)
+
+        outcome = resolver.resolve_continuation(self._request(run))
+        self.assertTrue(outcome.accepted)
+        assert outcome.skill is not None and outcome.run is not None
+        self.assertIn("version one", version_one.skill_md)
+        self.assertEqual(outcome.skill.skill_md, version_one.skill_md)
+        self.assertNotIn("version two content", outcome.skill.skill_md)
+        self.assertEqual(outcome.run.catalog_generation, 1)
+
+        forged_generation = resolver.resolve_continuation(
+            self._request(
+                run,
+                message_id="forged-generation",
+                catalog_generation=2,
+            )
+        )
+        self.assertFalse(forged_generation.accepted)
+        self.assertEqual(
+            forged_generation.code,
+            ResolverErrorCode.CONTINUATION_IDENTITY_MISMATCH,
+        )
+        self.assertEqual(
+            (len(schema.calls), len(when.calls), len(selector.requests),
+             len(facts.calls), ids.calls),
+            (1, 1, 1, 1, 1),
+        )
+
+    def test_ac_006_06_run_without_pending_wait_is_rejected(self) -> None:
+        resolver, run, _catalog_obj, _candidates, _providers = self._bound_run(
+            wait_position=None
+        )
+        self.assertIsNone(run.wait_position)
+        request = ContinuationRequest(
+            protocol_identity=run.protocol_identity,
+            correlation_id=run.correlation_id,
+            message_id="message-1",
+            skill_id=run.skill_id,
+            catalog_generation=run.catalog_generation,
+            artifact_ref=run.artifact_ref,
+            node_position=run.node_position,
+            wait_position="wait-claimed",
+        )
+        outcome = resolver.resolve_continuation(request)
+        self.assertFalse(outcome.accepted)
+        self.assertEqual(
+            outcome.code, ResolverErrorCode.CONTINUATION_NOT_WAITING
+        )
+
+    def test_ac_006_06_continuation_input_validation(self) -> None:
+        resolver, run, _catalog_obj, _candidates, _providers = self._bound_run()
+        with self.assertRaises(ResolverError) as caught:
+            resolver.resolve_continuation(object())  # type: ignore[arg-type]
+        self.assertEqual(
+            caught.exception.code, ResolverErrorCode.CONTINUATION_INVALID
+        )
+
+        bad_generation = ContinuationRequest(
+            protocol_identity=run.protocol_identity,
+            correlation_id=run.correlation_id,
+            message_id="message-1",
+            skill_id=run.skill_id,
+            catalog_generation="1",  # type: ignore[arg-type]
+            artifact_ref=run.artifact_ref,
+            node_position=run.node_position,
+            wait_position=run.wait_position or "wait",
+        )
+        with self.assertRaises(ResolverError) as caught:
+            resolver.resolve_continuation(bad_generation)
+        self.assertEqual(
+            caught.exception.code, ResolverErrorCode.CONTINUATION_INVALID
+        )
+
+        bad_payload = ContinuationRequest(
+            protocol_identity=run.protocol_identity,
+            correlation_id=run.correlation_id,
+            message_id="message-1",
+            skill_id=run.skill_id,
+            catalog_generation=run.catalog_generation,
+            artifact_ref=run.artifact_ref,
+            node_position=run.node_position,
+            wait_position=run.wait_position or "wait",
+            payload={"bad": object()},  # type: ignore[dict-item]
+        )
+        with self.assertRaises(ResolverError) as caught:
+            resolver.resolve_continuation(bad_payload)
+        self.assertEqual(
+            caught.exception.code, ResolverErrorCode.CONTINUATION_INVALID
+        )
+
+        with self.assertRaises(ResolverError) as caught:
+            resolver.get_run("")
+        self.assertEqual(
+            caught.exception.code, ResolverErrorCode.CONTINUATION_INVALID
+        )
+        for operation in (resolver.get_run, resolver.complete_run):
+            with self.assertRaises(ResolverError) as caught:
+                operation("missing-run")
+            self.assertEqual(caught.exception.code, ResolverErrorCode.RUN_NOT_FOUND)
+
+    def test_duplicate_correlation_is_rejected_before_selection(self) -> None:
+        catalog, _ = _catalog(self, "skill-a")
+        selector = _Selector(_skill("skill-a"))
+        resolver, schema, when, _sel, facts, ids = _build_resolver(
+            catalog, selector=selector
+        )
+        first = resolver.resolve_new_event(_event(event_id="event-1"))
+        self.assertEqual(first.status, ResolutionStatus.BOUND)
+
+        conflict = resolver.resolve_new_event(
+            _event(event_id="event-2", payload={"text": "other"})
+        )
+        self.assertEqual(conflict.status, ResolutionStatus.REJECTED)
+        self.assertEqual(
+            conflict.code, ResolverErrorCode.EVENT_CORRELATION_CONFLICT
+        )
+        self.assertIsNone(conflict.run)
+        self.assertEqual(
+            (len(schema.calls), len(when.calls), len(selector.requests),
+             len(facts.calls), ids.calls),
+            (1, 1, 1, 1, 1),
+        )
+
+    def test_concurrent_duplicate_continuation_is_idempotent(self) -> None:
+        resolver, run, _catalog_obj, _candidates, providers = self._bound_run()
+        request = self._request(run)
+        barrier = threading.Barrier(4)
+        outcomes: list[ContinuationOutcome] = []
+        errors: list[BaseException] = []
+        lock = threading.Lock()
+
+        def resume() -> None:
+            try:
+                barrier.wait()
+                outcome = resolver.resolve_continuation(request)
+                with lock:
+                    outcomes.append(outcome)
+            except BaseException as exc:  # noqa: BLE001 - 线程内异常需回传断言
+                with lock:
+                    errors.append(exc)
+
+        threads = [threading.Thread(target=resume) for _ in range(4)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(timeout=10)
+        self.assertEqual(errors, [])
+        self.assertEqual(len(outcomes), 4)
+        self.assertTrue(all(item is outcomes[0] for item in outcomes))
+        self.assertTrue(outcomes[0].accepted)
+        self.assertEqual(resolver.get_run(run.run_id).revision, 1)
+        self.assertEqual(self._counts(providers), (1, 1, 1, 1, 1))
 
 
 if __name__ == "__main__":
