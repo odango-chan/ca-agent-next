@@ -378,6 +378,33 @@ class ArtifactStoreTests(_StoreTestCase):
         retry.finish()
         self.assertEqual(store.commit_outputs("inv-1")[0].byte_length, 1)
 
+    def test_sealed_inputs_are_purged_and_completed_id_cannot_be_recreated(self) -> None:
+        store = self._store()
+        store.create_invocation("inv-sealed", output_slots={"decoded": JSON_MEDIA})
+        binding = store.publish_input(
+            "inv-sealed", "n1Message", NAS_MEDIA, b"old"
+        )
+        self.assertEqual(len(store.inputs_for("inv-sealed")), 1)
+        store.seal_invocation("inv-sealed")
+        self.assertEqual(store.inputs_for("inv-sealed"), ())
+        self.assertIsNone(store.binding(binding.artifact_ref))
+        with self.assertRaises(ArtifactError) as context:
+            store.read_input(
+                binding.artifact_ref,
+                invocation_id="inv-sealed",
+                slot="n1Message",
+            )
+        self.assertEqual(
+            context.exception.code, ArtifactErrorCode.ARTIFACT_NOT_FOUND
+        )
+        with self.assertRaises(ArtifactError) as context:
+            store.create_invocation(
+                "inv-sealed", output_slots={"decoded": JSON_MEDIA}
+            )
+        self.assertEqual(
+            context.exception.code, ArtifactErrorCode.ARTIFACT_REFERENCE_INVALID
+        )
+
 
 class ArtifactLimitsTests(_StoreTestCase):
     def test_defaults_match_f05_v2_baseline(self) -> None:
@@ -1590,6 +1617,42 @@ class ProviderV2InvokeTests(_ProviderTestCase):
                 timeout=5,
             )
         self.assertEqual(context.exception.code, PluginErrorCode.INVALID_ARGUMENT)
+
+    def test_terminal_tombstone_eviction_does_not_reuse_sealed_input(self) -> None:
+        driver, manager, _, _ = self._make_driver()
+        outcome = self._invoke_codec(driver, manager, "inv-evict")
+        self.assertEqual(outcome.status, ToolStatus.RESULT)
+        store = driver.artifact_store
+        assert store is not None
+        # seal 后输入立即清除，不再可供同一 ID 的后续调用消费。
+        self.assertEqual(store.inputs_for("inv-evict"), ())
+        # 模拟 provider_v2 有界终态墓碑（maxlen=4096）的淘汰。
+        with driver._lock:
+            for index in range(4096):
+                driver._remember_terminal_locked(f"filler-{index}")
+        self.assertNotIn("inv-evict", driver._terminal_set)
+        # 墓碑淘汰后 store 仍以 completed 状态 fail-closed，不允许重新登记。
+        with self.assertRaises(ArtifactError) as context:
+            store.create_invocation(
+                "inv-evict", output_slots={"decoded": JSON_MEDIA}
+            )
+        self.assertEqual(
+            context.exception.code, ArtifactErrorCode.ARTIFACT_REFERENCE_INVALID
+        )
+        self.assertEqual(store.inputs_for("inv-evict"), ())
+        # 同 ID 再调用因缺少已授权输入被拒绝，不会回退消费旧 sealed 输入。
+        with self.assertRaises(PluginError) as context:
+            manager.invoke_tool(
+                PROVIDER_ID,
+                "test.codec.decode",
+                {},
+                invocation_id="inv-evict",
+                timeout=5,
+            )
+        self.assertEqual(
+            context.exception.code, PluginErrorCode.ARTIFACT_REFERENCE_INVALID
+        )
+        self.assertEqual(driver.counters["invoke"], 1)
 
     def test_duplicate_during_finalization_is_rejected(self) -> None:
         driver, manager, _, _ = self._make_driver()

@@ -282,18 +282,37 @@ class ArtifactStore:
                     ArtifactErrorCode.ARTIFACT_NOT_FOUND,
                     "invocation artifacts were released",
                 )
+            if state.completed_at is not None:
+                # 终态 Invocation 的 ID 不得重新登记：即使 provider 侧的有界
+                # 墓碑已淘汰，也绝不允许复用同一个 caller-supplied ID 消费
+                # 旧输入或混淆旧输出。
+                raise ArtifactError(
+                    ArtifactErrorCode.ARTIFACT_REFERENCE_INVALID,
+                    "invocation is already completed",
+                )
             for slot, media_type in dict(output_slots or {}).items():
                 _non_blank(slot, "slot")
                 _non_blank(media_type, "mediaType")
                 state.output_slots[slot] = media_type
 
     def seal_invocation(self, invocation_id: str) -> None:
-        """标记 Invocation 已终结；空状态可由 expire() 回收。"""
+        """标记 Invocation 已终结并清除输入；空状态可由 expire() 回收。
+
+        终态之后输入不再有任何消费语义；即使 caller 用同一 ID 重新登记
+        （在墓碑淘汰或状态过期后），也不得读到旧 sealed 输入。
+        """
         invocation = _non_blank(invocation_id, "invocationId")
         with self._lock:
             state = self._invocations.get(invocation)
             if state is not None and state.completed_at is None:
                 state.completed_at = self._clock()
+            for ref in [
+                ref
+                for ref, entry in self._entries.items()
+                if entry.binding.invocation_id == invocation
+                and entry.binding.direction is ArtifactDirection.INPUT
+            ]:
+                self._drop_entry_locked(ref)
 
     def check_output_capacity(self, invocation_id: str, byte_length: int) -> None:
         """POST 前按声明长度检查聚合配额，避免 Provider 误以为已接受。"""
