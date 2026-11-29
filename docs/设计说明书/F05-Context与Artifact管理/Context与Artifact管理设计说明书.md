@@ -212,7 +212,7 @@ Tool 只接收当前 Invocation 已授权的 artifactRef 和声明的 slot，不
 
 **v1 历史未配置行为：** 缺少 artifactChannel 时 Provider catalog 将 artifact-bearing binding 标记 NOT_CONFIGURED；该行为继续适用于历史 v1 Provider。新 1.6.0 v2 的配置与拒绝行为按下方 v2 契约执行。
 
-**1.6.0 Demo 目标协议（v2，无摘要；中央设计已固定，Host 模块实现候选见 SR-010/PR #126；Provider 互操作未完成）：** 新 Provider 2.0.0 / Runtime Bindings v2 只消费 ca-host.artifact-store/v2。v1 保持冻结历史，不提供 v1↔v2 Adapter、双轨、fallback，也不得通过忽略 SHA-256 header 伪装兼容。
+**1.6.0 Demo 目标协议（v2，无摘要；中央设计已固定；Host 模块实现已合入 main（SR-010/PR #126），合并后复核 NEEDS_REVISION、P1-01 整改中；Provider 互操作未完成）：** 新 Provider 2.0.0 / Runtime Bindings v2 只消费 ca-host.artifact-store/v2。v1 保持冻结历史，不提供 v1↔v2 Adapter、双轨、fallback，也不得通过忽略 SHA-256 header 伪装兼容。
 
 - **Bootstrap：** Host 为每个 Provider 进程创建 loopback HTTP/1.1 listener（仅 127.0.0.1、ephemeral port），在 initialize 中提供闭合 artifactChannel：apiVersion=ca-host.artifact-store/v2、baseUrl、本进程短期 processToken、requestTimeoutMs、maxArtifactBytes、maxAggregateBytes、maxAttachments。无 TLS/OAuth；processToken 仅为本机进程通道令牌，不引入 OAuth 流程。URL/token 不进入 argv、环境变量或日志。
 - **Input：** Provider 对 /v2/artifacts/{artifactRef} 发起 GET，携带 process token、X-CA-Invocation、X-CA-Slot；Host 返回 Content-Type、精确 Content-Length 与原始 bytes。不得返回 X-CA-Artifact-Sha256 或其他摘要字段。
@@ -414,7 +414,7 @@ Demo 必须具备：本地 Host-owned ArtifactStore、精确 slot、相对路径
 - Runtime 对 Artifact refs 执行 Run/Invocation 级授权；Tool 不能任意读取 Host 文件。
 - Model projection 不包含原始 bytes、stagingPath、Provider 私有参数或未授权事实。
 - Observation 必须来自 READ 能力；Evidence 必须符合 Owner Contract；UNKNOWN 不得提升。
-- 未配置 ca-host.artifact-store/v2 channel 时，所有 artifact-bearing Provider binding 必须 NOT_CONFIGURED，并在远端 I/O 前拒绝；Host 模块实现（SR-010/PR #126）已覆盖引用/slot/direction、字节长度、配额、过期、取消、清理和整体输出原子发布，但正式 Provider 互操作仍须通过 v2 no-hash fixtures 后另行验收。
+- 未配置 ca-host.artifact-store/v2 channel 时，所有 artifact-bearing Provider binding 必须 NOT_CONFIGURED，并在远端 I/O 前拒绝；Host 模块实现（SR-010/PR #126）常规触发项已覆盖引用/slot/direction、字节长度、配额、过期、取消与整体输出原子发布；合并后复核 P1-01 证明异常路径（外部 `$ref` responseSchema、深层嵌套 result）的 staged/active/terminal 清理仍待整改，AC-010-03 边界暂未通过；正式 Provider 互操作仍须通过 v2 no-hash fixtures 后另行验收。
 - Codec 只按正式发布的 1:1 Capability / Callable 和已验证消息子集调用；原始 Artifact 不被修改。
 - Duplicate Event、Continuation、Delivery retry 和 Host restart 不产生伪成功或重复 mutation。
 - 所有测试分别记录 Next / ca-agent-demo / ca-runtime 的仓库、SHA、命令和范围；外部参考仓 PASS 不算 Next PASS。
@@ -449,4 +449,4 @@ Demo 必须具备：本地 Host-owned ArtifactStore、精确 slot、相对路径
 | 2026-11-28 | 0.4.15 | GPT-6（ChatGPT） | §6.2 历史 v1 摘要段、文档头、修订记录 | 明确旧 v1 SHA-256 只属外部 Provider v1.2.0 既有契约，撤销“Next 只实现这一旧校验协议”的活动误导；Next 1.6.0 唯一实施 v2 no-hash，无 v1 兼容/Adapter | 消除同一文档 v1 历史段与 v2 现行 Demo 限制互相矛盾的 P1 风险，保留原始历史契约仅供审计 | Issue #50/#113；SR-010；PR #115 |
 | 2026-11-29 | 0.4.16 | DeepSeek Harness / deepseek-v4.1-flash-1017 | 文档头、§6.2、§17、修订记录 | 将 v2 Host Channel / ArtifactStore 从 NOT_IMPLEMENTED 更新为 AC-010-01～05 模块实现候选（PR #126），保留正式 Provider 互操作与 E2E NOT_RUN | 避免权威设计文档继续声明已实现路径必须禁用 | Issue #94；SR-010；PR #126 |
 | 2026-11-29 | 0.4.17 | DeepSeek Harness / deepseek-v4.1-flash-1017 | 文档头、§6.2、§17、修订记录 | 将 AC-010-01～05 Host Channel/ArtifactStore 从候选更新为已合入 main（PR #126 merge f23c7e7）；保留正式互操作/E2E NOT_RUN | 区分模块实施完成与产品/系统验收 | Issue #94；SR-010；PR #126 |
-| 2026-11-29 | 0.4.18 | DeepSeek Harness / deepseek-v4.1-flash-1017 | 文档头、修订记录 | 登记合并后独立复核 NEEDS_REVISION（P1-01，AC-010-03 fail-closed 边界 FAIL）与整改状态 | 以 GitHub 留存复核为准，不沿用未留存的 APPROVE 表述 | Issue #94；SR-010；PR #126/#130 |
+| 2026-11-29 | 0.4.18 | DeepSeek Harness / deepseek-v4.1-flash-1017 | 文档头、§6.2、§16、修订记录 | 登记合并后独立复核 NEEDS_REVISION（P1-01，AC-010-03 fail-closed 边界 FAIL）与整改状态 | 以 GitHub 留存复核为准，不沿用未留存的 APPROVE 表述 | Issue #94；SR-010；PR #126/#130 |

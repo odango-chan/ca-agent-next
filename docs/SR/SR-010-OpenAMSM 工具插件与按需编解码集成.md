@@ -10,7 +10,7 @@
 > 修订日期：2026-11-29\
 > 所属阶段：Phase G  
 > 上游需求：[IR-005](../IR/IR%20总登记册.md#ir-005)  
-> 设计依据：[Plugin平台设计说明书](../设计说明书/F03-Plugin平台/Plugin平台设计说明书.md) v0.3.13 §8/§10；[Tool Interface 与 Provider 集成设计](../设计说明书/F03-Plugin平台/Tool%20Interface%20与%20Provider%20集成设计说明书.md) v0.4.12 §8.1～8.3；[Context与Artifact管理设计说明书](../设计说明书/F05-Context与Artifact管理/Context与Artifact管理设计说明书.md) v0.4.17 §5～6、§9～11；[公共契约与所有权规范](../规范/公共契约与所有权规范.md) v0.2.7 §2、5、6、8、10\
+> 设计依据：[Plugin平台设计说明书](../设计说明书/F03-Plugin平台/Plugin平台设计说明书.md) v0.3.14 §8/§10；[Tool Interface 与 Provider 集成设计](../设计说明书/F03-Plugin平台/Tool%20Interface%20与%20Provider%20集成设计说明书.md) v0.4.12 §8.1～8.3；[Context与Artifact管理设计说明书](../设计说明书/F05-Context与Artifact管理/Context与Artifact管理设计说明书.md) v0.4.18 §5～6、§9～11；[公共契约与所有权规范](../规范/公共契约与所有权规范.md) v0.2.8 §2、5、6、8、10\
 > Acceptance：OM-04、OM-10、OM-13（见[演示验收基线](../验收与实施/演示验收基线.md)）  
 > 全局评审范围：继承根目录 Agent.md 的 review_scope  
 > 本文局部非目标：见第 3 节
@@ -105,7 +105,7 @@ ca-agent-next PR #1 是设计基线 PR，不是本 SR 的实现 PR，不得在�
 - **AC-010-04：**cancel、per-call 超时、Provider 退出、部分上传、配额超限、frame-too-large 写失败均清除 staged/已发布材料；per-call 超时只放弃当前 Invocation 并通过不占 `maxInFlight` 的控制 cancel 尽力取消，不终止共享 Provider；Provider 退出时 pending 收敛为明确终态；pending 表在每个终态响应原子移除，正常调用与无法取消的超时都不耗尽 `maxInFlight`；完成 ID 记入有界 tombstone，禁止顺序/终结窗口重用；后台 TTL 清理并回收 released/completed 空状态。
 - **AC-010-05：**无 channel 时 no-decode plain binding 正常派发且测试 Provider `codecCalls=0`；artifact-bearing binding 在写 invoke 帧前被拒绝；未发布 backend 为 `NOT_IMPLEMENTED`，不进入 invoke。
 - **独立复核：**首轮固定 `c90b29b` 给出 NEEDS_REVISION（0 P0 / 2 P1 / 9 P2）；第二轮固定 `7bef9e0` 再次给出 NEEDS_REVISION，指出 pending 表泄漏、Schema/result-ref 完整性、POST 聚合配额、终态状态滞留、并发预占、超时全局终止、deadline 传播与 Windows 清理等。第三轮固定 `403f4f5` 再次给出 NEEDS_REVISION，指出 abandon cancel 仍占 `maxInFlight`、非法 timeout 污染预占、顺序/终结窗口重复 ID、默认 limits 过宽、channel 总 deadline 与文档过期。第四轮固定 `4ac6f3f` 再次给出 NEEDS_REVISION，指出显式 cancel 仍占用 `maxInFlight`、非有限 config timeout 在 spawn 后失败、reader RecursionError 导致失聪、abandoned 集合无界、ArtifactError 逃逸、非 ASCII Authorization、completed 仍可 POST、catalog effect 可缺失、header 无总 deadline。上述可复现项已在 `4f6431e`/`debec8c`/`aac298b` 整改并新增负例。**注意：以上四轮在合并前均未按 SR 管理规范 §8.3 留存 GitHub 正式评审记录（`REVIEW_NOT_RECORDED`），不得作为 APPROVE 依据。**
-- **合并后补录复核（正式记录）：**合并后全新上下文独立复核固定受审 Head `bfc4972`（Base `d46f541`），结论 **NEEDS_REVISION**（0 P0 / 1 P1 / 3 P2）：P1-01 外部 `$ref`/深层 result 触发未捕获异常，`_finalize_outputs` 未 abort staged，且 `_active`/`_terminal` 清理路径被跳过；P2-01 有界 tombstone 淘汰后 Invocation ID 可复用并消费旧 sealed 输入；P2-02 aggregate 预检非原子；P2-03 部分负例断言弱化。完整报告：[PR #126 comment 7248610899](https://github.com/odango-chan/ca-agent-next/pull/126#issuecomment-7248610899)，归档 [reviews/PR-126/round-5-bfc4972.md](../../reviews/PR-126/round-5-bfc4972.md)（固定 SHA `9e3d37f`）。该复核独立重跑 81/81、368/368、compileall 与 required checks；模型复核不等同 GitHub 平台人员审批，本仓库 required approving review count 为 0。
+- **合并后补录复核（正式记录）：**合并后全新上下文独立复核固定受审 Head `bfc4972`（Base `d46f541`），结论 **NEEDS_REVISION**（0 P0 / 1 P1 / 3 P2）：P1-01 外部 `$ref`/深层 result 触发未捕获异常，`_finalize_outputs` 未 abort staged，且 `_active`/`_terminal` 清理路径被跳过；P2-01 有界 tombstone 淘汰后 Invocation ID 可复用并消费旧 sealed 输入；P2-02 aggregate 预检非原子；P2-03 部分负例断言弱化。完整报告：[PR #126 comment 7248610899](https://github.com/odango-chan/ca-agent-next/pull/126#issuecomment-7248610899)，归档 [reviews/PR-126/round-5-bfc4972.md](../../reviews/PR-126/round-5-bfc4972.md)（固定 SHA `9e3d37f`）。该复核独立重跑 81/81、368/368、compileall 与 required checks；模型复核不等同 GitHub 平台人员审批，本仓库 required approving review count 为 0。PR 已 MERGED，GitHub 无法再提交 Pull Request Review，故按 SR 管理规范 §8.3.7 以 PR 评论（event=`COMMENTED`）留存完整报告。
 - **验证环境与命令：**
 
 | 环境 | 命令 | 结果 |
