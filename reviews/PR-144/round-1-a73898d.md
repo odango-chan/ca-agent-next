@@ -173,5 +173,11 @@ self.assertNotIn("evil.txt", stored.snapshot)
 
 ## 9. Review Comment 回读
 
-- GitHub 顶层评论 databaseId：**待发布后回填**
-- URL：**待发布后回填**
+已通过 GitHub GraphQL 回读确认（新顶层评论，未编辑/删除任何既有评论或 PR body）：
+
+- **databaseId:** `7255425439`
+- **URL:** https://github.com/odango-chan/ca-agent-next/pull/144#issuecomment-7255425439
+- **作者:** `odango-chan`
+- **创建时间:** `2026-11-29T11:54:00Z`
+- **正文开头:** `## PR #144 Round 1 独立评审（Head \`a73898d\` / Base \`353b68f\`）` / `**Verdict: APPROVE_FOR_READY**`
+- 顶层评论内容与本产物第 7 节判定一致（0 P0 / 0 P1 / 1 P2 R1-01，FUP-07 CLOSED）。
