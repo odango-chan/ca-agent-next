@@ -1,18 +1,33 @@
 # SR-025：MAS Owner 1.6.0 Capability-first Interface Package Publisher
 
 > 文档类型：软件需求（SR）
-> SR 版本：0.1.18
+> SR 版本：0.1.19
 > 状态：整项 DRAFT；限定设计已认可，等待直接依赖。中央 Owner Publisher 设计已认可。  
 > 下一步：AC-025-01～08 等待 Owner Publisher 对 `SSM.PARSE_N1_MODIFY`/`SSM.PARSE_N1_RELEASE` 的正式处置签认、冻结公开 1:1 最终成员数、正式 Package Schema/CLI 与 Compiler #62 验证入口；发布另需授权。  
 > 阶段依据：[独立评审 #86](https://github.com/odango-chan/ca-agent-next/issues/86#issuecomment-7209318291)，评审 Head `42a7fe2ce7826b7cda74110e843f39401571299c`；本轮登记与实施入口见 [SR 总索引 §2.4](../治理/SR%20总索引.md)。
 > 创建日期：2026-11-25
-> 修订日期：2026-11-28\
+> 修订日期：2026-11-30\
 > 所属阶段：外部 Publisher 实施移交
 > 上游需求：[IR-006](../IR/IR%20总登记册.md#ir-006)
 > 功能：F03.05 / EC03（消费方关联 F09.07）
 > 设计依据：[F03.05 Tool Interface / Provider 设计](../设计说明书/F03-Plugin平台/Tool%20Interface%20与%20Provider%20集成设计说明书.md) v0.4.12；[F09 新版 1.6.0 设计 §5～§9](../设计说明书/F09-技能工作台与AI编写/技能工作台与AI编写设计说明书.md) v0.3.42；[SR-015](SR-015-工具契约设计移交.md)；[EC02 新 1.6.0 Compiler 设计](../设计说明书/EC02-Compiler/Compiler设计说明书.md) v0.2.22 与 [SR-013](SR-013-Compiler已检查when与发布产物.md)；历史 Compiler v2.1.0 Development BuildRequest 仅供审计
 > 全局评审范围：继承根目录 Agent.md 的 review_scope
 > 本文局部非目标：Provider v2 重构、Host Runtime Binding 重构、生产级 Trust/Admission/签名或额外包完整性体系；历史 v1alpha4/v1alpha5 Development Bundle 仅供源审计
+
+## 0.1 发布输入更新与 Owner Parser 双移除建议（2026-11-30）
+
+**已满足的上游输入：**CA-SL 1.6.0 Publisher 已以 [`ca-sl-1.6.0`](https://github.com/odango-chan/ca-skills/releases/tag/ca-sl-1.6.0) 正式发布，ca-skills tag / main commit `ce6301fd83f7e214044c7c13c3dcc400a6ec0b95`，Next 设计提交 `9061fe45a5f36d529dc3060348355c6909ad98a7`。这只满足语言层 G0-01～04 发布物，**不满足 Owner 1:1 Package / Compiler G0 整体门槛**。
+
+**Owner 历史输入与可复核的逐项处置建议（不是正式签认）：**
+
+| 历史 Callable / Capability | 固定源证据 | 1.6.0 建议 | 必须由 Owner 签认的决策 |
+|---|---|---|---|
+| `SSM.PARSE_N1_MODIFY` / `mas.ssm.n1.modify.parse` | [Owner `operations.yaml` §UE Modify](https://github.com/odango-chan/env-openamsm/blob/d306b95a7a3eccb2cdbd6174ae63f83b1ca15f97/contracts/mas/operations.yaml#L279-L300)：`parse_n1=1` 输入、QFI/5QI/GBR/MBR 解码字段输出；`ssm_ran.c` 路径 | **从新 Skill-facing 1.6.0 exports 移除**，协议解析改由独立 Provider Codec READ，Owner mutation 接收经 Schema 验证的字段 | 确认不再有独立业务 READ Guarantee 需要保留；核对修改流程与调用链 |
+| `SSM.PARSE_N1_RELEASE` / `mas.ssm.n1.release.parse` | [Owner `operations.yaml` §UE Release](https://github.com/odango-chan/env-openamsm/blob/d306b95a7a3eccb2cdbd6174ae63f83b1ca15f97/contracts/mas/operations.yaml#L332-L350)：`parse_n1=1` 输入、PSI/PTI/cause 解码字段输出；`ssm_ue.c` 路径 | **从新 Skill-facing 1.6.0 exports 移除**，0xD1 仅在正式 Codec Profile 已资格化后读取 | 核对实际 handler、调用点和协议解码来源；若其中存在必要业务 READ，必须另提出仅接收 Codec Result 的新契约设计 |
+
+在既定的事件 Capability 拆分及 Reconcile internal-only 排除后，新 Skill-facing Owner 的**双移除候选基数为 22 Capability / 22 Callable**。此数值是推导后的待签认候选，**不是已冻结/已发布的 22/22 Package**。不得直接修改历史 `v1alpha4` Source、Schema、ToolCatalog、已发布字节或以移除 Skill-facing exports 等同于删除 OpenAMSM 内部解码/handler。Receipt Query 和业务 mutation 维持现有 Owner 语义。
+
+**下一步门禁：**由 env-openamsm Owner 在目标仓逐项记录两个 Parser 的保留/移除签认和真实 handler 证据；若都签认移除，才可按正式获批准的设计派生独立 **1.6.0** 公共 Package Publisher 源与负例测试（双向一对一、事件拆分、Reconcile 不公开、原始 NAS 不进入 Owner READ）；若有任一项需保留，先回 Next 设计收敛合法的 Codec Result-only 业务 READ，重新核算基数后再发布。Owner 新 Package 的产品 AC、正式 Release、编译器链接和端到端运行继续 **NOT_RUN / BLOCKED**。
 
 ## 0. 本轮设计评审入口（2026-11-26）
 
@@ -136,3 +151,4 @@ Owner `v1alpha4` source 的 `tool-catalog.yaml` 含 25 published contracts、旧
 | 2026-11-28 | 0.1.17 | GPT-6（ChatGPT） | §2.1、AC-025-01/04、修订记录 | 补齐 Owner 两项 Parser 分别签认的双移除、混合、双保留和未签认矩阵 | 让 Publisher 依据 Owner 实际冻结成员数验收，不强制不存在的固定 24/24 契约 | Issue #12；PR #46；Review #6095143611 |
 | 2026-11-28 | 0.1.17 | GLM-5.3（DeepSeek Harness） | 修订记录 | 将 6 列历史修订表统一为 7 列标准结构 | 关闭 R3-LEDGER-01 残留 | Issue #12；PR #46；Review #6082541121 |
 | 2026-11-28 | 0.1.18 | GPT-6（ChatGPT） | §1 设计引用、§3 languageTarget、修订记录 | 与 Next 已定 CA-SL v0.2.10 / Compiler v0.2.22 对齐 languageTarget=connectionagent.io/v1.6.0；更新 F03.05/F09/EC02 正式设计引用，不影响 MAS 两项 Parser 独立签认与 Publisher 正式 Schema/CLI/Release 阻塞 | 不让 Owner 实施环节重选已冻结版本，也不把语言值冻结虚报为新的 Interface Package 已发布 | Issue #40/#50/#86/#113；SR-025/029；PR #115 |
+| 2026-11-30 | 0.1.19 | GPT-6（ChatGPT） | 文档头、§0.1 | 回填 ca-skills 正式 1.6.0 Release 身份，基于 Owner 当前 operations.yaml 逐 Parser 建立双移除 22/22 候选与签认门禁 | 将已解除的语言发布阻塞与仍缺的 Owner 正式裁决/1:1 Package 严格分离 | Next #153/#113；ca-skills #90；SR-025/029 |
