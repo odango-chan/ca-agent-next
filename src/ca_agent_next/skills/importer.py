@@ -38,13 +38,15 @@ from jsonschema import Draft202012Validator
 from jsonschema.exceptions import SchemaError
 from ruamel.yaml import YAML
 from ruamel.yaml.error import YAMLError
-from ruamel.yaml.tokens import KeyToken, ScalarToken
+from ruamel.yaml.nodes import MappingNode, SequenceNode
 
 from ca_agent_next.plugins.errors import PluginError
 from ca_agent_next.plugins.manifest import check_offline_schema_refs
 
 __all__ = [
+    "MAX_SCHEMA_AMPLIFICATION_FACTOR",
     "MAX_SCHEMA_DEPTH",
+    "MAX_SCHEMA_DISTINCT_NODES",
     "MAX_SCHEMA_EXPANSION_NODES",
     "MAX_TEXT_BYTES",
     "SYSTEM_CAPABILITY_RESOURCE_READ",
@@ -65,10 +67,20 @@ MAX_TEXT_BYTES = 1024 * 1024
 #: 递归型 Schema 交给 jsonschema 触发 ``RecursionError``。
 MAX_SCHEMA_DEPTH = 128
 
-#: Schema 文档按 DAG 展开后的最大节点预算。YAML alias 共享会让
-#: ``Draft202012Validator.check_schema`` / ``check_offline_schema_refs``
-#: 按出现次数递归展开；2^N alias DAG 必须在进入 jsonschema 前快速拒绝。
+#: 普通 Schema 允许的最大 distinct 节点数（与 1 MiB 文本相称）。
+MAX_SCHEMA_DISTINCT_NODES = 100_000
+
+#: YAML alias DAG 展开后允许的最小节点阈值；与 amplification factor 联合
+#: 判定，避免把普通大 Schema 误判成 alias 放大。
 MAX_SCHEMA_EXPANSION_NODES = 4096
+
+#: alias 放大阈值：expanded > distinct * 8 且 expanded > 4096 时拒绝。
+MAX_SCHEMA_AMPLIFICATION_FACTOR = 8
+
+#: 迭代计数的内部安全上限，避免 2^N DAG 让整数无限增长。
+_EXPANSION_COUNT_CAP = MAX_SCHEMA_DISTINCT_NODES * (
+    MAX_SCHEMA_AMPLIFICATION_FACTOR + 1
+)
 
 #: F05 §2.1 / F04 §10.4 的 Host-owned system Capability。
 SYSTEM_CAPABILITY_RESOURCE_READ = "host.skill-resource.read"
@@ -846,32 +858,47 @@ def _split_front_matter(text: str) -> tuple[str, str]:
     return "".join(lines[1:closing_index]), "".join(lines[closing_index + 1 :])
 
 
-def _reject_yaml_merge_keys(text: str, *, location: str) -> None:
-    """用 YAML token 扫描拒绝 ``<<`` 键，而不是行首文本正则。
+_YAML_MERGE_TAG = "tag:yaml.org,2002:merge"
 
-    只检查 ``KeyToken`` 之后的键标量，因此 literal / folded block 标量里的
-    ``<<:`` 文本不会被误判；块式与 flow mapping 都能覆盖。扫描失败时交给
-    :func:`_load_yaml` 的解析路径统一产生稳定语法错误。
+
+def _reject_yaml_merge_keys(text: str, *, location: str) -> None:
+    """用 ``YAML.compose()`` 的 MappingNode key tag 拒绝 ``<<`` merge 键。
+
+    只检查 key 节点的 tag 是否为 ``tag:yaml.org,2002:merge``，因此块式与
+    flow mapping、``&anchor <<:``、``!!merge <<:`` 均能覆盖；quoted
+    ``"<<"`` 与 literal / folded block 标量内容不会被误判。compose 失败时
+    交给 :func:`_load_yaml` 的解析路径统一产生稳定语法错误。
     """
     yaml = YAML(typ="safe")
     yaml.version = (1, 2)
     try:
-        tokens = list(yaml.scan(text))
+        root = yaml.compose(text)
     except Exception:  # 非法 YAML 由 load_all 统一映射为 syntax_code
         return
-    expect_key = False
-    for token in tokens:
-        if isinstance(token, KeyToken):
-            expect_key = True
+    if root is None:
+        return
+    stack: list[object] = [root]
+    seen: set[int] = set()
+    while stack:
+        node = stack.pop()
+        if not isinstance(node, (MappingNode, SequenceNode)):
             continue
-        if expect_key:
-            expect_key = False
-            if isinstance(token, ScalarToken) and token.value == "<<":
-                _raise(
-                    SkillImportErrorCode.YAML_MERGE_KEY_UNSUPPORTED,
-                    "YAML merge keys are not supported",
-                    details={"location": location},
-                )
+        identity = id(node)
+        if identity in seen:
+            continue
+        seen.add(identity)
+        if isinstance(node, MappingNode):
+            for key_node, value_node in node.value:
+                if key_node.tag == _YAML_MERGE_TAG:
+                    _raise(
+                        SkillImportErrorCode.YAML_MERGE_KEY_UNSUPPORTED,
+                        "YAML merge keys are not supported",
+                        details={"location": location},
+                    )
+                stack.append(key_node)
+                stack.append(value_node)
+        else:
+            stack.extend(node.value)
 
 
 def _load_yaml(
@@ -995,16 +1022,24 @@ def _validate_json_model(document: object, *, code: str, location: str) -> None:
 
 
 def _check_schema_graph(document: Mapping[str, Any]) -> None:
-    """迭代检查 Schema 容器图的环、深度与 DAG 展开节点预算。
+    """迭代检查 Schema 容器图的环、深度、distinct 节点与 alias 放大。
 
-    以 ``memo_nodes[id]`` / ``memo_depth[id]`` 后序计算每个容器的展开节点
-    数与最大深度；共享 alias（DAG）按出现次数累加节点数，因此 2^N alias
-    DAG 会在进入 jsonschema 前被快速拒绝，而不是按出现次数递归展开。
-    环、超深或超预算都映射为 ``SCHEMA_FILE_INVALID``。
+    以 ``memo_expanded[id]`` / ``memo_distinct[id]`` / ``memo_depth[id]``
+    后序计算：
+    - distinct：文档中唯一容器 + 其内部标量节点（按出现）；
+    - expanded：若把 alias DAG 按出现次数完全展开后的节点总数；
+    - depth：最长容器/标量路径。
+
+    普通大 Schema 允许 ``expanded ≈ distinct``；只有
+    ``expanded > distinct * 8`` 且 ``expanded > 4096`` 才按 alias 放大拒绝。
+    ``distinct > 100000`` 按 schema too large 拒绝。全部使用显式栈，不把
+    递归型或 2^N DAG 文档交给 jsonschema。所有失败均为
+    ``SCHEMA_FILE_INVALID``。
     """
-    memo_nodes: dict[int, int] = {}
+    memo_expanded: dict[int, int] = {}
     memo_depth: dict[int, int] = {}
     state: dict[int, int] = {}
+    distinct_nodes = 0
     stack: list[tuple[object, bool]] = [(document, False)]
     while stack:
         node, exiting = stack.pop()
@@ -1012,7 +1047,8 @@ def _check_schema_graph(document: Mapping[str, Any]) -> None:
             continue
         identity = id(node)
         if exiting:
-            nodes = 1
+            expanded = 1
+            scalar_children = 0
             depth = 1
             if isinstance(node, Mapping):
                 children: tuple[object, ...] = tuple(node.values())
@@ -1021,31 +1057,20 @@ def _check_schema_graph(document: Mapping[str, Any]) -> None:
             for child in children:
                 if isinstance(child, (Mapping, list)):
                     child_identity = id(child)
-                    nodes += memo_nodes[child_identity]
+                    expanded += memo_expanded[child_identity]
                     depth = max(depth, memo_depth[child_identity] + 1)
                 else:
-                    nodes += 1
+                    expanded += 1
+                    scalar_children += 1
                     depth = max(depth, 2)
-                if nodes > MAX_SCHEMA_EXPANSION_NODES:
-                    nodes = MAX_SCHEMA_EXPANSION_NODES + 1
-            memo_nodes[identity] = nodes
+                if expanded > _EXPANSION_COUNT_CAP:
+                    expanded = _EXPANSION_COUNT_CAP
+            memo_expanded[identity] = expanded
             memo_depth[identity] = depth
             state[identity] = 2
-            if nodes > MAX_SCHEMA_EXPANSION_NODES:
-                _raise(
-                    SkillImportErrorCode.SCHEMA_FILE_INVALID,
-                    "schema document exceeds the supported expansion budget",
-                    details={
-                        "reason": "expansion budget exceeded",
-                        "maxExpandedNodes": MAX_SCHEMA_EXPANSION_NODES,
-                    },
-                )
-            if depth > MAX_SCHEMA_DEPTH:
-                _raise(
-                    SkillImportErrorCode.SCHEMA_FILE_INVALID,
-                    "schema document exceeds the supported nesting depth",
-                    details={"maxDepth": MAX_SCHEMA_DEPTH},
-                )
+            distinct_nodes += 1 + scalar_children
+            if distinct_nodes > MAX_SCHEMA_DISTINCT_NODES + 1:
+                distinct_nodes = MAX_SCHEMA_DISTINCT_NODES + 1
             continue
         current_state = state.get(identity)
         if current_state == 1:
@@ -1065,6 +1090,42 @@ def _check_schema_graph(document: Mapping[str, Any]) -> None:
         for child in reversed(children):
             if isinstance(child, (Mapping, list)):
                 stack.append((child, False))
+
+    root_identity = id(document)
+    expanded = memo_expanded[root_identity]
+    distinct = distinct_nodes
+    depth = memo_depth[root_identity]
+    if distinct > MAX_SCHEMA_DISTINCT_NODES:
+        _raise(
+            SkillImportErrorCode.SCHEMA_FILE_INVALID,
+            "schema document has too many distinct nodes",
+            details={
+                "reason": "schema too large",
+                "distinctNodes": distinct,
+                "maxDistinctNodes": MAX_SCHEMA_DISTINCT_NODES,
+            },
+        )
+    if (
+        expanded > MAX_SCHEMA_EXPANSION_NODES
+        and expanded > distinct * MAX_SCHEMA_AMPLIFICATION_FACTOR
+    ):
+        _raise(
+            SkillImportErrorCode.SCHEMA_FILE_INVALID,
+            "schema document has excessive YAML alias amplification",
+            details={
+                "reason": "expansion amplification",
+                "expandedNodes": expanded,
+                "distinctNodes": distinct,
+                "maxExpandedNodes": MAX_SCHEMA_EXPANSION_NODES,
+                "amplificationFactor": MAX_SCHEMA_AMPLIFICATION_FACTOR,
+            },
+        )
+    if depth > MAX_SCHEMA_DEPTH:
+        _raise(
+            SkillImportErrorCode.SCHEMA_FILE_INVALID,
+            "schema document exceeds the supported nesting depth",
+            details={"maxDepth": MAX_SCHEMA_DEPTH},
+        )
 
 
 def _validate_front_matter(document: object, *, root_name: str) -> dict[str, Any]:
@@ -1373,7 +1434,14 @@ def _load_script_registry(
             )
         tree = _parse_python_file(files[file_path], path=file_path, script_id=script_id)
         scanner = _TopLevelBindingScan(entrypoint)
-        scanner.visit(tree)
+        try:
+            scanner.scan(tree)
+        except RecursionError:
+            _raise(
+                SkillImportErrorCode.SCRIPT_REGISTRY_INVALID,
+                "script binding scan exceeded the interpreter recursion limit",
+                details={"scriptId": script_id, "file": file_path},
+            )
         bindings = scanner.bindings
         if not bindings:
             _raise(
@@ -1393,10 +1461,11 @@ def _load_script_registry(
                     "scriptId": script_id,
                     "file": file_path,
                     "entrypoint": entrypoint,
-                    "bindings": [kind for kind, _line in bindings],
+                    "bindings": [binding.kind for binding in bindings],
                 },
             )
-        if bindings[0][0] != "sync-function":
+        binding = bindings[0]
+        if binding.kind != "sync-function":
             _raise(
                 SkillImportErrorCode.SCRIPT_REGISTRY_INVALID,
                 "script entrypoint must be a top-level synchronous function definition",
@@ -1404,7 +1473,18 @@ def _load_script_registry(
                     "scriptId": script_id,
                     "file": file_path,
                     "entrypoint": entrypoint,
-                    "binding": bindings[0][0],
+                    "binding": binding.kind,
+                },
+            )
+        if not binding.module_level:
+            _raise(
+                SkillImportErrorCode.SCRIPT_CONTRACT_INVALID,
+                "script entrypoint must be an unconditional module-level function",
+                details={
+                    "scriptId": script_id,
+                    "file": file_path,
+                    "entrypoint": entrypoint,
+                    "reason": "conditional entrypoint",
                 },
             )
         input_schema = _registry_schema_path(
@@ -1441,178 +1521,165 @@ def _load_script_registry(
 
 
 def _binding_names(target: ast.expr) -> list[str]:
-    """收集赋值/for/with 目标中直接绑定的名字。"""
-    if isinstance(target, ast.Name):
-        return [target.id]
-    if isinstance(target, (ast.Tuple, ast.List)):
-        names: list[str] = []
-        for element in target.elts:
-            names.extend(_binding_names(element))
-        return names
-    if isinstance(target, ast.Starred):
-        return _binding_names(target.value)
-    return []
+    """迭代收集赋值/for/with 目标中直接绑定的名字。"""
+    names: list[str] = []
+    stack: list[ast.expr] = [target]
+    while stack:
+        node = stack.pop()
+        if isinstance(node, ast.Name):
+            names.append(node.id)
+        elif isinstance(node, (ast.Tuple, ast.List)):
+            stack.extend(reversed(node.elts))
+        elif isinstance(node, ast.Starred):
+            stack.append(node.value)
+    return names
 
 
-class _TopLevelBindingScan(ast.NodeVisitor):
-    """收集模块顶层对目标 name 的绑定，不进入嵌套函数/类/lambda 作用域。"""
+@dataclass(frozen=True)
+class _TopLevelBinding:
+    kind: str
+    module_level: bool
+    lineno: int
+
+
+class _TopLevelBindingScan:
+    """显式栈迭代收集模块顶层对目标 name 的绑定。
+
+    不调用递归 ``NodeVisitor.generic_visit``：表达式树、装饰器实参、默认值
+    与嵌套 if 表达式都可能很深。函数/类/lambda 体是独立作用域，不产生模块
+    顶层绑定；但其装饰器/默认值/注解在定义时于模块作用域求值，仍需扫描。
+    """
 
     def __init__(self, target: str) -> None:
         self.target = target
-        self.bindings: list[tuple[str, int]] = []
+        self.bindings: list[_TopLevelBinding] = []
 
-    def _bind(self, kind: str, node: ast.AST) -> None:
-        self.bindings.append((kind, getattr(node, "lineno", 0)))
-
-    def _visit_arguments(self, arguments: ast.arguments) -> None:
-        """访问 def/lambda 头部在定义时求值的表达式（不含函数体）。"""
-        for default in arguments.defaults:
-            self.visit(default)
-        for default in arguments.kw_defaults:
-            if default is not None:
-                self.visit(default)
-        all_arguments = (
-            arguments.posonlyargs
-            + arguments.args
-            + arguments.kwonlyargs
-            + ([arguments.vararg] if arguments.vararg else [])
-            + ([arguments.kwarg] if arguments.kwarg else [])
+    def _bind(self, kind: str, node: ast.AST, parent: ast.AST | None) -> None:
+        self.bindings.append(
+            _TopLevelBinding(
+                kind=kind,
+                module_level=isinstance(parent, ast.Module),
+                lineno=getattr(node, "lineno", 0),
+            )
         )
-        for argument in all_arguments:
-            if argument.annotation is not None:
-                self.visit(argument.annotation)
 
-    def _visit_function_header(
-        self, node: ast.FunctionDef | ast.AsyncFunctionDef
+    @staticmethod
+    def _push(
+        stack: list[tuple[ast.AST, ast.AST | None]],
+        children: object,
+        parent: ast.AST,
     ) -> None:
-        for decorator in node.decorator_list:
-            self.visit(decorator)
-        self._visit_arguments(node.args)
-        if node.returns is not None:
-            self.visit(node.returns)
+        for child in reversed(tuple(children)):  # type: ignore[arg-type]
+            if isinstance(child, ast.AST):
+                stack.append((child, parent))
 
-    def visit_FunctionDef(self, node: ast.FunctionDef) -> None:
-        if node.name == self.target:
-            self._bind("sync-function", node)
-        # 函数体是局部作用域；头部表达式仍在模块作用域求值。
-        self._visit_function_header(node)
-
-    def visit_AsyncFunctionDef(self, node: ast.AsyncFunctionDef) -> None:
-        if node.name == self.target:
-            self._bind("async-function", node)
-        self._visit_function_header(node)
-
-    def visit_ClassDef(self, node: ast.ClassDef) -> None:
-        if node.name == self.target:
-            self._bind("class", node)
-        for decorator in node.decorator_list:
-            self.visit(decorator)
-        for base in node.bases:
-            self.visit(base)
-        for keyword in node.keywords:
-            self.visit(keyword.value)
-        # 类体是独立作用域，不产生模块顶层绑定。
-
-    def visit_Lambda(self, node: ast.Lambda) -> None:
-        # lambda 体是独立作用域；默认参数/注解在模块作用域求值。
-        self._visit_arguments(node.args)
-
-    def visit_Assign(self, node: ast.Assign) -> None:
-        for target in node.targets:
-            for name in _binding_names(target):
-                if name == self.target:
-                    self._bind("assign", node)
-        self.visit(node.value)
-
-    def visit_AnnAssign(self, node: ast.AnnAssign) -> None:
-        for name in _binding_names(node.target):
-            if name == self.target:
-                self._bind("annotated-assign", node)
-        if node.value is not None:
-            self.visit(node.value)
-
-    def visit_AugAssign(self, node: ast.AugAssign) -> None:
-        for name in _binding_names(node.target):
-            if name == self.target:
-                self._bind("augmented-assign", node)
-        self.visit(node.value)
-
-    def visit_Delete(self, node: ast.Delete) -> None:
-        for target in node.targets:
-            for name in _binding_names(target):
-                if name == self.target:
-                    self._bind("delete", node)
-
-    def visit_For(self, node: ast.For) -> None:
-        for name in _binding_names(node.target):
-            if name == self.target:
-                self._bind("for-target", node)
-        self.generic_visit(node)
-
-    def visit_AsyncFor(self, node: ast.AsyncFor) -> None:
-        for name in _binding_names(node.target):
-            if name == self.target:
-                self._bind("for-target", node)
-        self.generic_visit(node)
-
-    def visit_With(self, node: ast.With) -> None:
-        for item in node.items:
-            if item.optional_vars is not None:
-                for name in _binding_names(item.optional_vars):
+    def scan(self, module: ast.Module) -> None:
+        stack: list[tuple[ast.AST, ast.AST | None]] = [(module, None)]
+        while stack:
+            node, parent = stack.pop()
+            if isinstance(node, ast.Module):
+                self._push(stack, ast.iter_child_nodes(node), node)
+            elif isinstance(node, ast.FunctionDef):
+                if node.name == self.target:
+                    self._bind("sync-function", node, parent)
+                header: list[ast.AST] = list(node.decorator_list)
+                header.append(node.args)
+                if node.returns is not None:
+                    header.append(node.returns)
+                header.extend(getattr(node, "type_params", []))
+                self._push(stack, header, node)
+            elif isinstance(node, ast.AsyncFunctionDef):
+                if node.name == self.target:
+                    self._bind("async-function", node, parent)
+                header = list(node.decorator_list)
+                header.append(node.args)
+                if node.returns is not None:
+                    header.append(node.returns)
+                header.extend(getattr(node, "type_params", []))
+                self._push(stack, header, node)
+            elif isinstance(node, ast.ClassDef):
+                if node.name == self.target:
+                    self._bind("class", node, parent)
+                header = list(node.decorator_list)
+                header.extend(node.bases)
+                header.extend(keyword.value for keyword in node.keywords)
+                header.extend(getattr(node, "type_params", []))
+                self._push(stack, header, node)
+            elif isinstance(node, ast.Lambda):
+                # lambda 体是独立作用域；默认参数/注解仍在模块作用域求值。
+                self._push(stack, [node.args], node)
+            elif isinstance(node, ast.Assign):
+                for target in node.targets:
+                    for name in _binding_names(target):
+                        if name == self.target:
+                            self._bind("assign", node, parent)
+                self._push(stack, ast.iter_child_nodes(node), node)
+            elif isinstance(node, ast.AnnAssign):
+                for name in _binding_names(node.target):
                     if name == self.target:
-                        self._bind("with-target", node)
-        self.generic_visit(node)
-
-    def visit_AsyncWith(self, node: ast.AsyncWith) -> None:
-        for item in node.items:
-            if item.optional_vars is not None:
-                for name in _binding_names(item.optional_vars):
+                        self._bind("annotated-assign", node, parent)
+                self._push(stack, ast.iter_child_nodes(node), node)
+            elif isinstance(node, ast.AugAssign):
+                for name in _binding_names(node.target):
                     if name == self.target:
-                        self._bind("with-target", node)
-        self.generic_visit(node)
-
-    def visit_ExceptHandler(self, node: ast.ExceptHandler) -> None:
-        if node.name == self.target:
-            self._bind("except-target", node)
-        self.generic_visit(node)
-
-    def visit_Import(self, node: ast.Import) -> None:
-        for alias in node.names:
-            bound = alias.asname or alias.name.split(".", 1)[0]
-            if bound == self.target:
-                self._bind("import", node)
-
-    def visit_ImportFrom(self, node: ast.ImportFrom) -> None:
-        for alias in node.names:
-            bound = alias.asname or alias.name
-            if bound == self.target:
-                self._bind("import-from", node)
-
-    def visit_NamedExpr(self, node: ast.NamedExpr) -> None:
-        for name in _binding_names(node.target):
-            if name == self.target:
-                self._bind("named-expression", node)
-        self.visit(node.value)
-
-    def visit_MatchAs(self, node: ast.MatchAs) -> None:
-        if node.name == self.target:
-            self._bind("match-capture", node)
-        self.generic_visit(node)
-
-    def visit_MatchStar(self, node: ast.MatchStar) -> None:
-        if node.name == self.target:
-            self._bind("match-capture", node)
-
-    def visit_MatchMapping(self, node: ast.MatchMapping) -> None:
-        if node.rest == self.target:
-            self._bind("match-capture", node)
-        self.generic_visit(node)
+                        self._bind("augmented-assign", node, parent)
+                self._push(stack, ast.iter_child_nodes(node), node)
+            elif isinstance(node, ast.Delete):
+                for target in node.targets:
+                    for name in _binding_names(target):
+                        if name == self.target:
+                            self._bind("delete", node, parent)
+                self._push(stack, ast.iter_child_nodes(node), node)
+            elif isinstance(node, (ast.For, ast.AsyncFor)):
+                for name in _binding_names(node.target):
+                    if name == self.target:
+                        self._bind("for-target", node, parent)
+                self._push(stack, ast.iter_child_nodes(node), node)
+            elif isinstance(node, (ast.With, ast.AsyncWith)):
+                for item in node.items:
+                    if item.optional_vars is not None:
+                        for name in _binding_names(item.optional_vars):
+                            if name == self.target:
+                                self._bind("with-target", node, parent)
+                self._push(stack, ast.iter_child_nodes(node), node)
+            elif isinstance(node, ast.ExceptHandler):
+                if node.name == self.target:
+                    self._bind("except-target", node, parent)
+                self._push(stack, ast.iter_child_nodes(node), node)
+            elif isinstance(node, ast.Import):
+                for alias in node.names:
+                    bound = alias.asname or alias.name.split(".", 1)[0]
+                    if bound == self.target:
+                        self._bind("import", node, parent)
+            elif isinstance(node, ast.ImportFrom):
+                for alias in node.names:
+                    bound = alias.asname or alias.name
+                    if bound == self.target:
+                        self._bind("import-from", node, parent)
+            elif isinstance(node, ast.NamedExpr):
+                for name in _binding_names(node.target):
+                    if name == self.target:
+                        self._bind("named-expression", node, parent)
+                self._push(stack, ast.iter_child_nodes(node), node)
+            elif isinstance(node, ast.MatchAs):
+                if node.name == self.target:
+                    self._bind("match-capture", node, parent)
+                self._push(stack, ast.iter_child_nodes(node), node)
+            elif isinstance(node, ast.MatchStar):
+                if node.name == self.target:
+                    self._bind("match-capture", node, parent)
+            elif isinstance(node, ast.MatchMapping):
+                if node.rest == self.target:
+                    self._bind("match-capture", node, parent)
+                self._push(stack, ast.iter_child_nodes(node), node)
+            else:
+                self._push(stack, ast.iter_child_nodes(node), node)
 
 
 def _parse_python_file(data: bytes, *, path: str, script_id: str) -> ast.Module:
     try:
         return ast.parse(data, filename=path)
-    except (SyntaxError, ValueError):
+    except (SyntaxError, ValueError, RecursionError):
         _raise(
             SkillImportErrorCode.SCRIPT_REGISTRY_INVALID,
             "script file is not valid Python source",
