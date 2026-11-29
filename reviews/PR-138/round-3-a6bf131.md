@@ -179,3 +179,9 @@ CI（`gh pr view 138 --json headRefOid,statusCheckRollup` / `gh pr checks 138`�
 - R2-02：**CLOSED（上报的 ScriptEntry 六字段）**；相邻资源路径残留记 **R3-01**（既存、非阻断）。
 - R2-03：**CLOSED（上报的 `sorted(unknown)` 向量）**；`type(name).__name__` 新回归记 **R3-02**（非阻断）。
 - 两项 P2 均不造成校验绕过、不改变 generation/可见集合，属于异常类型契约层面的防御纵深残留，故不阻断本 PR；建议在本 PR 或紧随的加固 PR 中修复。
+## 10. PR 评论回写
+
+- **Comment URL:** https://github.com/odango-chan/ca-agent-next/pull/138#issuecomment-7254487347
+- **databaseId:** `7254487347`
+- **GraphQL node id:** `IC_kwDOV7AwNM8AAAABsGaxMw`
+- **Posted at:** 2026-11-29T10:31:07Z（读回校验：content 与已发布评论一致；既有评论 #7254213348 / #7254370351 未被编辑或删除）
