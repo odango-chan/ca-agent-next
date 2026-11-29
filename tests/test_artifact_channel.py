@@ -441,6 +441,76 @@ class ArtifactStoreTests(_StoreTestCase):
             context.exception.code, ArtifactErrorCode.ARTIFACT_REFERENCE_INVALID
         )
 
+    def test_completed_tombstone_survives_expire(self) -> None:
+        clock = [1000.0]
+        store = ArtifactStore(
+            self._tmp,
+            limits=ArtifactLimits(ttl_seconds=5),
+            clock=lambda: clock[0],
+        )
+        self.addCleanup(store.close)
+        store.create_invocation("inv-sealed")
+        store.publish_input("inv-sealed", "n1Message", NAS_MEDIA, b"old")
+        store.seal_invocation("inv-sealed")
+        clock[0] += 6
+        self.assertEqual(store.expire(), 0)
+        self.assertEqual(store.stats()["invocations"], 0)
+        with self.assertRaises(ArtifactError) as context:
+            store.create_invocation("inv-sealed")
+        self.assertEqual(
+            context.exception.code, ArtifactErrorCode.ARTIFACT_REFERENCE_INVALID
+        )
+
+    def test_completed_tombstone_eviction_allows_reuse_without_stale_material(
+        self,
+    ) -> None:
+        clock = [1000.0]
+        store = ArtifactStore(
+            self._tmp,
+            limits=ArtifactLimits(ttl_seconds=5),
+            clock=lambda: clock[0],
+        )
+        self.addCleanup(store.close)
+        store.create_invocation("victim", output_slots={"decoded": JSON_MEDIA})
+        old_input = store.publish_input("victim", "n1Message", NAS_MEDIA, b"old")
+        old_output = store.publish_output("victim", "decoded", JSON_MEDIA, b"out")
+        store.seal_invocation("victim")
+        clock[0] += 6
+        store.expire()
+        self.assertEqual(store.stats()["invocations"], 0)
+        self.assertIsNone(store.binding(old_input.artifact_ref))
+        self.assertIsNone(store.binding(old_output.artifact_ref))
+        # 墓碑窗口内即使 state 已被回收仍拒绝重新登记。
+        with self.assertRaises(ArtifactError) as context:
+            store.create_invocation("victim", output_slots={"decoded": JSON_MEDIA})
+        self.assertEqual(
+            context.exception.code, ArtifactErrorCode.ARTIFACT_REFERENCE_INVALID
+        )
+        # 4096 个后续终态把 victim 淘汰出有界墓碑；此时允许重新登记，
+        # 但旧输入/旧输出必须已经不可读。
+        for index in range(4096):
+            filler = f"filler-{index}"
+            store.create_invocation(filler)
+            store.seal_invocation(filler)
+        store.create_invocation("victim", output_slots={"decoded": JSON_MEDIA})
+        self.assertEqual(store.inputs_for("victim"), ())
+        self.assertEqual(store.outputs_for("victim"), ())
+        with self.assertRaises(ArtifactError):
+            store.read_input(
+                old_input.artifact_ref,
+                invocation_id="victim",
+                slot="n1Message",
+            )
+        with self.assertRaises(ArtifactError):
+            store.read_output(
+                old_output.artifact_ref,
+                invocation_id="victim",
+                slot="decoded",
+            )
+        # 新登记的同 ID 只能看到新发布的材料。
+        store.publish_input("victim", "n1Message", NAS_MEDIA, b"new")
+        self.assertEqual(len(store.inputs_for("victim")), 1)
+
 
 class ArtifactLimitsTests(_StoreTestCase):
     def test_defaults_match_f05_v2_baseline(self) -> None:
@@ -1815,6 +1885,58 @@ class ProviderV2InvokeTests(_ProviderTestCase):
             context.exception.code, PluginErrorCode.ARTIFACT_REFERENCE_INVALID
         )
         self.assertEqual(driver.counters["invoke"], 1)
+
+    def test_error_invocation_id_rejected_after_immediate_expiry(self) -> None:
+        driver, manager, _, _ = self._make_driver(mode="error_after_post")
+        outcome = self._invoke_codec(driver, manager, "inv-error")
+        self.assertEqual(outcome.status, ToolStatus.ERROR)
+        store = driver.artifact_store
+        assert store is not None
+        self.assertEqual(store.staged_for("inv-error"), ())
+        # ERROR 路径 seal 后没有 inputs/outputs，_seal() 的 sweep 会立即回收
+        # state；有界 completed 墓碑仍必须拒绝同 ID 重新登记。
+        self.assertEqual(store.stats()["invocations"], 0)
+        with self.assertRaises(ArtifactError) as context:
+            store.create_invocation(
+                "inv-error", output_slots={"decoded": JSON_MEDIA}
+            )
+        self.assertEqual(
+            context.exception.code, ArtifactErrorCode.ARTIFACT_REFERENCE_INVALID
+        )
+
+    def test_deep_nested_result_over_wire_is_converged(self) -> None:
+        driver, manager, _, _ = self._make_driver(mode="deep_nested_result")
+        store = driver.artifact_store
+        assert store is not None
+        store.create_invocation(
+            "inv-deep-wire", output_slots={"decoded": JSON_MEDIA}
+        )
+        store.publish_input("inv-deep-wire", "n1Message", NAS_MEDIA, b"abcd")
+        outcome = manager.invoke_tool(
+            PROVIDER_ID,
+            "test.codec.decode",
+            {},
+            invocation_id="inv-deep-wire",
+            timeout=5,
+        )
+        self.assertEqual(outcome.status, ToolStatus.ERROR)
+        self.assertEqual(
+            outcome.error["code"], PluginErrorCode.REMOTE_RESPONSE_INVALID
+        )
+        self.assertEqual(store.staged_for("inv-deep-wire"), ())
+        self.assertEqual(store.outputs_for("inv-deep-wire"), ())
+        self.assertEqual(driver._active, {})
+        self.assertEqual(store.inputs_for("inv-deep-wire"), ())
+        self.assertIn("inv-deep-wire", driver._terminal_set)
+        self.assertEqual(driver.state, "READY")
+        again = manager.invoke_tool(
+            PROVIDER_ID,
+            "test.plain.read",
+            {},
+            invocation_id="inv-after-deep-wire",
+            timeout=5,
+        )
+        self.assertEqual(again.status, ToolStatus.RESULT)
 
     def test_duplicate_during_finalization_is_rejected(self) -> None:
         driver, manager, _, _ = self._make_driver()

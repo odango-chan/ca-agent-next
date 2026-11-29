@@ -33,6 +33,7 @@ import tempfile
 import threading
 import time
 import uuid
+from collections import deque
 from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import Enum
@@ -245,6 +246,10 @@ class ArtifactStore:
         self._entries: dict[str, _Entry] = {}
         self._staged: dict[str, _StagedEntry] = {}
         self._invocations: dict[str, _InvocationState] = {}
+        # 有界 completed 墓碑：state 可被 expire() 回收，但终态 ID 在
+        # 最近 4096 个终态内不得重新登记；与 driver 的 _terminal_order 同规模。
+        self._completed_order: deque[str] = deque(maxlen=4096)
+        self._completed_set: set[str] = set()
         self._closed = False
         self._owner_root_created = False
         if root is None:
@@ -274,6 +279,13 @@ class ArtifactStore:
         invocation = _non_blank(invocation_id, "invocationId")
         with self._lock:
             self._require_open()
+            if invocation in self._completed_set:
+                # 即使终态 state 已被 expire() 回收，也要先看有界墓碑，
+                # 避免在墓碑窗口内重新登记同一 ID。
+                raise ArtifactError(
+                    ArtifactErrorCode.ARTIFACT_REFERENCE_INVALID,
+                    "invocation is already completed",
+                )
             state = self._invocations.get(invocation)
             if state is None:
                 state = _InvocationState(
@@ -286,9 +298,8 @@ class ArtifactStore:
                     "invocation artifacts were released",
                 )
             if state.completed_at is not None:
-                # 终态 Invocation 的 ID 不得重新登记：即使 provider 侧的有界
-                # 墓碑已淘汰，也绝不允许复用同一个 caller-supplied ID 消费
-                # 旧输入或混淆旧输出。
+                # 终态 state 尚未被 expire() 回收（仍有输出或 TTL 未到）时，
+                # 同样拒绝重新登记。
                 raise ArtifactError(
                     ArtifactErrorCode.ARTIFACT_REFERENCE_INVALID,
                     "invocation is already completed",
@@ -299,16 +310,18 @@ class ArtifactStore:
                 state.output_slots[slot] = media_type
 
     def seal_invocation(self, invocation_id: str) -> None:
-        """标记 Invocation 已终结并清除输入；空状态可由 expire() 回收。
+        """标记 Invocation 已终结、清除输入并写入有界 completed 墓碑。
 
-        终态之后输入不再有任何消费语义；即使 caller 用同一 ID 重新登记
-        （在墓碑淘汰或状态过期后），也不得读到旧 sealed 输入。
+        空状态可由 ``expire()`` 回收，但终态 ID 在最近 4096 个终态的墓碑
+        窗口内仍禁止重新登记；墓碑淘汰后允许复用，此时旧输入已被清除、
+        旧输出已随 TTL 过期，不会读到旧材料。
         """
         invocation = _non_blank(invocation_id, "invocationId")
         with self._lock:
             state = self._invocations.get(invocation)
             if state is not None and state.completed_at is None:
                 state.completed_at = self._clock()
+            self._remember_completed_locked(invocation)
             for ref in [
                 ref
                 for ref, entry in self._entries.items()
@@ -733,6 +746,8 @@ class ArtifactStore:
                 state.released = True
                 state.aggregate_bytes = 0
                 state.attachments = 0
+            self._completed_order.clear()
+            self._completed_set.clear()
         shutil.rmtree(self._work, ignore_errors=True)
         if self._owner_root_created:
             shutil.rmtree(self._root, ignore_errors=True)
@@ -916,6 +931,15 @@ class ArtifactStore:
             entry.invocation_id == invocation_id
             for entry in self._staged.values()
         )
+
+    def _remember_completed_locked(self, invocation_id: str) -> None:
+        """记录有界 completed 墓碑；超出上限淘汰最旧（此时允许复用）。"""
+        if not invocation_id or invocation_id in self._completed_set:
+            return
+        if len(self._completed_order) == self._completed_order.maxlen:
+            self._completed_set.discard(self._completed_order[0])
+        self._completed_order.append(invocation_id)
+        self._completed_set.add(invocation_id)
 
     def _finish_staged(self, entry: _StagedEntry) -> None:
         """finish 成功后释放未写入部分的声明预留，只按实际字节计数。"""
