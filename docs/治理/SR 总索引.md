@@ -1,7 +1,7 @@
 # SR 总索引
 
 > 文档类型：软件需求索引  
-> 文档版本：0.3.96
+> 文档版本：0.3.97
 > 状态：31 项 SR：4 VERIFIED（SR-001/002/003/024 限定模块）、2 IMPLEMENTED（SR-015 设计移交 / SR-028 uv 主干实现）、25 DRAFT、0 IN_PROGRESS。PR #115 已合入受保护 main（最终受审 Head `041e21ac8a4c99b509b09c809c156ed528455899`，merge `574ca51122b49e48be20fadedca225b5fad3137c`）；原作者/源 PR 的 CLOSED/superseded 不等于独立 MERGED。AC-028-01～10 原始证据见 Issue #96，合并后的 main SHA 产品独立复验仍待执行，不能升级 VERIFIED/RELEASED。 CI 和后续 PR 的最新状态必须按 GitHub 实时查询。
 > 修订日期：2026-11-29\
 > 权威规则：[SR 管理规范](../规范/SR%20管理规范.md)  
@@ -157,7 +157,7 @@
 | [SR-006](../SR/SR-006-技能解析器与续跑选择.md) | 阶段 READY（本仓 Skill 链路） | AC-006-01～04/06/07 | 以本地 fixture 检查选择与精确续跑，接入 A 批 SR-005 generation。05 的正式 typed-input 互操作另验。 | [#70](https://github.com/odango-chan/ca-agent-next/issues/70#issuecomment-7209449444) |
 | [SR-008](../SR/SR-008-Echo%20垂直端到端示例.md) | 限定设计已认可，等待直接依赖 | AC-008-01/04（SKILL.md-only） | 已获限定设计认可。接入 A 批真实 Importer、Catalog、Resolver 后验证 Fake Model、文本 Delivery、重放与越权拒绝；02/03/05 等 Echo Interface、Bundle 和组合环境。 | [#72](https://github.com/odango-chan/ca-agent-next/issues/72#issuecomment-7210341882) |
 | [SR-009](../SR/SR-009-OpenAMSM%20SBI%20事件插件与二进制产物交接.md) | #116 旧快照限定批准；本版增量待复评 | AC-009-01/02/03/05/06 已批准子集 + AC-009-04 Event mapping/Schema/test-double；新增 Ext1/Host 三元验证 NOT_RUN，生产 T0 classifier BLOCKED | ca-openamsm-plugin Issue #2 / PR #3 实施候选 OPEN，模块 CI #46141123128（新 Head `4232b20`，Ubuntu/Windows SUCCESS）；#117 源 PR 仍不满足复评门槛，不能覆盖 #115；SR-011 管系统联调，Next AC/OM/E2E 未验收 | [#116](https://github.com/odango-chan/ca-agent-next/issues/116)；[PR #117](https://github.com/odango-chan/ca-agent-next/pull/117)；[Plugin PR #3](https://github.com/odango-chan/ca-openamsm-plugin/pull/3) |
-| [SR-010](../SR/SR-010-OpenAMSM%20工具插件与按需编解码集成.md) | 阶段 READY；AC-010-01～05 模块候选 | AC-010-01～05 | PR #126 已实现 Host ArtifactStore / v2 no-hash channel / Provider v2 Driver；79 项 `test_artifact_channel.py` 与全量 gate 366/366 PASS；四轮独立复核发现的可复现阻断项已整改，第五轮全新上下文复评待启动；AC-010-06a/06b/07/08/09/10 与正式 Provider 2.0.0 互操作仍 NOT_RUN/BLOCKED。 | [#94](https://github.com/odango-chan/ca-agent-next/issues/94)；[PR #126](https://github.com/odango-chan/ca-agent-next/pull/126) |
+| [SR-010](../SR/SR-010-OpenAMSM%20工具插件与按需编解码集成.md) | 阶段 READY；AC-010-01～05 模块候选 | AC-010-01～05 | PR #126 已实现 Host ArtifactStore / v2 no-hash channel / Provider v2 Driver；81 项 `test_artifact_channel.py` 与全量 gate 368/368 PASS；四轮独立复核发现的可复现阻断项已整改，第五轮全新上下文复评待启动；AC-010-06a/06b/07/08/09/10 与正式 Provider 2.0.0 互操作仍 NOT_RUN/BLOCKED。 | [#94](https://github.com/odango-chan/ca-agent-next/issues/94)；[PR #126](https://github.com/odango-chan/ca-agent-next/pull/126) |
 | [SR-011](../SR/SR-011-真实%20OpenAMSM%20创建修改释放端到端验证.md) | 限定设计已认可，等待直接依赖 | AC-011-06 静态架构断言 | 已获限定设计认可。组合实现具备后检查 Core 零业务分支；01～05 等同批 Bundle、Compiler Verify、Provider/Owner Package 和隔离对端。 | [#75](https://github.com/odango-chan/ca-agent-next/issues/75#issuecomment-7210271472) |
 | [SR-012](../SR/SR-012-Compiler设计归档与跨仓收敛.md) | 阶段 READY（中央只读核验） | AC-012-01 的 Next→源仓静态部分、03 | [固定源报告](../issue-95-fixed-source-handoff/SR-012.md)已核对 218/12、blob 与正文差异；01 限定范围及 03 静态门槛 PASS；02 与源仓回链 NOT_RUN。 | [#76](https://github.com/odango-chan/ca-agent-next/issues/76#issuecomment-7210373026)；[#95](https://github.com/odango-chan/ca-agent-next/issues/95) |
 | [SR-013](../SR/SR-013-Compiler已检查when与发布产物.md) | 阶段 READY（中央只读核验） | AC-013-01 固定归档完整性 | PR #110 修复已纳入完整 59 Blob 归档树；Issue #102 独立复验 58/58、SHA256SUMS、audit_evidence.py、Python 18/18 PASS；`vet.log` NOT_ARCHIVED；AC-013-02～06 产品未运行，AC-013-07 BLOCKED/NOT_RUN。 | [#77](https://github.com/odango-chan/ca-agent-next/issues/77#issuecomment-7209276846)；[#95](https://github.com/odango-chan/ca-agent-next/issues/95)；[#102](https://github.com/odango-chan/ca-agent-next/issues/102) |
@@ -358,3 +358,4 @@
 | 2026-11-29 | 0.3.94 | DeepSeek Harness / deepseek-v4.1-flash-1017 | §2、§2.4、修订记录 | 更新 SR-010 候选为 62 项模块测试 / 349 gate，登记第二轮复核整改与第三轮待复评；不改 AC/设计语义 | 保持 SR 索引与最新候选证据一致，整项仍 DRAFT | Issue #94；SR-010；PR #126 |
 | 2026-11-29 | 0.3.95 | DeepSeek Harness / deepseek-v4.1-flash-1017 | §2、§2.4、修订记录 | 更新 SR-010 候选为 72 项 / 359 gate，登记第三轮复核整改与第四轮待复评 | 保持索引与最新候选证据一致，整项仍 DRAFT | Issue #94；SR-010；PR #126 |
 | 2026-11-29 | 0.3.96 | DeepSeek Harness / deepseek-v4.1-flash-1017 | §2、§2.4、修订记录 | 更新 SR-010 候选为 79 项 / 366 gate，登记第四轮复核整改与第五轮待复评 | 保持索引与最新候选证据一致，整项仍 DRAFT | Issue #94；SR-010；PR #126 |
+| 2026-11-29 | 0.3.97 | DeepSeek Harness / deepseek-v4.1-flash-1017 | §2、§2.4、修订记录 | 更新 SR-010 候选为 81 项 / 368 gate，登记 cancel-ack/idle-state 残留整改 | 保持索引与最终候选证据一致，整项仍 DRAFT | Issue #94；SR-010；PR #126 |

@@ -1,7 +1,7 @@
 # SR-010：OpenAMSM 工具插件与按需编解码集成
 
 > 文档类型：软件需求（SR）  
-> SR 版本：0.2.15
+> SR 版本：0.2.16
 > 状态：整项 DRAFT；阶段 IMPLEMENTED_CANDIDATE（仅限 Next Host no-hash Artifact Channel v2 / Provider v2 Driver 模块，AC-010-01～05）；正式 Provider 2.0.0 互操作、AC-010-06a/06b/07/08/09/10 与系统 E2E 仍 NOT_RUN/BLOCKED。
 > 下一步：完成第四轮全新上下文复核与 Required Checks 后按门禁合并；真实 Provider 2.0.0 互操作另由 ca-client-tools SR-026 交付；06a/06b/07/08/09 按各自依赖执行。
 > 阶段依据：[独立评审 #74](https://github.com/odango-chan/ca-agent-next/issues/74#issuecomment-7210244694)，评审 Head `ee73ad48f9cf4132561f7a72065086ef00bb3606`；本轮登记与实施入口见 [SR 总索引 §2.4](../治理/SR%20总索引.md)。  
@@ -87,10 +87,10 @@
 |---|---|
 | 实施仓库 | ca-agent-next |
 | GitHub Issue | [阶段工作项 #94](https://github.com/odango-chan/ca-agent-next/issues/94)（限定范围） |
-| 实施 PR | [#126](https://github.com/odango-chan/ca-agent-next/pull/126)（Draft；Base 已刷新到 `main@d46f541`；产品代码提交 `debec8c`，文档/证据 Head 见 PR） |
-| Commit | `debec8c`（首版 `c90b29b`、第一轮 `eff49a5`、第二轮 `560595b`、第三轮 `357090c`、第四轮 `4f6431e` 与 CI socket 容错） |
+| 实施 PR | [#126](https://github.com/odango-chan/ca-agent-next/pull/126)（Draft；Base 已刷新到 `main@d46f541`；产品代码提交 `aac298b`，文档/证据 Head 见 PR） |
+| Commit | `aac298b`（首版 `c90b29b`、第一轮 `eff49a5`、第二轮 `560595b`、第三轮 `357090c`、第四轮 `4f6431e`/`debec8c` 与 cancel/idle 残留整改） |
 | 实施状态 | IMPLEMENTED_CANDIDATE（仅 AC-010-01～05 Host 模块；独立复核/合并前不改主状态） |
-| 验收证据 | 本仓 79 项 `test_artifact_channel.py`；全量 gate 366/366；四轮独立复核发现的可复现阻断项已整改，第五轮全新上下文复评待启动；AC-010-06a/06b/07/08/09/10 仍 NOT_RUN/BLOCKED |
+| 验收证据 | 本仓 81 项 `test_artifact_channel.py`；全量 gate 368/368；四轮独立复核发现的可复现阻断项已整改，第五轮全新上下文复评待启动；AC-010-06a/06b/07/08/09/10 仍 NOT_RUN/BLOCKED |
 
 ca-agent-next PR #1 是设计基线 PR，不是本 SR 的实现 PR，不得在此标记实施完成。
 
@@ -103,13 +103,13 @@ ca-agent-next PR #1 是设计基线 PR，不是本 SR 的实现 PR，不得在�
 - **AC-010-03：**v2 GET/POST 只校验引用绑定、mediaType、精确 `Content-Length` 与声明长度配额；默认 Host limits 对齐 F05 v2 基线（1 MiB / 4 MiB / 8 / 3 s / 600 s）；POST 在读取前执行 per-artifact 与 aggregate 预检，响应不含 `X-CA-Artifact-Sha256`/checksum/digest；POST 只形成不可读 staged 输出，Host 校验必需/重复 slot、可选的 catalog `responseSchema`、结果 `artifactRef` 完整覆盖后通过 `os.replace` 一次性提交全部输出；没有 `responseSchema` 时该 binding 没有可校验的输出 Schema 契约，正式 Provider 须由 SR-026 发布后声明；任何错误、Schema 不符、缺失/伪造/未引用 staged 都 abort 全部 staged，提交前不可读。
 - **AC-010-04：**cancel、per-call 超时、Provider 退出、部分上传、配额超限、frame-too-large 写失败均清除 staged/已发布材料；per-call 超时只放弃当前 Invocation 并通过不占 `maxInFlight` 的控制 cancel 尽力取消，不终止共享 Provider；Provider 退出时 pending 收敛为明确终态；pending 表在每个终态响应原子移除，正常调用与无法取消的超时都不耗尽 `maxInFlight`；完成 ID 记入有界 tombstone，禁止顺序/终结窗口重用；后台 TTL 清理并回收 released/completed 空状态。
 - **AC-010-05：**无 channel 时 no-decode plain binding 正常派发且测试 Provider `codecCalls=0`；artifact-bearing binding 在写 invoke 帧前被拒绝；未发布 backend 为 `NOT_IMPLEMENTED`，不进入 invoke。
-- **独立复核：**首轮固定 `c90b29b` 给出 NEEDS_REVISION（0 P0 / 2 P1 / 9 P2）；第二轮固定 `7bef9e0` 再次给出 NEEDS_REVISION，指出 pending 表泄漏、Schema/result-ref 完整性、POST 聚合配额、终态状态滞留、并发预占、超时全局终止、deadline 传播与 Windows 清理等。第三轮固定 `403f4f5` 再次给出 NEEDS_REVISION，指出 abandon cancel 仍占 `maxInFlight`、非法 timeout 污染预占、顺序/终结窗口重复 ID、默认 limits 过宽、channel 总 deadline 与文档过期。第四轮固定 `4ac6f3f` 再次给出 NEEDS_REVISION，指出显式 cancel 仍占用 `maxInFlight`、非有限 config timeout 在 spawn 后失败、reader RecursionError 导致失聪、abandoned 集合无界、ArtifactError 逃逸、非 ASCII Authorization、completed 仍可 POST、catalog effect 可缺失、header 无总 deadline。上述可复现项已在本候选（`4f6431e`/`debec8c`）整改并新增负例；第五轮全新上下文复评尚未启动。四轮结论均不代表已 APPROVE。
+- **独立复核：**首轮固定 `c90b29b` 给出 NEEDS_REVISION（0 P0 / 2 P1 / 9 P2）；第二轮固定 `7bef9e0` 再次给出 NEEDS_REVISION，指出 pending 表泄漏、Schema/result-ref 完整性、POST 聚合配额、终态状态滞留、并发预占、超时全局终止、deadline 传播与 Windows 清理等。第三轮固定 `403f4f5` 再次给出 NEEDS_REVISION，指出 abandon cancel 仍占 `maxInFlight`、非法 timeout 污染预占、顺序/终结窗口重复 ID、默认 limits 过宽、channel 总 deadline 与文档过期。第四轮固定 `4ac6f3f` 再次给出 NEEDS_REVISION，指出显式 cancel 仍占用 `maxInFlight`、非有限 config timeout 在 spawn 后失败、reader RecursionError 导致失聪、abandoned 集合无界、ArtifactError 逃逸、非 ASCII Authorization、completed 仍可 POST、catalog effect 可缺失、header 无总 deadline。上述可复现项已在本候选（`4f6431e`/`debec8c`/`aac298b`）整改并新增负例；第五轮全新上下文复评尚未启动。四轮结论均不代表已 APPROVE。
 - **验证环境与命令：**
 
 | 环境 | 命令 | 结果 |
 |---|---|---|
-| macOS / Python 3.14.6 / uv lock | `uv run --no-sync --locked --group dev --extra plugins python -W error::ResourceWarning -m unittest discover -s tests -p test_artifact_channel.py -v` | 79/79 PASS，exit 0 |
-| macOS / Python 3.14.6 / uv lock | `uv run --no-sync --locked --group dev --extra plugins python scripts/unittest_gate.py` | Host 52/52、Plugin 93/93、Review Context 86/86、Total 366/366，exit 0 |
+| macOS / Python 3.14.6 / uv lock | `uv run --no-sync --locked --group dev --extra plugins python -W error::ResourceWarning -m unittest discover -s tests -p test_artifact_channel.py -v` | 81/81 PASS，exit 0 |
+| macOS / Python 3.14.6 / uv lock | `uv run --no-sync --locked --group dev --extra plugins python scripts/unittest_gate.py` | Host 52/52、Plugin 93/93、Review Context 86/86、Total 368/368，exit 0 |
 | macOS / Python 3.14.6 | `python -m compileall -q src tests` | PASS |
 | CI ubuntu-latest / Python 3.12 | Module tests | Head `4ac6f3f` SUCCESS；最终 Head 以 PR #126 实时 status 为准，不得外推 |
 | CI windows-latest / Python 3.14.6 | Module tests | Head `4ac6f3f` SUCCESS；最终 Head 以 PR #126 实时 status 为准，不得外推 |
@@ -172,4 +172,5 @@ ca-agent-next PR #1 是设计基线 PR，不是本 SR 的实现 PR，不得在�
 | 2026-11-29 | 0.2.12 | DeepSeek Harness（执行模型） | §6、§6.1、修订记录 | 记录独立复核 NEEDS_REVISION、P1/P2 整改、55 项测试与整体输出原子性/重复 slot/超时/过期清理证据，并同步架构/设计/索引状态 | 关闭首轮复核阻断项并把权威文档从“未实现”更正为模块候选；正式互操作仍 NOT_RUN | Issue #94；PR #126 |
 | 2026-11-29 | 0.2.13 | DeepSeek Harness（执行模型） | 文档头、§6、§6.1、修订记录 | 记录第二轮复核发现与 `560595b` 整改：pending 表排水、responseSchema/result-ref 校验、POST 聚合配额、状态回收、并发预占、超时仅放弃当前调用、per-call deadline；62/62 与 349/349 证据 | 关闭第二轮阻断项并保持第三轮复核/CI 未完成状态 | Issue #94；PR #126 |
 | 2026-11-29 | 0.2.14 | DeepSeek Harness（执行模型） | 文档头、§6、§6.1、修订记录 | 记录第三轮复核与 `5458a58` 整改：abandon 控制帧不占 maxInFlight、timeout 预校验、完成 ID tombstone、F05 默认 limits、channel 总 deadline、MUTATION 拒绝、schema/凭据回显负例；72/72 与 359/359 | 关闭第三轮阻断项并保留第四轮复评与正式互操作 NOT_RUN | Issue #94；PR #126 |
+| 2026-11-29 | 0.2.16 | DeepSeek Harness（执行模型） | 文档头、§6、§6.1、修订记录 | 补记 cancel-ack pending 收敛、idle state TTL 回收、control future 关闭与 stale-response 有界；81/81 与 368/368 | 关闭第四轮复验残留 P2，避免再次耗尽容量或无限积累状态 | Issue #94；PR #126 |
 | 2026-11-29 | 0.2.15 | DeepSeek Harness（执行模型） | 文档头、§6、§6.1、修订记录 | 记录第四轮复核与 `debec8c` 整改：显式 cancel 控制帧不计 maxInFlight、config timeout 有限校验、完成 Invocation 拒绝 POST、catalog effect 必填、非 ASCII Authorization、reader 异常收敛、abandoned 有界、预派发失败可重试、channel 总 deadline；79/79 与 366/366 | 关闭第四轮阻断项并保留第五轮复评与正式互操作 NOT_RUN | Issue #94；PR #126 |
