@@ -18,6 +18,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from dataclasses import FrozenInstanceError
 from pathlib import Path
@@ -27,6 +28,7 @@ import ca_agent_next.skills as skills_package
 import ca_agent_next.skills.importer as importer_module
 
 from ca_agent_next.skills import (
+    MAX_SCHEMA_EXPANSION_NODES,
     MAX_TEXT_BYTES,
     SYSTEM_CAPABILITY_RESOURCE_READ,
     SYSTEM_CAPABILITY_SCRIPT_EXECUTE,
@@ -154,6 +156,29 @@ def _nested_flow_schema(depth: int) -> str:
     for _ in range(depth):
         document = '{"type": "object", "properties": {"n": ' + document + "}}"
     return document + "\n"
+
+
+def _alias_dag_schema(depth: int) -> str:
+    """构造 2^depth 展开次数的 YAML alias DAG（文本仍小于 2 KiB）。"""
+    lines = ["node0: &node0", "  type: object"]
+    for index in range(1, depth + 1):
+        lines.extend(
+            [
+                f"node{index}: &node{index}",
+                "  allOf:",
+                f"    - *node{index - 1}",
+                f"    - *node{index - 1}",
+            ]
+        )
+    lines.extend(
+        [
+            "type: object",
+            "allOf:",
+            f"  - *node{depth}",
+            f"  - *node{depth}",
+        ]
+    )
+    return "\n".join(lines) + "\n"
 
 
 def _module_file(module: str) -> tuple[Path, bool] | None:
@@ -727,6 +752,7 @@ class FrontMatterTests(unittest.TestCase):
             "nested-binary": (
                 "metadata:\n  owner: !!binary \"aGVsbG8=\"\n"
             ),
+            "non-finite-license": "license: .nan\n",
         }
         for label, extra in cases.items():
             with self.subTest(label=label):
@@ -1001,8 +1027,7 @@ class PathSafetyTests(unittest.TestCase):
                     SkillImportErrorCode.PACKAGE_UNREADABLE,
                 )
 
-
-def test_nul_and_illegal_root_types_are_rejected(self) -> None:
+    def test_nul_and_illegal_root_types_are_rejected(self) -> None:
         roots: dict[str, object] = {
             "nul": "\x00",
             "nul-bytes": b"\x00",
@@ -1100,6 +1125,58 @@ properties:
         candidate.assert_not_called()
         self.assertEqual(exception.details["location"], "schemas/cyclic.schema.yaml")
 
+    def test_alias_dag_expansion_budget_is_enforced(self) -> None:
+        for depth in (14, 20):
+            with self.subTest(depth=depth):
+                schema = _alias_dag_schema(depth)
+                self.assertLess(len(schema.encode("utf-8")), 2048)
+                package = _schema_package(
+                    self, {"schemas/dag.schema.yaml": schema}
+                )
+                with mock.patch.object(
+                    importer_module.Draft202012Validator, "check_schema"
+                ) as check_schema, mock.patch.object(
+                    importer_module, "check_offline_schema_refs"
+                ) as offline_refs:
+                    started = time.perf_counter()
+                    exception = package.assert_rejected(
+                        SkillImportErrorCode.SCHEMA_FILE_INVALID
+                    )
+                    elapsed = time.perf_counter() - started
+                check_schema.assert_not_called()
+                offline_refs.assert_not_called()
+                self.assertEqual(
+                    exception.details["reason"], "expansion budget exceeded"
+                )
+                self.assertEqual(
+                    exception.details["maxExpandedNodes"],
+                    MAX_SCHEMA_EXPANSION_NODES,
+                )
+                self.assertLess(elapsed, 1.0)
+
+    def test_shared_defs_ref_schema_is_accepted(self) -> None:
+        schema = """\
+$defs:
+  payload:
+    type: object
+    properties:
+      text:
+        type: string
+type: object
+properties:
+  first:
+    $ref: '#/$defs/payload'
+  second:
+    $ref: '#/$defs/payload'
+"""
+        package = _schema_package(self, {"schemas/shared.schema.yaml": schema})
+
+        candidate = package.import_package()
+
+        self.assertEqual(
+            candidate.snapshot.read_text("schemas/shared.schema.yaml"), schema
+        )
+
     def test_deep_nested_schemas_are_rejected(self) -> None:
         for depth in (200, 500, 900):
             with self.subTest(depth=depth):
@@ -1108,7 +1185,13 @@ properties:
                 package = _schema_package(
                     self, {"schemas/deep.schema.yaml": schema}
                 )
-                package.assert_rejected(SkillImportErrorCode.SCHEMA_FILE_INVALID)
+                with mock.patch.object(
+                    importer_module, "SkillImportCandidate"
+                ) as candidate:
+                    package.assert_rejected(
+                        SkillImportErrorCode.SCHEMA_FILE_INVALID
+                    )
+                candidate.assert_not_called()
 
     def test_non_json_yaml_values_are_rejected(self) -> None:
         cases = {
@@ -1116,6 +1199,9 @@ properties:
             "set": "default: !!set\n  ? a\n  ? b\n",
             "numeric-key": "1: value\ntype: object\n",
             "date": "default: 2026-01-01\n",
+            "nan": "default: .nan\n",
+            "infinity": "default: .inf\n",
+            "negative-infinity": "default: -.inf\n",
         }
         for label, schema in cases.items():
             with self.subTest(label=label):
@@ -1135,6 +1221,42 @@ properties:
 """
         package = _schema_package(self, {"schemas/merge.schema.yaml": schema})
         package.assert_rejected(SkillImportErrorCode.YAML_MERGE_KEY_UNSUPPORTED)
+
+    def test_flow_merge_key_is_rejected(self) -> None:
+        schema = """\
+type: object
+properties:
+  child: {<<: {type: object}, type: object}
+"""
+        package = _schema_package(self, {"schemas/merge-flow.schema.yaml": schema})
+        package.assert_rejected(SkillImportErrorCode.YAML_MERGE_KEY_UNSUPPORTED)
+
+    def test_literal_block_merge_text_is_accepted(self) -> None:
+        schemas = {
+            "literal": (
+                "type: object\n"
+                "description: |\n"
+                "  <<: this is literal text, not a merge key\n"
+                "properties:\n"
+                "  value:\n"
+                "    type: string\n"
+            ),
+            "folded": (
+                "type: object\n"
+                "description: >\n"
+                "  <<: this is folded text, not a merge key\n"
+                "properties:\n"
+                "  value:\n"
+                "    type: string\n"
+            ),
+        }
+        for label, schema in schemas.items():
+            with self.subTest(label=label):
+                package = _schema_package(
+                    self, {"schemas/literal.schema.yaml": schema}
+                )
+                candidate = package.import_package()
+                self.assertEqual(candidate.scripts, ())
 
     def test_local_ref_closure_is_accepted(self) -> None:
         schema = """\
@@ -1389,6 +1511,76 @@ def run(payload):
             extra_files={"scripts/normalize_qos.py": duplicated},
         )
         package.assert_rejected(SkillImportErrorCode.SCRIPT_CONTRACT_INVALID)
+
+    def test_entrypoint_must_be_uniquely_bound_to_sync_function(self) -> None:
+        cases: dict[str, tuple[str, str]] = {
+            "async-function": (
+                "async def run(payload):\n"
+                "    return payload\n",
+                SkillImportErrorCode.SCRIPT_REGISTRY_INVALID,
+            ),
+            "def-and-async": (
+                "def run(payload):\n"
+                "    return payload\n\n"
+                "async def run(payload):\n"
+                "    return payload\n",
+                SkillImportErrorCode.SCRIPT_CONTRACT_INVALID,
+            ),
+            "assign-only": (
+                "run = lambda payload: payload\n",
+                SkillImportErrorCode.SCRIPT_REGISTRY_INVALID,
+            ),
+            "def-and-assign": (
+                "def run(payload):\n"
+                "    return payload\n\n"
+                "run = 1\n",
+                SkillImportErrorCode.SCRIPT_CONTRACT_INVALID,
+            ),
+            "def-and-delete": (
+                "def run(payload):\n"
+                "    return payload\n\n"
+                "del run\n",
+                SkillImportErrorCode.SCRIPT_CONTRACT_INVALID,
+            ),
+            "delete-only": (
+                "del run\n",
+                SkillImportErrorCode.SCRIPT_REGISTRY_INVALID,
+            ),
+            "annotated-assign-only": (
+                "run: object = None\n",
+                SkillImportErrorCode.SCRIPT_REGISTRY_INVALID,
+            ),
+            "class-only": (
+                "class run:\n    pass\n",
+                SkillImportErrorCode.SCRIPT_REGISTRY_INVALID,
+            ),
+            "import-from-only": (
+                "from helper import run\n",
+                SkillImportErrorCode.SCRIPT_REGISTRY_INVALID,
+            ),
+            "import-only": (
+                "import run\n",
+                SkillImportErrorCode.SCRIPT_REGISTRY_INVALID,
+            ),
+            "for-target-only": (
+                "for run in []:\n    pass\n",
+                SkillImportErrorCode.SCRIPT_REGISTRY_INVALID,
+            ),
+            "with-target-only": (
+                "from contextlib import nullcontext\n"
+                "with nullcontext() as run:\n"
+                "    pass\n",
+                SkillImportErrorCode.SCRIPT_REGISTRY_INVALID,
+            ),
+        }
+        for label, (source, expected) in cases.items():
+            with self.subTest(label=label):
+                package = _registry_package(
+                    self,
+                    _registry(_transform_entry()),
+                    extra_files={"scripts/normalize_qos.py": source},
+                )
+                package.assert_rejected(expected)
 
     def test_empty_or_blank_script_id_is_rejected(self) -> None:
         for label, script_id in {
@@ -1957,6 +2149,14 @@ class PublicApiTests(unittest.TestCase):
         self.assertFalse(candidate.has_assurance)
         with self.assertRaises(FrozenInstanceError):
             candidate.skill_id = "changed"  # type: ignore[misc]
+
+    def test_lazy_plugin_exports_are_visible_in_dir(self) -> None:
+        import ca_agent_next.plugins as plugins_package
+
+        exposed = set(dir(plugins_package))
+        self.assertTrue(set(plugins_package.__all__) <= exposed)
+        self.assertIn("PluginManager", exposed)
+        self.assertIn("StdioProviderV2Driver", exposed)
 
     def test_import_does_not_require_repository_fixtures(self) -> None:
         package = _Package(self)
