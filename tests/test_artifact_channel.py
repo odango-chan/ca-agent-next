@@ -1164,6 +1164,57 @@ class ProviderV2InitializeTests(_ProviderTestCase):
             context.exception.code, PluginErrorCode.PROVIDER_BINDING_CATALOG_INVALID
         )
 
+    def test_catalog_external_ref_response_schema_fails_closed(self) -> None:
+        # 远程/外部 $ref 必须在 catalog 阶段离线拒绝：不能等到结果求值时
+        # 由 jsonschema 抛出非 ValidationError 的引用异常。
+        external = {
+            "type": "object",
+            "properties": {
+                "decoded": {"$ref": "https://example.invalid/schema.json"}
+            },
+        }
+        driver, manager, trace, marker = self._make_driver(
+            register=False, result_schema=external
+        )
+        self.addCleanup(driver.close)
+        with self.assertRaises(PluginError) as context:
+            driver.start()
+        self.assertEqual(
+            context.exception.code, PluginErrorCode.PROVIDER_BINDING_CATALOG_INVALID
+        )
+        self.assertNotEqual(driver.state, "READY")
+        self.assertEqual(driver.state, "STOPPED")
+        self.assertIsNone(manager.driver(PROVIDER_ID))
+        events = [record["event"] for record in self._trace(trace)]
+        self.assertEqual(events[:3], ["start", "initialize", "catalog"])
+        self.assertNotIn("invoke_start", events)
+        # Provider 进程确实启动过，失败发生在 catalog 而不是 spawn 之前。
+        self.assertTrue(marker.is_file())
+
+    def test_catalog_dynamic_ref_response_schema_fails_closed(self) -> None:
+        driver, _, _, _ = self._make_driver(
+            register=False,
+            result_schema={"$dynamicRef": "https://example.invalid/dynamic.json"},
+        )
+        self.addCleanup(driver.close)
+        with self.assertRaises(PluginError) as context:
+            driver.start()
+        self.assertEqual(
+            context.exception.code, PluginErrorCode.PROVIDER_BINDING_CATALOG_INVALID
+        )
+
+    def test_catalog_unresolvable_local_ref_response_schema_fails_closed(self) -> None:
+        driver, _, _, _ = self._make_driver(
+            register=False,
+            result_schema={"$ref": "#/definitions/not-declared"},
+        )
+        self.addCleanup(driver.close)
+        with self.assertRaises(PluginError) as context:
+            driver.start()
+        self.assertEqual(
+            context.exception.code, PluginErrorCode.PROVIDER_BINDING_CATALOG_INVALID
+        )
+
     def test_provider_echoing_channel_credentials_fails_closed(self) -> None:
         with self.assertRaises(PluginError) as context:
             self._make_driver(mode="echo_channel_credentials")
@@ -1392,6 +1443,101 @@ class ProviderV2InvokeTests(_ProviderTestCase):
         self.assertEqual(store.outputs_for("inv-1"), ())
         self.assertEqual(store.staged_for("inv-1"), ())
         self.assertEqual(driver.counters["artifactPosts"], 1)
+
+    def test_result_schema_reference_error_is_converged(self) -> None:
+        driver, manager, _, _ = self._make_driver()
+        store = driver.artifact_store
+        assert store is not None
+        store.create_invocation("inv-ref", output_slots={"decoded": JSON_MEDIA})
+        store.publish_input("inv-ref", "n1Message", NAS_MEDIA, b"abcd")
+        # 绕过 catalog：内部注入 catalog 阶段本应拒绝的外部引用 Schema，
+        # 使结果求值抛出 jsonschema 的引用异常（非 ValidationError）。
+        driver._bindings["test.codec.decode"].result_schema = {
+            "$ref": "https://example.invalid/schema.json"
+        }
+        outcome = manager.invoke_tool(
+            PROVIDER_ID,
+            "test.codec.decode",
+            {},
+            invocation_id="inv-ref",
+            timeout=5,
+        )
+        self.assertEqual(outcome.status, ToolStatus.ERROR)
+        self.assertEqual(outcome.error["code"], PluginErrorCode.REMOTE_RESPONSE_INVALID)
+        self.assertEqual(store.staged_for("inv-ref"), ())
+        self.assertEqual(store.outputs_for("inv-ref"), ())
+        self.assertEqual(driver._active, {})
+        self.assertIn("inv-ref", driver._terminal_set)
+        self.assertEqual(driver.state, "READY")
+        # 同一 Provider 仍可服务新的 Invocation，未被单个坏结果毒化。
+        again = manager.invoke_tool(
+            PROVIDER_ID,
+            "test.plain.read",
+            {},
+            invocation_id="inv-after-ref",
+            timeout=5,
+        )
+        self.assertEqual(again.status, ToolStatus.RESULT)
+
+    def test_finalize_exception_is_converged_and_clears_state(self) -> None:
+        driver, manager, _, _ = self._make_driver()
+        store = driver.artifact_store
+        assert store is not None
+        store.create_invocation("inv-boom", output_slots={"decoded": JSON_MEDIA})
+        store.publish_input("inv-boom", "n1Message", NAS_MEDIA, b"abcd")
+        with mock.patch.object(
+            driver, "_finalize_outputs", side_effect=RuntimeError("boom")
+        ):
+            outcome = manager.invoke_tool(
+                PROVIDER_ID,
+                "test.codec.decode",
+                {},
+                invocation_id="inv-boom",
+                timeout=5,
+            )
+        self.assertEqual(outcome.status, ToolStatus.ERROR)
+        self.assertEqual(outcome.error["code"], PluginErrorCode.REMOTE_RESPONSE_INVALID)
+        self.assertEqual(store.staged_for("inv-boom"), ())
+        self.assertEqual(store.outputs_for("inv-boom"), ())
+        self.assertEqual(driver._active, {})
+        self.assertIn("inv-boom", driver._terminal_set)
+        self.assertEqual(driver.state, "READY")
+        again = manager.invoke_tool(
+            PROVIDER_ID,
+            "test.plain.read",
+            {},
+            invocation_id="inv-after-boom",
+            timeout=5,
+        )
+        self.assertEqual(again.status, ToolStatus.RESULT)
+
+    def test_deeply_nested_result_recursion_is_converged(self) -> None:
+        from ca_agent_next.plugins.provider_v2 import _ActiveInvocation
+
+        driver, _, _, _ = self._make_driver()
+        store = driver.artifact_store
+        assert store is not None
+        store.create_invocation("inv-deep", output_slots={"decoded": JSON_MEDIA})
+        staged = store.begin_output("inv-deep", "decoded", JSON_MEDIA)
+        staged.write(b"x")
+        artifact_ref = staged.finish()
+        binding = next(
+            item
+            for item in driver._config.bindings
+            if item.callable_id == "test.codec.decode"
+        )
+        active = _ActiveInvocation(
+            "inv-deep", "test.codec.decode", "req-deep", binding
+        )
+        result: dict[str, object] = {"artifactRef": artifact_ref}
+        for _ in range(998):
+            result = {"nested": result}
+        failure = driver._finalize_outputs(active, result)
+        self.assertIsNotNone(failure)
+        assert failure is not None
+        self.assertEqual(failure.code, PluginErrorCode.REMOTE_RESPONSE_INVALID)
+        self.assertEqual(store.staged_for("inv-deep"), ())
+        self.assertEqual(store.outputs_for("inv-deep"), ())
 
     def test_duplicate_output_post_is_rejected(self) -> None:
         driver, manager, trace, _ = self._make_driver(mode="duplicate_post")
