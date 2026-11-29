@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from .importer import (
     MAX_SCHEMA_DEPTH,
+    MAX_SCHEMA_EXPANSION_NODES,
     MAX_TEXT_BYTES,
     SYSTEM_CAPABILITY_RESOURCE_READ,
     SYSTEM_CAPABILITY_SCRIPT_EXECUTE,
@@ -23,6 +24,7 @@ from .importer import (
 
 __all__ = [
     "MAX_SCHEMA_DEPTH",
+    "MAX_SCHEMA_EXPANSION_NODES",
     "MAX_TEXT_BYTES",
     "SYSTEM_CAPABILITY_RESOURCE_READ",
     "SYSTEM_CAPABILITY_SCRIPT_EXECUTE",

@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import ast
 import json
+import math
 import os
 import posixpath
 import re
@@ -37,12 +38,14 @@ from jsonschema import Draft202012Validator
 from jsonschema.exceptions import SchemaError
 from ruamel.yaml import YAML
 from ruamel.yaml.error import YAMLError
+from ruamel.yaml.tokens import KeyToken, ScalarToken
 
 from ca_agent_next.plugins.errors import PluginError
 from ca_agent_next.plugins.manifest import check_offline_schema_refs
 
 __all__ = [
     "MAX_SCHEMA_DEPTH",
+    "MAX_SCHEMA_EXPANSION_NODES",
     "MAX_TEXT_BYTES",
     "SYSTEM_CAPABILITY_RESOURCE_READ",
     "SYSTEM_CAPABILITY_SCRIPT_EXECUTE",
@@ -61,6 +64,11 @@ MAX_TEXT_BYTES = 1024 * 1024
 #: Schema 文档允许的最大容器嵌套深度；更深的文档 fail-closed，避免把
 #: 递归型 Schema 交给 jsonschema 触发 ``RecursionError``。
 MAX_SCHEMA_DEPTH = 128
+
+#: Schema 文档按 DAG 展开后的最大节点预算。YAML alias 共享会让
+#: ``Draft202012Validator.check_schema`` / ``check_offline_schema_refs``
+#: 按出现次数递归展开；2^N alias DAG 必须在进入 jsonschema 前快速拒绝。
+MAX_SCHEMA_EXPANSION_NODES = 4096
 
 #: F05 §2.1 / F04 §10.4 的 Host-owned system Capability。
 SYSTEM_CAPABILITY_RESOURCE_READ = "host.skill-resource.read"
@@ -114,9 +122,6 @@ _DEVELOPMENT_ARTIFACT_V1ALPHA1 = (
     "connectionagent.io/compiler-development-artifact/v1alpha1"
 )
 _V1ALPHA6 = "connectionagent.io/compiler-artifact/v1alpha6"
-
-#: YAML merge key（``<<:``）没有 JSON 数据模型等价物；出现即拒绝。
-_YAML_MERGE_KEY_RE = re.compile(r"^\s*<<\s*:", re.MULTILINE)
 
 #: JSON 数据模型允许的标量类型集合。
 _JSON_SCALAR_TYPES = (str, int, float, bool, type(None))
@@ -841,6 +846,34 @@ def _split_front_matter(text: str) -> tuple[str, str]:
     return "".join(lines[1:closing_index]), "".join(lines[closing_index + 1 :])
 
 
+def _reject_yaml_merge_keys(text: str, *, location: str) -> None:
+    """用 YAML token 扫描拒绝 ``<<`` 键，而不是行首文本正则。
+
+    只检查 ``KeyToken`` 之后的键标量，因此 literal / folded block 标量里的
+    ``<<:`` 文本不会被误判；块式与 flow mapping 都能覆盖。扫描失败时交给
+    :func:`_load_yaml` 的解析路径统一产生稳定语法错误。
+    """
+    yaml = YAML(typ="safe")
+    yaml.version = (1, 2)
+    try:
+        tokens = list(yaml.scan(text))
+    except Exception:  # 非法 YAML 由 load_all 统一映射为 syntax_code
+        return
+    expect_key = False
+    for token in tokens:
+        if isinstance(token, KeyToken):
+            expect_key = True
+            continue
+        if expect_key:
+            expect_key = False
+            if isinstance(token, ScalarToken) and token.value == "<<":
+                _raise(
+                    SkillImportErrorCode.YAML_MERGE_KEY_UNSUPPORTED,
+                    "YAML merge keys are not supported",
+                    details={"location": location},
+                )
+
+
 def _load_yaml(
     text: str,
     *,
@@ -849,12 +882,7 @@ def _load_yaml(
     duplicate_code: str,
 ) -> object:
     """按 YAML 1.2 安全解析单个文档，拒绝重复键、多文档与 merge key。"""
-    if _YAML_MERGE_KEY_RE.search(text):
-        _raise(
-            SkillImportErrorCode.YAML_MERGE_KEY_UNSUPPORTED,
-            "YAML merge keys are not supported",
-            details={"location": location},
-        )
+    _reject_yaml_merge_keys(text, location=location)
     yaml = YAML(typ="safe")
     yaml.version = (1, 2)
     yaml.allow_duplicate_keys = False
@@ -946,6 +974,16 @@ def _validate_json_model(document: object, *, code: str, location: str) -> None:
             stack.append((node, True))
             for item in reversed(tuple(node)):
                 stack.append((item, False))
+        elif isinstance(node, float):
+            if not math.isfinite(node):
+                _raise(
+                    code,
+                    "document contains a non-finite JSON number",
+                    details={
+                        "location": location,
+                        "valueType": "float",
+                    },
+                )
         elif isinstance(node, _JSON_SCALAR_TYPES):
             continue
         else:
@@ -957,35 +995,76 @@ def _validate_json_model(document: object, *, code: str, location: str) -> None:
 
 
 def _check_schema_graph(document: Mapping[str, Any]) -> None:
-    """迭代检查 Schema 容器图没有环形 alias 且深度不超过上限。
+    """迭代检查 Schema 容器图的环、深度与 DAG 展开节点预算。
 
-    ``deepest`` 以 :func:`id` 记录每个容器已展开的最大深度；共享 alias
-    （DAG）不会导致指数级遍历。命中环或超深都映射为
-    ``SCHEMA_FILE_INVALID``，绝不把递归型文档交给 jsonschema。
+    以 ``memo_nodes[id]`` / ``memo_depth[id]`` 后序计算每个容器的展开节点
+    数与最大深度；共享 alias（DAG）按出现次数累加节点数，因此 2^N alias
+    DAG 会在进入 jsonschema 前被快速拒绝，而不是按出现次数递归展开。
+    环、超深或超预算都映射为 ``SCHEMA_FILE_INVALID``。
     """
-    deepest: dict[int, int] = {}
-    stack: list[tuple[object, int]] = [(document, 1)]
+    memo_nodes: dict[int, int] = {}
+    memo_depth: dict[int, int] = {}
+    state: dict[int, int] = {}
+    stack: list[tuple[object, bool]] = [(document, False)]
     while stack:
-        node, depth = stack.pop()
+        node, exiting = stack.pop()
         if not isinstance(node, (Mapping, list)):
             continue
         identity = id(node)
-        previous = deepest.get(identity)
-        if previous is not None and depth <= previous:
+        if exiting:
+            nodes = 1
+            depth = 1
+            if isinstance(node, Mapping):
+                children: tuple[object, ...] = tuple(node.values())
+            else:
+                children = tuple(node)
+            for child in children:
+                if isinstance(child, (Mapping, list)):
+                    child_identity = id(child)
+                    nodes += memo_nodes[child_identity]
+                    depth = max(depth, memo_depth[child_identity] + 1)
+                else:
+                    nodes += 1
+                    depth = max(depth, 2)
+                if nodes > MAX_SCHEMA_EXPANSION_NODES:
+                    nodes = MAX_SCHEMA_EXPANSION_NODES + 1
+            memo_nodes[identity] = nodes
+            memo_depth[identity] = depth
+            state[identity] = 2
+            if nodes > MAX_SCHEMA_EXPANSION_NODES:
+                _raise(
+                    SkillImportErrorCode.SCHEMA_FILE_INVALID,
+                    "schema document exceeds the supported expansion budget",
+                    details={
+                        "reason": "expansion budget exceeded",
+                        "maxExpandedNodes": MAX_SCHEMA_EXPANSION_NODES,
+                    },
+                )
+            if depth > MAX_SCHEMA_DEPTH:
+                _raise(
+                    SkillImportErrorCode.SCHEMA_FILE_INVALID,
+                    "schema document exceeds the supported nesting depth",
+                    details={"maxDepth": MAX_SCHEMA_DEPTH},
+                )
             continue
-        deepest[identity] = depth
-        if depth > MAX_SCHEMA_DEPTH:
+        current_state = state.get(identity)
+        if current_state == 1:
             _raise(
                 SkillImportErrorCode.SCHEMA_FILE_INVALID,
-                "schema document exceeds the supported nesting depth",
-                details={"maxDepth": MAX_SCHEMA_DEPTH},
+                "schema document contains a cyclic YAML alias",
+                details={"reason": "cyclic alias"},
             )
+        if current_state == 2:
+            continue
+        state[identity] = 1
+        stack.append((node, True))
         if isinstance(node, Mapping):
-            for value in node.values():
-                stack.append((value, depth + 1))
+            children = tuple(node.values())
         else:
-            for item in node:
-                stack.append((item, depth + 1))
+            children = tuple(node)
+        for child in reversed(children):
+            if isinstance(child, (Mapping, list)):
+                stack.append((child, False))
 
 
 def _validate_front_matter(document: object, *, root_name: str) -> dict[str, Any]:
@@ -1293,12 +1372,10 @@ def _load_script_registry(
                 details={"scriptId": script_id},
             )
         tree = _parse_python_file(files[file_path], path=file_path, script_id=script_id)
-        matches = [
-            node
-            for node in tree.body
-            if isinstance(node, ast.FunctionDef) and node.name == entrypoint
-        ]
-        if not matches:
+        scanner = _TopLevelBindingScan(entrypoint)
+        scanner.visit(tree)
+        bindings = scanner.bindings
+        if not bindings:
             _raise(
                 SkillImportErrorCode.SCRIPT_REGISTRY_INVALID,
                 "script entrypoint must be a top-level function definition",
@@ -1308,15 +1385,26 @@ def _load_script_registry(
                     "entrypoint": entrypoint,
                 },
             )
-        if len(matches) != 1:
+        if len(bindings) != 1:
             _raise(
                 SkillImportErrorCode.SCRIPT_CONTRACT_INVALID,
-                "script entrypoint must be uniquely defined at top level",
+                "script entrypoint must be uniquely bound at module top level",
                 details={
                     "scriptId": script_id,
                     "file": file_path,
                     "entrypoint": entrypoint,
-                    "definitions": len(matches),
+                    "bindings": [kind for kind, _line in bindings],
+                },
+            )
+        if bindings[0][0] != "sync-function":
+            _raise(
+                SkillImportErrorCode.SCRIPT_REGISTRY_INVALID,
+                "script entrypoint must be a top-level synchronous function definition",
+                details={
+                    "scriptId": script_id,
+                    "file": file_path,
+                    "entrypoint": entrypoint,
+                    "binding": bindings[0][0],
                 },
             )
         input_schema = _registry_schema_path(
@@ -1350,6 +1438,139 @@ def _load_script_registry(
             )
         )
     return tuple(sorted(entries, key=lambda entry: entry.script_id))
+
+
+def _binding_names(target: ast.expr) -> list[str]:
+    """收集赋值/for/with 目标中直接绑定的名字。"""
+    if isinstance(target, ast.Name):
+        return [target.id]
+    if isinstance(target, (ast.Tuple, ast.List)):
+        names: list[str] = []
+        for element in target.elts:
+            names.extend(_binding_names(element))
+        return names
+    if isinstance(target, ast.Starred):
+        return _binding_names(target.value)
+    return []
+
+
+class _TopLevelBindingScan(ast.NodeVisitor):
+    """收集模块顶层对目标 name 的绑定，不进入嵌套函数/类/lambda 作用域。"""
+
+    def __init__(self, target: str) -> None:
+        self.target = target
+        self.bindings: list[tuple[str, int]] = []
+
+    def _bind(self, kind: str, node: ast.AST) -> None:
+        self.bindings.append((kind, getattr(node, "lineno", 0)))
+
+    def visit_FunctionDef(self, node: ast.FunctionDef) -> None:
+        if node.name == self.target:
+            self._bind("sync-function", node)
+        # 函数体是局部作用域，不是模块顶层绑定。
+
+    def visit_AsyncFunctionDef(self, node: ast.AsyncFunctionDef) -> None:
+        if node.name == self.target:
+            self._bind("async-function", node)
+
+    def visit_ClassDef(self, node: ast.ClassDef) -> None:
+        if node.name == self.target:
+            self._bind("class", node)
+
+    def visit_Lambda(self, node: ast.Lambda) -> None:
+        # lambda 体是独立作用域；其默认参数表达式也不构成脚本入口习惯。
+        return
+
+    def visit_Assign(self, node: ast.Assign) -> None:
+        for target in node.targets:
+            for name in _binding_names(target):
+                if name == self.target:
+                    self._bind("assign", node)
+        self.visit(node.value)
+
+    def visit_AnnAssign(self, node: ast.AnnAssign) -> None:
+        for name in _binding_names(node.target):
+            if name == self.target:
+                self._bind("annotated-assign", node)
+        if node.value is not None:
+            self.visit(node.value)
+
+    def visit_AugAssign(self, node: ast.AugAssign) -> None:
+        for name in _binding_names(node.target):
+            if name == self.target:
+                self._bind("augmented-assign", node)
+        self.visit(node.value)
+
+    def visit_Delete(self, node: ast.Delete) -> None:
+        for target in node.targets:
+            for name in _binding_names(target):
+                if name == self.target:
+                    self._bind("delete", node)
+
+    def visit_For(self, node: ast.For) -> None:
+        for name in _binding_names(node.target):
+            if name == self.target:
+                self._bind("for-target", node)
+        self.generic_visit(node)
+
+    def visit_AsyncFor(self, node: ast.AsyncFor) -> None:
+        for name in _binding_names(node.target):
+            if name == self.target:
+                self._bind("for-target", node)
+        self.generic_visit(node)
+
+    def visit_With(self, node: ast.With) -> None:
+        for item in node.items:
+            if item.optional_vars is not None:
+                for name in _binding_names(item.optional_vars):
+                    if name == self.target:
+                        self._bind("with-target", node)
+        self.generic_visit(node)
+
+    def visit_AsyncWith(self, node: ast.AsyncWith) -> None:
+        for item in node.items:
+            if item.optional_vars is not None:
+                for name in _binding_names(item.optional_vars):
+                    if name == self.target:
+                        self._bind("with-target", node)
+        self.generic_visit(node)
+
+    def visit_ExceptHandler(self, node: ast.ExceptHandler) -> None:
+        if node.name == self.target:
+            self._bind("except-target", node)
+        self.generic_visit(node)
+
+    def visit_Import(self, node: ast.Import) -> None:
+        for alias in node.names:
+            bound = alias.asname or alias.name.split(".", 1)[0]
+            if bound == self.target:
+                self._bind("import", node)
+
+    def visit_ImportFrom(self, node: ast.ImportFrom) -> None:
+        for alias in node.names:
+            bound = alias.asname or alias.name
+            if bound == self.target:
+                self._bind("import-from", node)
+
+    def visit_NamedExpr(self, node: ast.NamedExpr) -> None:
+        for name in _binding_names(node.target):
+            if name == self.target:
+                self._bind("named-expression", node)
+        self.visit(node.value)
+
+    def visit_MatchAs(self, node: ast.MatchAs) -> None:
+        if node.name == self.target:
+            self._bind("match-capture", node)
+        self.generic_visit(node)
+
+    def visit_MatchStar(self, node: ast.MatchStar) -> None:
+        if node.name == self.target:
+            self._bind("match-capture", node)
+
+    def visit_MatchMapping(self, node: ast.MatchMapping) -> None:
+        if node.rest == self.target:
+            self._bind("match-capture", node)
+        self.generic_visit(node)
 
 
 def _parse_python_file(data: bytes, *, path: str, script_id: str) -> ast.Module:
@@ -1569,7 +1790,12 @@ def _evidence_projection_is_supported(
 def _check_predicate_input_schema(
     schema: Mapping[str, Any], *, script_id: str, path: str
 ) -> None:
-    """Predicate inputSchema 必须覆盖 Host 注入的 Evidence projection。"""
+    """Predicate inputSchema 必须覆盖 Host 注入的 Evidence projection。
+
+    支持的静态 Schema 子集仅限 ``type`` / ``properties`` /
+    ``additionalProperties`` / 本地 ``$ref``（``#``、``#/...``、``#anchor``）。
+    ``allOf`` / ``oneOf`` / ``anyOf`` 不做组合展开，按 fail-closed 拒绝。
+    """
     if not _schema_allows_object(schema, schema):
         _raise(
             SkillImportErrorCode.SCRIPT_CONTRACT_INVALID,
@@ -1601,6 +1827,7 @@ def _check_predicate_input_schema(
         _raise(
             SkillImportErrorCode.SCRIPT_CONTRACT_INVALID,
             "predicate evidence must describe the fixed "
-            "{parameter: {refs: string[]}} projection",
+            "{parameter: {refs: string[]}} projection; supported subset is "
+            "type/properties/additionalProperties/local $ref",
             details={"scriptId": script_id, "path": path},
         )
