@@ -8,7 +8,7 @@
 - **Worktree:** `/private/tmp/ca-pr150-r1`，branch `review/pr150-r1`
 - **Reviewer:** DeepSeek Harness 子 Agent（`deepseek-v4.1-flash-1017`，独立全新上下文）
 - **Independence:** 本评审未参与设计或实现；除本评审 artifact 外未修改仓库文件。所有结论由该 worktree 的源码、测试与独立探针复核，不沿用 PR 作者声明。
-- **Scope:** SR-011 AC-011-05 的 Host 前置模块：`src/ca_agent_next/host.py` 净新增约 535 行（diff `+559/-2`）、`tests/test_host_obligation.py` 新增 841 行 27 项测试；对照 Issue #149、SR-011 v0.3.7 AC-011-05、F05 v0.4.19 §9/§11。
+- **Scope:** SR-011 AC-011-05 的 Host 前置模块：`src/ca_agent_next/host.py` diff `+557/-2`（净 +555 行）、`tests/test_host_obligation.py` 新增 841 行 27 项测试；对照 Issue #149、SR-011 v0.3.7 AC-011-05、F05 v0.4.19 §9/§11。
 - **Out of scope / 边界:** AC-011-05 系统 E2E、AC-011-01～04/06、真实 OpenAMSM/Provider/Owner/Compiler 组合均未运行；本评审只判定 Host 模块前置，不把模块 PASS 上升为系统 AC PASS，也不改变 SR-011 `DRAFT` 状态。
 
 ## 1. Snapshot 与独立性核验
