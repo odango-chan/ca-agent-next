@@ -50,6 +50,7 @@ from ruamel.yaml.nodes import MappingNode, SequenceNode
 
 from .importer import (
     _split_front_matter,
+    _validate_front_matter as _validate_importer_front_matter,
     SYSTEM_CAPABILITY_RESOURCE_READ,
     SYSTEM_CAPABILITY_SCRIPT_EXECUTE,
     PackageSnapshot,
@@ -143,7 +144,7 @@ _GENERATION_TOKEN = object()
 
 def _safe_skill_id(candidate: object) -> str | None:
     value = getattr(candidate, "skill_id", None)
-    return value if isinstance(value, str) else None
+    return value if type(value) is str else None
 
 
 def _check_relative_snapshot_path(
@@ -434,7 +435,12 @@ def _validate_candidate(candidate: SkillImportCandidate) -> None:
 def _validate_front_matter_name(
     candidate: SkillImportCandidate, *, skill_id: str
 ) -> None:
-    """校验 SKILL.md Front Matter ``name`` 与 candidate skill ID 一致。"""
+    """用 Importer 的权威规则复核 SKILL.md Front Matter。
+
+    Catalog 直注路径不能只比对 ``name``：否则绕过 Importer 的 candidate
+    可以携带 ``when``、未知顶层字段或与 candidate 字段不一致的元数据。
+    这里复用 Importer 的同一校验函数，仅把错误映射为稳定的 Catalog 错误。
+    """
     try:
         front_matter, _body = _split_front_matter(candidate.skill_md)
         document = _InMemoryYAML(typ="safe").load(front_matter)
@@ -444,12 +450,42 @@ def _validate_front_matter_name(
             "candidate SKILL.md front matter cannot be parsed",
             details={"skillId": skill_id, "reason": "front-matter"},
         )
-    if not isinstance(document, Mapping) or document.get("name") != skill_id:
+    if not isinstance(document, Mapping):
         _raise(
             CatalogErrorCode.CANDIDATE_INVALID,
-            "candidate SKILL.md front matter name disagrees with the skill ID",
-            details={"skillId": skill_id, "reason": "front-matter-name"},
+            "candidate SKILL.md front matter must be a mapping",
+            details={"skillId": skill_id, "reason": "front-matter"},
         )
+    try:
+        validated = _validate_importer_front_matter(document, root_name=skill_id)
+    except SkillImportError as exc:
+        _raise(
+            CatalogErrorCode.CANDIDATE_INVALID,
+            "candidate SKILL.md front matter failed Importer validation",
+            details={
+                "skillId": skill_id,
+                "reason": "front-matter",
+                "importerCode": exc.code,
+            },
+        )
+    expected = {
+        "description": candidate.description,
+        "license": candidate.license,
+        "compatibility": candidate.compatibility,
+        "metadata": candidate.metadata,
+        "allowed_tools": candidate.allowed_tools,
+    }
+    for field_name, candidate_value in expected.items():
+        if validated[field_name] != candidate_value:
+            _raise(
+                CatalogErrorCode.CANDIDATE_INVALID,
+                "candidate metadata disagrees with SKILL.md front matter",
+                details={
+                    "skillId": skill_id,
+                    "reason": "front-matter-mismatch",
+                    "field": field_name,
+                },
+            )
 
 
 def _validate_scripts(

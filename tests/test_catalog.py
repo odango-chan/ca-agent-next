@@ -748,6 +748,81 @@ class DirectCandidateInjectionTests(unittest.TestCase):
                 )
                 self._assert_unchanged()
 
+    def test_str_subclass_skill_id_is_rejected(self) -> None:
+        _, full, _ = _full_package(self, name="format-skill")
+
+        class _AlwaysEqualStr(str):
+            def __eq__(self, other: object) -> bool:
+                return True
+
+            def __hash__(self) -> int:
+                return str.__hash__(self)
+
+        forged = replace(full, skill_id=_AlwaysEqualStr("format-skill"))
+        _assert_catalog_error(
+            self,
+            CatalogErrorCode.CANDIDATE_INVALID,
+            lambda: self.catalog.activate([forged]),
+        )
+        self._assert_unchanged()
+
+    def test_forged_front_matter_is_revalidated(self) -> None:
+        _, minimal, minimal_skill_md = _minimal_package(self, name="front-forge")
+
+        def forge_skill_md(candidate: SkillImportCandidate, text: str) -> SkillImportCandidate:
+            files = {
+                path: candidate.snapshot.read_bytes(path)
+                for path in candidate.snapshot.paths
+            }
+            files["SKILL.md"] = text.encode("utf-8")
+            snapshot = PackageSnapshot(files)
+            return replace(
+                candidate,
+                skill_md=text,
+                snapshot=snapshot,
+                resources=_rebuild_resources(snapshot),
+            )
+
+        invalid_front_matters = {
+            "when": (
+                "---\nname: front-forge\ndescription: A reusable demo skill.\n"
+                'when: event.type == "x"\n---\n# Demo\n'
+            ),
+            "unknown-field": (
+                "---\nname: front-forge\ndescription: A reusable demo skill.\n"
+                "surprise: x\n---\n# Demo\n"
+            ),
+        }
+        for case_name, text in invalid_front_matters.items():
+            with self.subTest(case=case_name):
+                forged = forge_skill_md(minimal, text)
+                _assert_catalog_error(
+                    self,
+                    CatalogErrorCode.CANDIDATE_INVALID,
+                    lambda candidate=forged: self.catalog.activate([candidate]),
+                )
+                self._assert_unchanged()
+
+        description_forged = replace(
+            forge_skill_md(minimal, minimal_skill_md),
+            description="tampered description",
+        )
+        _assert_catalog_error(
+            self,
+            CatalogErrorCode.CANDIDATE_INVALID,
+            lambda: self.catalog.activate([description_forged]),
+        )
+        self._assert_unchanged()
+
+        _, full, _ = _full_package(self, name="metadata-forge")
+        metadata_forged = replace(full, metadata=(("owner", "tampered"),))
+        _assert_catalog_error(
+            self,
+            CatalogErrorCode.CANDIDATE_INVALID,
+            lambda: self.catalog.activate([metadata_forged]),
+        )
+        self._assert_unchanged()
+
     def test_empty_script_registry_is_rejected(self) -> None:
         _, minimal, _ = _minimal_package(self, name="empty-registry")
         candidate = _with_snapshot_text(
