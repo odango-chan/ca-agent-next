@@ -18,7 +18,7 @@ generation/Node/Wait 全部取自原 Run 快照，合法重复幂等、迟到隔
 
 运行方式::
 
-    PYTHONPATH=src python -m unittest discover -s tests -p test_resolver.py -v
+    uv run --no-sync --locked --group dev --extra plugins python -m unittest discover -s tests -p test_resolver.py -v
 """
 
 from __future__ import annotations

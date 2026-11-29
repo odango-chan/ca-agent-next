@@ -27,7 +27,7 @@ Artifact、Catalog generation、Node/Wait 位置全部取自原 Run 快照，不
 
 运行入口::
 
-    python -m unittest discover -s tests -p test_resolver.py -v
+    uv run --no-sync --locked --group dev --extra plugins python -m unittest discover -s tests -p test_resolver.py -v
 """
 
 from __future__ import annotations
