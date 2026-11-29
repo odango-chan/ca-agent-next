@@ -118,6 +118,37 @@ def _raw_partial_post(
     return int(first_line.split(" ")[1])
 
 
+def _read_http_response(
+    connection: socket.socket, *, timeout: float = 2.0
+) -> bytes:
+    """读到 header 完整且 content-length body 收满，或 EOF/整体超时。"""
+    deadline = time.monotonic() + timeout
+    data = b""
+    while time.monotonic() < deadline:
+        connection.settimeout(max(0.001, deadline - time.monotonic()))
+        try:
+            chunk = connection.recv(4096)
+        except (ConnectionResetError, TimeoutError):
+            break
+        if not chunk:
+            break
+        data += chunk
+        head, separator, body = data.partition(b"\r\n\r\n")
+        if not separator:
+            continue
+        length: int | None = None
+        for line in head.split(b"\r\n")[1:]:
+            name, _, value = line.partition(b":")
+            if name.strip().lower() == b"content-length":
+                try:
+                    length = int(value.strip())
+                except ValueError:
+                    length = None
+        if length is not None and len(body) >= length:
+            break
+    return data
+
+
 def _assert_no_digest(headers: dict[str, str]) -> None:
     for key in headers:
         lowered = key.lower()
@@ -510,6 +541,72 @@ class ArtifactStoreTests(_StoreTestCase):
         # 新登记的同 ID 只能看到新发布的材料。
         store.publish_input("victim", "n1Message", NAS_MEDIA, b"new")
         self.assertEqual(len(store.inputs_for("victim")), 1)
+
+    def test_sealed_expired_invocation_rejects_host_publish(self) -> None:
+        clock = [1000.0]
+        store = ArtifactStore(
+            self._tmp,
+            limits=ArtifactLimits(ttl_seconds=5),
+            clock=lambda: clock[0],
+        )
+        self.addCleanup(store.close)
+        store.create_invocation("inv-pub", output_slots={"decoded": JSON_MEDIA})
+        store.publish_input("inv-pub", "n1Message", NAS_MEDIA, b"old")
+        store.seal_invocation("inv-pub")
+        clock[0] += 6
+        store.expire()
+        self.assertEqual(store.stats()["invocations"], 0)
+        with self.assertRaises(ArtifactError) as context:
+            store.publish_input("inv-pub", "n1Message", NAS_MEDIA, b"new")
+        self.assertEqual(
+            context.exception.code, ArtifactErrorCode.ARTIFACT_REFERENCE_INVALID
+        )
+        with self.assertRaises(ArtifactError) as context:
+            store.publish_output("inv-pub", "decoded", JSON_MEDIA, b"out")
+        self.assertEqual(
+            context.exception.code, ArtifactErrorCode.ARTIFACT_REFERENCE_INVALID
+        )
+        self.assertEqual(store.stats()["invocations"], 0)
+
+    def test_long_invocation_id_tombstone_key_is_bounded(self) -> None:
+        clock = [1000.0]
+        store = ArtifactStore(
+            self._tmp,
+            limits=ArtifactLimits(ttl_seconds=5),
+            clock=lambda: clock[0],
+        )
+        self.addCleanup(store.close)
+        long_id = "inv-" + "x" * 1024
+        store.create_invocation(long_id, output_slots={"decoded": JSON_MEDIA})
+        old_input = store.publish_input(long_id, "n1Message", NAS_MEDIA, b"old")
+        store.seal_invocation(long_id)
+        clock[0] += 6
+        store.expire()
+        # 墓碑只保存有界键：短键原样、超长键为 sha256: + 64 hex。
+        keys = list(store._completed_set)
+        self.assertEqual(len(keys), 1)
+        self.assertLessEqual(len(keys[0]), 7 + 64)
+        self.assertNotIn(long_id, store._completed_set)
+        with self.assertRaises(ArtifactError) as context:
+            store.create_invocation(long_id)
+        self.assertEqual(
+            context.exception.code, ArtifactErrorCode.ARTIFACT_REFERENCE_INVALID
+        )
+        # 4096 个后续终态淘汰后允许复用同一超长 ID，但旧材料不可读。
+        for index in range(4096):
+            filler = f"filler-{index}"
+            store.create_invocation(filler)
+            store.seal_invocation(filler)
+        store.create_invocation(long_id, output_slots={"decoded": JSON_MEDIA})
+        self.assertEqual(store.inputs_for(long_id), ())
+        self.assertIsNone(store.binding(old_input.artifact_ref))
+        self.assertEqual(store.outputs_for(long_id), ())
+
+    def test_seal_unknown_invocation_does_not_block_future_create(self) -> None:
+        store = self._store()
+        store.seal_invocation("never-registered")
+        store.create_invocation("never-registered")
+        self.assertEqual(store.inputs_for("never-registered"), ())
 
 
 class ArtifactLimitsTests(_StoreTestCase):
@@ -985,27 +1082,26 @@ class ArtifactChannelTests(_StoreTestCase):
             f"Content-Type: {JSON_MEDIA}",
             "Content-Length: 8",
         ]
-        data = b""
         started = time.monotonic()
         with socket.create_connection(("127.0.0.1", port), timeout=5) as connection:
             request = ("\r\n".join(lines) + "\r\n\r\n").encode("utf-8") + b"ab"
             connection.sendall(request)
             time.sleep(0.5)
-            try:
-                data = connection.recv(4096)
-            except (ConnectionResetError, TimeoutError):
-                data = b""
+            data = _read_http_response(connection)
         elapsed = time.monotonic() - started
-        # 慢 body 必须在 deadline（200ms）附近结束，不能静默挂起；允许 Host
-        # 返回明确的 400/408，也允许直接关闭连接，但二者必须择一发生。
         self.assertLess(elapsed, 2.0)
-        if data:
-            status = int(data.split(b"\r\n", 1)[0].split(b" ")[1])
-            self.assertIn(status, (400, 408))
-            self.assertIn(b"ARTIFACT_", data)
-        else:
-            # 空响应代表 Host 在 deadline 到期时关闭了连接（已显式失败）。
-            self.assertEqual(store.outputs_for("inv-slow"), ())
+        head, separator, body = data.partition(b"\r\n\r\n")
+        self.assertTrue(
+            separator, f"incomplete HTTP response: {data[:200]!r}"
+        )
+        status_line = head.split(b"\r\n", 1)[0]
+        self.assertTrue(
+            status_line.startswith(b"HTTP/1.1 400"),
+            f"unexpected status: {status_line!r}",
+        )
+        # deadline 必须返回明确的 400 + ARTIFACT_ 错误体，不得放宽到 408
+        # 或静默断连。
+        self.assertIn(b"ARTIFACT_", body)
         self.assertEqual(store.outputs_for("inv-slow"), ())
         self.assertEqual(store.staged_for("inv-slow"), ())
 

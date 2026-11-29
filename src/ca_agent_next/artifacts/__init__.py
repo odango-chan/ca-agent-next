@@ -21,6 +21,7 @@ AC-010-01～05。本模块不定义 Provider v2 的 catalog / invoke DTO；那�
 from __future__ import annotations
 
 import base64
+import hashlib
 import hmac
 import json
 import math
@@ -57,6 +58,7 @@ ARTIFACT_CHANNEL_API_VERSION = "ca-host.artifact-store/v2"
 
 _REF_PATTERN = re.compile(r"^art_[A-Za-z0-9_-]{43}$")
 _MAX_ERROR_BODY = 4096
+_TOMBSTONE_KEY_MAX = 256
 
 
 class ArtifactErrorCode:
@@ -221,6 +223,16 @@ class _InvocationState:
     created_at: float = 0.0
 
 
+def _tombstone_key(invocation_id: str) -> str:
+    """有界墓碑键：超长 caller-supplied ID 只保留 sha256 摘要。"""
+    if len(invocation_id) <= _TOMBSTONE_KEY_MAX:
+        return invocation_id
+    digest = hashlib.sha256(
+        invocation_id.encode("utf-8", "surrogatepass")
+    ).hexdigest()
+    return "sha256:" + digest
+
+
 def _new_ref() -> str:
     token = base64.urlsafe_b64encode(secrets.token_bytes(32)).decode("ascii")
     return "art_" + token.rstrip("=")
@@ -279,7 +291,7 @@ class ArtifactStore:
         invocation = _non_blank(invocation_id, "invocationId")
         with self._lock:
             self._require_open()
-            if invocation in self._completed_set:
+            if _tombstone_key(invocation) in self._completed_set:
                 # 即使终态 state 已被 expire() 回收，也要先看有界墓碑，
                 # 避免在墓碑窗口内重新登记同一 ID。
                 raise ArtifactError(
@@ -319,9 +331,12 @@ class ArtifactStore:
         invocation = _non_blank(invocation_id, "invocationId")
         with self._lock:
             state = self._invocations.get(invocation)
-            if state is not None and state.completed_at is None:
-                state.completed_at = self._clock()
-            self._remember_completed_locked(invocation)
+            if state is not None:
+                if state.completed_at is None:
+                    state.completed_at = self._clock()
+                # 只有真实登记过的 Invocation 才进入墓碑；seal 未知 ID 不应
+                # 阻塞它未来的合法登记（生产路径不可达）。
+                self._remember_completed_locked(_tombstone_key(invocation))
             for ref in [
                 ref
                 for ref, entry in self._entries.items()
@@ -779,6 +794,11 @@ class ArtifactStore:
         payload = bytes(data)
         with self._lock:
             self._require_open()
+            if _tombstone_key(invocation) in self._completed_set:
+                raise ArtifactError(
+                    ArtifactErrorCode.ARTIFACT_REFERENCE_INVALID,
+                    "invocation is already completed",
+                )
             state = self._invocations.get(invocation)
             if state is None:
                 state = _InvocationState(
@@ -1113,8 +1133,10 @@ class _ChannelHandler(BaseHTTPRequestHandler):
         self._deadline_timer.start()
 
     def _abort_request(self) -> None:
+        # 只关闭读方向：让阻塞中的 rfile.read 立即返回 EOF，handler 仍可在
+        # 写方向返回明确的 400，而不是与 SHUT_RDWR 竞争成静默断连。
         try:
-            self.connection.shutdown(socket.SHUT_RDWR)
+            self.connection.shutdown(socket.SHUT_RD)
         except OSError:
             pass
 
