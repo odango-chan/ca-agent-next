@@ -1,7 +1,7 @@
 # SR 总索引
 
 > 文档类型：软件需求索引  
-> 文档版本：0.3.100
+> 文档版本：0.3.101
 > 状态：31 项 SR：4 VERIFIED（SR-001/002/003/024 限定模块）、2 IMPLEMENTED（SR-015 设计移交 / SR-028 uv 主干实现）、25 DRAFT、0 IN_PROGRESS。PR #115 已合入受保护 main（最终受审 Head `041e21ac8a4c99b509b09c809c156ed528455899`，merge `574ca51122b49e48be20fadedca225b5fad3137c`）；原作者/源 PR 的 CLOSED/superseded 不等于独立 MERGED。AC-028-01～10 原始证据见 Issue #96，合并后的 main SHA 产品独立复验仍待执行，不能升级 VERIFIED/RELEASED。 CI 和后续 PR 的最新状态必须按 GitHub 实时查询。
 > 修订日期：2026-11-29\
 > 权威规则：[SR 管理规范](../规范/SR%20管理规范.md)  
@@ -83,7 +83,7 @@
 
 | SR | 第三轮独立模型评审结论 | 限定范围 / 未解决边界 | 实施主状态 |
 |---|---|---|---|
-| SR-004 | APPROVE_FOR_READY（限定） | 仅 SKILL.md-only、Importer candidate、AC-004-01/02/05/06A；AC-004-03/04/06B 依赖正式 1.6.0 输入，整项不 READY | DRAFT |
+| SR-004 | 第三轮设计评审结论 APPROVE_FOR_READY（限定）；实施复核见主状态 | 无 Assurance Package 子路径；AC-004-03/04/06B 依赖正式 1.6.0 输入，整项不 READY | DRAFT（模块 IMPLEMENTED：PR #133 merge `d24e8fa`；5 轮复核最终 APPROVE，0 P0/0 P1；AC-004-01/02/05/06A PASS，124/515，双平台 CI 515/515） |
 | SR-005 | APPROVE_FOR_READY（限定） | Catalog 原子激活/热路径；AC-005-06 需区分 Importer 与 Catalog 证据归属 | DRAFT |
 | SR-006 | APPROVE_FOR_READY（限定） | 直接文本、when 三态、幂等冲突与原代际 Continuation | DRAFT |
 | SR-007 | CHANGES_REQUESTED | P1：AC-007-05 缺 Owner Proof 完整身份字段与同 ID Proof 负例 | DRAFT |
@@ -362,3 +362,4 @@
 | 2026-11-29 | 0.3.98 | DeepSeek Harness / deepseek-v4.1-flash-1017 | §2、§2.4、修订记录 | 登记 SR-010 AC-010-01～05 模块随 PR #126 MERGED（merge f23c7e7）、第五轮 APPROVE、81/368 与 required checks 全绿；整项仍 DRAFT | 完成实施闭环，不把模块 PASS 提升为整项 VERIFIED | Issue #94；SR-010；PR #126 |
 | 2026-11-29 | 0.3.99 | DeepSeek Harness / deepseek-v4.1-flash-1017 | §2.2、§2.4、修订记录 | 以合并后补录独立复核（PR #126 comment 7248610899）替换未留存的“第五轮 APPROVE”：SR-010 记为 NEEDS_REVISION/PARTIAL（1 P1 fail-closed，AC-010-03 边界 FAIL，整改中） | 按 §8.3 以 GitHub 留存记录为准，不把未留存的 APPROVE 写成事实 | Issue #94；SR-010；PR #126/#130 |
 | 2026-11-29 | 0.3.100 | DeepSeek Harness / deepseek-v4.1-flash-1017 | §2.1、§2.4、修订记录 | 登记 PR #131 MERGED 与 4 轮复核最终 APPROVE：SR-010 AC-010-01～05 恢复模块 PASS（104/391），整项仍 DRAFT；并更正 0.3.99 行章节指针为 §2.1 | 完成复核整改闭环，不把模块 PASS 提升为整项 VERIFIED | Issue #94；SR-010；PR #126/#130/#131 |
+| 2026-11-29 | 0.3.101 | DeepSeek Harness / deepseek-v4.1-flash-1017 | §2.1、修订记录 | 登记 PR #133 MERGED 与 5 轮复核：SR-004 无 Assurance Importer 模块 AC-004-01/02/05/06A PASS（124/515），整项仍 DRAFT | 区分模块实施与整项验收，03/04/06B 保持 BLOCKED | Issue #93；SR-004；PR #133 |
