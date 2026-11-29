@@ -1206,6 +1206,115 @@ class DirectCandidateInjectionTests(unittest.TestCase):
                 self.assertEqual(_LyingKey.comparisons, 0)
                 self._assert_unchanged()
 
+    def test_public_lookup_rejects_subclasses_without_equality(self) -> None:
+        class _HostileStr(str):
+            comparisons = 0
+
+            def __eq__(self, other: object) -> bool:
+                type(self).comparisons += 1
+                raise RuntimeError("boom-eq")
+
+            def __ne__(self, other: object) -> bool:
+                type(self).comparisons += 1
+                raise RuntimeError("boom-ne")
+
+            def __hash__(self) -> int:
+                return str.__hash__(self)
+
+        class _HostileInt(int):
+            comparisons = 0
+
+            def __eq__(self, other: object) -> bool:
+                type(self).comparisons += 1
+                raise RuntimeError("boom-int-eq")
+
+            def __hash__(self) -> int:
+                return int.__hash__(self)
+
+        _, full, _ = _full_package(self, name="lookup-forge")
+        catalog = SkillCatalog()
+        generation = catalog.activate([full])
+        hostile_id = _HostileStr("lookup-forge")
+
+        _HostileStr.comparisons = 0
+        _assert_catalog_error(
+            self,
+            CatalogErrorCode.SKILL_NOT_FOUND,
+            lambda: generation.get(hostile_id),
+        )
+        _assert_catalog_error(
+            self,
+            CatalogErrorCode.SKILL_NOT_FOUND,
+            lambda: catalog.get(hostile_id),
+        )
+        self.assertFalse(hostile_id in generation)
+        self.assertFalse(hostile_id in catalog)
+        self.assertFalse(
+            _HostileStr("SKILL.md") in full.snapshot
+        )
+        self.assertEqual(_HostileStr.comparisons, 0)
+
+        _HostileInt.comparisons = 0
+        _assert_catalog_error(
+            self,
+            CatalogErrorCode.GENERATION_INVALID,
+            lambda: catalog.get("lookup-forge", generation=_HostileInt(1)),
+        )
+        self.assertEqual(_HostileInt.comparisons, 0)
+
+    def test_snapshot_views_hiding_key_cannot_reside_it(self) -> None:
+        class _TolerantKey(str):
+            comparisons = 0
+
+            def __eq__(self, other: object) -> bool:
+                type(self).comparisons += 1
+                return True
+
+            def __ne__(self, other: object) -> bool:
+                type(self).comparisons += 1
+                return False
+
+            def __hash__(self) -> int:
+                return str.__hash__(self)
+
+        class _AllViewsHideDict(dict):
+            def __iter__(self):
+                return (key for key in super().__iter__() if type(key) is str)
+
+            def items(self):
+                return (
+                    (key, value)
+                    for key, value in super().items()
+                    if type(key) is str
+                )
+
+            def keys(self):
+                return (key for key in super().keys() if type(key) is str)
+
+        _, full, _ = _full_package(self, name="hidden-resident-forge")
+        files = _AllViewsHideDict(full.snapshot._files)
+        files[_TolerantKey("evil.txt")] = b"evil"
+        object.__setattr__(
+            full.snapshot,
+            "_files",
+            MappingProxyType(files),
+        )
+        _TolerantKey.comparisons = 0
+        try:
+            generation = self.catalog.activate([full])
+        except CatalogError as error:
+            self.assertEqual(
+                error.code, CatalogErrorCode.CANDIDATE_INVALID
+            )
+        else:
+            stored = generation.get("hidden-resident-forge")
+            self.assertIsNotNone(stored)
+            self.assertTrue(
+                all(type(path) is str for path in stored.snapshot.paths)
+            )
+            self.assertNotIn("evil.txt", stored.snapshot.paths)
+        self.assertEqual(_TolerantKey.comparisons, 0)
+
     def test_empty_script_registry_is_rejected(self) -> None:
         _, minimal, _ = _minimal_package(self, name="empty-registry")
         candidate = _with_snapshot_text(

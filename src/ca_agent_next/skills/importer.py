@@ -354,7 +354,7 @@ class PackageSnapshot:
         return tuple(sorted(self._files))
 
     def __contains__(self, path: object) -> bool:
-        return isinstance(path, str) and path in self._files
+        return type(path) is str and path in self._files
 
     def __len__(self) -> int:
         return len(self._files)
