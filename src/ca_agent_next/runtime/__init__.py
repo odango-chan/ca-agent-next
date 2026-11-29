@@ -1,0 +1,41 @@
+"""Runtime 的最小公开入口（SR-008 垂直切片）。
+
+本包目前只导出 :class:`~ca_agent_next.runtime.action.ActionBoundary` 及其结果
+对象。它是 SR-008 AC-008-01 / AC-008-04 所需的**最小** Runtime Action
+Boundary 切片，不是 SR-007 的完整实施：
+
+- SR-007 仍是 DRAFT；本包不冻结其 Action Request DTO、Effect、Owner
+  Receipt/Commit Proof、UNKNOWN、Reconcile、Host Resource Read 或 Host Script
+  Execution。
+- 本包不创建第二个 Plugin Manager、Tool Registry、Codec Manager 或 IPC；
+  Action 只经注入的唯一 ``PluginManager`` 派发。
+- SKILL.md-only Skill 的业务 Capability Scope 为空；未授权 Tool Action 在
+  Plugin IPC 前被拒绝，dispatch 计数为 0。
+
+后续 SR-007 实施可以在本包内扩展，但不得改变“所有拒绝发生在 Plugin IPC
+之前”和“只有一个 Plugin Manager”这两条边界。
+"""
+
+from __future__ import annotations
+
+from .action import (
+    ACTION_REJECTION_CODES,
+    ACTION_STATUSES,
+    ActionBoundary,
+    ActionOutcome,
+    ActionRejectionCode,
+    ActionRequest,
+    ActionScope,
+    ActionStatus,
+)
+
+__all__ = [
+    "ACTION_REJECTION_CODES",
+    "ACTION_STATUSES",
+    "ActionBoundary",
+    "ActionOutcome",
+    "ActionRejectionCode",
+    "ActionRequest",
+    "ActionScope",
+    "ActionStatus",
+]
