@@ -139,4 +139,7 @@ PR CI（`gh pr view 143 --json headRefOid,statusCheckRollup`，head 已核对 `a
 
 ## Comment Read-back
 
-（发布后追加 databaseId 与 URL。）
+- databaseId: **7255295174**
+- URL: https://github.com/odango-chan/ca-agent-next/pull/143#issuecomment-7255295174
+- GraphQL 回读：author `odango-chan`、createdAt `2026-11-29T11:42:29Z`；body 含 `APPROVE_FOR_READY` 与产物链接 `d64fc1b6c0ed7232740ae73ec08f0ad2f91f45ed`。
+- 产物首次提交（评论中的链接）：`d64fc1b6c0ed7232740ae73ec08f0ad2f91f45ed`；本文件在追加本回读后再次提交并 push，最终 branch HEAD 见最终答复。
