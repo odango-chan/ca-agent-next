@@ -738,6 +738,14 @@ class DirectCandidateInjectionTests(unittest.TestCase):
                     media_type=media_type_for_path("SKILL.md"),
                 ),
             ),
+            "extra-path": full.resources
+            + (
+                ResourceEntry(
+                    path="references/extra.md",
+                    byte_length=3,
+                    media_type=media_type_for_path("references/extra.md"),
+                ),
+            ),
             "wrong-order": tuple(reversed(full.resources)),
         }
         for case_name, resources in cases.items():
