@@ -1356,6 +1356,9 @@ class ProviderV2InitializeTests(_ProviderTestCase):
         events = [record["event"] for record in self._trace(trace)]
         self.assertEqual(events[:3], ["start", "initialize", "catalog"])
         self.assertNotIn("invoke_start", events)
+        self.assertFalse(
+            [event for event in events if event.startswith("artifact_")]
+        )
         # Provider 进程确实启动过，失败发生在 catalog 而不是 spawn 之前。
         self.assertTrue(marker.is_file())
 
