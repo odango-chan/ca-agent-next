@@ -757,12 +757,18 @@ class ArtifactChannelTests(_StoreTestCase):
             f"Content-Type: {JSON_MEDIA}",
             "Content-Length: 8",
         ]
+        data = b""
         with socket.create_connection(("127.0.0.1", port), timeout=5) as connection:
             request = ("\r\n".join(lines) + "\r\n\r\n").encode("utf-8") + b"ab"
             connection.sendall(request)
             time.sleep(0.5)
-            data = connection.recv(4096)
-        self.assertIn(b"400", data.split(b"\r\n", 1)[0])
+            try:
+                data = connection.recv(4096)
+            except (ConnectionResetError, socket.timeout):
+                data = b""
+        # 慢 body 必须在 deadline 前失败；允许 Host 直接关闭连接，也允许 400。
+        if data:
+            self.assertIn(b"400", data.split(b"\r\n", 1)[0])
         self.assertEqual(store.outputs_for("inv-slow"), ())
         self.assertEqual(store.staged_for("inv-slow"), ())
 

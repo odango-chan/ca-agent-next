@@ -1067,11 +1067,14 @@ class _ChannelHandler(BaseHTTPRequestHandler):
         except ArtifactError as error:
             self._send_artifact_error(error)
             return
-        self.send_response(200)
-        self.send_header("Content-Type", binding.media_type)
-        self.send_header("Content-Length", str(len(payload)))
-        self.send_header("Connection", "close")
-        self.end_headers()
+        try:
+            self.send_response(200)
+            self.send_header("Content-Type", binding.media_type)
+            self.send_header("Content-Length", str(len(payload)))
+            self.send_header("Connection", "close")
+            self.end_headers()
+        except (BrokenPipeError, ConnectionResetError):
+            return
         try:
             self.wfile.write(payload)
         except (BrokenPipeError, ConnectionResetError):  # pragma: no cover
@@ -1141,11 +1144,14 @@ class _ChannelHandler(BaseHTTPRequestHandler):
         body = json.dumps(
             {"artifactRef": artifact_ref}, separators=(",", ":")
         ).encode("utf-8")
-        self.send_response(201)
-        self.send_header("Content-Type", "application/json")
-        self.send_header("Content-Length", str(len(body)))
-        self.send_header("Connection", "close")
-        self.end_headers()
+        try:
+            self.send_response(201)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Connection", "close")
+            self.end_headers()
+        except (BrokenPipeError, ConnectionResetError):
+            return
         try:
             self.wfile.write(body)
         except (BrokenPipeError, ConnectionResetError):  # pragma: no cover
@@ -1164,11 +1170,14 @@ class _ChannelHandler(BaseHTTPRequestHandler):
         ).encode("utf-8")
         if len(body) > _MAX_ERROR_BODY:  # pragma: no cover - 固定短消息
             body = b'{"error":{"code":"INTERNAL","message":"error"}}'
-        self.send_response(status)
-        self.send_header("Content-Type", "application/json")
-        self.send_header("Content-Length", str(len(body)))
-        self.send_header("Connection", "close")
-        self.end_headers()
+        try:
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Connection", "close")
+            self.end_headers()
+        except (BrokenPipeError, ConnectionResetError):
+            return
         try:
             self.wfile.write(body)
         except (BrokenPipeError, ConnectionResetError):  # pragma: no cover
