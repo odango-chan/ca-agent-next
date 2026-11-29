@@ -46,9 +46,9 @@ from types import MappingProxyType
 from typing import Any
 
 from ruamel.yaml import YAML
-from ruamel.yaml.nodes import MappingNode, SequenceNode
 
 from .importer import (
+    _load_yaml as _load_importer_yaml,
     _split_front_matter,
     _validate_front_matter as _validate_importer_front_matter,
     SYSTEM_CAPABILITY_RESOURCE_READ,
@@ -58,6 +58,7 @@ from .importer import (
     ScriptEntry,
     SkillImportCandidate,
     SkillImportError,
+    SkillImportErrorCode,
     media_type_for_path,
 )
 
@@ -136,7 +137,6 @@ _ALLOWED_SYSTEM_CAPABILITIES = frozenset(
 )
 _SCRIPT_PURPOSES = frozenset(("transform", "predicate"))
 _SKILL_ID_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
-_YAML_MERGE_TAG = "tag:yaml.org,2002:merge"
 
 #: 仅 :class:`SkillCatalog` 可创建 CatalogGeneration 的模块私有令牌。
 _GENERATION_TOKEN = object()
@@ -263,28 +263,28 @@ def _copy_for_residency(candidate: SkillImportCandidate) -> SkillImportCandidate
     代码（Python ``object.__setattr__`` 可绕过 frozen）。
     """
     scripts = candidate.scripts
-    if isinstance(scripts, tuple):
+    if type(scripts) is tuple:
         scripts = tuple(
             replace(entry) if type(entry) is ScriptEntry else entry
             for entry in scripts
         )
     resources = candidate.resources
-    if isinstance(resources, tuple):
+    if type(resources) is tuple:
         resources = tuple(
             replace(entry) if type(entry) is ResourceEntry else entry
             for entry in resources
         )
     metadata = candidate.metadata
-    if isinstance(metadata, tuple):
+    if type(metadata) is tuple:
         metadata = tuple(
             tuple(pair) if type(pair) is tuple else pair
             for pair in metadata
         )
     allowed_tools = candidate.allowed_tools
-    if isinstance(allowed_tools, tuple):
+    if type(allowed_tools) is tuple:
         allowed_tools = tuple(allowed_tools)
     capabilities = candidate.exposed_system_capabilities
-    if isinstance(capabilities, tuple):
+    if type(capabilities) is tuple:
         capabilities = tuple(capabilities)
     snapshot = candidate.snapshot
     if type(snapshot) is PackageSnapshot:
@@ -302,7 +302,7 @@ def _copy_for_residency(candidate: SkillImportCandidate) -> SkillImportCandidate
 
 def _validate_metadata(candidate: SkillImportCandidate, *, skill_id: str) -> None:
     metadata = candidate.metadata
-    if not isinstance(metadata, tuple):
+    if type(metadata) is not tuple:
         _raise(
             CatalogErrorCode.CANDIDATE_INVALID,
             "candidate metadata must be a tuple of string pairs",
@@ -310,9 +310,9 @@ def _validate_metadata(candidate: SkillImportCandidate, *, skill_id: str) -> Non
         )
     for pair in metadata:
         if (
-            not isinstance(pair, tuple)
+            type(pair) is not tuple
             or len(pair) != 2
-            or not all(isinstance(item, str) for item in pair)
+            or not all(type(item) is str for item in pair)
         ):
             _raise(
                 CatalogErrorCode.CANDIDATE_INVALID,
@@ -323,8 +323,8 @@ def _validate_metadata(candidate: SkillImportCandidate, *, skill_id: str) -> Non
 
 def _validate_allowed_tools(candidate: SkillImportCandidate, *, skill_id: str) -> None:
     allowed_tools = candidate.allowed_tools
-    if not isinstance(allowed_tools, tuple) or not all(
-        isinstance(item, str) for item in allowed_tools
+    if type(allowed_tools) is not tuple or not all(
+        type(item) is str for item in allowed_tools
     ):
         _raise(
             CatalogErrorCode.CANDIDATE_INVALID,
@@ -355,7 +355,7 @@ def _validate_candidate(candidate: SkillImportCandidate) -> None:
             details={"skillId": skill_id, "reason": "skill-id-format"},
         )
     if (
-        not isinstance(candidate.description, str)
+        type(candidate.description) is not str
         or not candidate.description.strip()
         or len(candidate.description) > 1024
     ):
@@ -364,14 +364,14 @@ def _validate_candidate(candidate: SkillImportCandidate) -> None:
             "candidate description must be a non-empty string of at most 1024 characters",
             details={"skillId": skill_id, "reason": "description"},
         )
-    if candidate.license is not None and not isinstance(candidate.license, str):
+    if candidate.license is not None and type(candidate.license) is not str:
         _raise(
             CatalogErrorCode.CANDIDATE_INVALID,
             "candidate license must be a string or None",
             details={"skillId": skill_id, "reason": "license"},
         )
     if candidate.compatibility is not None and (
-        not isinstance(candidate.compatibility, str)
+        type(candidate.compatibility) is not str
         or not 1 <= len(candidate.compatibility) <= 500
     ):
         _raise(
@@ -395,7 +395,7 @@ def _validate_candidate(candidate: SkillImportCandidate) -> None:
             "candidate snapshot must be a PackageSnapshot",
             details={"skillId": skill_id, "reason": "snapshot-type"},
         )
-    if not isinstance(candidate.skill_md, str):
+    if type(candidate.skill_md) is not str:
         _raise(
             CatalogErrorCode.CANDIDATE_INVALID,
             "candidate SKILL.md content must be text",
@@ -443,7 +443,23 @@ def _validate_front_matter_name(
     """
     try:
         front_matter, _body = _split_front_matter(candidate.skill_md)
-        document = _InMemoryYAML(typ="safe").load(front_matter)
+        document = _load_importer_yaml(
+            front_matter,
+            location="SKILL.md front matter",
+            syntax_code=SkillImportErrorCode.FRONT_MATTER_SYNTAX,
+            duplicate_code=SkillImportErrorCode.FRONT_MATTER_DUPLICATE_KEY,
+            yaml=_InMemoryYAML(typ="safe"),
+        )
+    except SkillImportError as exc:
+        _raise(
+            CatalogErrorCode.CANDIDATE_INVALID,
+            "candidate SKILL.md front matter cannot be parsed",
+            details={
+                "skillId": skill_id,
+                "reason": "front-matter",
+                "importerCode": exc.code,
+            },
+        )
     except Exception:  # noqa: BLE001 - 统一映射为 candidate 无效
         _raise(
             CatalogErrorCode.CANDIDATE_INVALID,
@@ -700,67 +716,30 @@ class _InMemoryYAML(YAML):
         return []
 
 
-def _reject_yaml_merge_keys(yaml: YAML, text: str, *, skill_id: str) -> None:
-    """拒绝 YAML ``<<`` merge key（块式与 flow mapping 均覆盖）。
-
-    只检查 compose 后 MappingNode 的 key tag；quoted ``"<<"`` 或 block
-    scalar 内容不会被误判。compose 失败时交给 load_all 统一产生语法错误。
-    """
-    try:
-        root = yaml.compose(text)
-    except Exception:  # noqa: BLE001 - 非法 YAML 由解析路径统一拒绝
-        return
-    if root is None:
-        return
-    stack: list[object] = [root]
-    seen: set[int] = set()
-    while stack:
-        node = stack.pop()
-        if not isinstance(node, (MappingNode, SequenceNode)):
-            continue
-        identity = id(node)
-        if identity in seen:
-            continue
-        seen.add(identity)
-        if isinstance(node, MappingNode):
-            for key_node, value_node in node.value:
-                if key_node.tag == _YAML_MERGE_TAG:
-                    _raise(
-                        CatalogErrorCode.CANDIDATE_INVALID,
-                        "candidate script manifest must not use YAML merge keys",
-                        details={"skillId": skill_id, "path": _MANIFEST_PATH},
-                    )
-                stack.append(key_node)
-                stack.append(value_node)
-        else:
-            stack.extend(node.value)
-
-
 def _load_manifest(text: str, *, skill_id: str) -> object:
     """解析候选内存 snapshot 中的 Script Registry（不触碰文件系统）。"""
-    yaml = _InMemoryYAML(typ="safe")
-    yaml.version = (1, 2)
-    yaml.allow_duplicate_keys = False
-    _reject_yaml_merge_keys(yaml, text, skill_id=skill_id)
     try:
-        documents = [document for document in yaml.load_all(text)]
-    except Exception:  # noqa: BLE001 - ruamel 的异常类型随版本变化
-        _raise(
-            CatalogErrorCode.CANDIDATE_INVALID,
-            "candidate script manifest is not valid YAML 1.2",
-            details={"skillId": skill_id, "path": _MANIFEST_PATH},
+        return _load_importer_yaml(
+            text,
+            location=str(_MANIFEST_PATH),
+            syntax_code=SkillImportErrorCode.SCRIPT_REGISTRY_INVALID,
+            duplicate_code=SkillImportErrorCode.SCRIPT_REGISTRY_INVALID,
+            yaml=_InMemoryYAML(typ="safe"),
         )
-    if len(documents) != 1:
+    except SkillImportError as exc:
+        if exc.code == SkillImportErrorCode.YAML_MERGE_KEY_UNSUPPORTED:
+            message = "candidate script manifest must not use YAML merge keys"
+        else:
+            message = "candidate script manifest is not valid YAML 1.2"
         _raise(
             CatalogErrorCode.CANDIDATE_INVALID,
-            "candidate script manifest must contain exactly one YAML document",
+            message,
             details={
                 "skillId": skill_id,
                 "path": _MANIFEST_PATH,
-                "documents": len(documents),
+                "importerCode": exc.code,
             },
         )
-    return documents[0]
 
 
 def _validate_resources(

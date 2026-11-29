@@ -207,6 +207,22 @@ def _with_snapshot_text(
     )
 
 
+def _with_skill_md(candidate: SkillImportCandidate, text: str) -> SkillImportCandidate:
+    """替换内存 snapshot 中的 SKILL.md 并保持 candidate 自洽。"""
+    files = {
+        path: candidate.snapshot.read_bytes(path)
+        for path in candidate.snapshot.paths
+    }
+    files["SKILL.md"] = text.encode("utf-8")
+    snapshot = PackageSnapshot(files)
+    return replace(
+        candidate,
+        skill_md=text,
+        snapshot=snapshot,
+        resources=_rebuild_resources(snapshot),
+    )
+
+
 def _assert_catalog_error(
     case: unittest.TestCase,
     expected_code: str,
@@ -769,20 +785,6 @@ class DirectCandidateInjectionTests(unittest.TestCase):
     def test_forged_front_matter_is_revalidated(self) -> None:
         _, minimal, minimal_skill_md = _minimal_package(self, name="front-forge")
 
-        def forge_skill_md(candidate: SkillImportCandidate, text: str) -> SkillImportCandidate:
-            files = {
-                path: candidate.snapshot.read_bytes(path)
-                for path in candidate.snapshot.paths
-            }
-            files["SKILL.md"] = text.encode("utf-8")
-            snapshot = PackageSnapshot(files)
-            return replace(
-                candidate,
-                skill_md=text,
-                snapshot=snapshot,
-                resources=_rebuild_resources(snapshot),
-            )
-
         invalid_front_matters = {
             "when": (
                 "---\nname: front-forge\ndescription: A reusable demo skill.\n"
@@ -795,7 +797,7 @@ class DirectCandidateInjectionTests(unittest.TestCase):
         }
         for case_name, text in invalid_front_matters.items():
             with self.subTest(case=case_name):
-                forged = forge_skill_md(minimal, text)
+                forged = _with_skill_md(minimal, text)
                 _assert_catalog_error(
                     self,
                     CatalogErrorCode.CANDIDATE_INVALID,
@@ -804,7 +806,7 @@ class DirectCandidateInjectionTests(unittest.TestCase):
                 self._assert_unchanged()
 
         description_forged = replace(
-            forge_skill_md(minimal, minimal_skill_md),
+            _with_skill_md(minimal, minimal_skill_md),
             description="tampered description",
         )
         _assert_catalog_error(
@@ -822,6 +824,95 @@ class DirectCandidateInjectionTests(unittest.TestCase):
             lambda: self.catalog.activate([metadata_forged]),
         )
         self._assert_unchanged()
+
+    def test_all_reconciled_fields_require_exact_builtin_types(self) -> None:
+        class _HostileEqStr(str):
+            def __eq__(self, other: object) -> bool:
+                return True
+
+            def __hash__(self) -> int:
+                return str.__hash__(self)
+
+        class _RaisingEqStr(str):
+            def __eq__(self, other: object) -> bool:
+                raise RuntimeError("boom-eq")
+
+            def __hash__(self) -> int:
+                return str.__hash__(self)
+
+        class _RaisingLenStr(str):
+            def __len__(self) -> int:
+                raise ValueError("boom-len")
+
+        _, full, _ = _full_package(self, name="type-forge")
+        self.assertIsNotNone(full.license)
+        self.assertIsNotNone(full.compatibility)
+        self.assertGreaterEqual(len(full.metadata), 1)
+        self.assertGreaterEqual(len(full.allowed_tools), 1)
+
+        cases = {
+            "description-hostile-eq": replace(
+                full, description=_HostileEqStr(full.description)
+            ),
+            "description-raising-len": replace(
+                full, description=_RaisingLenStr(full.description)
+            ),
+            "license-hostile-eq": replace(
+                full, license=_HostileEqStr(full.license or "")
+            ),
+            "compatibility-raising-eq": replace(
+                full, compatibility=_RaisingEqStr(full.compatibility or "")
+            ),
+            "metadata-value-hostile-eq": replace(
+                full,
+                metadata=(
+                    (full.metadata[0][0], _HostileEqStr(full.metadata[0][1])),
+                ),
+            ),
+            "allowed-tools-hostile-eq": replace(
+                full,
+                allowed_tools=(
+                    _HostileEqStr(full.allowed_tools[0]),
+                    *full.allowed_tools[1:],
+                ),
+            ),
+        }
+        for case_name, forged in cases.items():
+            with self.subTest(case=case_name):
+                _assert_catalog_error(
+                    self,
+                    CatalogErrorCode.CANDIDATE_INVALID,
+                    lambda candidate=forged: self.catalog.activate([candidate]),
+                )
+                self._assert_unchanged()
+
+    def test_front_matter_yaml_semantics_match_importer(self) -> None:
+        _, minimal, _ = _minimal_package(self, name="yaml-forge")
+        cases = {
+            "top-level-merge": (
+                "---\nname: yaml-forge\ndescription: A reusable demo skill.\n"
+                "defaults: &defaults\n  description: A reusable demo skill.\n"
+                "<<: *defaults\n---\n# Demo\n"
+            ),
+            "nested-metadata-merge": (
+                "---\nname: yaml-forge\ndescription: A reusable demo skill.\n"
+                "metadata:\n  <<: {owner: merged-owner}\n---\n# Demo\n"
+            ),
+            "duplicate-key": (
+                "---\nname: yaml-forge\nname: yaml-forge\n"
+                "description: A reusable demo skill.\n---\n# Demo\n"
+            ),
+        }
+        for case_name, text in cases.items():
+            with self.subTest(case=case_name):
+                forged = _with_skill_md(minimal, text)
+                _assert_catalog_error(
+                    self,
+                    CatalogErrorCode.CANDIDATE_INVALID,
+                    lambda candidate=forged: self.catalog.activate([candidate]),
+                )
+                self._assert_unchanged()
+                self.assertNotIn("yaml-forge", self.catalog.current)
 
     def test_empty_script_registry_is_rejected(self) -> None:
         _, minimal, _ = _minimal_package(self, name="empty-registry")
