@@ -1,9 +1,11 @@
-"""SR-004 / SR-005 Skill 导入与 Catalog 的公开 API。
+"""SR-004 / SR-005 / SR-006 Skill 导入、Catalog 与 Resolver 的公开 API。
 
-包根 ``ca_agent_next`` 的公共导出保持既有固定列表；Skill Importer 与
-Catalog 的类型只从本子包导出。Importer 不调用 Compiler、不启动子进程、
-不执行包内 Script，只返回 :class:`SkillImportCandidate`；Catalog 在内存中
-构造不可变 generation 并原子激活。
+包根 ``ca_agent_next`` 的公共导出保持既有固定列表；Skill Importer、
+Catalog 与 Resolver 的类型只从本子包导出。Importer 不调用 Compiler、
+不启动子进程、不执行包内 Script，只返回 :class:`SkillImportCandidate`；
+Catalog 在内存中构造不可变 generation 并原子激活；Resolver 在该代际
+快照上执行 Skill-first 选择与精确 continuation，不读取文件、不调用
+Compiler。
 """
 
 from __future__ import annotations
@@ -32,26 +34,94 @@ from .catalog import (
     CatalogGeneration,
     SkillCatalog,
 )
+from .resolver import (
+    EVENT_CONTENT_VERSION,
+    EVENT_MAX_IDENTITY_LENGTH,
+    EXECUTION_MODES,
+    EXECUTION_MODE_DETERMINISTIC,
+    EXECUTION_MODE_LLM_GUIDED,
+    RESOLUTION_STATUSES,
+    RESOLVER_CODES,
+    RESOLVER_MAX_TEXT_LENGTH,
+    EventArtifact,
+    EventEnvelope,
+    RequestSchemaQualifier,
+    ResolutionOutcome,
+    ResolutionStatus,
+    ResolverError,
+    ResolverErrorCode,
+    ResolverRun,
+    RunFactSource,
+    RunFacts,
+    RunIdSource,
+    SchemaQualification,
+    SchemaQualificationKind,
+    SelectionCandidate,
+    SelectionDecision,
+    SelectionDecisionKind,
+    SkillDiagnostic,
+    SkillResolver,
+    SkillSelectionModel,
+    SkillSelectionRequest,
+    WhenEvaluation,
+    WhenEvaluator,
+    WhenState,
+    derive_available_modes,
+    event_content_digest,
+)
 
 __all__ = [
     "CATALOG_ERROR_CODES",
     "CatalogError",
     "CatalogErrorCode",
     "CatalogGeneration",
+    "EVENT_CONTENT_VERSION",
+    "EVENT_MAX_IDENTITY_LENGTH",
+    "EXECUTION_MODES",
+    "EXECUTION_MODE_DETERMINISTIC",
+    "EXECUTION_MODE_LLM_GUIDED",
     "MAX_SCHEMA_AMPLIFICATION_FACTOR",
     "MAX_SCHEMA_DEPTH",
     "MAX_SCHEMA_DISTINCT_NODES",
     "MAX_SCHEMA_EXPANSION_NODES",
     "MAX_TEXT_BYTES",
+    "RESOLUTION_STATUSES",
+    "RESOLVER_CODES",
+    "RESOLVER_MAX_TEXT_LENGTH",
     "SYSTEM_CAPABILITY_RESOURCE_READ",
     "SYSTEM_CAPABILITY_SCRIPT_EXECUTE",
+    "EventArtifact",
+    "EventEnvelope",
     "PackageSnapshot",
+    "RequestSchemaQualifier",
+    "ResolutionOutcome",
+    "ResolutionStatus",
+    "ResolverError",
+    "ResolverErrorCode",
+    "ResolverRun",
     "ResourceEntry",
+    "RunFactSource",
+    "RunFacts",
+    "RunIdSource",
+    "SchemaQualification",
+    "SchemaQualificationKind",
     "ScriptEntry",
+    "SelectionCandidate",
+    "SelectionDecision",
+    "SelectionDecisionKind",
     "SkillCatalog",
+    "SkillDiagnostic",
     "SkillImportCandidate",
     "SkillImportError",
     "SkillImportErrorCode",
     "SkillImporter",
+    "SkillResolver",
+    "SkillSelectionModel",
+    "SkillSelectionRequest",
+    "WhenEvaluation",
+    "WhenEvaluator",
+    "WhenState",
+    "derive_available_modes",
+    "event_content_digest",
     "media_type_for_path",
 ]
