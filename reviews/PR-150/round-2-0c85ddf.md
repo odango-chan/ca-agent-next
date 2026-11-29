@@ -236,7 +236,8 @@ Head 读回为 `0c85ddfd674469e550b504b043c8b12a1698e6a4`；全部 check 已结�
 ## 9. Review comment read-back
 
 - **Comment type:** new top-level PR comment（未编辑既有 comment/body）
-- **Comment databaseId:** `PENDING`
-- **Comment URL:** `PENDING`
-- **Artifact commit（本条追加前）:** `PENDING`
+- **Comment databaseId:** `7258062180`
+- **Comment URL:** https://github.com/odango-chan/ca-agent-next/pull/150#issuecomment-7258062180
+- **Comment created_at:** 2026-11-29T15:24:17Z（`updated_at` 相同，未编辑）
+- **Artifact commit（本条追加前）:** `95c0829ed05c520f91a24f1e0e5180559df462b0`
 - **PR state:** OPEN，非 Draft；本评审未 merge、未 mark ready、未修改 PR body。
