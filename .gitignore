@@ -8,3 +8,6 @@ dist/
 
 # Go 示例构建产物
 examples/echo/plugin/bin/
+
+# 测试门禁生成产物
+artifacts/

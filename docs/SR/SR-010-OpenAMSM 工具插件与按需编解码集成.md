@@ -2,7 +2,7 @@
 
 > 文档类型：软件需求（SR）  
 > SR 版本：0.2.19
-> 状态：整项 DRAFT；AC-010-01～05 Host 模块已合入 main（PR #126 merge `f23c7e7`），并完成合并后复核 P1-01/P2 整改（PR #131 merge `131290b`；4 轮独立评审，最终 Round 4 APPROVE_FOR_READY，0 P0/0 P1），模块范围内 5 项 AC 均为 PASS；正式 Provider 2.0.0 互操作、AC-010-06a/06b/07/08/09/10 与系统 E2E 仍 NOT_RUN/BLOCKED。
+> 状态：整项 DRAFT；AC-010-01～05 Host 模块已合入 main（PR #126 merge `f23c7e7`），并完成合并后复核 P1-01/P2 整改（PR #131 merge `131290b`；4 轮独立评审，最终 Round 4 APPROVE_FOR_READY，0 P0/0 P1），AC-010-01/02/04（限定触发项）/05 与 AC-010-03 边界恢复 PASS；正式 Provider 2.0.0 互操作、AC-010-06a/06b/07/08/09/10 与系统 E2E 仍 NOT_RUN/BLOCKED。
 > 下一步：按依赖推进 AC-010-06a/06b/07/08/09/10 与正式 Provider 2.0.0 互操作（ca-client-tools SR-026）；AC-010-03 的 deadline 语义（含 finish/fsync，超时 400 且 Provider 应重试）已记录；整项在全部 AC/系统验收前保持 DRAFT。
 > 阶段依据：[独立评审 #74](https://github.com/odango-chan/ca-agent-next/issues/74#issuecomment-7210244694)，评审 Head `ee73ad48f9cf4132561f7a72065086ef00bb3606`；本轮登记与实施入口见 [SR 总索引 §2.4](../治理/SR%20总索引.md)。  
 > 工作项：[阶段工作项 #94](https://github.com/odango-chan/ca-agent-next/issues/94)。
@@ -10,7 +10,7 @@
 > 修订日期：2026-11-29\
 > 所属阶段：Phase G  
 > 上游需求：[IR-005](../IR/IR%20总登记册.md#ir-005)  
-> 设计依据：[Plugin平台设计说明书](../设计说明书/F03-Plugin平台/Plugin平台设计说明书.md) v0.3.14 §8/§10；[Tool Interface 与 Provider 集成设计](../设计说明书/F03-Plugin平台/Tool%20Interface%20与%20Provider%20集成设计说明书.md) v0.4.12 §8.1～8.3；[Context与Artifact管理设计说明书](../设计说明书/F05-Context与Artifact管理/Context与Artifact管理设计说明书.md) v0.4.18 §5～6、§9～11；[公共契约与所有权规范](../规范/公共契约与所有权规范.md) v0.2.8 §2、5、6、8、10\
+> 设计依据：[Plugin平台设计说明书](../设计说明书/F03-Plugin平台/Plugin平台设计说明书.md) v0.3.15 §8/§10；[Tool Interface 与 Provider 集成设计](../设计说明书/F03-Plugin平台/Tool%20Interface%20与%20Provider%20集成设计说明书.md) v0.4.12 §8.1～8.3；[Context与Artifact管理设计说明书](../设计说明书/F05-Context与Artifact管理/Context与Artifact管理设计说明书.md) v0.4.19 §5～6、§9～11；[公共契约与所有权规范](../规范/公共契约与所有权规范.md) v0.2.8 §2、5、6、8、10\
 > Acceptance：OM-04、OM-10、OM-13（见[演示验收基线](../验收与实施/演示验收基线.md)）  
 > 全局评审范围：继承根目录 Agent.md 的 review_scope  
 > 本文局部非目标：见第 3 节
@@ -89,7 +89,7 @@
 | GitHub Issue | [阶段工作项 #94](https://github.com/odango-chan/ca-agent-next/issues/94)（限定范围） |
 | 实施 PR | [#126](https://github.com/odango-chan/ca-agent-next/pull/126)（**MERGED**，受审 Head `bfc4972`，merge `f23c7e7`）；[#131](https://github.com/odango-chan/ca-agent-next/pull/131)（**MERGED**，合并后复核整改，受审 Head `20b4b09`，merge `131290b`） |
 | Commit | 产品 `aac298b`（首版 `c90b29b`；四轮复核整改）；评审整改 `20b4b09`（`98a31bf`/`a463b84` 迭代）；merge `f23c7e7`、`131290b` |
-| 实施状态 | IMPLEMENTED（模块 AC-010-01～05 PASS；整项仍 DRAFT） |
+| 实施状态 | IMPLEMENTED（模块 AC-010-01/02/04 限定触发项/05 与 AC-010-03 边界 PASS；整项仍 DRAFT） |
 | 验收证据 | 本仓 **104** 项 `test_artifact_channel.py`；全量 gate **391/391**；required checks 全绿；合并后复核见 [PR #126 comment 7248610899](https://github.com/odango-chan/ca-agent-next/pull/126#issuecomment-7248610899)，整改复核见 PR #131 Round 1～4（[Round 4 comment 7249731774](https://github.com/odango-chan/ca-agent-next/pull/131#issuecomment-7249731774)）；AC-010-06a/06b/07/08/09/10 仍 NOT_RUN/BLOCKED |
 
 ca-agent-next PR #1 是设计基线 PR，不是本 SR 的实现 PR，不得在此标记实施完成。
@@ -111,7 +111,7 @@ ca-agent-next PR #1 是设计基线 PR，不是本 SR 的实现 PR，不得在�
   - Round 2：NEEDS_REVISION（新 P1-1：slow-body 测试单次 `recv` ~10% 假失败），[comment 7249370460](https://github.com/odango-chan/ca-agent-next/pull/131#issuecomment-7249370460)；
   - Round 3：APPROVE_FOR_READY（0 P0/0 P1/3 P2），[comment 7249552489](https://github.com/odango-chan/ca-agent-next/pull/131#issuecomment-7249552489)；
   - Round 4（最终）：APPROVE_FOR_READY（0 P0/0 P1；残留均为非阻断低优先级 follow-up），[comment 7249731774](https://github.com/odango-chan/ca-agent-next/pull/131#issuecomment-7249731774)。
-  Round 2 的 P1-1 已修复并 20/20 稳定复跑；P2-R3-01 由 deadline Event + 三处检查关闭（body 读完后仍受总 deadline 约束）；P2-R3-03 由 `raw:`/`sha256:` 双命名空间关闭。剩余非阻断项：deep 测试深度对 `recursionlimit` 的依赖、slow-body 计时口径、键碰撞测试覆盖、检查点注释、invocationId 长度上限；不阻塞本模块 AC。评审报告归档于 `reviews/PR-131/round-1..4-*.md`。
+  Round 2 的 P1-1 已修复并 20/20 稳定复跑；P2-R3-01 由 deadline Event + 三处检查关闭（body 读完后仍受总 deadline 约束）；P2-R3-03 由 `raw:`/`sha256:` 双命名空间关闭。剩余非阻断项（摘要）：deep 测试深度对 `recursionlimit` 的依赖（P2-R3-04）、slow-body 计时口径（P2-R4-01）、键碰撞测试覆盖（P2-R4-03）、检查点注释（P2-R4-04）、invocationId 长度上限、release/expire 墓碑补充；完整清单见 Round 4 Follow-ups，不阻塞本模块 AC。评审报告归档于 [reviews/PR-131/round-1-928c921.md](../../reviews/PR-131/round-1-928c921.md)、[round-2-98a31bf.md](../../reviews/PR-131/round-2-98a31bf.md)、[round-3-a463b84.md](../../reviews/PR-131/round-3-a463b84.md)、[round-4-20b4b09.md](../../reviews/PR-131/round-4-20b4b09.md)。以上均为模型级独立评审，经 Issue comment（`COMMENTED`）留存，非 GitHub 平台 APPROVED。
 - **验证环境与命令：**
 
 | 环境 | 命令 | 结果 |

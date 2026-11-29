@@ -89,7 +89,7 @@
 | SR-007 | CHANGES_REQUESTED | P1：AC-007-05 缺 Owner Proof 完整身份字段与同 ID Proof 负例 | DRAFT |
 | SR-008 | APPROVE_FOR_READY（限定） | 三场景静态设计；真实 Echo 运行仍阻塞 | DRAFT |
 | SR-009 | #116 固定 Head `ba5354c` 限定 APPROVE_FOR_READY（0 P0 / 0 P1 / 11 P2）；当前增量待独立复评 | SR-009 v0.2.16、F05 v0.4.15、F06 v0.3.10、IPC v0.2.8 只选择性吸收契约修订；#117 Head `64ee3c7` 的独立复评 4 P1 / 9 P2 NEEDS_REVISION，不能整分支覆盖；生产 AC-009-04 classifier 依赖 ca-client-tools#44，BLOCKED_EXTERNAL_INPUT，新增 Ext1/Host 三元产品子项 NOT_RUN | DRAFT（仅限定设计阶段候选） |
-| SR-010 | APPROVE_FOR_READY（限定；模块已实现） | Host ArtifactStore/Channel 与 06A；AC-010-01～05 模块已合入 main（PR #126 merge `f23c7e7`）并完成合并后复核整改（PR #131 merge `131290b`；4 轮复核最终 APPROVE_FOR_READY，0 P0/0 P1）；AC-010-03 fail-closed 边界恢复 PASS；104 项模块测试/391 gate；AC-010-06a/06b/07/08/09/10 与系统 E2E 仍 NOT_RUN/BLOCKED | DRAFT（AC-010-01～05 模块 IMPLEMENTED） |
+| SR-010 | APPROVE_FOR_READY（限定；模块已实现） | Host ArtifactStore/Channel 与 06A；AC-010-01～05 模块已合入 main（PR #126 merge `f23c7e7`）并完成合并后复核整改（PR #131 merge `131290b`；4 轮复核最终 APPROVE_FOR_READY，0 P0/0 P1）；AC-010-03 fail-closed 边界恢复 PASS；104 项模块测试/391 gate；AC-010-01/02/04（限定触发项）/05 与 AC-010-03 边界 PASS；AC-010-06a/06b/07/08/09/10 与系统 E2E 仍 NOT_RUN/BLOCKED | DRAFT（AC-010-01～05 模块 IMPLEMENTED） |
 | SR-011 | CHANGES_REQUESTED | P1：AC-011-04 缺 N1/N2 乱序、交错、多事务与旧代际断言 | DRAFT |
 | SR-012 | APPROVE_FOR_READY（限定） | 固定源 docs/design=12、docs=218；源仓正文替换仍等默认分支链接 | DRAFT |
 | SR-013 | APPROVE_FOR_READY（限定历史快照）/ 当前增量复评 PENDING | AC-013-01 固定归档/历史 PoC 独立复验 PASS（58/58）；`vet.log` NOT_ARCHIVED；AC-013-02～06 产品 NOT_RUN/BLOCKED；AC-013-07 BLOCKED/NOT_RUN | DRAFT |
