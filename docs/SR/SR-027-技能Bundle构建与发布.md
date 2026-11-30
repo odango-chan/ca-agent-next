@@ -80,7 +80,7 @@ ZIP 复用仓库既有确定性归档规则：路径排序、统一 /、固定�
 | AC-027-01 | ca-skills 仓根使用新建的 **1.6.0 专用测试入口**（§2.1 固定命令、文件与必需用例），检验新版 Compiler Check/Build/Verify、Bundle 成功与错误拒绝；可继续运行文档检查，但 **v1alpha5 测试不得作为本 AC 的 PASS 证据**；记录命令、受测 SHA、发现数和日志 |
 | AC-027-02 | CI 在干净 checkout 生成候选。逐项查 SKILL.md、所声明的资源及可选 Assurance 对应产物；损坏 Artifact 使当批发布数为零。Development Artifact 不进入 Runtime Bundle |
 | AC-027-03 | 发布后从正式资产入口取得 AC-027-02 的同一批内容，在 Next 执行 SR-004 导入与 SR-008 Echo；原始作者 checkout 和 Compiler 从 Host 运行环境移除后依然可运行。分别记录构建、发布及消费状态 |
-| AC-027-05 | Source Bundle 原件 byte-compare、OAS3 引用闭包、Compiler Build/Verify snapshot、Request/Codec Result 阶段可用性及版本隔离均具备正反证据；Source Bundle-only PASS 不升级 Codec/MAS Bundle/系统 E2E | NOT_RUN / BLOCKED |
+| AC-027-05 | Source Bundle 原件 byte-compare、OAS3 引用闭包、Compiler Build/Verify snapshot、Request/Codec Result 阶段可用性及版本隔离均具备正反证据；必须携带 RATTYPE-001 已知来源异常记录，不得使用 `patched/` / `modified/` 修补替代；任何依赖该异常 Component 语义的消费保持 BLOCKED，直至上游更正或 Owner 签认；Source Bundle-only PASS 不升级 Codec/MAS Bundle/系统 E2E | NOT_RUN / BLOCKED |
 
 ## 4. 状态与非目标
 
