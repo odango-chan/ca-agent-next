@@ -1,7 +1,7 @@
 # SR-034：UE 自然语言意图理解与 ProducedGoal 契约
 
 > 文档类型：软件需求（SR）  
-> SR 版本：0.8.4  
+> SR 版本：0.8.5  
 > 状态：DRAFT（待专项设计与独立评审；未授权实施）  
 > 上游需求：[IR-010](../IR/IR%20总登记册.md#ir-010)  
 > 功能归属：F10.02 自然语言意图理解与 ProducedGoal  
@@ -246,12 +246,32 @@ IntentResult 引用 ProducedGoal Schema 的稳定 URI `urn:connectionagent:produ
 - 意图理解仍由普通 Intent Skill 使用标准 F04 Model Loop 和部署注入的 ModelClient 完成；不增加第二个模型、第二套 Model Loop、第二个 ModelClient 或独立 Intent LLM 服务。
 - 模型输出未经信任的 IntentDraft，不是 ProducedGoal，也不是可执行 Action。
 - F01 当前把 `ModelProposal` 定义为 Action Proposal。不能把它直接改名为 ProducedGoal，也不能让 Runtime 把 IntentDraft 当作业务 Action 派发。
-- **建议补齐一个 Skill 结束结果通道：**标准 Model Loop 除现有 Action Proposal 外，还能返回一种有类型的终结 Skill Result；Intent Skill 用它返回 IntentDraft。Host 收到后校验并构造 ProducedGoal。Action Proposal 仍走 F04 Action Boundary；Skill Result 不触发 Runtime Action、Tool、Provider 或网络副作用。
-- Skill Result 的公共类型、ModelClient 表达方式、Host 接收位置和错误语义尚未在 F01 / F04 冻结，是本 SR 的 **P1 设计依赖**。若 F01 / F04 已有等价正式契约，应复用，不得重复造一套。
+- **Skill Result 直接返回给发起对应 Skill Invocation 的 Request。**不增加独立 Skill Result 通道、第二套返回协议、额外 Event 或新的 response obligation。每个 Skill Request 的正常完成或错误都沿原调用路径返回，并保留 Request / Invocation correlation、调用方与父子关联。
+- 根 Intent Understanding Skill 的 Request 由 Host 发起，其 Skill Result 的结构化内容是未经信任的 IntentDraft；Host 在该 Request 返回路径中验证 Schema、原文证据和可信 actor 来源，之后才生成 ProducedGoal 并继续第二阶段 F02。IntentDraft 不能直接返回 UE，也不能由 Skill 直接发布为 Goal。
+- File Transfer Business Skill / SR-036 的 Result 返回实际调用方（Host 或父 Skill），父 Skill 可以继续执行。只有根 Run 的 Host 根据 SR-037 / F05 组装最终外部 Request 响应；内部 Result 不造成第二次外部 Delivery。
+- **Skill Result 不是 Action Proposal。**普通完成不经过 F04 Action Boundary，不消耗 Runtime Action Budget，也不会自动触发 Tool/Provider/Mutation。Skill 执行期间发生的 Tool/Capability Action 仍须通过 F04。
+- F01 的 SR-002 初始切片仅冻结 ModelClient.propose / ModelProposal / HostResult，不能据此宣称完整 Skill Invocation Return 已经实现。后续实施要证明现有 Host Skill Request → Result 路径能承载并校验 IntentDraft，**不新增独立结果通道**；先前为新通道设置的 P1 架构依赖撤销，真实接口适配及测试仍是验收门槛。
 - ProducedGoal 交给 F02 子 Skill 的请求载体由 SR-035 冻结。候选 `host.skill.delegate` 尚未冻结；它不是业务 Callable，也不能让模型指定任意目标 Skill ID。
 - 模型 Provider / 版本由部署配置，不在本 SR 固定。
 - 模型不可用、超时、拒绝、输出不完整或非法时，不得静默回退到固定模板、Scenario fixture 或 deterministic stub。
 - Intent Skill 模型调用、F02 多候选消歧调用和后续业务 Skill Planning 调用分别计数、记录因果关系。记录 Skill / Artifact identity、Model 配置引用、调用次数、任务关联和安全的输入输出摘要；普通日志不得记录完整用户文本、SUPI、凭据或原始 Artifact。
+### 4.1 Request / Result 返回示意
+
+```text
+External Request → Host (root Run / response obligation)
+Host → SkillRequest(Intent Understanding Skill)
+SkillResult(IntentDraft) → Host（回复同一个 SkillRequest）
+Host：校验并生成 ProducedGoal
+Host → SkillRequest(File Transfer Business Skill)
+  Business Skill → READ Tool（经 F04 Action Boundary）
+  [如满足加速条件] Business Skill → SkillRequest(SR-036)
+  SkillResult(acceleration outcome) → Business Skill（回复子 Request）
+SkillResult(business outcome) → Host（回复业务 Request）
+Host → SR-037 / F05 → External Request 的一次最终响应
+```
+
+调用级 Skill Result、模型产物和外部 UE 响应是三个不同边界；不能把内部 IntentDraft 直接当作最终外部响应，也不能跳过 Host 验证或把正常返回当成 Runtime Action。
+
 ## 5. 非目标
 
 - Intent Skill 的根 Skill 选择、子 Skill 委派与 F02 Resolver 扩展机制细节由 SR-035 负责。
@@ -265,7 +285,7 @@ IntentResult 引用 ProducedGoal Schema 的稳定 URI `urn:connectionagent:produ
 
 ### 设计依赖
 
-- F01 Host / Agent Core 的 Skill Invocation 与 Model Loop 边界；F04 Model Loop / ModelClient 注入与错误语义；需补齐不触发 Action Boundary 的终结 Skill Result 通道，或确认已有等价正式契约。
+- F01 Host / Agent Core 的常规 Skill Request → Result 返回关联与 Model Loop 边界；F04 ModelClient 注入和失败语义。实现需核验 SR-002 初始 ModelProposal-only API 与完整 Invocation 返回路径的差异，不创建独立结果通道。
 - F02 Catalog / Resolver 对根 Intent Skill 的选择与加载，以及 SR-035 定义的子 Skill 委派入口。
 - F05 ArtifactStore 对入站原始 bytes 的读取。
 - SR-033 的请求 Artifact Profile；SR-035 的 Skill Delegation contract；SR-036 的业务 Skill 输入；F10 已冻结的 UTF-8 请求 Profile。
@@ -300,7 +320,7 @@ IntentResult 引用 ProducedGoal Schema 的稳定 URI `urn:connectionagent:produ
 | AC-034-11 | 所有用户来源字段均携带可验证的 UTF-8 byte span；Host 验证 quote 与原始请求字节完全一致，模型不得自我声明可信 provenance。 |
 | AC-034-12 | Host 只在 Intent / Operation、结构、原文证据、可信 actor 来源、参数和约束检查通过后生成不可变 ProducedGoal；不把业务实体解析或网站状态查询作为 Host 门槛；任何非 PRODUCED 结果均无 Goal、无第二阶段 F02 选择。 |
 | AC-034-13 | 唯一 Intent file_transfer 下五种 Operation 均有明确允许集合；不存在 Agent transfer.start；接收决定与加速决定分离；网站文件流程不进入 Agent Goal。 |
-| AC-034-14 | F01 / F04 明确终结 Skill Result 与 Action ModelProposal 的分离及 Host 校验入口；若该公共边界尚未冻结，SR-034 不得 READY。 |
+| AC-034-14 | Skill Result 通过发起它的同一个 Skill Request 正常完成路径返回 Host / 父 Skill，带 Invocation correlation；根 IntentDraft 只返回 Host，并经 Host 校验后形成 Goal；Result 不创建额外 Event / response obligation，不进入 F04 Action Boundary；Tool Action 仍经过 F04。验收需证明真实返回路径和失败传播，不把 SR-002 初始切片视为完整实现。 |
 | AC-034-15 | 网站先计算文件大小，再启动分块上传；上传启动后网站通知接收方；接收方接受后网站可实时传输已可用数据块，并在普通传输期间询问加速；Agent 不承担网站上传、分块传输、文件大小 / 耗时计算或通知。 |
 | AC-034-16 | LLM 未理解时不产生业务 Intent / ProducedGoal；只有理解出 file_transfer 和一个明确 Operation 后才进入第二阶段 F02 选择；不得创建 unknown Intent。 |
 | AC-034-17 | Host 不调用业务 Tool；缺少 recipient mention 不阻止 ProducedGoal 产生；File Transfer Business Skill 通过 Procedure 显式调用已准入 READ Tool 解析“小王”等实体 mention、查询传输请求与参与者状态；多匹配 / 无匹配 / 缺少必要 mention 时澄清，Tool 结果不得回写不可变 ProducedGoal。 |
@@ -309,7 +329,7 @@ IntentResult 引用 ProducedGoal Schema 的稳定 URI `urn:connectionagent:produ
 
 - Intent Skill 的 CA-SL 1.6.0 作者源结构、SKILL.md / Schema / Prompt 约束及发布输入；
 - 三份机器可读契约 Schema 与 Golden fixtures；
-- F01 / F04 终结 Skill Result 通道的正式接口决策或复用现有契约的证据；
+- 普通 Skill Invocation Request → Result 返回路径的接口映射、关联身份、失败/取消/超时传播及测试证据；不创建新的结果通道；
 - ProducedGoal、IntentDraft、IntentInterpretationResult 三份机器可读 Schema、字段字典、版本规则、显式性 / provenance 语义；
 - Intent Skill 的 F02 when 根入口契约、选中后完整 SKILL.md 加载顺序与 F04 Model Loop 调用序列；
 - ProducedGoal 的精确 handoff contract：如何作为 Host-governed Delegation 请求的数据载荷传递；与 SR-035 对齐，不得把 ProducedGoal 直接等同于 ModelProposal；
@@ -342,3 +362,5 @@ IntentResult 引用 ProducedGoal Schema 的稳定 URI `urn:connectionagent:produ
 | 2026-11-30 | 0.8.3 | GPT-6.2（ChatGPT） | §3 完整交互示例、修订记录 | 修正时序示例中 Host 直接校验请求引用和接收方身份的错误；改为业务 Skill 通过权威 READ Tool 查询请求、参与者关系和接受状态 | 保证人类可读示例与 Host / Skill 的真实职责边界一致 | IR-010；F02；F10；SR-035/036；PR #170 |
 
 | 2026-11-30 | 0.8.4 | GPT-6.2（ChatGPT） | AC-034-02、AC-034-17、修订记录 | 清理根 Skill 加载验收条件，并明确缺少 recipient mention 不阻止 ProducedGoal 产生；后续由业务 Skill 通过 READ Tool 澄清 | 让验收条件完整覆盖“意图已理解但业务实体尚未解析”的场景 | IR-010；F02；F10；SR-035；PR #170 |
+
+| 2026-11-30 | 0.8.5 | GPT-6.2（ChatGPT） | §4、§6、AC-034-14、交付物 | 按用户裁定将 Skill Result 定义为原 Skill Request 的直接完成返回，不增设结果通道；IntentDraft 返回 Host 校验，外部 Request 仍由 Host 统一履约；移除新增通道 P1，保留实际 Request/Result 接入验收 | 简化调用模型、避免把返回值伪装为 Action 或第二次外部响应 | IR-010；F01/F04/F10；SR-035/037；PR #170 |
