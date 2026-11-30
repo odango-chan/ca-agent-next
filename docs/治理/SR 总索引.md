@@ -1,7 +1,7 @@
 # SR 总索引
 
 > 文档类型：软件需求索引  
-> 文档版本：0.3.137
+> 文档版本：0.3.138
 > 状态：36 项 SR：4 VERIFIED（SR-001/002/003/024 限定模块）、2 IMPLEMENTED（SR-015 设计移交 / SR-028 uv 主干实现）、30 DRAFT、0 IN_PROGRESS。PR #115 已合入受保护 main（最终受审 Head `041e21ac8a4c99b509b09c809c156ed528455899`，merge `574ca51122b49e48be20fadedca225b5fad3137c`）；原作者/源 PR 的 CLOSED/superseded 不等于独立 MERGED。AC-028-01～10 原始证据见 Issue #96，合并后的 main SHA 产品独立复验仍待执行，不能升级 VERIFIED/RELEASED。 CI 和后续 PR 的最新状态必须按 GitHub 实时查询。
 > 修订日期：2026-11-30\
 > 权威规则：[SR 管理规范](../规范/SR%20管理规范.md)  
@@ -411,3 +411,5 @@
 | 2026-11-30 | 0.3.136 | GPT-6.2（ChatGPT） | IR-010 Skill Result 返回方案、版本索引与状态 | Skill Result 直接回复原 Skill Request，取消独立 Result 通道 P1；区分内部 IntentDraft、业务 Skill Result 和 UE 最终 Response，保留现有接口实测门槛 | 按最新用户裁定收敛设计，不虚报完整 Invocation 已实施或产品已验收 | IR-010；F01/F04/F10；SR-034/035/037；PR #170 |
 
 | 2026-11-30 | 0.3.137 | GPT-6.2（ChatGPT） | IR-010 Request/Result 与 SR-035 版本同步 | 委派使用 Host 普通 Child Skill Request/Result；INV-01～16 仍待测试；不创建 Action 包装 | 明确设计契约不代表 Host Invocation 产品实现通过 | IR-010；F01/F02/F04/F10；SR-034/035；PR #170 |
+
+| 2026-11-30 | 0.3.138 | GPT-6.2（ChatGPT） | IR-010 / F10 SR-035 以及 F01/F02/F03.05/F04/UE 响应更新 | 以已发布 CA-SL 1.6.0 四阶段 / 不允许 nested Skill Call 为准，Host 顺序编排；两类网站/目录业务 READ 缺少正式发布引用；标明 Result projection 和 typed when input 两项 P1 | 将设计与 Publisher / Runtime 实现证据严格分离，产品测试 NOT_RUN | IR-010；F01/F02/F03.05/F04/F10；SR-034～SR-037；PR #170 |
