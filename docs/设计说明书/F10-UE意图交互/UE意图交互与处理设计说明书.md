@@ -1,7 +1,7 @@
 # UE 意图交互与处理设计说明书
 
 > 文档类型：业务功能设计说明书  
-> 文档版本：0.2.9  
+> 文档版本：0.3.0  
 > 状态：DRAFT（IR-010 / F10 五项 SR 已拆分；各 SR 待独立设计评审；目标仓实施未授权、未开始）  
 > 功能归属：F10 — UE 意图交互与处理  
 > 上游需求：[IR-010](../../IR/IR%20总登记册.md#ir-010)  
@@ -16,7 +16,7 @@
 
 支持 UE 将 UTF-8 自然语言意图经修改版 Open5GS AMF 转交给 CA Agent。F02 首先依据规范化 Event metadata 与已发布 Skill Header / Routing Metadata 选择普通、受治理的根 Intent Skill；选中后才加载完整 SKILL.md / preload。该 Skill 使用既有 F04 Model Loop / ModelClient 理解用户意图并返回 IntentDraft；Host 校验后构造规范 ProducedGoal。随后 Host 通过同一个 F02 Resolver 委派并选择已准入的精确子 Skill；首期由 CA-SL 1.6.0 的 5GC File Transfer Network Preparation Skill 确定性地准备大文件传输所需的最小 5GC 网络资源；Host 将业务结果转换为 UE 可理解的响应，并经原请求响应路径返回 AMF 和 UE。
 
-**首期 E2E 的业务完成点是“网络资源准备结果已返回 UE”，不是文件已上传、下载或传输完成。** Gateway / 文件应用生命周期不属于本批范围。
+**首期 Agent 侧 E2E 覆盖三种 Intent、逐接收方接收 / 加速决定、基础网络准备和明确同意后的可选加速准备；Agent 的完成点是网络侧结果已准确返回，不是文件已上传、下载或传输完成。** 文件数据面和 Gateway / 文件应用生命周期由外部系统负责。
 
 这是一项 UE-facing Intent E2E，不是 SR-009 OpenAMSM SBI ingress 的扩展，也不是新建通用 Tool / Runtime 平台。
 
@@ -53,6 +53,32 @@ SR-033 的目标仓为 ca-ngc-plugin；SR-034 的 Intent Skill 作者源在 ca-s
 11. Plugin 将响应 Artifact 的原始字节作为 HTTP 响应返回 AMF；AMF 封装为 DL Cooperation AP Container 返回 UE。
 
 IntentDraft → Host canonical ProducedGoal handoff、子 Skill delegation、父子 Invocation / Run 关联和结果传播由 SR-034 / SR-035 分别冻结；不把父子 Skill 调用伪装成第二个外部 Event，也不创建第二个 response obligation。
+
+### 3.1 用户可读的首期业务实例
+
+首期不是单一 `file_transfer.prepare` 操作，而是三个 Intent 家族：
+
+| Intent 家族 | 用户说法 | 允许的操作 |
+|---|---|---|
+| 我要传 | “我要把文件发给 UE-B 和 UE-C” | 创建传输请求；发起者之后执行 `transfer.start` 启动协同流程 |
+| 我接受 | “我接受这次传输” / “我不接受” | `recipient.accept` / `recipient.decline` |
+| 我要加速 | “我要加速” / “我不需要加速” | `recipient.acceleration.accept` / `recipient.acceleration.decline` |
+
+`transfer.start` 是“我要传”家族中的一个操作，不是第四种 Intent。它表示发起者启动本次协同流程，不表示 Agent 开始传输文件字节。
+
+以 UE-A 向 UE-B、UE-C 发送 2GB 文件为例：
+
+1. UE-A 说“我要把这个文件传给 UE-B 和 UE-C”，形成传输请求。
+2. UE-A 将文件上传到外部文件传输系统。文件字节始终不经过 Agent。
+3. 外部系统一旦能提供可信文件大小，发起者即可执行 `transfer.start`。系统据此计算普通网络和可选加速情况下的预计耗时，并由既有外部机制向 UE-B、UE-C 发出接收邀请及加速询问。**文件上传与接收方交互并行**，不要求上传全部完成后才开始询问。
+4. UE-B、UE-C 分别回复“我接受”。两个决定互相独立；一个接收方未回复或拒绝，不自动阻塞另一个接收方。
+5. 每个接收方接受后，外部文件传输系统按自身数据可用条件启动该接收方的实际传输。若外部系统支持边上传边读取，可在上传完成前开始；否则等待文件可用。Agent 不启动数据面。
+6. 与普通速度传输并行，接收方分别作出加速决定。UE-B 说“我要加速”，SR-036 才为 UE-B 准备可选加速网络资源；资源准备和验证期间，UE-B 的普通传输继续，生效后才可能提速。UE-C 说“不需要加速”，则不为 UE-C 执行加速 Mutation。
+7. 如果 UE-B 加速准备失败或状态 UNKNOWN，普通传输仍继续；系统只报告加速未生效 / 未确定，不把普通传输标为失败。
+
+预计耗时使用可信文件大小、权威网络速率 / 状态数据和明确计算假设，记录计算时间；它是估算，不是 SLA 或完成承诺。示例中的文件大小和时间仅用于解释，不代表现网测算。
+
+**职责边界：**Agent 不主动向 UE 发送邀请或加速询问；这些通知由用户已确认的其他既有机制负责。Agent 只处理到达的三种 Intent 和可信业务事实。Agent 不上传、下载、转发或存储文件内容，也不负责控制外部文件传输系统的实际数据面。
 
 ## 4. 首期请求传输契约
 
@@ -94,18 +120,21 @@ IntentDraft → Host canonical ProducedGoal handoff、子 Skill delegation、父
 
 - 从 ProducedGoal 保留发送方、用户指定的一个或多个接收方及明确业务约束。
 - 在 Skill 内通过已准入的只读身份能力，将用户可见名称 / 别名解析为当前环境的规范身份；使用当前结果及其来源，不复用历史 IMSI 或静态 Scenario roster。
-- 基于实际网络状态和目标网络策略，识别文件传输所需的最小 5GC 网络路径资源。
+- 基于实际网络状态和目标网络策略，为已接受传输的接收方识别并准备确实必要的最小基础 5GC 网络路径资源。
+- 对每个接收方单独处理加速决定；只有明确同意时，才准备可选加速网络资源。
+- 普通速度传输不等待加速决定；加速准备期间或失败后，普通传输继续。
 - 仅对已证明必要且有正式 Callable / Owner 契约的资源执行准备。
-- 通过已有权威 Observation / Predicate 验证最终网络资源准备状态。
-- 返回每个接收方及整个业务 Goal 的准确准备状态；不将部分成功伪装为全部成功。
+- 通过已有权威 Observation / Predicate 分别验证基础网络和可选加速资源状态。
+- 返回每个接收方及整个业务 Goal 的准确状态；不将部分成功伪装为全部成功。
 
 ### 6.2 明确排除
 
 - **UE Registration 不属于本 Skill 的可执行前置收敛。** Initial Registration 由 UE 发起。已知 UE 未注册时，该 receiver 是外部前置条件未满足；Skill 不得调用 ue-registration；不得由 urgency 或其他业务约束改变 Registration 触发权。
-- **QoS 加速不属于首期。** 不包含 transfer QoS boost、urgent acceleration 或等价的加速动作。若目标网络路径确实需要基础 QoS，必须与“加速”分离，并在 SR-036 设计中证明其必要性。
-- **文件上传 / 下载 / 字节搬运不属于首期。** 不读取文件内容、不启动下载、不通知接收方、不控制 Gateway 文件应用生命周期；网络资源准备完成不等于文件传输完成。
+- **加速不是默认行为。** 首期支持接收方明确同意后的可选网络加速，但不预设一定采用 QoS boost；具体网络动作必须由 SR-036 证明必要性并核对正式 Callable / Owner 契约。未同意、未回复、拒绝或决定过期时不得执行加速 Mutation。
+- **文件上传 / 下载 / 字节搬运不属于 Agent 范围。** 文件由外部文件传输系统处理；Agent 不读取文件内容、不启动或控制数据面、不发送接收邀请 / 加速询问、不控制 Gateway 文件应用生命周期。网络资源准备完成不等于文件传输完成。
 - 不预先纳入旧 Skill 中的完整 UE 注册、Session/QoS 收敛、Edge Cache、Virtual Group、boost、release 等动作清单；每项候选资源必须重新证明其必要性和 Owner 归属。
-- 用户要求多个接收方时，Goal 必须保留完整、有序的接收方集合；不可因某一接收方暂不可用而静默删减或宣称整个 Goal 完成。receiver-scoped 工作与共享资源工作按真实 Owner 前置条件区分；不承诺当前 Runtime 不具备的并行调度。
+- 用户要求多个接收方时，Goal 必须保留完整、有序的接收方集合；每个接收方的接受决定、加速决定、基础网络和加速网络状态分别记录。某个接收方暂不可用、拒绝或未回复，不得静默删减，也不得自动阻塞其他接收方。receiver-scoped 工作与共享资源工作按真实 Owner 前置条件区分。
+- 文件上传与接收方交互在业务上允许并行；普通传输与可选加速准备也允许并行。该业务并行要求不等于宣称 CA-SL Runtime 的所有 Procedure Node 均并行调度。
 - Scenario 只描述环境与网络状态，不固定业务 receiver 数量、用户意图、transfer identity 或 Skill 选择。
 
 ### 6.3 工具与 Owner 边界
@@ -132,8 +161,10 @@ IntentDraft → Host canonical ProducedGoal handoff、子 Skill delegation、父
 
 ## 8. UE 响应边界
 
-- UE 收到的是网络资源准备结果，而不是文件下载 / 传输结果。
-- 响应必须区分全部准备完成、部分接收方已准备、等待外部前置条件、需要澄清、不支持、执行失败和状态未确定等业务结果；精确状态集合与 Payload 由 SR-037 冻结。
+- 响应覆盖三种 Intent：传输请求 / 协同启动、接收方接受 / 拒绝、接收方加速同意 / 拒绝；并分别表达基础网络准备和可选加速网络状态。
+- 多接收方状态逐一表达，不以单一全局状态覆盖各接收方差异。
+- 预计耗时必须能追溯到可信文件大小、权威网络事实、计算时间和假设；它不是 SLA。
+- UE 收到的是 Agent 已处理的业务决定和网络侧结果，不是文件下载 / 传输结果。实际传输状态只能引用可信外部系统事实；精确 Payload 由 SR-037 冻结。
 - HTTP 2xx 只表示本次响应已成功交付，不等于网络资源准备成功；业务结果必须由非空响应 Payload 表达。
 - Plugin 只透传响应 Artifact 原始字节，不解析业务响应格式。
 - 不默认向 UE 返回 SUPI、IMSI、内部 Callable ID、Provider Binding、Artifact 引用或其他内部身份信息。
@@ -146,10 +177,10 @@ IntentDraft → Host canonical ProducedGoal handoff、子 Skill delegation、父
 | ca-ngc-plugin | 唯一 HTTP/2 入口、原始 bytes staging、Event / Artifact 交接、原始响应返回 | UTF-8 解码、LLM、Resolver、Procedure、NF 直接调用 |
 | Agent Next F04 Host / Agent Core | 严格解码、可信 sender identity Context 管理、IntentDraft 校验与 canonical ProducedGoal 构造、根 / 子 Skill Invocation 协调、Host-governed Delegation、Run / Delivery 协调 | 将 sender SUPI 暴露给模型、写入 ProducedGoal、创造网络事实、生成未授权 Callable |
 | Agent Next F02 Resolver / Catalog | 根 Intent Skill 与子业务 Skill 的候选资格、精确身份选择和 Artifact 加载 | 领域业务 Procedure 执行 |
-| Intent Skill（ca-skills） | 自然语言理解、返回未经信任的 IntentDraft | 直接发布 ProducedGoal、指定子 Skill、发起未受 Host 管理的委派、自行加载 / 执行子 Skill、创造网络事实、直接调用 Provider |
-| CA-SL 1.6.0 业务 Skill | 领域约束、必要的只读事实查询、最小网络资源准备、结果验证 | 文件字节上传 / 下载、UE Registration 触发、越权 Tool 调用 |
+| Intent Skill（ca-skills） | 理解“我要传 / 我接受 / 我要加速”三种 Intent，返回未经信任的 IntentDraft | 直接发布 ProducedGoal、指定子 Skill、发起未受 Host 管理的委派、自行加载 / 执行子 Skill、创造网络事实、直接调用 Provider |
+| CA-SL 1.6.0 业务 Skill | 领域约束、必要的只读事实查询、最小基础网络准备、接收方明确同意后的可选加速准备、结果验证 | 文件字节上传 / 下载、通知发送、UE Registration 触发、越权 Tool 调用 |
 | Tool Provider / Owner | 既有公开 Callable、网络资源和权威 Observation | 接收 UE Intent ingress 或替代 Host |
-| UE / Gateway 应用 | UE 发起 Registration；后续文件和应用生命周期 | 将 Scenario fixture 作为用户意图来源 |
+| 外部文件传输系统 / 既有通知机制 | 文件上传与实际数据传输；向 UE 发送接收邀请 / 加速询问；提供可信文件元数据和必要业务事实 | 将文件字节交给 Agent；让 Agent 接管文件生命周期 |
 
 ## 10. 依赖与阶段门禁
 
@@ -181,12 +212,12 @@ IntentDraft → Host canonical ProducedGoal handoff、子 Skill delegation、父
 
 | EX | 场景 | 关键断言 |
 |---|---|---|
-| EX-F10-01 | 单接收方大文件传输网络准备 | 从真实 UTF-8 Intent 经 F02 根 Intent Skill / F04 Model Loop / ProducedGoal / Host-governed F02 子 Skill delegation / CA-SL 1.6.0 Skill / 最小网络资源准备，到 UE 收到非空结果；不声称文件已传输 |
+| EX-F10-01 | 三种 Intent 完整交互 | 同一根 Intent Skill 理解“我要传 / 我接受 / 我要加速”；Host 校验并发布 Goal；操作按请求与接收方身份关联；Agent 不负责通知或文件数据面 |
 | EX-F10-02 | 无效 UTF-8 / 空白意图 | 在调用 Intent Skill 的 Model Loop 前拒绝；不触发子 Skill 或网络 Mutation |
 | EX-F10-03 | 已知但未注册的 UE | 不触发 UE Registration；按外部前置条件等待，未授权 Mutation 为 0 |
-| EX-F10-04 | 多接收方与部分不可用 | 接收方集合完全来自用户意图；保留完整 Goal；不可用分支不被静默删除；共享资源动作遵循真实 Owner 前置条件 |
-| EX-F10-05 | 不支持意图 / 业务失败 / 状态未确定 | 产生 SR-037 定义的准确业务响应，不将 HTTP 成功等同业务成功 |
-| EX-F10-06 | 请求与响应关联 | 同一 HTTP/2 stream 的原始请求、Host Run、Delivery 和响应 Artifact 正确关联；并发请求互不串线 |
+| EX-F10-04 | 多接收方独立决定 | UE-B 接受、UE-C 拒绝或未回复时，逐接收方记录；一个接收方的状态不覆盖其他接收方 |
+| EX-F10-05 | 上传与接收方交互并行 | 文件大小一旦可信可用，即可计算预计耗时并启动外部邀请流程；文件上传可继续进行，不要求先上传完成 |
+| EX-F10-06 | 普通传输与加速并行 | 接收方接受后普通传输不等待加速决定；同意后可选加速资源异步准备；准备失败不影响普通传输 |
 
 ## 12. 设计与实施状态
 
@@ -210,3 +241,4 @@ SR-036 的具体最小 Capability / Callable 闭包、transfer identity 来源�
 | 2026-11-30 | 0.2.7 | 明确 Intent Skill 只返回 IntentDraft，ProducedGoal 由 Host 校验后生成，Delegation 请求由 Host 基于 canonical Goal 发起 | 保证模型不能直接发布业务 Goal 或指定子 Skill | Issue #174；SR-034/035；F01/F04；PR #170 |
 | 2026-11-30 | 0.2.8 | 将 Host 设为唯一 ProducedGoal 发布者：Intent Skill 只返回 IntentDraft；Host 校验后构造 Goal 并发起 F02 Delegation；更新组件职责表 | 清除旧摘要中“Intent Skill 生成 Goal / 提交委派”的歧义，保持与 SR-034 / SR-035 一致 | Issue #174；SR-034/035；F01/F04；PR #170 |
 | 2026-11-30 | 0.2.9 | 修正 F10 责任表和 Delegation 摘要：Intent Skill 只返回 IntentDraft；Host 独占 canonical ProducedGoal 构造与 F02 委派发起 | 避免把 Goal 发布或委派职责错误归给 Intent Skill | Issue #174；SR-034/035；F01/F04；PR #170 |
+| 2026-11-30 | 0.3.0 | 将首期业务修订为三种 Intent 家族；明确 transfer.start 是协同流程启动，上传与接收方交互并行，接受后普通传输不等待可选加速；加速按接收方明确同意执行；Agent 不发送通知、不处理文件字节 | 用户确认首期三种交互和并行流程，澄清 Agent 仅负责网络侧协同 | Issue #174；SR-034/035/036/037；PR #170 |
