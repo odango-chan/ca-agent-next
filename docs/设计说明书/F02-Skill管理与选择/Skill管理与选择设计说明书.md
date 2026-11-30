@@ -2,7 +2,7 @@
 
 > 文档类型：机制设计说明书  
 > 状态：**设计待评审**（唯一新目标 CA-SL 1.6.0；全链路不兼容任何旧作者语法、Build DTO、Artifact、Bundle；1.6.0 产品未发布）
-> 文档版本：0.4.6
+> 文档版本：0.4.7
 > 功能归属：F02 — Skill 管理与选择  
 > 关联 SR：SR-004、SR-005、SR-006、SR-032    
 > 全局评审范围：继承根目录 Agent.md 的 review_scope    
@@ -101,7 +101,7 @@ Agent 不执行 Compiler 的 Inspect/Verify 命令，不重复做 CA-SL 静态�
 SkillCatalog 属于 Python Agent Core / Host，不属于 Plugin Manager。它是进程内不可变快照，包含：
 
 - Skill ID、包引用和发布 Artifact 引用；
-- 完整 SKILL.md 文本及由其生成的轻量候选元数据；Resolver 只使用 Front Matter Header Projection（`name` / `description` / `metadata`）参与路由，完整正文 / preload 仅在 Skill 选中后加载到执行上下文；
+- 完整 SKILL.md 文本及由其生成的轻量候选元数据；Resolver 只使用 Front Matter Header Projection（`name` / `description` / `metadata`）参与路由，完整正文仅在 Skill 选中后加载到执行上下文；
 - 是否存在有效发布 Assurance Artifact；
 - 已反序列化的 when 程序、CEL Profile 和类型环境；
 - 发布 Artifact 声明的 Callable/Capability 依赖引用，以及其 dependency alias、stable package identity 和 export closure。注意：冻结 CA-SL v1alpha5 Artifact 的 dependencyClosure 不包含 dependency version / snapshotDigest；不能将其表述为逐 Skill 字节级依赖锁。
@@ -121,7 +121,7 @@ Agent 不实现文件监视器、自动下载、分布式缓存或通用 Plugin 
 3. 对新 Event 固定当前 Catalog generation。
 4. 对新 Event，按各已发布 Assurance Skill 声明的 `requestSchema` 验证规范化 payload。失败时记录关联 Skill 和失败原因的输入校验诊断，在两个候选集合之外处理该 Skill，跳过 CEL。通过或无需 Schema 校验的 Skill 若声明 `when`，使用 Artifact 中已检查的 CEL 程序求值。
 5. when=true 形成显式候选；when=false 排除；运行期求值错误 fail-closed 并排除该 Skill。
-6. 一个显式候选直接选择；多个显式候选只允许在精确候选集合内由 LLM 消歧，并校验返回的 Skill ID。Routing LLM 只接收候选 Skill 的 Front Matter Header Projection（`name` / `description` / `metadata`），不得读取候选完整 SKILL.md、preload、references 或 assets。
+6. 一个显式候选直接选择；多个显式候选只允许在精确候选集合内由 LLM 消歧，并校验返回的 Skill ID。Routing LLM 只接收候选 Skill 的 Front Matter Header Projection（`name` / `description` / `metadata`），不得读取候选完整 SKILL.md、references 或 assets。
 7. 没有显式候选时，只对无 Assurance Skill Package 和通过前述 Schema 资格检查、未声明 when 的 Assurance Skill 做 Header-level 语义选择；只使用 Front Matter `name` / `description` / `metadata`，不把完整 SKILL.md 正文作为路由提示。
 8. when=false 或求值错误的 Skill 不得重新进入无条件语义候选集合。
 9. 无候选时澄清或拒绝；不得无 Skill 绑定地回退到 Generic Agent。
@@ -150,11 +150,22 @@ Continuation 仅用协议身份和 correlation 查原 Run。Skill、Artifact、g
 
 ### 6.2 Header-only Routing 与分层加载
 
-- Catalog 导入阶段可读取并缓存完整 SKILL.md，但 Resolver 的候选投影仅包含 Agent Skills Front Matter 的 `name`、`description` 和标准 `metadata`；不得把完整正文、preload、references、assets 或 Script 内容传入 Routing LLM。
+- Catalog 导入阶段可读取并缓存完整 SKILL.md，但 Resolver 的候选投影仅包含 Agent Skills Front Matter 的 `name`、`description` 和标准 `metadata`；不得把完整正文、references、assets 或 Script 内容传入 Routing LLM。
 - 根 Intent Skill 选择只使用规范化 Event metadata 与 Header Projection。若 requestSchema / when 已形成唯一显式候选，直接绑定；多个显式候选时 Routing LLM 只能在精确候选集的 Header Projection 中消歧；无显式候选时只在合格的无 when 候选 Header Projection 中进行语义选择。
-- 对 AMF Intent Event，payload 可以是 Host-owned Artifact reference / opaque bytes。F02 Resolver 不读取或解码该 Artifact；Plugin 不解析业务文本。根 Intent Skill 选中并绑定后，Host 才加载完整 SKILL.md / preload，并在调用该 Skill 的 F04 Model Loop 前读取 Artifact、严格 UTF-8 解码。
+- 对 AMF Intent Event，payload 可以是 Host-owned Artifact reference / opaque bytes。F02 Resolver 不读取或解码该 Artifact；Plugin 不解析业务文本。根 Intent Skill 选中并绑定后，Host 才加载完整 SKILL.md，并在调用该 Skill 的 F04 Model Loop 前读取 Artifact、严格 UTF-8 解码。
 - 子 Skill Delegation 仍复用本 Resolver 与同一 Header Projection 规则。Host 将已校验的 ProducedGoal 和 parent Invocation identity 作为 SR-035 定义的 typed delegation selection input；Resolver 按 Goal 语义、候选 Skill Header / requestSchema / when 资格选择子 Skill。该输入不得伪装成新的外部 UE Event，也不得创建重复外部 Run / response obligation；具体内部 request type 与父子 Invocation 语义由 SR-035 冻结。
-- 只有 Skill 精确选中后才加载完整 SKILL.md / preload 进入其 Model Loop Context；references/ 与大型知识材料继续按需加载。选中后的完整 Skill 内容不得反向影响本次已经完成的 Header-level routing。
+- 只有 Skill 精确选中后才加载完整 SKILL.md 进入其 Model Loop Context；references/ 与大型知识材料继续按需加载。选中后的完整 Skill 内容不得反向影响本次已经完成的 Header-level routing。
+
+## 6.3 IR-010 Intent 的两阶段 when 选择
+
+IR-010 使用 F02 唯一 Resolver 的两次确定性选择，不创建 Intent Router、第二套 Catalog 或额外模型路由：
+
+1. 根 Intent Understanding Skill 选择（理解前）：普通 Assurance Skill 在 assurance/contract.yaml 声明 when，只匹配可信入口 Event type。首期条件为 event.type == "amf.intent-handler.request"。此时自然语言尚未被 LLM 理解，input.intent 不存在；禁止以 input.intent == "file_transfer" 选择根 Skill。该入口必须唯一 true；无 true 或多 true 均 fail closed，不调用 Routing LLM。
+2. 业务 Skill 选择（理解后）：根 Intent Skill 的 F04 Model Loop 返回 IntentDraft；Host 只校验 Schema、原文证据、允许的 Intent / Operation 和可信 actor 来源。只有理解成功且 Host 生成 canonical ProducedGoal 后，才以 typed internal selection input 调用同一个 F02 Resolver。该输入不是外部 Event，不创建新的外部 Run / response obligation。业务 Skill 的 when 可读取其 assurance/contract.yaml 所声明 requestSchema 中的字段，例如 input.intent == "file_transfer"；需要按 Operation 区分目标时可使用 input.intent == "file_transfer" && input.operation == "send"。
+3. SR-036 的业务资格示例为 input.intent == "file_transfer" && input.operation == "acceleration_accept"；父业务 Skill 先通过 READ Tool 验证业务前置条件，再在精确委派候选范围内请求同一 Resolver 选择。when 本身不代表业务授权。
+4. 业务实体解析不属于 when：when 只做确定性候选资格判断，不调用 Tool，不解析“小王”，不读取用户目录、网站传输状态或动态网络事实。被选业务 Skill 的 Procedure 通过已准入 READ Tool 获取这些事实；Tool 结果不回写 ProducedGoal。
+5. 若 Intent Skill 未产生有效 file_transfer + Operation，Host 不生成 ProducedGoal，不调用第二阶段 Resolver。不得创建 unknown Intent 或默认路由到业务 Skill。
+6. when 作者源唯一位于 assurance/contract.yaml；SKILL.md Front Matter 不声明 when。根 Skill 和业务 Skill 都是普通 Skill，遵守相同的导入、Catalog generation、精确身份和 Artifact 加载规则。
 
 ## 7. when 程序的发布与运行时接口
 
@@ -306,4 +317,6 @@ T2 的 Provider Codec Result 只在选定 Skill Procedure 的 READ 后可用，�
 | 2026-11-27 | 0.4.3 | GPT-6.2（ChatGPT） | §4、修订记录 | 将 Script Registry 导入校验改为按 purpose 区分 outputSchema：transform 必需，predicate 禁止并使用固定 PredicateEvaluationResult；补充 predicate Evidence projection 输入契约 | 对齐 CA-SL 1.6.0 §8，避免 Importer 错误要求 predicate outputSchema 或漏检其固定输出契约 | Issue #49；IR-008；SR-004/007/032；PR #52 |
 | 2026-11-28 | 0.4.4 | GPT-6（ChatGPT） | §2、§9、§12、修订记录 | 将活动契约的 Compiler #61 改为 1.6.0-only #62，明确 1.6.0 languageTarget / Compiler Artifact /2 已中央冻结、Publisher 正式 Schema 与 Release 未完成 | 避免 SR-004/F02 与 F08/EC02 的设计入口和机器身份发生冲突 | Issue #50/#43；SR-004/013/029；PR #115 |
 | 2026-11-28 | 0.4.5 | DeepSeek Harness / deepseek-v4.1-flash-1017 | §2、修订记录 | 将活动契约中的 `languageTarget` 从“待冻结”改为 Next 中央已冻结 `connectionagent.io/v1.6.0`，Manifest 字段/结构仍待 Compiler Owner 冻结 | 完成 P1-ARCH 同源残项，避免新 Runtime 重新选择机器语言身份 | Issue #50；SR-013/029；PR #115 |
-| 2026-11-30 | 0.4.6 | GPT-6.2（ChatGPT） | §5～§6.2、修订记录 | 将 F02 Resolver 的路由输入限制为 Event metadata + Skill Front Matter Header Projection；选中后才加载完整 SKILL.md / preload；为 SR-035 子 Skill Delegation 预留同一 Resolver 的 typed selection input | 对齐 Header-first Skill routing，避免 opaque Artifact 在路由阶段被读取或让 Routing LLM 获得完整 Skill 上下文 | Issue #174；SR-034/035；F10；PR #170 |
+| 2026-11-30 | 0.4.6 | GPT-6.2（ChatGPT） | §5～§6.2、修订记录 | 将 F02 Resolver 的路由输入限制为 Event metadata + Skill Front Matter Header Projection；选中后才加载完整 SKILL.md；为 SR-035 子 Skill Delegation 预留同一 Resolver 的 typed selection input | 对齐 Header-first Skill routing，避免 opaque Artifact 在路由阶段被读取或让 Routing LLM 获得完整 Skill 上下文 | Issue #174；SR-034/035；F10；PR #170 |
+
+| 2026-11-30 | 0.4.7 | GPT-6.2（ChatGPT） | §5～§6.3、修订记录 | 为 IR-010 固定根 Intent Skill 的 Event-type when 与 ProducedGoal 后业务 Skill 的 typed-input when 两阶段确定性选择；移除 preload 设计，完整 SKILL.md 仅在选中后加载 | 保证 LLM 理解前不使用尚不存在的 intent，理解后复用同一 F02 Resolver；业务实体查询留给 Skill Procedure 的 READ Tool | IR-010；F10；SR-033～SR-037；Issue #168/#174；PR #170 |
