@@ -167,7 +167,7 @@ Owner CapabilityContracts 与 Provider Interface Package capabilities.json 是 S
 Owner 1.6.0 目标：
 
 - 事件 Capability 拆分为 establishment-event.record 与 release-event-marker.write；mas.reconcile.exact_original 不属于 Skill-facing，MAS.RECONCILE 继续为 Runtime internal-only。
-- **N1 Parser 公开导出决定已登记**：Owner #30 已分别确认两旧 Parser 从新 1.6.0 Skill-facing 移出，**22/22** 为当前设计目标。将两个入口重构为 Codec Result-only 业务 READ 得到 24/24 等仅是保留在历史评审中的备选/负例，不是当前路线；正式 Publisher 必须重新验证 22/22 机器成员，并在 Schema/Golden/Release 真实通过前保持 G0-05 MISSING。历史 ToolCatalog 25 contracts 仅为只读审计。
+- **N1 Parser 公开导出决定已登记**：Owner #30 已分别确认两旧 Parser 从新 1.6.0 Skill-facing 移出，**22/22** 为当前设计目标。将两个入口重构为 Codec Result-only 业务 READ 得到 24/24 等仅是保留在历史评审中的备选/负例，不是当前路线；Owner 1.6.0 Package 已正式发布（`owner-mas-1.6.0` → `989e064`），G0-05 已 PRESENT；Publisher 仍须在 Schema/Golden/Release 与 Compiler 消费验证前保持产品 AC NOT_RUN。历史 ToolCatalog 25 contracts 仅为只读审计。
 - Owner 仍权威拥有业务状态、策略校验、mutation、Receipt/Proof/Reconcile 和最终提交决策；不得在 1.6.0 Skill 路径内对原始 NAS/NGAP 重新协议解码。
 
 Provider Interface 目标：
