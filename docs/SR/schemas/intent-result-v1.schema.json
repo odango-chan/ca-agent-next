@@ -47,6 +47,7 @@
               "AMBIGUOUS_PARAMETER",
               "UNSUPPORTED_OPERATION",
               "OUT_OF_SCOPE_REQUEST",
+              "MISSING_REQUIRED_PARAMETER",
               "UNSUPPORTED_PARAMETER",
               "POLICY_REJECTED",
               "INVALID_UTF8",
