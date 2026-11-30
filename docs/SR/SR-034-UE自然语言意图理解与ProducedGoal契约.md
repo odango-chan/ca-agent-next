@@ -1,7 +1,7 @@
 # SR-034：UE 自然语言意图理解与 ProducedGoal 契约
 
 > 文档类型：软件需求（SR）  
-> SR 版本：0.8.8  
+> SR 版本：0.8.9  
 > 状态：DRAFT（待专项设计与独立评审；未授权实施）  
 > 上游需求：[IR-010](../IR/IR%20总登记册.md#ir-010)  
 > 功能归属：F10.02 自然语言意图理解与 ProducedGoal  
@@ -274,6 +274,12 @@ Host → SR-037 / F05 → 外部 Request 一次最终响应
 Skill Result 和模型产物不是 Runtime Action；外部 UE 响应由 Host 统一构造。CA-SL 1.6.0 不存在 nested Skill Call / `operation.skill` / `return` Node 或作者级 Wait：前驱业务 Skill 不能在自身 Procedure 中等待 SR-036 再恢复。SR-035 保留的设计 P1 是**如何从已验证 Procedure 输出生成可信业务 Result projection**及 F02 内部 typed input 的正式 1.6.0 语义，不是新增结果通道。
 
 
+### 4.2 ProducedGoal 不等于 CA-SL `when` 的完整 Request Schema
+
+本 SR 的 `produced-goal-v1.schema.json` 是 Host-owned JSON Schema Draft 2020-12；它的 `$defs`、`oneOf`、`pattern` 在 ca-skills 已发布的本地 G.4 Profile 中不被允许。因此**不要求、不允许**把完整 ProducedGoal Schema 原样当作 CA-SL Skill `assurance/contract.yaml requestSchema`。
+
+SR-035 / F02 将 F02 选择期输入限定为 Host 从已校验 Goal 产生的 `{ intent, operation }` 最小只读投影，并由业务 Skill 自己声明封闭的 G.4 requestSchema。完整 Goal ref 和执行期必需的 mention / provenance 通过正式 Host Context Schema-only Package 的最小授权 Context 投影进入 Skill Procedure，遵守 `Procedure.inputs → context.*` 显式绑定；原始 Goal 保持不可变。最小投影的 G.4 Schema 合法性不代表第二阶段 `when.input` 的**运行时来源**已通过 Publisher/Compiler 互操作验收，P1 仍按 SR-035 §2.3.1～§2.3.2 追踪。
+
 ## 5. 非目标
 
 - Intent Skill 的根 Skill 选择、子 Skill 委派与 F02 Resolver 扩展机制细节由 SR-035 负责。
@@ -372,3 +378,5 @@ Skill Result 和模型产物不是 Runtime Action；外部 UE 响应由 Host 统
 | 2026-11-30 | 0.8.7 | GPT-6.2（ChatGPT） | Request/Result、when 与模型动作边界 | 清理新普通 Skill Request/Result 方案与旧 ModelProposal-only / 多候选 LLM 路由的规范冲突，固定 IR-010 唯一确定性 when | 保证 Skill 正常完成不是 Action，候选多 true 不会被模型猜选 | IR-010；F01/F02/F10；SR-034/035；PR #170 |
 
 | 2026-11-30 | 0.8.8 | GPT-6.2（ChatGPT） | §4、交付物、修订记录 | 与 SR-035 Host 顺序编排对齐：Intent → Business → 可选 SR-036 各自正常 Request/Result 返回 Host，业务 Skill 完成后才发起加速后继；不使用 CA-SL 不支持的 nested call/return/wait | 避免普通 Result 直接返回的原则与已发布 1.6.0 Procedure 语法矛盾 | IR-010；F01/F02/F10；SR-035/036/037；PR #170 |
+
+| 2026-11-30 | 0.8.9 | GPT-6.2（ChatGPT） | §4.2、修订记录 | 将 Host JSON Schema Draft 2020-12 的 ProducedGoal 与 CA-SL 1.6.0 G.4 请求 Schema 区分；F02 只消费 Host 导出的 intent / operation 最小选择投影，业务参数通过 Host Context | 防止把包含 $defs / oneOf / pattern 的完整 Goal 当成已发布 Skill requestSchema；保留内部值来源 P1 | IR-010；F01/F02；SR-030/035；PR #170 |
