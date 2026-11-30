@@ -1,7 +1,7 @@
 # SR-034：UE 自然语言意图理解与 ProducedGoal 契约
 
 > 文档类型：软件需求（SR）  
-> SR 版本：0.8.5  
+> SR 版本：0.8.6  
 > 状态：DRAFT（待专项设计与独立评审；未授权实施）  
 > 上游需求：[IR-010](../IR/IR%20总登记册.md#ir-010)  
 > 功能归属：F10.02 自然语言意图理解与 ProducedGoal  
@@ -251,7 +251,7 @@ IntentResult 引用 ProducedGoal Schema 的稳定 URI `urn:connectionagent:produ
 - File Transfer Business Skill / SR-036 的 Result 返回实际调用方（Host 或父 Skill），父 Skill 可以继续执行。只有根 Run 的 Host 根据 SR-037 / F05 组装最终外部 Request 响应；内部 Result 不造成第二次外部 Delivery。
 - **Skill Result 不是 Action Proposal。**普通完成不经过 F04 Action Boundary，不消耗 Runtime Action Budget，也不会自动触发 Tool/Provider/Mutation。Skill 执行期间发生的 Tool/Capability Action 仍须通过 F04。
 - F01 的 SR-002 初始切片仅冻结 ModelClient.propose / ModelProposal / HostResult，不能据此宣称完整 Skill Invocation Return 已经实现。后续实施要证明现有 Host Skill Request → Result 路径能承载并校验 IntentDraft，**不新增独立结果通道**；先前为新通道设置的 P1 架构依赖撤销，真实接口适配及测试仍是验收门槛。
-- ProducedGoal 交给 F02 子 Skill 的请求载体由 SR-035 冻结。候选 `host.skill.delegate` 尚未冻结；它不是业务 Callable，也不能让模型指定任意目标 Skill ID。
+- ProducedGoal 通过 Host 受控的普通 Child Skill Request 作为业务 Skill 选择输入；SR-035 已冻结不另建 `host.skill.delegate` system Capability，也不将内部调用伪装成 ModelProposal / Runtime Action。模型不得指定任意目标 Skill ID、候选范围或 Provider。
 - 模型 Provider / 版本由部署配置，不在本 SR 固定。
 - 模型不可用、超时、拒绝、输出不完整或非法时，不得静默回退到固定模板、Scenario fixture 或 deterministic stub。
 - Intent Skill 模型调用、F02 多候选消歧调用和后续业务 Skill Planning 调用分别计数、记录因果关系。记录 Skill / Artifact identity、Model 配置引用、调用次数、任务关联和安全的输入输出摘要；普通日志不得记录完整用户文本、SUPI、凭据或原始 Artifact。
@@ -332,7 +332,7 @@ Host → SR-037 / F05 → External Request 的一次最终响应
 - 普通 Skill Invocation Request → Result 返回路径的接口映射、关联身份、失败/取消/超时传播及测试证据；不创建新的结果通道；
 - ProducedGoal、IntentDraft、IntentInterpretationResult 三份机器可读 Schema、字段字典、版本规则、显式性 / provenance 语义；
 - Intent Skill 的 F02 when 根入口契约、选中后完整 SKILL.md 加载顺序与 F04 Model Loop 调用序列；
-- ProducedGoal 的精确 handoff contract：如何作为 Host-governed Delegation 请求的数据载荷传递；与 SR-035 对齐，不得把 ProducedGoal 直接等同于 ModelProposal；
+- ProducedGoal 的受控 Child Skill Request handoff、原 Request/Result 关联与错误路径；使用 SR-035 的 Host 内部委派契约，不得把 Goal 等同于 ModelProposal 或扩权授权；
 - Prompt / Context 组成、数据最小化、模型输出校验与错误语义；
 - 代表性自然语言输入及 Golden fixtures；五种 Operation、单 / 多 recipient mention、未解析别名、缺少 mention 但 Goal 可产生、Tool 多匹配 / 无匹配、Operation 歧义、越权字段和证据不匹配负例；
 - 机制 Fake 与真实模型验收分层方案。
@@ -364,3 +364,5 @@ Host → SR-037 / F05 → External Request 的一次最终响应
 | 2026-11-30 | 0.8.4 | GPT-6.2（ChatGPT） | AC-034-02、AC-034-17、修订记录 | 清理根 Skill 加载验收条件，并明确缺少 recipient mention 不阻止 ProducedGoal 产生；后续由业务 Skill 通过 READ Tool 澄清 | 让验收条件完整覆盖“意图已理解但业务实体尚未解析”的场景 | IR-010；F02；F10；SR-035；PR #170 |
 
 | 2026-11-30 | 0.8.5 | GPT-6.2（ChatGPT） | §4、§6、AC-034-14、交付物 | 按用户裁定将 Skill Result 定义为原 Skill Request 的直接完成返回，不增设结果通道；IntentDraft 返回 Host 校验，外部 Request 仍由 Host 统一履约；移除新增通道 P1，保留实际 Request/Result 接入验收 | 简化调用模型、避免把返回值伪装为 Action 或第二次外部响应 | IR-010；F01/F04/F10；SR-035/037；PR #170 |
+
+| 2026-11-30 | 0.8.6 | GPT-6.2（ChatGPT） | §4、交付物、修订记录 | 将 ProducedGoal handoff 明确为 Host 控制面的普通 Child Skill Request，移除 host.skill.delegate 候选方案；Result 返回同一 Request | 防止将正常 Skill-to-Skill 调用错误转成系统 Action / ModelProposal | IR-010；F01/F04/F10；SR-035；PR #170 |
