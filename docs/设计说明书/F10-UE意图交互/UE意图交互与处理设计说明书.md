@@ -1,7 +1,7 @@
 # UE 意图交互与处理设计说明书
 
 > 文档类型：业务功能设计说明书  
-> 文档版本：0.4.3  
+> 文档版本：0.4.4  
 > 状态：DRAFT（IR-010 / F10 五项 SR 已拆分；各 SR 待独立设计评审；目标仓实施未授权、未开始）  
 > 功能归属：F10 — UE 意图交互与处理  
 > 上游需求：[IR-010](../../IR/IR%20总登记册.md#ir-010)  
@@ -44,10 +44,10 @@ SR-033 的目标仓为 ca-ngc-plugin；SR-034 的 Intent Skill 作者源在 ca-s
 2. 修改版 Open5GS AMF 完成 UL 分片重组，并在约定的 Intent Container 条件满足时调用唯一 IntentHandler。
 3. AMF 通过 HTTP/2 cleartext prior-knowledge（h2c）向 POST /intent/supi/{supi} 发送原始 payload bytes；HTTP Content-Type 保持 application/octet-stream。
 4. ca-ngc-plugin 只负责 h2c 入口、原始 bytes staging、Event / Artifact 交接和本次响应交付；不解码文本、不调用 LLM、不选择 Skill、不直接调用 NF / OpenAMSM。
-5. Host 校验 Event 后，F02 使用当前 Catalog / Resolver、规范化 Event metadata 与已发布 Skill Header / Routing Metadata 选择根 Intent Skill。唯一合格候选直接绑定；多候选按 F02 的受约束 Header-level routing / disambiguation 规则处理。此时不读取原始 Artifact 自然语言；Plugin 不解码 opaque payload，也不提供业务意图 discriminator。
-6. 根 Intent Skill 选中后，Host 才加载其完整 `SKILL.md` / ，并从 Host-owned Artifact 严格 UTF-8 解码文本，交给该 Skill 的标准 F04 Model Loop / 已注入 ModelClient。Intent Skill 的模型先返回未经信任的 IntentDraft；Host 校验原文证据、操作、主体、参数和约束后，才构造规范 ProducedGoal。Intent LLM 是该 Skill 内部使用的模型能力，不是独立于 Skill 的 Host 前置阶段。
-7. Host 将校验通过的 ProducedGoal 放入 Host-governed Delegation 请求。承载请求的 Action ModelProposal / Host system Capability envelope 与 ProducedGoal 本身分离；具体载体由 SR-035 冻结（候选为复用现有 Action Boundary 的 Host-owned system Capability，例如 `host.skill.delegate`）。Host 使用同一个 F02 Resolver 根据 canonical Goal 和当前 Catalog 资格选择、加载并精确绑定子 Skill；不得新增第二套 Resolver，也不允许父 Skill 自行加载子 Skill。
-8. 只有接收方已经接受本次传输并明确同意加速时，Host 才通过 F02 委派 CA-SL 1.6.0 SR-036 可选加速网络资源准备 Skill。该 Skill 只为加速目标准备最小额外网络资源，不准备网站普通传输所用的基础网络。
+5. Host 校验 Event 的可信来源和结构后，F02 使用唯一 Resolver 依据 SR-033 固定的可信 Event type，通过根 Intent Skill 的 when 确定性选择：event.type == amf.intent-handler.request。此时不读取原始 Artifact 自然语言，不读取 input.intent，也不调用 Routing LLM；Plugin 不解码 opaque payload，也不提供业务意图 discriminator。
+6. 根 Intent Skill 选中后，Host 才加载其完整 SKILL.md，并从 Host-owned Artifact 严格 UTF-8 解码文本，交给该 Skill 的标准 F04 Model Loop / 已注入 ModelClient。Intent Skill 的模型返回未经信任的 IntentDraft；只有模型理解出 file_transfer 和一个明确 operation，Host 才校验 Schema、原文 byte-span 证据、actor 来源和字段边界并构造 canonical ProducedGoal。Host 不查询用户目录、传输请求、接收方关系或网站状态。Intent LLM 是该 Skill 内部的模型能力，不是独立于 Skill 的 Host 前置阶段。
+7. Host 将校验通过的 ProducedGoal 作为 typed internal selection input 交给同一个 F02 Resolver。Resolver 使用业务 Skill 的 when（例如 input.intent == file_transfer）确定性选择 File Transfer Business Skill；该选择不要求 entities 中的 mention 已解析。File Transfer Business Skill 通过 Procedure 显式调用已准入 READ Tool 解析“小王”等实体 mention、查询网站传输请求、当前 actor 的参与者关系和接受状态；Tool 结果只进入 Skill 执行上下文，不回写不可变 ProducedGoal。具体 Delegation 载体由 SR-035 冻结。
+8. 只有 File Transfer Business Skill 通过权威 READ Tool 确认当前 actor 是目标接收方、传输已接受、请求仍有效且 operation=acceleration_accept 时，Host 才通过同一个 F02 Resolver 委派 CA-SL 1.6.0 SR-036。SR-036 在执行 Mutation 前仍须验证自身所需的权威前置条件；它只为加速目标准备最小额外网络资源，不准备网站普通传输所用的基础网络。
 9. SR-036 / Runtime 返回加速网络资源准备结果。Mutation 的执行结果不能被模型或 Host 凭空推断；加速状态只使用所选 Capability / Owner 已有的权威 Observation / Predicate 契约验证。普通分块传输由网站继续管理，不等待加速准备。
 10. F04 Host 按 SR-037 的响应语义生成非空响应 Artifact，并通过既有 F05 response obligation / Delivery 返回本次 Plugin 响应通道。
 11. Plugin 将响应 Artifact 的原始字节作为 HTTP 响应返回 AMF；AMF 封装为 DL Cooperation AP Container 返回 UE。
@@ -240,7 +240,7 @@ sequenceDiagram
 
 ## 8. UE 响应边界
 
-- 响应表达 Agent 实际处理的三种 Intent 结果；网站负责文件大小 / 预计耗时、上传进度、普通传输速率和分块状态。
+- 响应表达 Agent 实际处理的唯一 file_transfer Intent 下五种 Operation 的结果；网站负责文件大小 / 预计耗时、上传进度、普通传输速率和分块状态。
 - 加速响应按接收方分别表达加速决定、加速资源准备中 / 已生效 / 失败 / UNKNOWN；不表达普通基础网络准备结果。
 - UE / 网站收到的是 Agent 已处理的业务决定和加速网络侧结果，不是文件上传 / 下载 / 传输结果；精确 Payload 由 SR-037 冻结。
 - HTTP 2xx 只表示本次响应已成功交付，不等于网络资源准备成功；业务结果必须由非空响应 Payload 表达。
@@ -253,10 +253,10 @@ sequenceDiagram
 |---|---|---|
 | Open5GS AMF | UL 重组、SUPI path、h2c 请求、DL 容器封装 | 意图理解、Skill 选择、业务决策 |
 | ca-ngc-plugin | 唯一 HTTP/2 入口、原始 bytes staging、Event / Artifact 交接、原始响应返回 | UTF-8 解码、LLM、Resolver、Procedure、NF 直接调用 |
-| Agent Next F04 Host / Agent Core | 严格解码、可信 sender identity Context 管理、IntentDraft 校验与 canonical ProducedGoal 构造、根 / 子 Skill Invocation 协调、Host-governed Delegation、Run / Delivery 协调 | 将 sender SUPI 暴露给模型、写入 ProducedGoal、创造网络事实、生成未授权 Callable |
+| Agent Next F04 Host / Agent Core | 严格解码、可信 actor Context 管理、IntentDraft 结构 / 证据 / 来源校验与 canonical ProducedGoal 构造、根 / 子 Skill Invocation 协调、Host-governed Delegation、Run / Delivery 协调 | 查询用户目录 / 网站传输状态、判断参与者关系、将 sender SUPI 暴露给模型、创造网络事实、生成未授权 Callable |
 | Agent Next F02 Resolver / Catalog | 根 Intent Skill 与子业务 Skill 的候选资格、精确身份选择和 Artifact 加载 | 领域业务 Procedure 执行 |
-| Intent Skill（ca-skills） | 理解“我要传 / 我接受 / 我要加速”三种 Intent，返回未经信任的 IntentDraft | 直接发布 ProducedGoal、指定子 Skill、发起未受 Host 管理的委派、自行加载 / 执行子 Skill、创造网络事实、直接调用 Provider |
-| CA-SL 1.6.0 业务 Skill | 领域约束、必要的只读事实查询、接收方明确同意后的最小额外加速网络资源准备、结果验证 | 普通网络准备、文件字节上传 / 下载、通知发送、普通传输控制、UE Registration 触发、越权 Tool 调用 |
+| Intent Understanding Skill（ca-skills） | 理解唯一 file_transfer Intent 和五种 Operation，返回未经信任的 IntentDraft | 直接发布 ProducedGoal、指定子 Skill、发起未受 Host 管理的委派、自行加载 / 执行子 Skill、创造网络事实、直接调用 Provider |
+| File Transfer Business Skill / SR-036 | 通过已准入 READ Tool 解析实体 mention、查询网站传输和参与者状态；在业务条件验证通过后委派 SR-036；SR-036 准备最小额外加速网络资源并验证结果 | 普通网络准备、文件字节上传 / 下载、通知发送、普通传输控制、UE Registration 触发、越权 Tool 调用 |
 | Tool Provider / Owner | 既有公开 Callable、网络资源和权威 Observation | 接收 UE Intent ingress 或替代 Host |
 | 文件传输网站 | 文件大小 / 预计耗时计算；上传启动；分块上传 / 普通传输；上传启动后的接收方弹窗；接受 / 拒绝和加速询问；加速生效后将后续数据块应用到加速后的网络条件 | 将文件字节交给 Agent；要求 Agent 启动网站上传或普通传输 |
 
@@ -326,3 +326,5 @@ SR-036 的具体最小加速 Capability / Callable 闭包、网站传输请求�
 | 2026-11-30 | 0.4.2 | 明确接收者经现有 Intent ingress 提交加速 Intent；Agent 响应走既有 UE 响应路径；网站后续数据块使用加速条件的具体机制保持在网站现有边界 | 不预设网站直接调用 Host 或新增回调 API | Issue #174；SR-034/035/036/037；PR #170 |
 
 | 2026-11-30 | 0.4.3 | GPT-6.2（ChatGPT） | §1、§3、§5～§10、修订记录 | 将三种 Intent 家族收敛为唯一 file_transfer + 五种 operation；根 Intent Skill 和业务 Skill 均由同一个 F02 Resolver 的 when 机制确定性选择；Host 不解析小王或查询网站状态，业务 Skill 通过 READ Tool 处理；删除额外预加载设计 | 对齐 Intent 由 LLM 理解后才注入、Host 只做结构 / 证据 / 来源校验、业务 Tool 查询归 Procedure 的责任边界 | IR-010；SR-033～SR-037；F02；Issue #168/#174；PR #170 |
+
+| 2026-11-30 | 0.4.4 | GPT-6.2（ChatGPT） | §3.1～§3.3、§8～§9、修订记录 | 修正 E2E 时序中根 Skill 的 Header routing 与 Host 查询接收方 / 网站状态的旧描述；明确根 when、ProducedGoal 后同一 F02 Resolver 和业务 Skill READ Tool 职责 | 让端到端时序、组件职责与 SR-034 / SR-035 / F02 的最新架构一致 | IR-010；F02；SR-033～SR-037；Issue #168；PR #170 |
