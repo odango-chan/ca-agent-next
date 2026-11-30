@@ -14,7 +14,7 @@
 1. 唯一来源是 OpenAMSM 实际支持 / 构建使用的协议源快照；版本由文件规范标记和 OpenAMSM 构建 / 代码证据确认，不能自行选择 latest 或混合 commit。
 2. 原版 OpenAPI YAML 原样代发布：字段、类型、注释、key 顺序、空白、换行、编码、`$ref`、路径全部不改。Publisher 只在原件树外增加 Source Lock / manifest / 测试证据。
 3. 采用原生 OpenAPI 3.0 消费，不强制 Adapter / Projection。OAS 3.0 Schema Object 与 CA-SL 1.6.0 G.4 是不同 dialect；G.4 限制不能成为修改原件或另造影子标准的理由。
-4. Skill-owned `requestSchema` 根和本地 Schema 节点仍遵循 G.4；在显式声明并 pin OpenAMSM Source Bundle 后，可以直接引用原版 OAS 3.0 `components/schemas`。外部目标按 OAS3 Schema Object 语义解析，不能转换成 G.4 或静默丢弃关键字。wire 表示由 ca-skills / Compiler Owner 在正式 1.6.0 Schema / Golden 冻结。
+4. Skill-owned `requestSchema` 入口路径始终位于当前 Skill Package 下，可为本地 G.4 闭合根，也可为内容恰好只有一个 `$ref` 的 OAS3 根引用别名；显式声明并 pin OpenAMSM Source Bundle 后，两种形式都可精确引用原版 OAS3 `components/schemas`。纯 `$ref` 别名不套用 G.4 闭合规则，不添加兄弟 Schema 关键字或 wrapper；只有本地 G.4 根 / 节点遵循 G.4，外部目标及可达闭包按 OAS3 Schema Object 语义原样解析，不能转换成 G.4 或静默丢弃关键字。wire 表示由 ca-skills / Compiler Owner 在正式 1.6.0 Schema / Golden 冻结。
 5. NAS / NGAP 不等于 SBI OpenAPI。TS 29.502 binary part 只定义原始 N1/N2 transport、MIME / Content-ID，不定义 NAS IE / NGAP ASN.1 解码字段。Result Schema 必须由 Codec Provider 按 OpenAMSM 协议源和已资格化消息 Profile 发布。
 6. 全系统仍为 CA-SL 1.6.0 ONLY、Capability↔Callable 双向一对一、唯一 Plugin Manager、Host-owned ArtifactStore、Owner 权威 Receipt / Commit Proof；不提供旧版兼容。
 
@@ -22,7 +22,7 @@
 
 ## 2. 已核实的 OpenAMSM 源快照
 
-截至 2026-11-30，来源仓库为 `odango-chan/env-openamsm`，`main` = `989e064cc02d4851d1e334a226bbcfd37524d5a3`；本设计固定使用 `odango-chan/env-openamsm@dc83ccbf5be54dcc7112dd43ba95ea6fa5975550` 的归档快照。该 SHA 是 env-openamsm 仓库提交，不是未经核验的上游 OpenAMSM commit；正式发行仍需 OpenAMSM Owner 签认。
+截至 2026-11-30，来源仓库为 `odango-chan/env-openamsm`，`main` = `989e064cc02d4851d1e334a226bbcfd37524d5a3`；本设计固定使用 `odango-chan/env-openamsm@dc83ccbf5be54dcc7112dd43ba95ea6fa5975550` 的归档快照。SourceRoot 固定为 `upstream/openamsm/lib/sbi/support/r19-20260402-openapitools-7.20.0/`，selectedDirectory 为 `standard/`，所有原始相对路径均保留 `standard/` 前缀。该 SHA 是 env-openamsm 仓库提交，不是未经核验的上游 OpenAMSM commit；正式发行仍需 OpenAMSM Owner 签认。
 
 | 用途 | 原始路径 | 3GPP 标准版本 | OpenAPI / 源版本与 blob |
 |---|---|---|---|
