@@ -1,7 +1,7 @@
 # UE 意图交互与处理设计说明书
 
 > 文档类型：业务功能设计说明书  
-> 文档版本：0.4.6  
+> 文档版本：0.4.7  
 > 状态：DRAFT（IR-010 / F10 五项 SR 已拆分；各 SR 待独立设计评审；目标仓实施未授权、未开始）  
 > 功能归属：F10 — UE 意图交互与处理  
 > 上游需求：[IR-010](../../IR/IR%20总登记册.md#ir-010)  
@@ -46,7 +46,7 @@ SR-033 的目标仓为 ca-ngc-plugin；SR-034 的 Intent Skill 作者源在 ca-s
 4. ca-ngc-plugin 只负责 h2c 入口、原始 bytes staging、Event / Artifact 交接和本次响应交付；不解码文本、不调用 LLM、不选择 Skill、不直接调用 NF / OpenAMSM。
 5. Host 校验 Event 的可信来源和结构后，F02 使用唯一 Resolver 依据 SR-033 固定的可信 Event type，通过根 Intent Skill 的 when 确定性选择：event.type == amf.intent-handler.request。此时不读取原始 Artifact 自然语言，不读取 input.intent，也不调用 Routing LLM；Plugin 不解码 opaque payload，也不提供业务意图 discriminator。
 6. 根 Intent Skill 选中后，Host 才加载其完整 SKILL.md，并从 Host-owned Artifact 严格 UTF-8 解码文本，交给该 Skill 的标准 F04 Model Loop / 已注入 ModelClient。Intent Skill 的模型返回未经信任的 IntentDraft；只有模型理解出 file_transfer 和一个明确 operation，Host 才校验 Schema、原文 byte-span 证据、actor 来源和字段边界并构造 canonical ProducedGoal。Host 不查询用户目录、传输请求、接收方关系或网站状态。Intent LLM 是该 Skill 内部的模型能力，不是独立于 Skill 的 Host 前置阶段。
-7. Host 将校验通过的 ProducedGoal 作为 typed internal selection input 交给同一个 F02 Resolver。Resolver 使用业务 Skill 的 when（例如 input.intent == file_transfer）确定性选择 File Transfer Business Skill；该选择不要求 entities 中的 mention 已解析。File Transfer Business Skill 通过 Procedure 显式调用已准入 READ Tool 解析“小王”等实体 mention、查询网站传输请求、当前 actor 的参与者关系和接受状态；Tool 结果只进入 Skill 执行上下文，不回写不可变 ProducedGoal。具体 Delegation 载体由 SR-035 冻结。
+7. Host 将校验通过的 ProducedGoal 作为 typed internal selection input 交给同一个 F02 Resolver。Resolver 使用业务 Skill 的 when（例如 input.intent == file_transfer）确定性选择 File Transfer Business Skill；该选择不要求 entities 中的 mention 已解析。File Transfer Business Skill 通过 Procedure 显式调用已准入 READ Tool 解析“小王”等实体 mention、查询网站传输请求、当前 actor 的参与者关系和接受状态；Tool 结果只进入 Skill 执行上下文，不回写不可变 ProducedGoal。子 Skill 委派使用 SR-035 冻结的普通 Host Child Skill Request → Result；不是 ModelProposal Action，也不创建第二条返回通道。
 8. 只有 File Transfer Business Skill 通过权威 READ Tool 确认当前 actor 是目标接收方、传输已接受、请求仍有效且 operation=acceleration_accept 时，Host 才通过同一个 F02 Resolver 委派 CA-SL 1.6.0 SR-036。SR-036 在执行 Mutation 前仍须验证自身所需的权威前置条件；它只为加速目标准备最小额外网络资源，不准备网站普通传输所用的基础网络。
 9. SR-036 / Runtime 返回加速网络资源准备结果。Mutation 的执行结果不能被模型或 Host 凭空推断；加速状态只使用所选 Capability / Owner 已有的权威 Observation / Predicate 契约验证。普通分块传输由网站继续管理，不等待加速准备。
 10. F04 Host 按 SR-037 的响应语义生成非空响应 Artifact，并通过既有 F05 response obligation / Delivery 返回本次 Plugin 响应通道。
@@ -180,7 +180,7 @@ sequenceDiagram
 
 - 首期自然语言理解由一个普通、受 F02 管理的 Intent Understanding Skill 承担；不把 Intent LLM 建模为独立 Host 组件、独立前置阶段或第二套 Model Loop。
 - Host 从 Artifact 严格解码 UTF-8 后，通过 F02 绑定根 Intent Skill；Intent Skill 使用标准 F04 Model Loop 和部署注入的 ModelClient 理解用户意图。模型 Provider / 模型版本仍由部署配置，不在 Plugin 或 Skill 作者源内创建独立服务。
-- Intent Skill 的模型输出是未经信任的 IntentDraft；只有模型理解出 file_transfer 和一个明确 Operation，Host 校验后才构造唯一、版本化 ProducedGoal。模型未理解时不注入业务 Intent，不产生 Goal，也不启动第二阶段 F02 选择。只有 Host 生成的 ProducedGoal 可以进入 Host-governed Delegation；IntentDraft 不跨越 Host。ProducedGoal 本身不是 Action ModelProposal、Callable invocation、Procedure DAG 或 Runtime outcome。承载委派请求的 Action Proposal / Host system Capability envelope 与 ProducedGoal 分离；具体载体由 SR-035 冻结，候选为 `host.skill.delegate`。
+- Intent Skill 的模型输出是未经信任的 IntentDraft；只有模型理解出 file_transfer 和一个明确 Operation，Host 校验后才构造唯一、版本化 ProducedGoal。模型未理解时不注入业务 Intent，不产生 Goal，也不启动第二阶段 F02 选择。只有 Host 生成的 ProducedGoal 可以进入 Host-governed Delegation；IntentDraft 不跨越 Host。ProducedGoal 本身不是 Action ModelProposal、Callable invocation、Procedure DAG 或 Runtime outcome。后续业务 Skill / 子 Skill 的调用由 Host 使用普通内部 Child Skill Request，经同一个 F02 Resolver 选择，Result 返回发起它的 Request；SR-035 明确不引入 `host.skill.delegate` system Capability 或额外 Action Proposal 包装。
 - ProducedGoal 只表达用户业务意图：操作目标、主体引用、用户明确提供的业务参数和语义约束。下游必须复用同一语义对象，不复制出含义不同的 Intent / Goal / Planning DTO。
 - ProducedGoal 中的 actor 仅以 current_requesting_ue 逻辑引用表示；实际 sender SUPI 留在 Host-owned Context，不进入模型输入或 ProducedGoal。用户说出的收件人名称 / 别名作为 UNRESOLVED entity mention 保留；File Transfer Business Skill 通过 READ Tool 解析，不由 Host 查询。测试 Scenario 不得替用户指定实体集合。
 - 模型不得创造当前 IMSI、SUPI、UE IP、PDU Session、QoS、注册状态、虚拟组状态、Provider Binding 或其他动态网络事实。收件人名称 / 别名、当前参与者关系、传输是否已接受等外部业务事实由业务 Skill 通过已准入 READ Tool 查询，不使用 Scenario roster 或历史 IMSI。
@@ -228,6 +228,27 @@ sequenceDiagram
 - 如确有缺失的公开 Capability / Callable，先记录具体业务缺口和归属，再单独决定是否新增目标仓 SR；本次不预先创建通用 Tool / SBI / Owner 工程。
 - 不新增 Owner Receipt、Commit Proof、Reconcile 子系统；仅沿用已选 Callable / Runtime 当前已有的结果与状态语义。某个现有 Callable 若本身声明了必要的结果处理，则作为其既有契约消费，不在本功能重复设计。
 - 不把生产 Generic SBI Binding、真实 NF Multipart 互操作、TLS、OAuth2 或服务发现纳入本 E2E。
+
+### 6.2 首期父子 Request/Result 路径
+
+```text
+AMF/UE external Request → Host (唯一 root Run / response obligation)
+  Host → SkillRequest(Intent Understanding Skill)
+  SkillResult(IntentDraft) → Host
+  Host 校验并产生 ProducedGoal
+  Host → SkillRequest(File Transfer Business Skill)
+    Business Skill → 授权 READ Tool（F04 Action Boundary）
+    READ Outcome → Business Skill
+    [acceleration_accept 且权威前置条件 PASS]
+    Business Skill → Host 内部 Child Skill Request
+    Host → 同一 F02 Resolver (精确 child candidate scope / when)
+    Host → SkillRequest(SR-036)
+    SkillResult(加速 Outcome / Error) → 父业务 Skill
+  SkillResult(业务 Result / Error) → Host
+  Host → SR-037 / F05 → external Request 最终响应（一次）
+```
+
+内部 Child Skill Request 使用 Host-owned Request/Invocation correlation、Catalog generation、deadline、预算与父子权限投影；它不是 ModelProposal、Tool Action、第二个 external Event 或第二条 Result 通道。父 Skill 不自行载入子 Skill；Tool Action 仍经 F04 统一门禁。根 Host 只进行结构与授权检查，不查询网站业务事实。
 
 ## 7. Skill 选择与执行边界
 
@@ -336,3 +357,5 @@ SR-036 的具体最小加速 Capability / Callable 闭包、网站传输请求�
 | 2026-11-30 | 0.4.5 | GPT-6.2（ChatGPT） | §6.1、修订记录 | 修正 SR-036 输入边界：ProducedGoal 只提供 intent / operation / actor 与同意证据；传输请求、接收方关系、请求有效性和接受状态由 SR-036 Skill 的权威 READ Tool 查询 | 避免将外部业务状态误写成 Host 已提供的可信上下文 | IR-010；SR-034/035/036；PR #170 |
 
 | 2026-11-30 | 0.4.6 | GPT-6.2（ChatGPT） | Skill Request/Result 与外部响应边界、修订记录 | Skill Result 直接返回原 Invocation Request 调用方，不新建独立 Result 通道；内部 Result 与最终 UE Response 分离 | 按用户最新裁定简化返回路径，保持 F04 Action Boundary 和 F05 response obligation 单一权威 | IR-010；SR-034/035/037；F01/F04/F10；PR #170 |
+
+| 2026-11-30 | 0.4.7 | GPT-6.2（ChatGPT） | §3、§5、§6.2、修订记录 | 子 Skill 委派冻结为 Host 普通 Child Skill Request / Result，移除 host.skill.delegate / ModelProposal 承载方案；补完整外部请求与内部父子返回示例 | 避免将调用控制面与 Runtime Action Boundary 混用，保持 UE 原响应义务唯一 | IR-010；F01/F02/F04；SR-034～SR-037；PR #170 |
