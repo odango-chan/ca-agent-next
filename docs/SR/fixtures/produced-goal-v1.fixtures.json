@@ -1,0 +1,487 @@
+{
+  "fixture_version": "produced-goal-fixtures/v1",
+  "notes": [
+    "These are design fixtures, not product test results.",
+    "Offsets are zero-based UTF-8 byte offsets with an exclusive end.",
+    "goal_id values are deterministic fixture values; production Host generates a fresh opaque ID.",
+    "The sender reference is injected by Host and the actual SUPI is deliberately absent."
+  ],
+  "cases": [
+    {
+      "case_id": "PG-01-single-receiver-and-user-constraint",
+      "input_utf8_text": "请为 UE-B 准备文件传输网络资源，不要影响 UE-B 正在观看的视频。",
+      "intent_draft": {
+        "schema_version": "intent-draft/v1",
+        "decision": "PROPOSE_GOAL",
+        "operation": {
+          "id": "file_transfer.prepare",
+          "support": "INFERRED",
+          "evidence": [
+            {
+              "start_byte": 12,
+              "end_byte": 42,
+              "quote": "准备文件传输网络资源"
+            }
+          ]
+        },
+        "receivers": [
+          {
+            "reference": "UE-B",
+            "evidence": [
+              {
+                "start_byte": 7,
+                "end_byte": 11,
+                "quote": "UE-B"
+              }
+            ]
+          }
+        ],
+        "business_parameters": [],
+        "semantic_constraints": [
+          {
+            "text": "不要影响 UE-B 正在观看的视频",
+            "applies_to_receiver_indexes": [
+              0
+            ],
+            "evidence": [
+              {
+                "start_byte": 45,
+                "end_byte": 84,
+                "quote": "不要影响 UE-B 正在观看的视频"
+              }
+            ]
+          }
+        ],
+        "issues": []
+      },
+      "expected_host_result": {
+        "schema_version": "intent-result/v1",
+        "status": "PRODUCED",
+        "issues": [],
+        "goal": {
+          "schema_version": "produced-goal/v1",
+          "goal_id": "goal_00000000000000000000000000000001",
+          "operation": {
+            "id": "file_transfer.prepare",
+            "provenance": {
+              "kind": "USER_TEXT",
+              "support": "INFERRED",
+              "evidence": [
+                {
+                  "start_byte": 12,
+                  "end_byte": 42,
+                  "quote": "准备文件传输网络资源"
+                }
+              ]
+            }
+          },
+          "subject_refs": [
+            {
+              "role": "sender",
+              "reference": "current_requesting_ue",
+              "provenance": {
+                "kind": "HOST_CONTEXT",
+                "context_key": "current_requesting_ue"
+              }
+            },
+            {
+              "role": "receiver",
+              "reference": "UE-B",
+              "provenance": {
+                "kind": "USER_TEXT",
+                "support": "EXPLICIT",
+                "evidence": [
+                  {
+                    "start_byte": 7,
+                    "end_byte": 11,
+                    "quote": "UE-B"
+                  }
+                ]
+              }
+            }
+          ],
+          "business_parameters": [],
+          "semantic_constraints": [
+            {
+              "kind": "USER_STATED",
+              "text": "不要影响 UE-B 正在观看的视频",
+              "applies_to": [
+                {
+                  "role": "receiver",
+                  "index": 0
+                }
+              ],
+              "provenance": {
+                "kind": "USER_TEXT",
+                "support": "EXPLICIT",
+                "evidence": [
+                  {
+                    "start_byte": 45,
+                    "end_byte": 84,
+                    "quote": "不要影响 UE-B 正在观看的视频"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "case_id": "PG-02-multiple-receivers-order-and-time-constraint",
+      "input_utf8_text": "请先为 UE-C、UE-A 准备文件传输网络资源，尽量在 10 分钟内完成。",
+      "intent_draft": {
+        "schema_version": "intent-draft/v1",
+        "decision": "PROPOSE_GOAL",
+        "operation": {
+          "id": "file_transfer.prepare",
+          "support": "INFERRED",
+          "evidence": [
+            {
+              "start_byte": 22,
+              "end_byte": 52,
+              "quote": "准备文件传输网络资源"
+            }
+          ]
+        },
+        "receivers": [
+          {
+            "reference": "UE-C",
+            "evidence": [
+              {
+                "start_byte": 10,
+                "end_byte": 14,
+                "quote": "UE-C"
+              }
+            ]
+          },
+          {
+            "reference": "UE-A",
+            "evidence": [
+              {
+                "start_byte": 17,
+                "end_byte": 21,
+                "quote": "UE-A"
+              }
+            ]
+          }
+        ],
+        "business_parameters": [],
+        "semantic_constraints": [
+          {
+            "text": "尽量在 10 分钟内完成",
+            "applies_to_receiver_indexes": [],
+            "evidence": [
+              {
+                "start_byte": 55,
+                "end_byte": 83,
+                "quote": "尽量在 10 分钟内完成"
+              }
+            ]
+          }
+        ],
+        "issues": []
+      },
+      "expected_host_result": {
+        "schema_version": "intent-result/v1",
+        "status": "PRODUCED",
+        "issues": [],
+        "goal": {
+          "schema_version": "produced-goal/v1",
+          "goal_id": "goal_00000000000000000000000000000002",
+          "operation": {
+            "id": "file_transfer.prepare",
+            "provenance": {
+              "kind": "USER_TEXT",
+              "support": "INFERRED",
+              "evidence": [
+                {
+                  "start_byte": 22,
+                  "end_byte": 52,
+                  "quote": "准备文件传输网络资源"
+                }
+              ]
+            }
+          },
+          "subject_refs": [
+            {
+              "role": "sender",
+              "reference": "current_requesting_ue",
+              "provenance": {
+                "kind": "HOST_CONTEXT",
+                "context_key": "current_requesting_ue"
+              }
+            },
+            {
+              "role": "receiver",
+              "reference": "UE-C",
+              "provenance": {
+                "kind": "USER_TEXT",
+                "support": "EXPLICIT",
+                "evidence": [
+                  {
+                    "start_byte": 10,
+                    "end_byte": 14,
+                    "quote": "UE-C"
+                  }
+                ]
+              }
+            },
+            {
+              "role": "receiver",
+              "reference": "UE-A",
+              "provenance": {
+                "kind": "USER_TEXT",
+                "support": "EXPLICIT",
+                "evidence": [
+                  {
+                    "start_byte": 17,
+                    "end_byte": 21,
+                    "quote": "UE-A"
+                  }
+                ]
+              }
+            }
+          ],
+          "business_parameters": [],
+          "semantic_constraints": [
+            {
+              "kind": "USER_STATED",
+              "text": "尽量在 10 分钟内完成",
+              "applies_to": [],
+              "provenance": {
+                "kind": "USER_TEXT",
+                "support": "EXPLICIT",
+                "evidence": [
+                  {
+                    "start_byte": 55,
+                    "end_byte": 83,
+                    "quote": "尽量在 10 分钟内完成"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "case_id": "PG-03-missing-receiver-needs-context",
+      "input_utf8_text": "帮我准备文件传输网络资源。",
+      "intent_draft": {
+        "schema_version": "intent-draft/v1",
+        "decision": "NEEDS_CONTEXT",
+        "operation": {
+          "id": "file_transfer.prepare",
+          "support": "INFERRED",
+          "evidence": [
+            {
+              "start_byte": 6,
+              "end_byte": 36,
+              "quote": "准备文件传输网络资源"
+            }
+          ]
+        },
+        "issues": [
+          {
+            "code": "MISSING_RECEIVER",
+            "field_path": "/receivers"
+          }
+        ]
+      },
+      "expected_host_result": {
+        "schema_version": "intent-result/v1",
+        "status": "NEEDS_CONTEXT",
+        "issues": [
+          {
+            "code": "MISSING_RECEIVER",
+            "field_path": "/subject_refs",
+            "message_key": "intent.receiver.required"
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "PG-04-actual-file-send-is-out-of-scope",
+      "input_utf8_text": "现在把文件直接发送给 UE-B。",
+      "intent_draft": {
+        "schema_version": "intent-draft/v1",
+        "decision": "UNSUPPORTED",
+        "operation": {
+          "id": "file_transfer.send",
+          "support": "EXPLICIT",
+          "evidence": [
+            {
+              "start_byte": 6,
+              "end_byte": 27,
+              "quote": "把文件直接发送"
+            }
+          ]
+        },
+        "issues": [
+          {
+            "code": "OUT_OF_SCOPE_REQUEST",
+            "field_path": "/operation"
+          }
+        ]
+      },
+      "expected_host_result": {
+        "schema_version": "intent-result/v1",
+        "status": "UNSUPPORTED",
+        "issues": [
+          {
+            "code": "OUT_OF_SCOPE_REQUEST",
+            "field_path": "/operation",
+            "message_key": "intent.operation.out_of_scope"
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "PG-05-explicit-other-sender-needs-context",
+      "input_utf8_text": "请以 UE-A 作为发送方，为 UE-B 准备文件传输网络资源。",
+      "intent_draft": {
+        "schema_version": "intent-draft/v1",
+        "decision": "NEEDS_CONTEXT",
+        "operation": {
+          "id": "file_transfer.prepare",
+          "support": "INFERRED",
+          "evidence": [
+            {
+              "start_byte": 39,
+              "end_byte": 69,
+              "quote": "准备文件传输网络资源"
+            }
+          ]
+        },
+        "receivers": [
+          {
+            "reference": "UE-B",
+            "evidence": [
+              {
+                "start_byte": 34,
+                "end_byte": 38,
+                "quote": "UE-B"
+              }
+            ]
+          }
+        ],
+        "issues": [
+          {
+            "code": "SENDER_CONFLICT",
+            "field_path": "/subject_refs/0",
+            "evidence": [
+              {
+                "start_byte": 4,
+                "end_byte": 24,
+                "quote": "UE-A 作为发送方"
+              }
+            ]
+          }
+        ]
+      },
+      "expected_host_result": {
+        "schema_version": "intent-result/v1",
+        "status": "NEEDS_CONTEXT",
+        "issues": [
+          {
+            "code": "SENDER_CONFLICT",
+            "field_path": "/subject_refs/0",
+            "message_key": "intent.sender.must_match_requester"
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "PG-06-evidence-does-not-match-receiver-reference",
+      "input_utf8_text": "请为 UE-B 准备文件传输网络资源。",
+      "intent_draft": {
+        "schema_version": "intent-draft/v1",
+        "decision": "PROPOSE_GOAL",
+        "operation": {
+          "id": "file_transfer.prepare",
+          "support": "INFERRED",
+          "evidence": [
+            {
+              "start_byte": 12,
+              "end_byte": 42,
+              "quote": "准备文件传输网络资源"
+            }
+          ]
+        },
+        "receivers": [
+          {
+            "reference": "UE-C",
+            "evidence": [
+              {
+                "start_byte": 7,
+                "end_byte": 11,
+                "quote": "UE-B"
+              }
+            ]
+          }
+        ],
+        "business_parameters": [],
+        "semantic_constraints": [],
+        "issues": []
+      },
+      "expected_host_result": {
+        "schema_version": "intent-result/v1",
+        "status": "FAILED",
+        "issues": [
+          {
+            "code": "SOURCE_EVIDENCE_INVALID",
+            "field_path": "/receivers/0/reference",
+            "message_key": "intent.source_evidence.invalid"
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "PG-07-model-must-not-inject-host-identity",
+      "input_utf8_text": "请为 UE-B 准备文件传输网络资源。",
+      "intent_draft": {
+        "schema_version": "intent-draft/v1",
+        "decision": "PROPOSE_GOAL",
+        "operation": {
+          "id": "file_transfer.prepare",
+          "support": "INFERRED",
+          "evidence": [
+            {
+              "start_byte": 12,
+              "end_byte": 42,
+              "quote": "准备文件传输网络资源"
+            }
+          ]
+        },
+        "receivers": [
+          {
+            "reference": "UE-B",
+            "evidence": [
+              {
+                "start_byte": 7,
+                "end_byte": 11,
+                "quote": "UE-B"
+              }
+            ]
+          }
+        ],
+        "business_parameters": [],
+        "semantic_constraints": [],
+        "issues": [],
+        "sender_supi": "must-not-be-accepted"
+      },
+      "expected_host_result": {
+        "schema_version": "intent-result/v1",
+        "status": "FAILED",
+        "issues": [
+          {
+            "code": "MODEL_OUTPUT_INVALID",
+            "field_path": "/sender_supi",
+            "message_key": "intent.model_output.invalid"
+          }
+        ]
+      }
+    }
+  ]
+}
