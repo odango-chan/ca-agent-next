@@ -69,7 +69,7 @@ ProducedGoal 的业务字段统一为以下四组，不再为 Intent、Goal、Pl
 | 字段 | 含义 | 来源与约束 |
 |---|---|---|
 | `operation` | 业务目标操作，例如 `file_transfer.prepare` | Intent Skill 根据用户意图规范化；必须有可追溯的用户语义依据，不得从网络状态反推 |
-| `subject_refs` | 有序主体引用集合，至少区分 sender / receiver | Receiver 原始引用来自用户文本并保留顺序；当前请求的 sender SUPI 由 Host 从可信 AMF / Event 上下文补入，不由模型生成，也不默认暴露给模型 |
+| `subject_refs` | 有序主体引用集合，至少区分 sender / receiver | sender 逻辑引用 `current_requesting_ue` 由 Host 从可信 AMF / Event 上下文补入；实际 SUPI 保留在 Host-owned Context，不进入 ProducedGoal 或模型输入。Receiver 原始引用来自用户文本并保留顺序 |
 | `business_parameters` | 用户或可信上游明确提供的业务参数 | 用户文本或 Gateway/Host 可信上下文；如 `transferId` 只有在 Gateway 已提供时才保留，不得由模型合成；Environment-owned networkPolicy 不属于 ProducedGoal |
 | `semantic_constraints` | 用户明确表达的业务语义约束、优先级和时间要求 | 保留原意和显式性；例如“不要影响 UE-B 正在观看的视频”必须作为约束保留，不能擅自转换成 QoS / Session / 网络资源事实 |
 
@@ -84,7 +84,7 @@ ProducedGoal 的业务字段统一为以下四组，不再为 Intent、Goal、Pl
 
 首期身份边界：
 
-1. sender 是当前 AMF 请求对应的 UE；其 SUPI 来自可信 Host 上下文，模型不得创造、替换或覆盖。
+1. sender 是当前 AMF 请求对应的 UE；ProducedGoal 只包含逻辑引用 `current_requesting_ue`，实际 SUPI 保留在 Host-owned Context，并在授权后作为独立上下文传给子 Skill；模型不得接收、创造、替换或覆盖该 SUPI。
 2. receiver 是用户自然语言中给出的有序引用；ProducedGoal 保留用户原始名称 / 别名 / 引用，不预先解析为 IMSI。
 3. receiver 的名称 / 别名到当前 IMSI 的映射由后续业务 Skill 使用已准入的只读身份 Capability 获取；不得使用 Scenario roster、历史 IMSI 或模型记忆。
 4. 如果用户显式指定的 sender 与当前 AMF 请求身份冲突，必须澄清或拒绝；不得让模型覆盖可信 sender。
@@ -101,9 +101,6 @@ operation:
 subject_refs:
   - role: sender
     reference: current_requesting_ue
-    identity:
-      scheme: SUPI
-      value: "<Host-injected; never model-generated>"
     provenance: TRUSTED_AMF_HOST_CONTEXT
     explicit: false
   - role: receiver
@@ -120,7 +117,7 @@ semantic_constraints:
     explicit: true
 ```
 
-该示意不授权模型输出 SUPI，也不表示 `schema_version` 的最终字面值已经冻结。Host 在模型结果校验后补入 sender identity；原始 Artifact 与模型输入输出证据仍按 F05 / SR-034 的数据最小化规则管理。
+该示意不授权模型输出 SUPI，也不表示 `schema_version` 的最终字面值已经冻结。Host 在模型结果校验后补入逻辑 sender reference；实际 SUPI 留在 Host-owned Context，并按最小授权单独提供给业务子 Skill，不进入 ProducedGoal。原始 Artifact 与模型输入输出证据仍按 F05 / SR-034 的数据最小化规则管理。
 
 当前 ca-skills `skills/5gc-intent/schemas/5gc-intent-request.schema.yaml` 的 `senderImsi` / `roster` 以及 `agent-routing-result.schema.yaml` 的 `selection.skill` 属于旧的 routing/request 形态，不是 ProducedGoal 契约：不能直接复制 senderImsi 作为模型输出，不能使用 roster 作为 receiver 权威来源，也不能让 Intent Skill 自己输出被选 Skill identity。它们仅供迁移审计；本 SR 必须建立独立 ProducedGoal Schema。
 
@@ -178,7 +175,7 @@ semantic_constraints:
 | AC-034-07 | Prompt injection、冲突、歧义、缺参、不支持意图、模型不可用 / 超时 / 非法输出均有明确结果；不得触发未授权子 Skill 或业务 Action。 |
 | AC-034-08 | Intent Skill、F02 候选消歧和后续 Skill Planning 的模型调用次数及因果证据分别记录；不把一次调用伪装成另一个阶段。 |
 | AC-034-09 | Mechanism Fake 与真实模型验收分开记录；Fake 只证明 Host / Schema / Skill 机制，不作为 Model PASS。 |
-| AC-034-10 | sender SUPI 只由 Host 从可信 AMF / Event 上下文注入且不默认暴露给模型；receiver 只保留用户原始引用，后续身份解析由业务 Skill 通过授权 READ 完成；不使用静态 roster。 |
+| AC-034-10 | ProducedGoal 的 sender 仅为 Host 注入的 `current_requesting_ue` 逻辑引用；实际 SUPI 留在 Host-owned Context、不得进入模型输入或 ProducedGoal，并仅按最小授权传给业务 Skill；receiver 只保留用户原始引用，后续身份解析由业务 Skill 通过授权 READ 完成；不使用静态 roster。 |
 
 ## 8. 设计交付物
 
@@ -202,3 +199,4 @@ semantic_constraints:
 | 2026-11-30 | 0.2.0 | 明确 Intent LLM 是普通 Intent Skill 内部使用的模型能力；ProducedGoal 是 Skill 结构化结果，后续委派由 Host / F02 统一治理 | 纠正将 Intent LLM 建模为独立 Host 前置组件的划分，统一 Skill 抽象并保持 Resolver 唯一性 | Issue #174；IR-010；SR-035；PR #170 |
 | 2026-11-30 | 0.3.0 | 冻结 ProducedGoal 首期字段组与来源语义：operation / subject_refs / business_parameters / semantic_constraints；明确 sender SUPI 由 Host 注入、receiver 保留用户引用，并排除旧 routing DTO 直接复用 | 恢复此前已确认的业务 Goal 语义和可信身份来源，避免将模型输出、可信上下文与动态网络事实混合 | Issue #174；IR-010；SR-035/036；ca-skills 5gc-intent schemas；PR #170 |
 | 2026-11-30 | 0.4.0 | 冻结 Intent Skill 的分层加载顺序：F02 先用 Event metadata / Skill Header / Routing Metadata 选择，选中后才加载完整 SKILL.md / preload，再执行 Skill-qualified Intent Understanding | 恢复此前已确认的 Header-first Skill 加载方式，避免路由前暴露所有完整 Skill 内容 | Issue #174；F02；SR-035；F10；PR #170 |
+| 2026-11-30 | 0.5.0 | 明确 ProducedGoal 只含逻辑 sender reference `current_requesting_ue`；实际 SUPI 留在 Host-owned Context，不进入模型输入或 ProducedGoal | 分离业务 Goal 与可信身份上下文，避免把动态身份或敏感标识交给模型 | Issue #174；F10；SR-035；F05；PR #170 |
