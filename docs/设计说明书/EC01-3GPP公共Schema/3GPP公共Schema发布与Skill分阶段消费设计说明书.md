@@ -1,4 +1,4 @@
-# 3GPP 公共 OpenAPI 原版引用与 Skill 分阶段消费设计说明书
+# 3GPP 公共 OpenAPI Source Bundle 引用与 Skill 分阶段消费设计说明书
 
 > 文档类型：功能设计说明书（EC01.3GPP；关联 EC03/F02/F06/F08/F09）
 > 文档版本：0.3.6
