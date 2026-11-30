@@ -1,7 +1,7 @@
 # SR-035：Intent Skill 委派与 5GC 业务 Skill 精确选择
 
 > 文档类型：软件需求（SR）  
-> SR 版本：0.2.0  
+> SR 版本：0.3.0  
 > 状态：DRAFT（待专项设计与独立评审；未授权实施）  
 > 上游需求：[IR-010](../IR/IR%20总登记册.md#ir-010)  
 > 功能归属：F10.03 Intent Skill 委派与 5GC Skill 精确选择  
@@ -120,3 +120,4 @@ SR-035 需冻结与 F02 Host 选择契约一致的结果语义。当前业务语
 |---|---|---|---|---|
 | 2026-11-30 | 0.1.0 | 从 IR-010 / F10 拆出 5GC Intent 路由与精确 Skill 选择 SR | 将 Goal 生成、Skill 路由和领域 Skill 执行拆分为独立责任 | IR-010；SR-034/036；PR #170 |
 | 2026-11-30 | 0.2.0 | 将 F10.03 调整为 Host-governed Skill Delegation；Intent Skill 通过 ProducedGoal 请求子 Skill，Host 使用唯一 F02 Resolver 完成选择与加载 | 统一 Skill 抽象并补齐原 F10 设计中禁止 Skill-to-Skill 的错误限制 | Issue #168/#174；SR-034；F01/F02；PR #170 |
+| 2026-11-30 | 0.3.0 | 明确 F02 对根 / 子 Skill 均先使用 Event / ProducedGoal 与已发布 Skill Header / Routing Metadata 形成候选；选中后才加载完整 SKILL.md / preload | 对齐分层 Skill 加载约定，并解决 opaque Event 下的根 Skill 选择信息不足问题 | Issue #174；F02；SR-034；F10；PR #170 |
