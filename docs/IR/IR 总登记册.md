@@ -1,7 +1,7 @@
 # IR 总登记册
 
 > 文档类型：需求项（IR）权威记录\
-> 文档版本：0.1.55
+> 文档版本：0.1.56
 > 修订日期：2026-11-30
 > 状态：10 项 IR（含 IR-009 3GPP 公共 Schema、IR-010 UE 意图交互与处理）；IR-008 为 CA-SL 1.6.0 Capability-first 严格一对一且无旧版兼容；IR-006/008 含 SR-030 Host Context Schema-only Publisher；IR-009 的 SR-031 原版 OpenAPI Source Bundle 设计待独立评审，产品仍 NOT_RUN / BLOCKED。
 > 全局评审范围：继承根目录 Agent.md 的 review_scope\
@@ -132,7 +132,7 @@ Next 的 Python 项目需要统一依赖声明、版本锁定、解释器选择�
 
 **UE 意图交互与处理**
 
-UE 将 UTF-8 自然语言意图经修改版 Open5GS AMF 转交给 CA Agent。首期保留三种 Intent 家族：“我要传”“我接受”“我要加速”，由同一个 Intent Skill 理解；Intent Skill 返回未经信任的 IntentDraft，Host 校验后发布 canonical ProducedGoal，再由同一个 F02 Resolver 按操作和业务状态选择需要的 Skill。发起者和接收者通过现有文件传输网站完成文件业务：网站先计算文件大小，再启动分块上传；上传启动后网站向接收者弹窗；接收者接受后，网站使用现有普通网络实时传输已可用数据块，并在普通传输期间询问是否加速。只有接收者已接受且明确同意加速，Agent 才委派 SR-036 准备最小额外 5GC 加速网络资源；资源生效后网站将后续数据块应用到加速网络。Agent 不提供 transfer.start、不计算文件大小 / 预计耗时、不发送通知、不准备普通基础网络、不处理文件字节；不执行 UE Registration。
+UE 将 UTF-8 自然语言意图经修改版 Open5GS AMF 转交给 CA Agent。首期只有一个业务 Intent file_transfer，通过五种 Operation（send、accept、reject、acceleration_accept、acceleration_reject）区分交互。根 Intent Understanding Skill 是普通 Skill，由可信入口 Event type 的 when 确定性选择；LLM 理解后才产生 IntentDraft 中的业务 Intent / Operation，未理解时不注入 Intent、不生成 ProducedGoal。Host 只校验结构、原文证据和 actor 来源，不查询“小王”等外部业务实体或网站状态；ProducedGoal 保留未解析 mention，由 F02 选择的业务 Skill 通过 Procedure 调用已准入 READ Tool 解析实体和查询权威传输状态。只有接收方已接受且明确同意加速、并由 Skill 通过权威 Tool 验证后，Agent 才委派 SR-036 准备最小额外 5GC 加速网络资源。网站先计算文件大小再启动分块上传，上传启动后弹窗通知；接受后网站普通传输与加速询问并行。Agent 不提供 transfer.start、不计算文件大小 / 预计耗时、不发送通知、不准备普通基础网络、不处理文件字节；不执行 UE Registration。
 
 - 协作设计 Issue：[Next #168](https://github.com/odango-chan/ca-agent-next/issues/168)（IR-010 / F10 五项 SR 的中央设计追踪；不代表目标仓实施授权）。
 - 中央设计 PR：[Next #170](https://github.com/odango-chan/ca-agent-next/pull/170)（DRAFT；五项 SR 拆分与设计基线）。
@@ -140,16 +140,16 @@ UE 将 UTF-8 自然语言意图经修改版 Open5GS AMF 转交给 CA Agent。首
 - 功能分解：F10.01 Ingress、F10.02 Intent Skill / ProducedGoal、F10.03 Host-governed Skill Delegation / F02 子 Skill 选择、F10.04 最小网络资源准备、F10.05 UE 响应语义与交付。
 - 实施分解：
   - [SR-033](../SR/SR-033-AMF自定义IntentHandlerIngressPlugin.md)：唯一 AMF IntentHandler 入口、opaque-byte Event / Artifact 交接和响应传输；目标仓 ca-ngc-plugin 已创建但为空。
-  - [SR-034](../SR/SR-034-UE自然语言意图理解与ProducedGoal契约.md)：一个 Intent Skill 理解三种 Intent 家族；Host 校验 IntentDraft 并发布 canonical ProducedGoal；网站上传启动不是 Agent 操作；当前 v1 Schema / fixtures 尚未覆盖三种 Intent 和网站请求关联，暂不作为最终契约。
-  - [SR-035](../SR/SR-035-5GCIntent路由与Skill选择.md)：Host 根据三种 Intent 家族、具体操作和业务状态，通过唯一 F02 Catalog / Resolver 选择真正需要的子 Skill；目标仓 ca-agent-next。
-  - [SR-036](../SR/SR-036-5GC文件传输网络资源准备Skill.md)：CA-SL 1.6.0 仅为已接受且明确同意加速的接收方准备最小额外 5GC 加速网络资源；普通基础网络不属于 SR-036；目标作者源仓 ca-skills。
-  - [SR-037](../SR/SR-037-UE响应语义与Payload契约.md)：UE 业务响应状态、Payload Profile 与 Host Delivery；目标仓 ca-agent-next。
+  - [SR-034](../SR/SR-034-UE自然语言意图理解与ProducedGoal契约.md)：唯一 file_transfer Intent + 五种 Operation；LLM 理解后才产生 IntentDraft；Host 只校验结构 / 证据 / actor 来源，实体 mention 保持 UNRESOLVED；业务 Skill 通过 READ Tool 解析；网站上传启动不是 Agent 操作。
+  - [SR-035](../SR/SR-035-5GCIntent路由与Skill选择.md)：根 Intent Skill 与 ProducedGoal 后业务 Skill 均由同一个 F02 Resolver 的 when 确定性选择；业务 Skill 通过 READ Tool 解析外部实体 / 查询权威状态；目标设计中心 ca-agent-next，业务 Skill 作者源按已发布契约落实。
+  - [SR-036](../SR/SR-036-5GC文件传输网络资源准备Skill.md)：CA-SL 1.6.0 仅为已接受且明确同意加速的接收方准备最小额外 5GC 加速网络资源；请求存在性、接收方关系和已接受状态由 Skill 通过权威 READ Tool 验证，Host 不查询。
+  - [SR-037](../SR/SR-037-UE响应语义与Payload契约.md)：唯一 Intent 下五种 Operation 的 UE 业务响应状态、Payload Profile 与 Host Delivery；目标仓 ca-agent-next。
 - 首期接口：仅 POST /intent/supi/{supi}，h2c prior-knowledge，application/octet-stream 原始 payload；业务请求 Profile 为 ue-intent/utf8-natural-language-v1。AMF / Plugin 不解码；Host 严格 UTF-8 解码后由 F02 绑定 Intent Skill，Skill 使用 F04 Model Loop 理解意图。
-- 责任边界：AMF 只转发；Plugin 只做 ingress / 原始 bytes / response transport；Intent Skill 的模型只返回 IntentDraft；Host 校验并发布 canonical ProducedGoal，再通过唯一 F02 Resolver 管理子 Skill 委派；CA-SL 1.6.0 业务 Skill 负责领域网络资源准备；SR-037 负责 UE 响应语义。Intent Skill 的模型理解是首期必需；Routing LLM 只在多个合格子 Skill 候选无法确定时调用；Planning LLM 不默认调用；Runtime 仍执行已准入的确定性 Procedure。
+- 责任边界：AMF 只转发；Plugin 只做 ingress / 原始 bytes / response transport；Intent Skill 的模型只返回 IntentDraft；Host 只校验结构 / 证据 / actor 来源并发布 canonical ProducedGoal，不查询业务实体或网站状态；同一个 F02 Resolver 通过 when 选择根 Intent Skill 和业务 Skill；业务 Skill 通过 Procedure 调用已准入 READ Tool；SR-036 负责最小加速网络资源准备；SR-037 负责 UE 响应语义。IR-010 的两阶段 Skill 选择均为确定性 when，不调用 Routing LLM；Planning LLM 不默认调用；Runtime 仍执行已准入的确定性 Procedure。
 - 首期排除：主动 UE Registration、普通基础网络资源准备、未经接收方明确同意的加速、网站文件大小 / 预计耗时计算、文件上传 / 下载 / 文件字节搬运、Agent 主动发送通知、普通传输控制、Gateway 生命周期、生产 Generic SBI Binding、真实 NF Multipart、TLS、OAuth2、服务发现，以及新增 Owner Receipt / Commit Proof / Reconcile 子系统。
 - Tool 设计参考：仅作为 SR-036 能力盘点输入，不构成已冻结 Callable 清单或实施授权。复用现有 Interface Package / Provider / Owner / Observation；缺少具体能力时先记录缺口再决定是否新增 SR。
 - 参考资料：ca-agent-demo#38（UE-initiated Registration）、#39（多接收方渐进准备）、#118（精确 Skill 选择与执行 PoC）仅作为参考证据，不替代 Next 设计或产品验收。
-- 完成依据：三种 Intent 均有可验证的理解与状态关联；网站先计算大小再启动分块上传，上传启动后弹窗通知；接收方接受后网站普通分块传输与加速询问并行；仅明确同意的接收方进入 SR-036 可选加速网络准备；资源生效后网站将后续数据块应用到加速网络。文件数据面与通知由外部系统负责。Plugin 模块 PASS、Intent Skill Model PASS、Skill Delegation PASS、业务 Skill PASS 与系统 E2E PASS 分开记录。
+- 完成依据：唯一 file_transfer Intent 下五种 Operation 均有可验证的理解与处理结果；网站先计算大小再启动分块上传，上传启动后弹窗通知；接收方接受后网站普通分块传输与加速询问并行；仅明确同意且业务 Tool 验证通过的接收方进入 SR-036 可选加速网络准备；资源生效后网站将后续数据块应用到加速网络。文件数据面与通知由外部系统负责。Plugin 模块 PASS、Intent Skill Model PASS、Skill Delegation PASS、业务 Skill PASS 与系统 E2E PASS 分开记录。
 - 当前状态：SR-033～SR-037 均 DRAFT；本轮只完成中央 SR 拆分，不创建目标仓实施 Issue，不授权产品代码实施；产品验收 NOT_RUN。
 ## 修订记录
 
@@ -210,7 +210,7 @@ UE 将 UTF-8 自然语言意图经修改版 Open5GS AMF 转交给 CA Agent。首
 | 2026-11-30 | 0.1.45 | GPT-6.2（ChatGPT） | IR-010 | 冻结首期 UTF-8 自然语言 Payload Profile，明确 F04 Host / Agent Model Loop 使用 LLM 形成结构化 Intent / Goal，AMF 与 Plugin 继续 opaque-byte 透传 | 将用户确认的文本输入和 LLM 意图理解要求纳入正式 IR 基线 | Issue #168；PR #170；F10.02；SR-033 |
 | 2026-11-30 | 0.1.46 | GPT-6.2（ChatGPT） | IR-010 | 将 F10 拆分为 SR-033～SR-037；冻结首期为 5GC 大文件传输最小网络资源准备，排除 UE Registration、QoS 加速和文件下载；明确各 SR 目标仓与设计 / 实施边界 | 用户确认先拆分方案、逐项开展设计；避免将早期 Tool 参考和旧 Skill 流程误作首期契约 | Issue #168；PR #170；SR-033～SR-037 |
 | 2026-11-30 | 0.1.47 | GPT-6.2（ChatGPT） | IR-010 | 将 Intent LLM 统一为普通 Intent Skill，并将子 Skill 委派统一交由 Host / F02 Resolver 管理；初版 Goal handoff 后由 0.1.50 进一步明确 IntentDraft → Host 校验 → canonical ProducedGoal | 用户明确 Intent LLM 本身是 Skill，Skill 可以引入另一个 Skill；后续进一步分清模型草稿与 Host 可信 Goal | Issue #168/#174；F10；SR-034/035；PR #170 |
-| 2026-11-30 | 0.1.48 | GPT-6.2（ChatGPT） | IR-010 | 明确 F02 先依据 Event metadata 与 Skill Header / Routing Metadata 选择 Intent Skill，选中后再加载完整 SKILL.md / preload 并理解自然语言 | 恢复分层 Skill 加载约定，避免路由前加载全部 Skill 内容或让 Plugin 解析 opaque payload | Issue #174；F10；SR-034/035；PR #170 |
+| 2026-11-30 | 0.1.48 | GPT-6.2（ChatGPT） | IR-010 | 明确 F02 先依据可信入口 Event type 确定性选择 Intent Skill，选中后再加载完整 SKILL.md 并理解自然语言 | 固定根 Skill 入口选择与按需加载顺序，避免路由前加载全部 Skill 内容或让 Plugin 解析 opaque payload | Issue #174；F10；SR-034/035；PR #170 |
 | 2026-11-30 | 0.1.49 | GPT-6.2（ChatGPT） | IR-010 | 将 sender SUPI 与 ProducedGoal 分离：Goal 只保留 current_requesting_ue 逻辑引用，实际 SUPI 由 Host-owned Context 最小授权传给业务 Skill | 避免敏感身份标识进入模型输入或业务 Goal | Issue #174；SR-034/035；F05；F10；PR #170 |
 | 2026-11-30 | 0.1.50 | GPT-6.2（ChatGPT） | IR-010 | 明确 Intent Skill 模型只返回 IntentDraft，Host 校验后构造 canonical ProducedGoal，再通过唯一 F02 Resolver 委派；登记 F01/F04 Skill Result 返回边界待冻结 | 固定 Goal 发布权与 F02 子 Skill 选择输入，避免模型输出直接驱动执行 | Issue #174；F01/F04；F02；F10；SR-034/035；PR #170 |
 | 2026-11-30 | 0.1.51 | 补充历史决策说明：Intent Skill 统一抽象后，Goal 发布权进一步明确归 Host；模型只返回 IntentDraft，Host 校验后生成 canonical ProducedGoal | 保持 IR 历史记录与当前 SR-034 / F10 责任边界一致 | Issue #174；F10；SR-034/035；PR #170 |
@@ -218,3 +218,5 @@ UE 将 UTF-8 自然语言意图经修改版 Open5GS AMF 转交给 CA Agent。首
 | 2026-11-30 | 0.1.53 | GPT-6.2（ChatGPT） | IR-010 | 将网站确定为文件业务流程 Owner；撤回 Agent transfer.start；SR-036 收缩为接收方明确同意后的可选加速网络资源准备 | 对齐网站先算大小再上传、上传后弹窗、接受后普通分块传输并同步询问加速的实际时序 | Issue #174；F10 v0.4.0；SR-034～SR-037；PR #170 |
 | 2026-11-30 | 0.1.54 | GPT-6.2（ChatGPT） | IR-010 | 明确 SR-036 只在已接受且明确同意加速后执行；普通基础网络不进入 SR-036；Registration 只在加速 Callable 契约要求时只读核验 | 避免把旧 Skill 的 UE Registration 前置流程和普通网络准备照搬进首期 | Issue #174；F10 v0.4.1；SR-034～SR-037；PR #170 |
 | 2026-11-30 | 0.1.55 | GPT-6.2（ChatGPT） | IR-010 | 明确加速 Intent 由接收者经现有 Intent ingress 提交，网站只负责弹窗询问；Agent 结果走既有 UE 响应路径，不假设网站直接回调 Host | 避免在网站与 Agent 之间凭空新增直接 API / 回调 | Issue #174；F10 v0.4.2；SR-034～SR-037；PR #170 |
+
+| 2026-11-30 | 0.1.56 | GPT-6.2（ChatGPT） | IR-010、修订记录 | 将三种 Intent 家族收敛为唯一 file_transfer + 五种 Operation；根 Skill 使用可信 Event type 的 when；Host 不解析外部实体，业务 Skill 通过 READ Tool 解析“小王”并查询业务状态 | 修正 Host 业务信息不可见却被要求校验 / 查询的架构错误；明确 LLM 未理解时不注入 Intent、不产生 Goal | Issue #168/#174；F02；F10；SR-033～SR-037；PR #170 |
