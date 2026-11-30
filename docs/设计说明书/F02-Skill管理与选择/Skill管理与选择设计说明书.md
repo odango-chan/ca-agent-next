@@ -2,7 +2,7 @@
 
 > 文档类型：机制设计说明书  
 > 状态：**设计待评审**（唯一新目标 CA-SL 1.6.0；全链路不兼容任何旧作者语法、Build DTO、Artifact、Bundle；1.6.0 产品未发布）
-> 文档版本：0.4.7
+> 文档版本：0.4.8
 > 功能归属：F02 — Skill 管理与选择  
 > 关联 SR：SR-004、SR-005、SR-006、SR-032    
 > 全局评审范围：继承根目录 Agent.md 的 review_scope    
@@ -161,8 +161,8 @@ Continuation 仅用协议身份和 correlation 查原 Run。Skill、Artifact、g
 IR-010 使用 F02 唯一 Resolver 的两次确定性选择，不创建 Intent Router、第二套 Catalog 或额外模型路由：
 
 1. 根 Intent Understanding Skill 选择（理解前）：普通 Assurance Skill 在 assurance/contract.yaml 声明 when，只匹配可信入口 Event type。首期条件为 event.type == "amf.intent-handler.request"。此时自然语言尚未被 LLM 理解，input.intent 不存在；禁止以 input.intent == "file_transfer" 选择根 Skill。该入口必须唯一 true；无 true 或多 true 均 fail closed，不调用 Routing LLM。
-2. 业务 Skill 选择（理解后）：根 Intent Skill 的 F04 Model Loop 返回 IntentDraft；Host 只校验 Schema、原文证据、允许的 Intent / Operation 和可信 actor 来源。只有理解成功且 Host 生成 canonical ProducedGoal 后，才以 typed internal selection input 调用同一个 F02 Resolver。该输入不是外部 Event，不创建新的外部 Run / response obligation。业务 Skill 的 when 可读取其 assurance/contract.yaml 所声明 requestSchema 中的字段，例如 input.intent == "file_transfer"；需要按 Operation 区分目标时可使用 input.intent == "file_transfer" && input.operation == "send"。
-3. SR-036 的业务资格示例为 input.intent == "file_transfer" && input.operation == "acceleration_accept"；父业务 Skill 先通过 READ Tool 验证业务前置条件，再在精确委派候选范围内请求同一 Resolver 选择。when 本身不代表业务授权。
+2. 业务 Skill 选择（理解后）：根 Intent Skill 的 F04 Model Loop 返回 IntentDraft；Host 只校验 Schema、原文证据、允许的 Intent / Operation 和可信 actor 来源。只有理解成功且 Host 生成 canonical ProducedGoal 后，才以 typed internal selection input 调用同一个 F02 Resolver。该输入不是外部 Event，不创建新的外部 Run / response obligation。此阶段的候选范围限定为根级业务 Skill；SR-036 等委派子 Skill 不属于根级候选，即使其 when 对当前 operation 也为 true。根级 File Transfer Business Skill 的 when 可读取其 assurance/contract.yaml 所声明 requestSchema 中的字段，例如 input.intent == "file_transfer"；需要按 Operation 区分根级目标时可使用 input.intent == "file_transfer" && input.operation == "send"。
+3. SR-036 的业务资格示例为 input.intent == "file_transfer" && input.operation == "acceleration_accept"；只有 File Transfer Business Skill 通过 READ Tool 验证业务前置条件并显式请求委派后，才在该父 Skill 声明的精确 child candidate scope 内请求同一 Resolver 选择 SR-036。SR-036 不得作为根级业务 Skill 候选。when 本身不代表业务授权。
 4. 业务实体解析不属于 when：when 只做确定性候选资格判断，不调用 Tool，不解析“小王”，不读取用户目录、网站传输状态或动态网络事实。被选业务 Skill 的 Procedure 通过已准入 READ Tool 获取这些事实；Tool 结果不回写 ProducedGoal。
 5. 若 Intent Skill 未产生有效 file_transfer + Operation，Host 不生成 ProducedGoal，不调用第二阶段 Resolver。不得创建 unknown Intent 或默认路由到业务 Skill。
 6. when 作者源唯一位于 assurance/contract.yaml；SKILL.md Front Matter 不声明 when。根 Skill 和业务 Skill 都是普通 Skill，遵守相同的导入、Catalog generation、精确身份和 Artifact 加载规则。
@@ -320,3 +320,5 @@ T2 的 Provider Codec Result 只在选定 Skill Procedure 的 READ 后可用，�
 | 2026-11-30 | 0.4.6 | GPT-6.2（ChatGPT） | §5～§6.2、修订记录 | 将 F02 Resolver 的路由输入限制为 Event metadata + Skill Front Matter Header Projection；选中后才加载完整 SKILL.md；为 SR-035 子 Skill Delegation 预留同一 Resolver 的 typed selection input | 对齐 Header-first Skill routing，避免 opaque Artifact 在路由阶段被读取或让 Routing LLM 获得完整 Skill 上下文 | Issue #174；SR-034/035；F10；PR #170 |
 
 | 2026-11-30 | 0.4.7 | GPT-6.2（ChatGPT） | §5～§6.3、修订记录 | 为 IR-010 固定根 Intent Skill 的 Event-type when 与 ProducedGoal 后业务 Skill 的 typed-input when 两阶段确定性选择；移除 额外预加载阶段 设计，完整 SKILL.md 仅在选中后加载 | 保证 LLM 理解前不使用尚不存在的 intent，理解后复用同一 F02 Resolver；业务实体查询留给 Skill Procedure 的 READ Tool | IR-010；F10；SR-033～SR-037；Issue #168/#174；PR #170 |
+
+| 2026-11-30 | 0.4.8 | GPT-6.2（ChatGPT） | §6.3、修订记录 | 明确 ProducedGoal 后的根级业务 Skill 选择候选范围排除 SR-036 等委派子 Skill；只有父 Skill 显式委派后，才在其 child candidate scope 中调用同一个 Resolver 选择 SR-036 | 避免 SR-036 的 when 与 File Transfer Business Skill 的 when 在根级选择时同时匹配造成歧义 | IR-010；F02；F10；SR-035/036；PR #170 |
