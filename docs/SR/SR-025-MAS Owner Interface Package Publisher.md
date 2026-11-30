@@ -1,9 +1,9 @@
 # SR-025：MAS Owner 1.6.0 Capability-first Interface Package Publisher
 
 > 文档类型：软件需求（SR）
-> SR 版本：0.1.21
+> SR 版本：0.1.22
 > 状态：整项 DRAFT；限定设计已认可，等待直接依赖。中央 Owner Publisher 设计已认可。  
-> 下一步：Owner 已在 env-openamsm #30 将两个旧 N1 Parser 从**新 1.6.0 公开导出**分别决定移除；继续基于 22/22 目标制作和验证真实 Package Schema/CLI/Golden、冻结完整成员清单，并通过独立评审与本地验证后另行发布。AC-025-01～08 产品仍 NOT_RUN，Compiler #62 G0-05 仍 MISSING。  
+> 下一步：Owner 已在 env-openamsm #30 将两个旧 N1 Parser 从**新 1.6.0 公开导出**分别决定移除；真实 22/22 Package 实施追踪已创建 [ca-client-tools #45](https://github.com/odango-chan/ca-client-tools/issues/45)，**仅 TRACK/BLOCKED，须待 Owner PR #31 本地测试、正式机器契约和 Compiler `/2` 依赖满足后实施、独立复核、发布**。AC-025-01～08 产品仍 NOT_RUN，Compiler G0-05 仍 MISSING。  
 > 阶段依据：[独立评审 #86](https://github.com/odango-chan/ca-agent-next/issues/86#issuecomment-7209318291)，评审 Head `42a7fe2ce7826b7cda74110e843f39401571299c`；本轮登记与实施入口见 [SR 总索引 §2.4](../治理/SR%20总索引.md)。
 > 创建日期：2026-11-25
 > 修订日期：2026-11-30\
@@ -102,8 +102,8 @@ Owner `v1alpha4` source 的 `tool-catalog.yaml` 含 25 published contracts、旧
 |---|---|
 | 目标仓 | `odango-chan/ca-client-tools` |
 | 设计 Issue | [Next #12](https://github.com/odango-chan/ca-agent-next/issues/12)、[Next #40](https://github.com/odango-chan/ca-agent-next/issues/40) |
-| 新 Owner 1.6.0 发布与 Package 机器 Schema | NOT_RELEASED；实施入口需在本 SR 独立批准后创建 |
-| 实施 Issue / PR / Commit | NOT_CREATED / NOT_RUN |
+| 新 Owner 1.6.0 发布与 Package 机器 Schema | Owner #30 已登记公开 22/22 设计成员选择；正式 Schema/Evidence/Golden/CLI/Release 仍 NOT_RELEASED / BLOCKED |
+| 实施 Issue / PR / Commit | 新版唯一实施追踪：[ca-client-tools #45](https://github.com/odango-chan/ca-client-tools/issues/45) OPEN / TRACK / BLOCKED；实施 PR/Commit NOT_CREATED / NOT_RUN。历史 v1alpha5 Development [#43](https://github.com/odango-chan/ca-client-tools/issues/43) 已归档关闭，不构成 1.6.0 产品实施 |
 | 验收 | AC-025-01～08 全部 NOT_RUN / 依赖正式发布部分 BLOCKED |
 
 本 SR 的新规范性 §2～§6 已替换历史 v1alpha5 Development Publisher 方案。历史源输入可作为审计证据，不再构成新版本合法构建/消费路径；待正式设计评审通过、分类型依赖和对应 Publisher/Compiler 发布获得授权后，才提供针对可执行阶段的 Harness Goal。
@@ -151,6 +151,7 @@ Owner `v1alpha4` source 的 `tool-catalog.yaml` 含 25 published contracts、旧
 | 2026-11-28 | 0.1.17 | GPT-6（ChatGPT） | §2.1、AC-025-01/04、修订记录 | 补齐 Owner 两项 Parser 分别签认的双移除、混合、双保留和未签认矩阵 | 让 Publisher 依据 Owner 实际冻结成员数验收，不强制不存在的固定 24/24 契约 | Issue #12；PR #46；Review #6095143611 |
 | 2026-11-28 | 0.1.17 | GLM-5.3（DeepSeek Harness） | 修订记录 | 将 6 列历史修订表统一为 7 列标准结构 | 关闭 R3-LEDGER-01 残留 | Issue #12；PR #46；Review #6082541121 |
 | 2026-11-28 | 0.1.18 | GPT-6（ChatGPT） | §1 设计引用、§3 languageTarget、修订记录 | 与 Next 已定 CA-SL v0.2.10 / Compiler v0.2.22 对齐 languageTarget=connectionagent.io/v1.6.0；更新 F03.05/F09/EC02 正式设计引用，不影响 MAS 两项 Parser 独立签认与 Publisher 正式 Schema/CLI/Release 阻塞 | 不让 Owner 实施环节重选已冻结版本，也不把语言值冻结虚报为新的 Interface Package 已发布 | Issue #40/#50/#86/#113；SR-025/029；PR #115 |
+| 2026-11-30 | 0.1.22 | GPT-6（ChatGPT） | 文档头、§6 | 将新版 1.6.0 Owner Publisher 唯一目标仓实施 Issue #45 绑定到中央 SR-025，旧 v1alpha5 Development #43 归档，保留产品 BLOCKED | 防止新版 Owner 22/22 实施误走 Compiler v2.1.0 / v1alpha5 历史入口，不把追踪 Issue 当完成证据 | Next #153；ca-client-tools #43/#45；Owner #30/#31 |
 | 2026-11-30 | 0.1.21 | GPT-6（ChatGPT） | 文档头、§0.1、§2.1 | 按 Owner #30 有来源的双 Parser 独立去留决策，固定 22/22 为**公开接口设计目标**；仍需源仓 Publisher 实施、真正本地测试和正式 Release | 解锁成员设计选择但不冒充 G0-05 Package PRESENT 或产品 AC PASS | Owner #30/#31；Next #153/#159 |
 | 2026-11-30 | 0.1.20 | GPT-6（ChatGPT） | §2.1、文档头 | 明确语言唯一标识已由 ca-skills 正式发布，Owner Interface Package 的版本、Schema、CLI、Release 仍另行冻结 | 避免“语言已发布”与 §2.1 旧设计候选时点混同，保留 Owner G0-05 阻塞 | Next #153/#159；Owner #30/#31 |
 | 2026-11-30 | 0.1.19 | GPT-6（ChatGPT） | 文档头、§0.1 | 回填 ca-skills 正式 1.6.0 Release 身份，基于 Owner 当前 operations.yaml 逐 Parser 建立双移除 22/22 候选与签认门禁 | 将已解除的语言发布阻塞与仍缺的 Owner 正式裁决/1:1 Package 严格分离 | Next #153/#113；ca-skills #90；SR-025/029 |
