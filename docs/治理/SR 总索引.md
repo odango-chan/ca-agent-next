@@ -1,7 +1,7 @@
 # SR 总索引
 
 > 文档类型：软件需求索引  
-> 文档版本：0.3.131
+> 文档版本：0.3.132
 > 状态：36 项 SR：4 VERIFIED（SR-001/002/003/024 限定模块）、2 IMPLEMENTED（SR-015 设计移交 / SR-028 uv 主干实现）、30 DRAFT、0 IN_PROGRESS。PR #115 已合入受保护 main（最终受审 Head `041e21ac8a4c99b509b09c809c156ed528455899`，merge `574ca51122b49e48be20fadedca225b5fad3137c`）；原作者/源 PR 的 CLOSED/superseded 不等于独立 MERGED。AC-028-01～10 原始证据见 Issue #96，合并后的 main SHA 产品独立复验仍待执行，不能升级 VERIFIED/RELEASED。 CI 和后续 PR 的最新状态必须按 GitHub 实时查询。
 > 修订日期：2026-11-30\
 > 权威规则：[SR 管理规范](../规范/SR%20管理规范.md)  
@@ -54,11 +54,11 @@
 | [SR-030](../SR/SR-030-Host%20Context%201.6.0%20Schema-only%20Interface%20Package%20Publisher.md) | [IR-006](../IR/IR%20总登记册.md#ir-006) | Host Context 1.6.0 Schema-only Interface Package Publisher | DRAFT |
 | [SR-031](../SR/SR-031-3GPP公共Schema-only-Publisher.md) | [IR-009](../IR/IR%20总登记册.md#ir-009) | OpenAMSM 3GPP OpenAPI 原版 Source Bundle 原样代发布（当前 PostSmContexts requestBody 选定闭包 4 文件 / 102 Schema Component） | **DRAFT（增量设计待评审、Publisher / Consumer 产品 NOT_RUN）** |
 | [SR-032](../SR/SR-032-SKILL作者规范与Node设计原则.md) | [IR-008](../IR/IR%20总登记册.md#ir-008) | CA-SL 1.6.0 SKILL 作者规范、Node 拆分与注释原则；共享 Package 资源、Script Registry 与 Host system Capability | **DRAFT（PR #115 集成独立终审已完成并合入 main；产品/发布验收仍 NOT_RUN）** |
-| [SR-033](../SR/SR-033-AMF自定义IntentHandlerIngressPlugin.md) | [IR-010](../IR/IR%20总登记册.md#ir-010) | AMF 自定义 IntentHandler Ingress Plugin（唯一 /intent/supi/{supi}；opaque-byte ingress / response transport） | DRAFT（中央设计待独立评审；ca-ngc-plugin 已创建但为空） |
-| [SR-034](../SR/SR-034-UE自然语言意图理解与ProducedGoal契约.md) | [IR-010](../IR/IR%20总登记册.md#ir-010) | 三种 Intent 家族；网站负责文件选择 / 大小计算 / 上传 / 弹窗 / 普通分块传输；撤回 Agent transfer.start；机器 Schema 待按网站请求关联和三种 Intent 修订 | DRAFT（v0.8.1；F01/F04 Skill Result 通道仍为 P1；ca-agent-next Host + ca-skills Intent Skill） |
-| [SR-035](../SR/SR-035-5GCIntent路由与Skill选择.md) | [IR-010](../IR/IR%20总登记册.md#ir-010) | 按三种 Intent 路由；只有接收方明确同意加速才通过 F02 委派 SR-036；网站控制普通传输 | DRAFT（v0.5.2；委派载体 / 父子 Invocation 仍待专项设计；目标 ca-agent-next） |
-| [SR-036](../SR/SR-036-5GC文件传输网络资源准备Skill.md) | [IR-010](../IR/IR%20总登记册.md#ir-010) | 仅为已接受且明确同意加速的接收方准备最小额外 5GC 加速网络资源；普通基础网络 / 文件传输由网站负责 | DRAFT（v0.3.2；Registration 仅在加速 Callable 契约要求时读取；最小加速 Capability / Owner / Callable / Observation 待设计；目标 ca-skills） |
-| [SR-037](../SR/SR-037-UE响应语义与Payload契约.md) | [IR-010](../IR/IR%20总登记册.md#ir-010) | 三种 Intent 的 Agent 处理结果、逐接收方加速决定和可选加速网络状态；不包含网站文件 / 普通传输状态 | DRAFT（v0.3.1；响应 Schema 待专项评审；目标 ca-agent-next） |
+| [SR-033](../SR/SR-033-AMF自定义IntentHandlerIngressPlugin.md) | [IR-010](../IR/IR%20总登记册.md#ir-010) | AMF 自定义 IntentHandler Ingress Plugin（唯一 /intent/supi/{supi}；opaque-byte ingress / response transport；固定可信 Event type amf.intent-handler.request） | DRAFT（v0.2.1；中央设计待独立评审；ca-ngc-plugin 已创建但为空） |
+| [SR-034](../SR/SR-034-UE自然语言意图理解与ProducedGoal契约.md) | [IR-010](../IR/IR%20总登记册.md#ir-010) | 唯一 file_transfer Intent + 五种 Operation；IntentDraft 由 LLM 理解后产生，Host 仅校验结构 / 证据 / 来源；未解析实体 mention 交给业务 Skill 通过 READ Tool 解析 | DRAFT（v0.8.2；F01/F04 Skill Result 通道仍为 P1；ca-agent-next Host + ca-skills Intent Skill） |
+| [SR-035](../SR/SR-035-5GCIntent路由与Skill选择.md) | [IR-010](../IR/IR%20总登记册.md#ir-010) | 根 Intent Skill 与 ProducedGoal 后业务 Skill 均由同一个 F02 Resolver 的 when 确定性选择；业务 Skill 通过 READ Tool 解析实体 / 状态，满足加速条件后委派 SR-036 | DRAFT（v0.5.3；委派载体 / 父子 Invocation 仍待专项设计；Next Resolver + ca-skills Business Skill） |
+| [SR-036](../SR/SR-036-5GC文件传输网络资源准备Skill.md) | [IR-010](../IR/IR%20总登记册.md#ir-010) | 仅为已接受且明确同意加速的接收方准备最小额外 5GC 加速网络资源；接收方 / 请求 / 已接受状态由 Skill 通过权威 READ Tool 验证，Host 不查询 | DRAFT（v0.3.3；Registration 仅在加速 Callable 契约要求时读取；最小加速 Capability / Owner / Callable / Observation 待设计；目标 ca-skills） |
+| [SR-037](../SR/SR-037-UE响应语义与Payload契约.md) | [IR-010](../IR/IR%20总登记册.md#ir-010) | 唯一 file_transfer Intent 下五种 Operation 的 Agent 处理结果、逐接收方加速决定和可选加速网络状态；不包含网站文件 / 普通传输状态 | DRAFT（v0.3.2；响应 Schema 待专项评审；目标 ca-agent-next） |
 
 
 **五项 SR 的阶段专项记录（以下为阶段 READY/REVIEW_REQUESTED，不提升整项主状态）：**
@@ -75,7 +75,7 @@
 
 **IR-008 / SR-032 增量设计（独立于 PR #46 原 24 项评议）：**新增 [SR-032](../SR/SR-032-SKILL作者规范与Node设计原则.md)、[SKILL 作者规范](../规范/SKILL作者规范.md) 和 EC01 历史作者源归档。Skill Package 根目录共享 `schemas/`、`scripts/`、`references/`、`assets/` 与可选 `assurance/` 分离；Host Resource Read / Script Runner 复用唯一 Host / Plugin Manager 边界。PR #52 固定 Head `2dada9b` 第四轮复评 0 P0 / 0 P1 / 2 非阻断 P2；P2-03 活动引用和 P2-04 SchemaReference LSP 已由 PR #115 Head `84c66b7` 收编，PR #115 独立复评待完成；外部产品实施和 CA-SL 1.6.0 Release 仍 NOT_RUN。
 
-**IR-010 / F10 UE Intent E2E 增量设计：**按独立责任拆分为 [SR-033](../SR/SR-033-AMF自定义IntentHandlerIngressPlugin.md)（AMF ingress / opaque-byte transport）、[SR-034](../SR/SR-034-UE自然语言意图理解与ProducedGoal契约.md)（同一 Intent Skill 理解三种 Intent，Host 校验并构造 canonical ProducedGoal；网站文件动作不进入 Agent 操作）、[SR-035](../SR/SR-035-5GCIntent路由与Skill选择.md)（按 Intent 家族 / 操作 / 状态复用 F02 委派子 Skill）、[SR-036](../SR/SR-036-5GC文件传输网络资源准备Skill.md)（仅为接收方明确同意加速准备最小额外 5GC 网络资源）和 [SR-037](../SR/SR-037-UE响应语义与Payload契约.md)（三种 Intent 的 Agent 处理结果及加速网络响应）。网站先计算文件大小再启动分块上传，上传启动后弹窗通知；接收方接受后网站普通分块传输与加速询问并行；仅明确同意才调用 SR-036。网站负责通知、文件数据面和普通网络，Agent 不提供 transfer.start、不计算耗时、不发送通知、不准备普通基础网络。五项 SR 均 DRAFT；机器 Schema 待修订，不创建目标仓实施 Issue，不授权代码实施。
+**IR-010 / F10 UE Intent E2E 增量设计：**按独立责任拆分为 [SR-033](../SR/SR-033-AMF自定义IntentHandlerIngressPlugin.md)（AMF ingress / opaque-byte transport）、[SR-034](../SR/SR-034-UE自然语言意图理解与ProducedGoal契约.md)（唯一 file_transfer Intent + 五种 Operation；LLM 理解后才注入；Host 只校验结构 / 证据 / 来源，保留未解析实体 mention）、[SR-035](../SR/SR-035-5GCIntent路由与Skill选择.md)（根 Intent Skill 与业务 Skill 复用同一个 F02 Resolver，通过 when 确定性选择；业务 Skill 通过 READ Tool 解析外部实体 / 状态）、[SR-036](../SR/SR-036-5GC文件传输网络资源准备Skill.md)（仅为已接受且明确同意加速的接收方准备最小额外 5GC 网络资源；业务状态由 Skill 查询）和 [SR-037](../SR/SR-037-UE响应语义与Payload契约.md)（唯一 Intent 下五种 Operation 的 Agent 处理结果及加速网络响应）。网站先计算文件大小再启动分块上传，上传启动后弹窗通知；接收方接受后网站普通分块传输与加速询问并行；仅明确同意且业务 Tool 验证通过才调用 SR-036。网站负责通知、文件数据面和普通网络，Agent 不提供 transfer.start、不计算耗时、不发送通知、不准备普通基础网络。五项 SR 均 DRAFT；业务 Skill / READ Tool 的精确发布身份仍待设计，不创建目标仓实施 Issue，不授权代码实施。
 
 设计版本与章节、依赖、验收 ID、实施证据以各 SR 为准。逐项阻塞见[就绪审计](../参考与审计/跨仓设计资产迁移与一致性审计.md#8-设计就绪审计)。
 
@@ -390,7 +390,7 @@
 | 2026-11-30 | 0.3.120 | GPT-6.2（ChatGPT） | §2 SR 清单、修订记录 | 同步 SR-033 的 UTF-8 自然语言 Payload Profile 与 F04 LLM 意图理解边界；Plugin 继续只做 opaque-byte ingress | 将首期文本与 LLM 决策纳入需求追踪，同时保持 Plugin / Host / Skill 职责分离 | IR-010；F10.02；SR-033；Issue #168；PR #170 |
 | 2026-11-30 | 0.3.121 | GPT-6.2（ChatGPT） | §2 SR 清单、统计、IR-010 专项、修订记录 | 将 IR-010 / F10 拆分为 SR-033～SR-037，明确各自目标仓、首期最小网络资源准备边界和所有 SR 均 DRAFT；更新 36 项 SR 统计 | 用户确认先拆分方案、逐项设计；防止将 Tool 参考、旧 Skill 或非本次生产能力混入范围 | IR-010；F10；Issue #168；PR #170 |
 | 2026-11-30 | 0.3.122 | GPT-6.2（ChatGPT） | SR-034 / SR-035 / IR-010 专项、修订记录 | 将 Intent LLM 改为普通 Intent Skill，并把 SR-035 调整为 Host-governed Skill Delegation；同步 SR 索引与责任边界 | 统一 Skill 抽象，保留 F02 唯一选择权威 | Issue #168/#174；F10；SR-034/035；PR #170 |
-| 2026-11-30 | 0.3.123 | GPT-6.2（ChatGPT） | SR-034 / SR-035 / IR-010 专项、修订记录 | 补充 F02 Header / Routing Metadata 先选 Skill、选中后再加载完整 Skill 内容的分层规则 | 对齐用户已确认的 Header-first Skill routing 与 preload 顺序 | Issue #174；F02；F10；SR-034/035；PR #170 |
+| 2026-11-30 | 0.3.123 | GPT-6.2（ChatGPT） | SR-034 / SR-035 / IR-010 专项、修订记录 | 补充 F02 Header / Routing Metadata 先选 Skill、选中后再加载完整 Skill 内容的分层规则 | 对齐用户已确认的 Header-first Skill routing 与选中后加载顺序 | Issue #174；F02；F10；SR-034/035；PR #170 |
 | 2026-11-30 | 0.3.124 | 同步 SR-034 v0.6.0 / SR-035 v0.3.2：IntentDraft 由 Host 校验并构造 canonical ProducedGoal，F02 不接受 IntentDraft；记录 F01/F04 Skill Result 返回通道仍待冻结 | 使 SR 索引反映本轮 ProducedGoal 契约和真实 P1 依赖 | Issue #174；F01/F04；F02；F10；SR-034/035；PR #170 |
 | 2026-11-30 | 0.3.125 | 同步 SR-034 v0.6.1 / F10 v0.2.9 的责任边界：Intent Skill 返回 IntentDraft，Host 构造 canonical ProducedGoal 并发起 Delegation | 保证治理索引与 SR / F10 的 Host-owned Goal 发布权一致 | Issue #174；F01/F04；F10；SR-034/035；PR #170 |
 | 2026-11-30 | 0.3.126 | 同步 SR-034 v0.6.2：IntentDraft / ProducedGoal 统一 subject locator，补充必需参数缺失与不支持参数的结果映射 | 让 SR 索引反映最新机器契约和状态处理规则 | Issue #174；SR-034/035/036/037；PR #170 |
@@ -399,3 +399,5 @@
 | 2026-11-30 | 0.3.129 | 同步 SR-035 v0.5.1、SR-036 v0.3.1、SR-037 v0.3.1；明确加速 Skill 的 Registration 检查为条件性只读前置 | 保持 SR 索引与 F10 v0.4.1 当前边界一致 | Issue #174；F10 v0.4.1；SR-034～SR-037；PR #170 |
 | 2026-11-30 | 0.3.130 | 同步 SR-034 v0.8.1、SR-036 v0.3.2、F10 v0.4.2；明确接收者经现有 Intent ingress 提交加速意图，响应走既有 UE 路径 | 保持索引摘要与当前业务流程和接口边界一致 | Issue #174；F10 v0.4.2；SR-034～SR-037；PR #170 |
 | 2026-11-30 | 0.3.131 | 同步 SR-035 v0.5.2，统一子 Skill 名称为可选加速网络资源准备 Skill | 避免 SR-035 路由和 SR-036 业务 Skill 身份仍使用普通网络准备旧名称 | Issue #174；SR-035/036；F10；PR #170 |
+
+| 2026-11-30 | 0.3.132 | GPT-6.2（ChatGPT） | §2 SR 清单、IR-010 专项、修订记录 | 同步 SR-033 v0.2.1、SR-034 v0.8.2、SR-035 v0.5.3、SR-036 v0.3.3、SR-037 v0.3.2；统一单一 Intent + 五种 Operation、when 两阶段选择和 Skill 内 READ Tool 查询 | 使 SR 索引与最新 Host / Resolver / Skill 责任边界一致 | IR-010；F02；F10；SR-033～SR-037；PR #170 |
