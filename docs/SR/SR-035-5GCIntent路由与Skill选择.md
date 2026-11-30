@@ -1,7 +1,7 @@
 # SR-035：Intent Skill 委派与 5GC 业务 Skill 精确选择
 
 > 文档类型：软件需求（SR）  
-> SR 版本：0.5.8  
+> SR 版本：0.5.9  
 > 状态：DRAFT（待专项设计与独立评审；未授权实施）  
 > 上游需求：[IR-010](../IR/IR%20总登记册.md#ir-010)  
 > 功能归属：F10.03 Intent Skill 委派与 5GC Skill 精确选择  
@@ -45,46 +45,76 @@
 3. 根 Intent Skill 使用 F04 Model Loop 返回未经信任的 IntentDraft。模型未理解时不产生 intent；Host 只做 Schema、原文 byte-span、Operation allowlist、actor 来源和字段边界校验，不查询用户目录、网站传输请求或参与者状态。只有 Host 生成的 canonical ProducedGoal 才能进入第二阶段选择。
 4. Host 将 ProducedGoal 作为 typed internal selection input 交给同一个 F02 Resolver；该输入不是外部 Event，不创建新 Run / response obligation。此阶段只在根级业务 Skill 候选范围内选择 File Transfer Business Skill；SR-036 等委派子 Skill 不进入根级候选。目标 File Transfer Business Skill 的 when 在其 assurance/contract.yaml 中读取 input.intent（以及需要区分目标时的 input.operation），例如 input.intent == "file_transfer"。Resolver 不要求 entities 中的 mention 已解析。
 5. File Transfer Business Skill 的 Procedure 负责通过已准入 READ Tool 查询用户目录 / 网站传输请求和权威业务状态。唯一匹配继续；无匹配、多匹配、请求过期或参与者关系不成立时，由 Skill 返回澄清 / 拒绝，不得让 Host 猜测，也不得执行 Mutation。
-6. 只有 File Transfer Business Skill 已通过权威 Tool 结果确认当前操作人是目标接收方、传输已接受且 acceleration_accept 有效时，才由 Host 发起 SR-036 子 Skill Delegation。SR-036 的候选资格仍由同一个 F02 Resolver 和其自身 when 决定；其 Procedure 仍须验证执行所需的权威前置条件，when 本身不代表业务授权。
-7. SR-036 的业务选择条件为 input.intent == "file_transfer" && input.operation == "acceleration_accept"；只有 File Transfer Business Skill 已通过权威 READ Tool 验证业务前置条件并显式请求委派后，Resolver 才在该父 Skill 声明的精确 child candidate scope 内求值；SR-036 不属于根级候选，也不把 File Transfer Business Skill 再次作为自身子候选。acceleration_reject、send、accept、reject 不触发 SR-036。
+6. File Transfer Business Skill 通过授权 READ Tool 验证网站传输请求和当前 actor 后，**正常完成并将带 Runtime 可信来源引用的业务结果返回 Host**。只有 operation=acceleration_accept、业务 Result 证明当前 actor 为已接受的目标接收方且授权有效时，Host 才在同一 root Run 中按顺序发起 SR-036 的下一次普通 Skill Request；不要求业务 Skill 自己调用另一个 Skill。SR-036 仍独立复核其 Mutation 前置条件。
+7. SR-036 的选择条件仍为 input.intent == "file_transfer" && input.operation == "acceleration_accept"；但 Host 必须先取得业务 Skill 的成功终结 Result / 验证通过的资格投影，才在当前 root Run 的精确后继候选范围内通过同一 F02 Resolver 求值。该候选范围来自预先登记的 Host 业务编排契约（不是模型动态指定或 CA-SL Node 字段）；不把 SR-036 放入根级业务候选。其他 Operation 不触发 SR-036。
 8. 当前 ca-skills skills/5gc-intent 仅是历史路由策略参考；其现有 SKILL.md 声明不作为 Runtime 执行跳，不得直接视为符合要求的 Intent Understanding Skill。
 9. Skill Delegation 不授予子 Skill 超出自身已发布 Artifact / Capability Scope 的权限。父 Skill 的 Capability Scope 不传递给子 Skill，子 Skill 也不能读取父 Skill 的私有资源；仅通过显式 ProducedGoal / allowlisted handoff fields 传递数据。实际 sender SUPI 留在 Host-owned Context，不属于 ProducedGoal；Host 只按子 Skill 所需的最小权限投影，不向 Intent Skill / Routing LLM 暴露。
-10. Host 必须记录 parent/child Skill identity、Invocation correlation、Catalog generation、ProducedGoal reference、选择候选集和结果。**每个子 Skill Result 直接返回发起它的同一 Skill Invocation Request**（父 Skill 或 Host），父 Skill 接收后可以继续执行；不得创建独立结果通道、重复外部 Event 或第二个 response obligation。根 Host 最终组装唯一外部 Request 响应。
-11. 必须定义委派深度 / 次数预算、循环调用检测、重复请求幂等、父子取消 / 失败传播、超时与响应义务归属。默认禁止无限递归、隐式 retry 和模型自我扩权。
+10. 首期为**Host 顺序编排**：Intent Skill、业务 Skill、SR-036（条件满足时）依次完成各自 Skill Request，均直接向实际调用方 Host 返回 Result。保留 precedingInvocation（业务 Skill）→ successorInvocation（SR-036）的因果关联，但前一个 Skill 已终结，**不得把 SR-036 Result 交给已结束的父 Skill，也不恢复其 CA-SL Procedure**。root Run 和唯一外部 response obligation 一直归 Host。
+11. Host 顺序编排必须定义最大阶段数、Invocation 次数 / Action Budget、重复后继幂等、取消 / 失败传播、超时与最终 response obligation 归属。首期一次成功业务阶段最多进入一次 SR-036 后继阶段；禁止自动循环、隐式 retry 或模型扩权。嵌套且待恢复的父 Skill 调用不属于当前 CA-SL 1.6.0 的支持范围。
 12. Skill 选择是执行入口选择，不是 Tool / Callable 选择。Callable 的可用性和权限由被选 Skill、Interface Package 与 Runtime 决定。
 
-### 2.2 调用级结果返回
+### 2.2 Skill Result 直接返回原 Request
 
-SR-034 的根 Intent Understanding Skill 返回未经信任的 IntentDraft 作为其原 Skill Request 的正常 Result；调用方 Host 校验后才构造 ProducedGoal。SR-035 的业务 Skill Request 以 Host 为调用方，其结果返回 Host；SR-036 的子 Skill Request 以委派它的父 Invocation / Host 为调用方，其 Result 先返回父调用方，不直接完成 UE 外部 Request。
+根 Intent Skill、File Transfer Business Skill 和按条件执行的 SR-036 都由 Host 发起**独立但同 root Run 的普通 Skill Request**；各自终结时 Result / Error 直接交回调用方 Host。Host 在收到业务 Result 后进行下一步确定性编排；业务 Skill 不在自身 Procedure 内同步调用 SR-036，也不需要等待其返回，更不可能在 SR-036 完成后恢复已结束的业务 Procedure。
 
-普通返回不经过 Runtime Action Boundary，不计 Action Budget；调用期间的真实 READ / MUTATION Action 仍经过 F04。失败、超时和取消按原 Request 与 parent/child Invocation 关联传播。Skill Result、ProducedGoal handoff、外部 Delivery 是不同对象，不为 Result 引入第二条通道。
+普通 Result 不经过 F04 Action Boundary、不消耗 Runtime Action Budget；业务 Skill 中实际的 READ，以及 SR-036 的 READ/MUTATION，仍经过 F04。仅根 Host 根据 SR-037/F05 对原 AMF/UE Request 一次最终响应。
 
-### 2.3 子 Skill 采用普通 Host Invocation，而非额外 Action
+### 2.3 CA-SL 1.6.0 的语法边界与 Host 顺序编排
 
-**决议：**父 Skill 请求执行另一个 Skill 时，调用 Host 管理的内部 Child Skill Request；Host 在创建子 Invocation 前校验权限、父 Invocation 和 Goal，再使用 **F02 既有 Resolver** 在精确 child candidate scope 内执行 when 选择、绑定和加载。子 Skill 的最终 Result / Error 通过同一 Child Skill Request 的返回路径交回调用方。调用方可以继续执行原 Procedure；不创建额外 Event、Run、response obligation 或独立 Result 通道。
+**规范核对：**CA-SL 1.6.0 §6 / §6.1 明确只有 precondition、operation、observation、postcondition 四阶段，operation 只能是公开 Capability 或纯本地 transform Script，且**不支持嵌套 Procedure Call**；§10 不定义 Skill 层 wait / await / polling。Script 禁止调用 Tool、Skill 或网络。因此不能把 `SkillRequest(SR-036)` 写成新的 `operation.skill`、`delegate` Node、虚构 Capability 或可调用 Script。更不能声称已发布语言具备 Skill-to-Skill 调用语法。
 
-- 本 SR **不新增 `host.skill.delegate` system Capability**，不把 Child Skill Request 包装成 `ModelProposal` / `Runtime Action Request`，不让其进入 F04 Action Boundary。父 Skill 发起内部调用仍是受 Host 审批的控制面操作，而非任意模型直接加载 Skill 或扩大 Capability Scope。
-- 业务模型输出对委派的建议永远是不可信输入；模型无法指定任意 Skill ID、Artifact、Resolver、Provider、Callable 或 candidate scope。只有父 Skill 公开契约允许的子候选、Host 校验通过的业务 Goal 和已确认的业务前置事实，才能由 Host 转换为可执行的 Child Skill Request。
-- 对首期 `acceleration_accept`，父业务 Skill 必须通过已准入 READ Tool 获得目标传输请求存在、当前 actor 是接收方、已接受且授权有效的权威事实。Host **只校验这份有来源的执行结果/允许的交接投影的结构与调用权限，不自己查询网站事实**；随后才准入子调用。SR-036 仍在 Mutation 前按自己的 Procedure 复查必要前置条件。
-- `when` 是候选资格而非业务授权；根业务 Skill 候选范围与父 Skill 显式声明的 child candidate scope 必须隔离，子 Skill 不能在根级选择阶段被命中。
+**首期最小合法执行路径：**
 
-**概念性内部调用契约（设计级字段含义，不是已发布 wire DTO）：**
+```text
+外部 AMF/UE Request → Host（一个 root Run / F05 obligation）
+  F02 when(event.type) → Intent Understanding Skill Request
+  Intent Skill Result(IntentDraft) → Host
+  Host 校验 → canonical ProducedGoal
+  F02 when(typed ProducedGoal) → File Transfer Business Skill Request
+  Business Skill：CA-SL Procedure → 授权 READ Tool → 权威事实
+  Business Skill Result(业务资格 / 澄清 / 拒绝) → Host
+  if operation=acceleration_accept AND 业务资格确证:
+    F02 when(typed ProducedGoal, exact successor candidate scope) → SR-036 Request
+    SR-036：独立的 CA-SL 1.6.0 Procedure → READ / MUTATION / Observation
+    SR-036 Result / Error → Host
+  Host 合成业务与加速结果 → SR-037 / F05 → 原外部 Request 一次回复
+```
 
-| 对象 | 必需语义 | 来源 / 权限 |
+这里的后继编排发生于 **Host 收到已结束业务 Skill 的 Result 之后**，不是“父 Skill 仍运行、调用子 Skill 后恢复”。`precedingInvocationId` 只是因果追踪键，不是仍然活动的父 Invocation 或 Authority Grant。外部没有第二个 Event/Run/response obligation，也不新增 `host.skill.delegate` system Capability、ModelProposal Action 或第二个 Resolver。
+
+**设计级 Host 编排契约（不是已发布的 Python/wire DTO）：**
+
+| 输入 / 结果 | 必须包含或关联 | 校验要点 |
 |---|---|---|
-| ChildSkillRequest | root Run 引用、parent Invocation 引用、Host 生成的 child Request/Invocation correlation、canonical ProducedGoal 引用、当前 Catalog generation、精确 child candidate scope、允许交接字段引用、剩余 deadline/调用预算、idempotency identity | Host 依据存活父 Invocation 和冻结 Artifact 契约生成；父 Skill 不得自行填写任意 Skill / Callable 身份 |
-| F02 Selection | 同一 Resolver、typed intent+operation input、精确候选、唯一有效命中、已发布 Artifact identity | F02 / Host；无候选、多 true、CEL 错误或代际不匹配均 fail closed |
-| ChildSkillResult | child Request/Invocation correlation、terminal status、业务结果或安全错误（互斥）、来源与已审查的执行摘要 | 子 Skill 执行结束后沿原 Child Request 返回；不得跨父 Invocation 重新绑定 |
-| Parent completion | 父 Skill 处理子 Result 后直接结束并返回本身 Result；根 Host 最终映射 SR-037/F05 响应 | 只有根 Run 拥有原外部 response obligation |
+| Business Skill Result | 原业务 Request/Invocation ID、canonical Goal ref、Operation、业务结果类别、Runtime 绑定的权威 READ 结果引用、网站 transfer ref（存在时）、主体关系和状态的来源投影 | Host 只核验结果 Schema、Runtime Provenance、Run / actor scope / generation；不亲自查询网站，不接受模型自报“已接受”作为证据 |
+| Successor eligibility | 唯一 `acceleration_accept`、可信业务 Result 表明请求有效/目标接收者已接受/明确同意、同一个 root Run 未结束 | 任一 READ 失败、无匹配、多匹配、来源不符、过期、UNKNOWN 或资格不明确均**不发起后继调用** |
+| Successor Skill Request | Host 生成的独立 Request/Invocation ID、root Run、precedingInvocationId、Goal ref、Catalog generation、**事先发布的允许后继候选范围**、最小业务事实交接投影、剩余 deadline / budget、幂等身份 | 只能在精确范围内由同一个 F02 Resolver 确定性选出 SR-036；模型不能指定 Skill ID / Callable / Provider |
+| Successor Skill Result | Request/Invocation ID、root Run、对应前驱关联、确切 Skill/Artifact identity、终态与授权 Outcome/Observation | 结果只返回 Host；Host 合成最终 Response，不恢复已经终结的业务 Skill |
 
-**终结与幂等规则：**
+**跨 Skill 数据与授权：**ProducedGoal 不可变，后续业务 Tool 得到的权威 transfer ref / 接收者身份不可倒灌 Goal；Host 只能作为受控 successor input 投影传递给 SR-036，且 SR-036 在执行 Mutation 前独立按已发布 READ / Evidence 契约核验。Host 对 Result 的验证是来源、结构和 scope 认证，不代替网站 Owner 做业务查询。
 
-1. 每个 Child Request 最多接受一次有效终结：`SUCCEEDED`、`FAILED`、`CANCELLED`、`TIMED_OUT` 四类相互排斥；状态码属于设计级枚举，最终错误 wire code 仍需对齐 F01/F05。
-2. Result 的 request / invocation / parent / root Run / Catalog generation 任一身份不匹配，或业务 Result Schema 不符合当前 Child Skill 的契约时，拒绝交付父 Skill，不执行额外 Tool Action。
-3. 同一幂等身份重复调用不得重复产生子 Mutation；同一 Child Request 重复或迟到的 Result 不得二次唤醒父流程。已超时或取消的父 Invocation 不得接收过期成功结果作为新的业务成功。
-4. deadline 和预算只可由 Host 继承并收紧；父级取消/超时向活动子 Invocation 传播；子失败由父 Skill 的明确错误处理决定传播或返回业务失败，不允许隐式无限 retry。
-5. 无法选择或加载 Child Skill、授权失败、业务事实不足、返回 Schema 无效或父 Invocation 已关闭时 fail closed；不得将缺失结果推断为成功、COMMITTED 或 Delivery 已完成。已执行 Mutation 的 UNKNOWN 只按 Owner 既有 Receipt/Reconcile 机制处理，不因重试 Child Request 再次发起 Mutation。
-6. 同一次外部请求仅保留一个 root Run / F05 response obligation；内部 Request/Result 不额外调用 Plugin delivery。
+**当前明确未闭合的接口：**
+
+1. CA-SL 1.6.0 的成功终态由最终 Postcondition PASS 证明，**现有语言没有通用的 `return` 节点、Skill 调用节点或跨 Skill 传值语法**。因此业务结果中的可信 transfer ref / eligibility 如何由已验证 Procedure 输出形成 Host 可校验的 Skill Result projection，需要 F01/F04 Runtime 既有 Invocation Result / Artifact Output Contract 对应的正式 Schema 或实施映射；不能把模型任意 JSON 当作 Owner Evidence。
+2. CA-SL 1.6.0 §9 写明 `input` 是“当前规范化 Event payload”，而当前 F02 的 ProducedGoal 后选择使用 **typed internal invocation input**。必须独立证明该内部 input 的 requestSchema / CheckedExpr 求值符合已发布语言契约（或由语言 Publisher 正式澄清），并保留原受信 event.type；**不得静默伪造第二个外部 Event 或把尚未发布的语义冒充 CA-SL 1.6.0 已支持**。
+3. 前述两项列为 SR-035 **设计 / 接口 P1 待核对**，不影响本节 Host 顺序编排的方向，但在证据闭合前不得将 SR-035 判为实施 READY 或产品 E2E PASS。
+
+### 2.4 File Transfer Business READ Tool 的最小契约缺口
+
+现有 F03.05 盘点的是 OpenAMSM SMF Context / NF Metrics 等 5GC READ；它**不证明**已经发布用户目录或网站文件传输业务的 READ Capability。不能把 Nsmf / SMF 查询 Tool 冒充网站业务事实查询，也不能令 Host 自己直接查询。
+
+以下是需要业务 Owner / Provider 正式发布或提供等价已发布引用的**两类最小只读契约**，仅为职责与 Schema 约束，不在本 SR 虚构机器 Capability ID / Callable ID / Tool URL：
+
+| 业务查询 | 最小逻辑输入 | 最小逻辑输出 | 权威与拒绝条件 |
+|---|---|---|---|
+| Recipient identity resolution READ | Host 绑定的 actor / 租户作用域、用户原文 mention（如“小王”）、来源 Goal ref | 0/1/多匹配及唯一稳定用户引用（仅唯一时）、查询来源 / 作用域 / 版本 | 正式用户目录 Owner；无匹配、多匹配、跨租户和无法证明来源则澄清或拒绝，不能猜 SUPI |
+| Transfer request/state READ | Host 绑定的当前 actor 作用域、来自权威网站的 opaque transfer ref（若有）或当前 actor 待处理请求过滤条件 | 权威 transfer ref、发送者/接收者关系、accepted / pending / rejected / expired 状态、明确加速同意的来源与新鲜度 | 文件传输网站的业务 Owner；多待处理请求须先澄清；缺失/过期/不一致/UNKNOWN 不得授权加速 Mutation |
+
+两类逻辑能力可由一个或多个发布 Package 提供，但若业务语义 / Schema / Effect 不同，应按 CA-SL 1.6.0 **公开 Capability ↔ Callable 严格一对一**分别发布；不可为了省事创建一个接受任意 Tool ID 的通用 Query Capability。公开 ID、Schema、Owner、Provider Binding、授权 Scope、消费版本及真实 Tool 是否存在，须从正式 Publisher 记录固定；未发布就明确标记 `MISSING_PUBLISHED_READ_CONTRACT`（设计缺口标签，非 Runtime 现有错误码）。
+
+Business Skill 的 Procedure 在 `operation.capability` 选用已发布 READ Operation（Effect=READ），或在 `observation.capability` 选用已发布 READ Observation；节点 arguments 必须绑定明确 Context/前序结果，不能用任意 Script 调用网站，也不能将 `when` 用作动态查询。遇到缺少 transfer ref 的操作，业务 Skill 可按当前 actor 作用域进行权威候选查询；没有唯一目标则澄清，不从 SUPI、HTTP request ID 或测试序号合成网站请求身份。
+
+
 
 ## 3. 精确身份与 Artifact 加载
 
@@ -93,7 +123,7 @@ SR-034 的根 Intent Understanding Skill 返回未经信任的 IntentDraft 作�
 - Host 必须加载精确 Artifact，并验证它与被选择 identity 一致；不得按名称重新模糊搜索或静默替换为“最新相似版本”。
 - 选择证据应关联 parent/child Skill identity、候选集、候选资格、ProducedGoal reference、模型输入 / 输出（若有）、精确 identity 和实际注入的 Skill 内容 / Artifact。
 - 如果精确 Artifact 不存在、资格失效或加载校验失败，应明确失败，不得回退到旧 CA-SL 版本或未准入副本。
-- 子 Skill 的结果必须绑定发起委派的 parent Invocation / ProducedGoal；迟到、重复、跨 Run 或跨 generation 的结果不得唤醒其他父流程或重复业务 Mutation。
+- SR-036 后继 Result 必须绑定其 Host 发起的 Request、同一 root Run、前驱业务 Invocation 与 Catalog generation；迟到、重复、跨 Run 或跨 generation 的结果不得覆盖已结束 root 响应或触发重复 Mutation。业务 Skill 前驱 Invocation 已经结束，不存在再次唤醒此前 Skill 的行为。
 
 ## 4. 路由结果
 
@@ -146,57 +176,59 @@ SR-035 需冻结与 F02 Host 选择契约一致的结果语义。当前业务语
 | AC-035-03 | Host 只接受 SR-034 校验生成的 canonical ProducedGoal；同一个 F02 Resolver 使用 typed internal selection input 和 when 选择 File Transfer Business Skill；唯一 Intent + 五种 Operation 有明确映射；IntentDraft 不进入 F02。 |
 | AC-035-04 | 子 Skill 仅在父 Skill 允许且由 Host 收窄的精确 child candidate scope 内使用同一 F02 Resolver；首期 IR-010 必须唯一 true，多个 true / 无 true / CEL ERROR 均 fail closed，不用 Routing LLM 消歧，不接受模型指定候选或 identity。 |
 | AC-035-05 | 未准入、过期、伪造、不可加载、跨 generation 或不属于候选集的 Skill identity 均被拒绝。 |
-| AC-035-06 | Parent / child Invocation、ProducedGoal handoff、同一 Request 的直接 Result / Error 返回、调用预算、循环检测、重复委派和失败传播均有明确契约与测试；子 Skill Result 返回原父调用方，外部 response obligation 始终唯一。 |
+| AC-035-06 | 首期采用 Host 串行普通 Skill Request：Intent → Business →（有资格才）SR-036；每个 Result / Error 直接回 Host 原 Request，已结束业务 Skill 不再恢复。前驱/后继关联、预算、重复、取消/超时、错误传播和唯一 root F05 obligation 有明确验证。 |
 | AC-035-07 | 父子 Skill 权限隔离；Capability Scope 不继承，Package 私有资源不跨 Skill 暴露。 |
 | AC-035-08 | 选择 identity 与实际加载 / 注入的 Artifact 精确一致，记录候选集、generation 和因果 provenance。 |
 | AC-035-09 | NEEDS_CONTEXT / NEEDS_EXTENSION / REJECTED / delegation failure 进入 SR-037 对应响应语义；不因失败调用任意 Tool 或未准入 Skill。 |
-| AC-035-10 | 委派复用 Host 管理的普通 Child Skill Request / Result，不新增 `host.skill.delegate` system Capability、Action Proposal 包装或 Result 通道；Host 校验父 Invocation、ProducedGoal、child candidate scope、generation、权限、deadline 和预算后调用同一 F02 Resolver，Result 返回原父 Request；无权限或错误必须 fail closed。 |
+| AC-035-10 | SR-036 是 Business Skill **终结后**由 Host 发起的独立后继 Skill Request；不要求 CA-SL 1.6.0 Procedure 支持嵌套 Skill Call、Wait 或自定义 return Node。Host 校验已完成业务 Result 的权威 READ 来源、ProducedGoal、允许的后继候选、generation / deadline / budget；SR-036 Result 直接回复 Host。不得新建 system Action、Result 通道或外部 Event。 |
 | AC-035-11 | 不存在 Agent `transfer.start`；网站上传启动由网站负责；接收 / 加速决定的请求关系和当前 actor 由业务 Skill 通过权威 READ Tool 核验，Host 只检查证据交接与调用授权；重复 / 冲突决定有幂等和拒绝规则。 |
 | AC-035-12 | 网站先计算文件大小再启动上传，上传启动后弹窗通知；接收方接受后网站实时传输已可用数据块，并在普通传输期间询问加速；仅加速同意委派 SR-036；加速准备失败不影响普通传输。 |
 | AC-035-13 | “小王”等实体 mention 由 File Transfer Business Skill 通过已准入 READ Tool 解析；Host 不调用业务 Tool、不把 mention 当作已解析用户 ID；无匹配 / 多匹配由 Skill 澄清。 |
 | AC-035-14 | 接受状态、请求参与者关系和网站传输状态由业务 Skill 通过权威 Tool 查询；Host 只校验 Goal 结构与可信来源，不凭上下文推断业务状态。 |
 | AC-035-15 | 根 Intent Skill 的 when 只使用可信 ingress Event type；业务 Skill 的 when 只使用 ProducedGoal 的 typed input.intent / input.operation；两阶段共用唯一 F02 Resolver，不引入第二套 Intent Router。 |
-| AC-035-16 | INV-01～INV-16 覆盖直接 Request/Result、唯一外部响应义务、parent/child correlation、generation pin、重复/迟到/取消/超时、F04 Action 预算与 Owner UNKNOWN；全部测试状态明确区分 Fake / 接口 / 真实 E2E，当前产品 NOT_RUN。 |
+| AC-035-16 | INV-01～INV-16 以 Host 顺序编排重述：已终结业务 Skill 不恢复，SR-036 Result 只回 Host；覆盖后继调用鉴权、generation、重复/迟到/取消/超时、F04 预算、Owner UNKNOWN、F05 单次 Delivery；全部仍 NOT_RUN。 |
 
-### 7.1 Request / Result 接口验收矩阵（设计基线，产品 NOT_RUN）
+### 7.1 顺序编排与 READ Tool 合同验收矩阵（全部 NOT_RUN）
 
-下表是未来正式 Host / F02 / F04 联合验收的固定场景，不是当前已跑过的测试。全部场景必须核对 Request/Invocation correlation、root Run、Catalog generation、候选范围、F04 Action 计数和外部 F05 Delivery 次数。
-
-| Case | 输入 / 触发 | 必须断言 |
+| Case | 触发 | 必须断言 |
 |---|---|---|
-| INV-01 | 根 Intent Skill 成功理解 `file_transfer/send` | IntentDraft 只作为原根 Skill Request 的 Result 交 Host；Host 校验产生唯一 ProducedGoal；不得把 Draft 当 UE Response |
-| INV-02 | Intent 未理解 / Operation 不明确 | 原根 Request 返回 NEEDS_CONTEXT / 明确失败；ProducedGoal=0，业务 Child Request=0，额外 external Event=0 |
-| INV-03 | 正常 `send` 且 recipient mention 为“小王” | Host 不调用目录 Tool；业务 Skill READ Tool 解析且 Result 回复其 Host Request；未解析 mention 不阻止 Goal |
-| INV-04 | `acceleration_accept` 且权威 READ 证实当前 actor 已接受 | 父 Skill 请求 Host 内部 Child Request；同一 F02 在精确 child scope 唯一选择 SR-036；子 Result 回父 Skill，最终外部 Response 恰好一次 |
-| INV-05 | `acceleration_reject` / `accept` / `reject` / `send` | 不建立 SR-036 Child Request；加速 Mutation=0 |
-| INV-06 | 父 Invocation 不存活 / 跨 root Run / 非法候选 / 任意 Skill ID | Host 在 Child Invocation 创建/派发前拒绝；Tool dispatch=0，不创建第二个 Run 或 external response obligation |
-| INV-07 | 多个 child when 为 true、无 true、when ERROR 或 Catalog generation 不匹配 | fail closed，禁止 LLM 猜选、旧 Artifact 回退或隐式扩大候选集 |
-| INV-08 | 重复 Child Request 使用相同幂等身份 | 只执行一次合法子调用；重复不造成额外 Tool Mutation / Result delivery |
-| INV-09 | 错 parent / request / invocation / generation 的 Child Result | 拒绝关联，父 Skill 不得被唤醒，不触发重复 Tool / Delivery |
-| INV-10 | Child Result 在父取消 / 超时后迟到 | 不把迟到成功升级为父成功，不重启已结束父 Invocation，不重复外部响应 |
-| INV-11 | Child Result 业务 Schema 无效，或没有终结状态 / status 冲突 | 同一个 Child Request 失败并传播安全错误，不将其视为正常 SUCCEEDED |
-| INV-12 | 父 Skill 执行中 READ / MUTATION，经 F04，之后返回 Skill Result | 真实 Action 按 F04 计预算并留 Trace；Skill Result 本身不计 Action、不 dispatch Tool |
-| INV-13 | 模型请求任意子 Skill ID 或试图调用 `host.skill.delegate` | 不存在此 system Capability 入口；Host 拒绝未经批准的内部 Child Request，F02 只选择允许候选 |
-| INV-14 | Child Tool 返回 UNKNOWN / 网络 Mutation 未得 COMMITTED 证明 | Result / HTTP 2xx 不提升为业务 COMMITTED；遵守 Owner Receipt / Reconcile 与外部响应 UNKNOWN 规则 |
-| INV-15 | Child Skill 失败，父 Skill 返回可解释失败 | 子结果回原 Request；父 Skill 直接完成原业务 Request，根 Host 按 SR-037/F05 一次回复；不额外开外部 Event |
-| INV-16 | F01 SR-002 现有 ModelProposal-only API 对照 | 必须证明完整 Skill Invocation 接口已扩展或适配并可真实返回结构化 Result；在无产品证据前标记 NOT_RUN，而不是用设计或 Fake 误报 E2E PASS |
+| INV-01 | 根 Intent Skill 成功理解 file_transfer/send | IntentDraft 作为原 Skill Request Result 返回 Host，Host 校验后才创建 Goal |
+| INV-02 | 未理解 / Operation 不明确 | Goal=0、Business Request=0、SR-036 Request=0、额外外部 Event=0 |
+| INV-03 | send，mention 为“小王” | Host 不执行目录 READ；业务 Skill 通过授权 READ 解析，0/多匹配澄清；Goal 保持 UNRESOLVED |
+| INV-04 | acceleration_accept，网站权威 READ 确认已接受 | 业务 Skill 先正常终结，Host 认证业务 Result / READ 来源，随后发起 SR-036 独立 Request；SR-036 Result 返回 Host，不恢复业务 Skill |
+| INV-05 | acceleration_reject / accept / reject / send | SR-036 后继 Request=0、加速 Mutation=0 |
+| INV-06 | 未发布或未准入的身份 / 网站 READ Capability | Business Skill 不执行未授权 Tool，不构造假资格；后继 SR-036=0 |
+| INV-07 | 多业务 when true、无 true、CEL error / 代际不符 | 单一 F02 fail closed，不让 Routing LLM 选择出范围 ID |
+| INV-08 | 同一 root Run / Goal 重复后继 eligibility | 同一幂等作用域至多发起一次 SR-036 Mutation；重复结果不重复最终 Response |
+| INV-09 | 错 root Run / precedingInvocation / generation 的 SR-036 Result | Host 拒绝关联，不覆盖根 Run、不重放 Action |
+| INV-10 | 根 Run 取消 / deadline 过期后后继结果迟到 | 不恢复已终结业务 Skill、不升级已发出的响应、不重启 Mutation |
+| INV-11 | 业务 Result 资格为模型自报或丢失权威 Tool 来源 | Host 不能以此授权 SR-036；业务事实查证仅由 Skill 的正式 READ Tool 提供 |
+| INV-12 | SR-036 执行 READ / MUTATION / Observation 后正常返回 | Tool Action 经 F04 预算与 Outcome 校验；正常 Result 不额外消耗 Action Budget |
+| INV-13 | 模型提交 `host.skill.delegate`、动态 Skill ID 或 CA-SL `operation.skill` | 作为未知入口/不受支持作者语法拒绝；不产生 Skill Invocation |
+| INV-14 | Mutation Outcome UNKNOWN | 不因后继 Result 或 HTTP 2xx 擅自升级为 COMMITTED；遵守 Owner 原始 Receipt / Reconcile |
+| INV-15 | 业务结果无匹配 / 多待处理请求 / 网站拒绝 / 已过期 | Host 不发起 SR-036；SR-037 提供正确澄清/拒绝，F05 恰好一次交付 |
+| INV-16 | Next 现有 ModelProposal-only Host 与新业务 Result 链路对照 | 明确实际 Request/Result 接口或适配、Result projection 及测试；未实现不得宣称 E2E PASS |
+| INV-17 | 1.6.0 四阶段与顺序后继 Skill | 用 CA-SL 正式 Schema / Compiler 检验业务 Skill 没有新增 delegate/call/wait/return 节点；后继只由 Host 编排 |
+| INV-18 | F02 业务 Skill 的 `when(input.intent)` | 校验内部 typed input 的 requestSchema/CheckedExpr 与已发布 1.6.0 `input` 语义一致；如 Publisher 尚未确认则保留 P1、不得宣布兼容 |
+| INV-19 | website transfer ref / recipient 身份解析 | 必须引用实际网站/目录 Publisher 的 READ 契约、Schema、作用域与 Provenance；缺失则 MISSING_PUBLISHED_READ_CONTRACT，严禁用 5GC metrics 冒充 |
+| INV-20 | 已终结业务 Skill 与后继 SR-036 的结果传播 | SR-036 结果只交 Host，由 Host 合并一次外部回应；前驱业务 Invocation 不存在 resume / await |
 
-首期机制测试可以用 Fake Child Skill / Fake READ Provider 验证关联和零额外调用；真实模型理解、真实已发布 Artifact、业务 READ 契约和端到端 AMF/UE 返回分别验收，不能相互替代。
+业务 Tool Fake、Compiler Schema 验证、完整 Next 接口测试和真实 AMF/UE E2E 必须分别报告，任何一层的静态通过不自动推导下一层 PASS。
 
 ## 8. 设计交付物
 
 - Root Intent Skill 的 when 入口条件与证据；覆盖唯一 true 候选、无候选和多 true fail-closed；
 - 选中前仅使用已发布的选择投影与已检查的 when，选中后才绑定完整 `SKILL.md`、references 按需加载的证据；
 - Host-validated canonical ProducedGoal → File Transfer Business Skill eligibility / candidate mapping；IntentDraft 不进入 F02；
-- Host → F02 delegation request / response contract，含 parent/child Invocation、Goal reference、Catalog generation 与错误语义；
-- Host 内部 Child Skill Request / Result 的概念字段与终结语义、Caller / Parent / Root correlation、来源与精确候选权限；不使用新 system Capability、ModelProposal 或 Runtime Action Boundary 承载委派；
+- Host 顺序业务阶段 → 后继 Skill Request 的受控条件、Goal ref、前驱 Invocation、root Run、generation 与错误路径；
+- 业务 Skill 正常 Result 的可验证资格投影与后继 Skill Request / Result 逻辑字段、root/preceding/successor correlation、Caller=Host 和精确候选权限；不新增 system Action、ModelProposal 或嵌套 Procedure 语法；
 - 精确 Artifact identity / load / injection 关系；
-- 调用深度 / 次数预算、循环检测、幂等、取消 / 失败传播和权限隔离；
+- 顺序阶段数 / Invocation 次数预算、重复后继幂等、取消/失败传播与权限隔离；
 - IR-010 根 Intent、根业务及 child scope 的 when 唯一 true 证据；多 true / 无 true / CEL ERROR 拒绝和不调用 Routing LLM 的测试；
-- 选择失败、过期身份、候选集变化、跨 parent/generation、重复 Child Request/Result、迟到、超时、取消和父流程关闭负例；
+- 选择失败、过期身份、候选集变化、跨 root/preceding/generation、重复后继 Request/Result、迟到、超时和 root 已终结负例；
 - 唯一 Intent + 五种 Operation 到 File Transfer Business Skill / SR-036 的路由矩阵；
 - 网站传输请求引用的可信来源、接收 / 加速决定的参与者校验、重复 / 冲突与幂等规则；
-- File Transfer Business Skill 的精确发布身份、用户目录 / 网站传输状态 READ Tool 依赖，以及 SR-036 child Skill 的精确发布身份。
+- File Transfer Business Skill 的精确发布身份、用户目录 / 网站传输状态正式 READ Package / Publisher 依赖及缺口、SR-036 后继 Skill 的精确发布身份；另须闭合 CA-SL 1.6.0 Skill Result projection 和 F02 内部 typed input 两个接口 P1。
 
 ## 9. 实施与留痕门禁
 
@@ -227,3 +259,5 @@ SR-035 需冻结与 F02 Host 选择契约一致的结果语义。当前业务语
 | 2026-11-30 | 0.5.7 | GPT-6.2（ChatGPT） | §7.1、AC-035-16、修订记录 | 增加 INV-01～INV-16 可执行正反例矩阵，覆盖正常返回、错误传播、权限/代际/幂等、Action 计数与外部单次 Delivery | 将内部 Request/Result 决议转换为实施方可逐项验证的标准，保持真实产品结果 NOT_RUN | IR-010；F01/F02/F04/F05；SR-034～SR-037；PR #170 |
 
 | 2026-11-30 | 0.5.8 | GPT-6.2（ChatGPT） | Request/Result、when 与模型动作边界 | 清理新普通 Skill Request/Result 方案与旧 ModelProposal-only / 多候选 LLM 路由的规范冲突，固定 IR-010 唯一确定性 when | 保证 Skill 正常完成不是 Action，候选多 true 不会被模型猜选 | IR-010；F01/F02/F10；SR-034/035；PR #170 |
+
+| 2026-11-30 | 0.5.9 | GPT-6.2（ChatGPT） | §2～§8、AC 与 INV 矩阵 | 基于 CA-SL 1.6.0 正式语法改为 Host 在业务 Skill 正常结束后的顺序后继编排；业务 READ Tool 缺口明确为网站/目录 Publisher 责任；补上 Result projection 与 typed when input 两项 P1 核对 | 消除不存在的嵌套 Procedure/Skill 调用假设，严格遵循 Result 返回原 Request 且不新增 Result 通道 / Action / Router | IR-010；F01/F02/F04/F10；SR-034/036/037；PR #170 |
