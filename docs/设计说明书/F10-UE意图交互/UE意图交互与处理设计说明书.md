@@ -1,7 +1,7 @@
 # UE 意图交互与处理设计说明书
 
 > 文档类型：业务功能设计说明书  
-> 文档版本：0.2.8  
+> 文档版本：0.2.9  
 > 状态：DRAFT（IR-010 / F10 五项 SR 已拆分；各 SR 待独立设计评审；目标仓实施未授权、未开始）  
 > 功能归属：F10 — UE 意图交互与处理  
 > 上游需求：[IR-010](../../IR/IR%20总登记册.md#ir-010)  
@@ -209,3 +209,4 @@ SR-036 的具体最小 Capability / Callable 闭包、transfer identity 来源�
 | 2026-11-30 | 0.2.6 | 将 IntentDraft 定义为模型未信任输出，由 Host 校验证据并构造唯一 ProducedGoal；补充 F01/F04 终结 Skill Result 返回通道的待冻结依赖 | 防止模型输出直接成为业务 Goal，明确 Goal 发布权归 Host | Issue #174；SR-034；F01/F04；SR-035；PR #170 |
 | 2026-11-30 | 0.2.7 | 明确 Intent Skill 只返回 IntentDraft，ProducedGoal 由 Host 校验后生成，Delegation 请求由 Host 基于 canonical Goal 发起 | 保证模型不能直接发布业务 Goal 或指定子 Skill | Issue #174；SR-034/035；F01/F04；PR #170 |
 | 2026-11-30 | 0.2.8 | 将 Host 设为唯一 ProducedGoal 发布者：Intent Skill 只返回 IntentDraft；Host 校验后构造 Goal 并发起 F02 Delegation；更新组件职责表 | 清除旧摘要中“Intent Skill 生成 Goal / 提交委派”的歧义，保持与 SR-034 / SR-035 一致 | Issue #174；SR-034/035；F01/F04；PR #170 |
+| 2026-11-30 | 0.2.9 | 修正 F10 责任表和 Delegation 摘要：Intent Skill 只返回 IntentDraft；Host 独占 canonical ProducedGoal 构造与 F02 委派发起 | 避免把 Goal 发布或委派职责错误归给 Intent Skill | Issue #174；SR-034/035；F01/F04；PR #170 |
