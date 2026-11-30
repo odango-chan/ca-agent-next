@@ -1,7 +1,7 @@
 # SR-027：技能Bundle构建与发布
 
 > 文档类型：软件需求（SR）  
-> SR 版本：0.3.10\
+> SR 版本：0.3.11\
 > 状态：整项 DRAFT；中央作者源与 Bundle 构建机器契约已固定，DESIGN_REVIEW_REQUESTED；产品 AC 仍 NOT_RUN，ca-skills 1.6.0 作者 Schema/Golden、Compiler 3.0.0 Release 与五根作者源尚未发布。
 > 下一步：独立评审本轮五根作者源、Compiler pin、release/bundle-inputs.yaml、Bundle 目录与原子 ZIP 契约；达到 SR-027 READY 后再创建 ca-skills 实施 Issue。
 > 阶段依据：[独立评审 #89](https://github.com/odango-chan/ca-agent-next/issues/89#issuecomment-7209388846)，评审 Head `42a7fe2ce7826b7cda74110e843f39401571299c`；本轮登记与实施入口见 [SR 总索引 §2.4](../治理/SR%20总索引.md)。
@@ -12,6 +12,9 @@
 > 关联 Issue：ca-agent-next#12（设计）  
 > 全局评审范围：继承根目录 Agent.md 的 review_scope
 > 本文局部非目标：见 §4；本批限外部构建与发布。
+
+> **RATTYPE-001 解析勘误（2026-11-30，覆盖本文件较早的“非法 anyOf scalar”表述）：**旧 V19.6.0 原文 `- HSPA_EVOLUTION        - type: string` 在 PyYAML 中解析为 `enum` 列表内映射 `{'HSPA_EVOLUTION        - type': 'string'}`，而 `RatType.anyOf` 仍只有一个 Schema Object 成员；并非 `anyOf` 数组里的非法 scalar。真正的问题是合法字符串枚举值 `HSPA_EVOLUTION` 缺失、可扩展的第二个 `type: string` 分支缺失，造成 3GPP 来源语义异常。**OAS3 结构语法检查可能通过，不能据此认定正式消费合格**。对仍 pin V19.6.0 / blob `e09e9bb4aef0cf24aee008da06b1ef0023475efb` 且闭包可达 RatType 的 Create/Modify 根，继续按 `RATTYPE-001_SEMANTIC_MISMATCH` 做来源资格门禁 BLOCKED；Release 独立判断。解除必须取得真实 OpenAMSM V19.7+ `standard/` 来源、新 pin，分别核对 enum 为纯字符串 `HSPA_EVOLUTION`、两个独立 anyOf Schema Object 和完整 `$ref` 闭包；禁止以 patched/modified、Owner waiver 或静默修补放行。产品 AC 仍 NOT_RUN。
+
 
 ## 0. 本轮设计评审入口（2026-11-26）
 
@@ -80,7 +83,7 @@ ZIP 复用仓库既有确定性归档规则：路径排序、统一 /、固定�
 | AC-027-01 | ca-skills 仓根使用新建的 **1.6.0 专用测试入口**（§2.1 固定命令、文件与必需用例），检验新版 Compiler Check/Build/Verify、Bundle 成功与错误拒绝；可继续运行文档检查，但 **v1alpha5 测试不得作为本 AC 的 PASS 证据**；记录命令、受测 SHA、发现数和日志 |
 | AC-027-02 | CI 在干净 checkout 生成候选。逐项查 SKILL.md、所声明的资源及可选 Assurance 对应产物；损坏 Artifact 使当批发布数为零。Development Artifact 不进入 Runtime Bundle |
 | AC-027-03 | 发布后从正式资产入口取得 AC-027-02 的同一批内容，在 Next 执行 SR-004 导入与 SR-008 Echo；原始作者 checkout 和 Compiler 从 Host 运行环境移除后依然可运行。分别记录构建、发布及消费状态 |
-| AC-027-05 | Source Bundle 原件 byte-compare、OAS3 引用闭包、Compiler Build/Verify snapshot、Request/Codec Result 阶段可用性及版本隔离均具备正反证据；必须携带 RATTYPE-001 的版本化处置记录 | 3GPP CR #0722 Rev.1 已在 TS 29.571 V19.7.0 修正 RatType；但当前 pin 仍为 V19.6.0 且含非法 `anyOf` scalar，故 Create / Modify 完整 requestSchema roots 与对应 Bundle roots 继续 BLOCKED。只有真实 OpenAMSM R19 V19.7+ `standard/` snapshot 被独立 pin，`RatType.anyOf` 与三个完整 `$ref` 闭包通过 OAS3 Link/Validate 后，才可清除此项根级阻断；不得使用 `patched/` / `modified/` 或 Owner waiver。Source Bundle byte-preserving publication / byte-compare 可独立通过；不含该组件的其他 root / component 可独立资格化。产品验收仍 NOT_RUN / BLOCKED；Source Bundle-only PASS 不升级 Codec/MAS Bundle/系统 E2E |
+| AC-027-05 | Source Bundle 原件 byte-compare、OAS3 引用闭包、Compiler Build/Verify snapshot、Request/Codec Result 阶段可用性及版本隔离均具备正反证据；必须携带 RATTYPE-001 的版本化处置记录 | 3GPP CR #0722 Rev.1 已在 TS 29.571 V19.7.0 修正 RatType；但当前 pin 仍为 V19.6.0 且含RATTYPE-001 enum 映射/扩展 string 分支缺失的来源语义异常，故 Create / Modify 完整 requestSchema roots 与对应 Bundle roots 继续 BLOCKED。只有真实 OpenAMSM R19 V19.7+ `standard/` snapshot 被独立 pin，`RatType.anyOf` 与三个完整 `$ref` 闭包通过 OAS3 Link/Validate 后，才可清除此项根级阻断；不得使用 `patched/` / `modified/` 或 Owner waiver。Source Bundle byte-preserving publication / byte-compare 可独立通过；不含该组件的其他 root / component 可独立资格化。产品验收仍 NOT_RUN / BLOCKED；Source Bundle-only PASS 不升级 Codec/MAS Bundle/系统 E2E |
 
 ## 4. 状态与非目标
 
@@ -157,3 +160,4 @@ ca-skills / SR-031 原样发布 OpenAMSM `standard/` 目录中的 OpenAPI 3.0 So
 | 2026-11-30 | 0.3.8 | GPT-6.2（ChatGPT） | §2.1、§6、修订记录 | 对 Create / Modify Bundle roots 增加 AC-027-05 的 RATTYPE-001 根级阻断提示；同步 F08 v0.3.36 的 N11 multipart slot 规则 | 防止 Bundle 测试矩阵将含无效 OAS3 root 的 Create / Modify 包误当作可成功 Build/Verify 的正例 | Issue #47；PR #175；SR-010/013/031；EC01/F08/F09 |
 | 2026-11-30 | 0.3.9 | GPT-6.2（ChatGPT） | §2.1、修订记录 | 在首批 Bundle 矩阵中明确 Create / Modify 两个 Bundle roots 继承 RATTYPE-001 根级 BLOCKED，不得因 Codec / Owner 依赖通过而放行 | 将 AC-027-05 的全局根级阻断落实到具体 Skill Bundle 测试入口，防止矩阵仍暗示两个包可成功 Build/Verify | Issue #47；PR #175；SR-010/013/031；EC01/F08/F09 |
 | 2026-11-30 | 0.3.10 | GPT-6.2（ChatGPT） | §2.1、§6、AC-027-05、修订记录 | 根据 3GPP CR #0722 Rev.1 更新 RATTYPE-001 状态：上游已在 V19.7.0 修正，当前 V19.6.0 source pin 仍 BLOCKED；新增真实 OpenAMSM V19.7+ source snapshot、新 Lock 和完整闭包验证的 Bundle 解阻条件 | 避免将标准层修正误判为现有 Bundle 已升级或产品 Build/Verify 已通过 | Issue #47；env-openamsm#34；PR #175；SR-010/013/016/031；EC01/F08/F09 |
+| 2026-11-30 | 0.3.11 | ChatGPT | RATTYPE-001 解析勘误、来源资格门禁与修订记录 | 更正旧版“anyOf 非法 scalar”误判：旧源实为 enum 内映射值加缺失第二个可扩展 string 分支；维持 Create/Modify 来源语义 BLOCKED，Release 独立，真实 V19.7+ 来源新 pin 后才可资格化 | 明确 YAML/OAS3 结构可通过不等于原版 3GPP 语义合格，避免使用错误错误码或错误的放行逻辑 | Issue #47；env-openamsm#34/#35；PR #175 |
