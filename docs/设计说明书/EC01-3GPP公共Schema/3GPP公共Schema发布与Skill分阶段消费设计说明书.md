@@ -1,9 +1,9 @@
 # 3GPP 公共 OpenAPI Source Bundle 引用与 Skill 分阶段消费设计说明书
 
 > 文档类型：功能设计说明书（EC01.3GPP；关联 EC03/F02/F06/F08/F09）
-> 文档版本：0.3.6
+> 文档版本：0.3.7
 > 修订日期：2026-11-30
-> 状态：DRAFT / REVIEW_REQUESTED；原版 Source Bundle、OAS3 Consumer、Compiler 外部引用与 Codec 产品均未完成产品验收
+> 状态：DRAFT / REVIEW_REQUESTED；DS-3GPP-08 provenance 与 DS-3GPP-09 OpenAMSM Runtime codegen parity 均 NOT_RUN；Source Bundle、OAS3 Consumer、Compiler 外部引用与 Codec 产品均未完成产品验收
 > 全局评审范围：继承根目录 Agent.md 的 review_scope
 > 本文局部非目标：生产级资格、全量 NAS/NGAP、修改上游 YAML、重定义 3GPP 标准、旧 CA-SL 兼容
 > 上游：[IR-009](../../IR/IR%20总登记册.md#ir-009)、[Issue #47](https://github.com/odango-chan/ca-agent-next/issues/47)
@@ -127,3 +127,4 @@ SR-031、SR-010、SR-013、SR-026、SR-027 各自独立验收；任何一层 PAS
 | 2026-11-27 | 0.3.3 | ChatGPT / GPT-6.2 | DS-3GPP-03 | 将未引用 part 的处理收敛为 Codec 隔离，额外 part 策略交由 ingress profile | 避免把 OpenAPI Schema 未声明的额外 part 一概判为非法 | Issue #47；SR-010/031；F06 |
 | 2026-11-27 | 0.3.4 | ChatGPT / GPT-6.2 | §2、§4 | 将 SBI Ingress Consumer 摘要补齐 N2 Ext1 原始 bytes staging，与三组 Content-ID 映射对齐 | 避免汇总表遗漏第三个二进制槽 | Issue #47；SR-010/031；F03.05/F06 |
 | 2026-11-30 | 0.3.6 | GPT-6.2（ChatGPT） | §2、§4、§7 | 将首批 profile 扩展为 Create / Modify / Release 三个 requestBody roots，静态锁定 4 文件 / 119 Component 并集；明确 V19.7 partial lock、OpenAMSM archive provenance 与 standard/modified codegen 边界 | 让 Source Bundle 覆盖完整 5GC 生命周期请求面，并避免误把最新标准、OpenAMSM archive 或 C codegen 产物误标为 ETSI exact source / 原始 Schema 语义 | Issue #47；SR-031；SR-010/013/016/027；F09 |
+| 2026-11-30 | 0.3.7 | GPT-6.2（ChatGPT） | §2、§4、DS-3GPP-09、修订记录 | 明确 `standard/` 是 Compiler / Studio Source Bundle 唯一输入；记录 `patched/` / `modified/` 代码生成语义变换及 25/22/8 Component block 差异，新增 Runtime parity 验收 | 分离原始 OAS3 契约与 OpenAMSM C codegen 适配，避免错误宣称运行时完整语义一致 | Issue #47；SR-031；SR-010/013/016；F09 |
