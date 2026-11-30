@@ -17,7 +17,7 @@
 
 将 SR-033 交接的首期 UTF-8 自然语言请求严格解码，并交给一个普通、受 F02 管理的 Intent Understanding Skill。该 Skill 使用既有 F04 Model Loop / ModelClient 配置理解用户意图，生成经过 Schema 与语义校验的 ProducedGoal，作为后续 Skill Delegation 和 SR-036 领域处理的唯一业务意图输入。
 
-Intent LLM 不是 Host 中独立于 Skill 的前置组件；它是 Intent Skill 内部使用的模型能力。Intent Skill 与其他 Skill 一样由 F02 Catalog / Resolver 选择、加载和绑定，并遵守相同的 Skill Package、Model Loop、Context 与 Runtime 边界。
+Intent LLM 不是 Host 中独立于 Skill 的前置组件；它是 Intent Skill 内部使用的模型能力。Intent Skill 与其他 Skill 一样由 F02 Catalog / Resolver 选择、加载和绑定，并遵守相同的 Skill Package、Model Loop、Context 与 Runtime 边界。根 Intent Skill 的首轮选择只使用规范化 Event metadata 与已发布 Skill Header / Routing Metadata；选中后才加载该 Skill 的完整 `SKILL.md` 和 preload，再进入 Skill-qualified Intent Understanding。不得在 Header 路由前把所有完整 Skill 内容注入模型。
 
 本 SR 负责 Intent Skill 的业务语义契约、ProducedGoal 输出契约及 Host 对该输出的校验。Intent Skill 可请求 Host 将 ProducedGoal 委派给另一个 Skill；委派请求、子 Skill 选择和父子 Invocation 生命周期由 SR-035 设计。Intent Skill 不直接加载 Skill 文件、不自行选择未准入 Skill，也不直接决定 Callable 或网络状态。
 
@@ -126,7 +126,7 @@ semantic_constraints:
 
 ## 4. LLM 调用边界
 
-- Intent Understanding 由普通 Skill 承担，不是独立 Host 阶段或独立 LLM 服务。Host 通过 F02 选择并加载 Intent Skill，Skill 使用标准 F04 Model Loop / 已注入 ModelClient 执行模型理解；不在 Plugin 内调用模型，不创建第二套 ModelClient / Provider Registry / Model Loop。
+- Intent Understanding 由普通 Skill 承担，不是独立 Host 阶段或独立 LLM 服务。Host 通过 F02 使用 Event metadata 与已发布 Skill Header / Routing Metadata 选择 Intent Skill；选中后才加载完整 `SKILL.md` / preload，Skill 使用标准 F04 Model Loop / 已注入 ModelClient 执行模型理解。不在 Plugin 内调用模型，不创建第二套 ModelClient / Provider Registry / Model Loop。
 - 模型提供方 / 模型版本由部署配置，不在本 SR 固定供应商。
 - Intent Skill 的 Model Loop 必须形成唯一、版本化的 ProducedGoal 业务对象，并由 Host 执行严格 Schema / 语义校验后才允许委派。
 - ProducedGoal 本身不是 Action ModelProposal、Callable invocation 或 Runtime outcome。由于现有 F01 Model Loop 的公共输出是 ModelProposal，SR-035 必须冻结 ProducedGoal 如何作为 Host-governed Delegation 的数据载荷传递；可评估的候选是由模型提出 Host-owned system Capability（例如 `host.skill.delegate`），由 Host 在现有 Action Boundary 内接管 F02 选择。该候选尚未冻结，不得在 SR-034 中假定其已经存在。
@@ -170,7 +170,7 @@ semantic_constraints:
 | AC | 验收内容 |
 |---|---|
 | AC-034-01 | Host 从 Host-owned Artifact 严格读取并解码 UTF-8；有效文本保真；无效 UTF-8 / 空 / 空白输入在 Intent Skill / Model Loop 调用前拒绝。 |
-| AC-034-02 | F02 将首期 UE Intent Event 绑定到普通 Intent Skill；Intent Skill 使用标准 F04 Model Loop / 已注入 ModelClient，不存在独立于 Skill 的 Intent LLM 阶段。 |
+| AC-034-02 | F02 使用规范化 Event metadata 与已发布 Skill Header / Routing Metadata 选择普通 Intent Skill；选中后加载完整 `SKILL.md` / preload，再使用标准 F04 Model Loop / 已注入 ModelClient；不存在独立于 Skill 的 Intent LLM 阶段。 |
 | AC-034-03 | Intent Skill 形成唯一版本化 ProducedGoal 业务对象；它与承载委派请求的 Action ModelProposal 明确分离，Host 校验后才能交给 F02 选择子 Skill。 |
 | AC-034-04 | ProducedGoal Schema 可表达操作、主体引用、用户参数、语义约束、显式性与来源；下游复用同一语义对象，不重复造 DTO。 |
 | AC-034-05 | 发送方 / 接收方引用、接收方数量与顺序严格保留用户意图；Scenario 不得绑定或覆盖 receiver 集合。 |
@@ -184,7 +184,7 @@ semantic_constraints:
 
 - Intent Skill 的 CA-SL 1.6.0 作者源结构、SKILL.md / Schema / Prompt 约束及发布输入；
 - ProducedGoal Schema、字段字典、版本规则、显式性 / provenance 语义；
-- Intent Skill 的 F02 root binding 与 F04 Model Loop 调用序列；
+- Intent Skill 的 F02 Header / Routing Metadata 选择契约、选中后完整 `SKILL.md` / preload 加载顺序与 F04 Model Loop 调用序列；
 - ProducedGoal 的精确 handoff contract：如何作为 Host-governed Delegation 请求的数据载荷传递；与 SR-035 对齐，不得把 ProducedGoal 直接等同于 ModelProposal；
 - Prompt / Context 组成、数据最小化、模型输出校验与错误语义；
 - 代表性自然语言输入及 Golden ProducedGoal fixtures；单 / 多接收方、别名、歧义、缺参、冲突和提示注入负例；
