@@ -1,13 +1,13 @@
 # SR-010：OpenAMSM 工具插件与按需编解码集成
 
 > 文档类型：软件需求（SR）  
-> SR 版本：0.2.19
+> SR 版本：0.2.20
 > 状态：整项 DRAFT；AC-010-01～05 Host 模块已合入 main（PR #126 merge `f23c7e7`），并完成合并后复核 P1-01/P2 整改（PR #131 merge `131290b`；4 轮独立评审，最终 Round 4 APPROVE_FOR_READY，0 P0/0 P1），AC-010-01/02/04（限定触发项）/05 与 AC-010-03 边界恢复 PASS；正式 Provider 2.0.0 互操作、AC-010-06a/06b/07/08/09/10 与系统 E2E 仍 NOT_RUN/BLOCKED。
 > 下一步：按依赖推进 AC-010-06a/06b/07/08/09/10 与正式 Provider 2.0.0 互操作（ca-client-tools SR-026）；AC-010-03 的 deadline 语义（含 finish/fsync，超时 400 且 Provider 应重试）已记录；整项在全部 AC/系统验收前保持 DRAFT。
 > 阶段依据：[独立评审 #74](https://github.com/odango-chan/ca-agent-next/issues/74#issuecomment-7210244694)，评审 Head `ee73ad48f9cf4132561f7a72065086ef00bb3606`；本轮登记与实施入口见 [SR 总索引 §2.4](../治理/SR%20总索引.md)。  
 > 工作项：[阶段工作项 #94](https://github.com/odango-chan/ca-agent-next/issues/94)。
 > 创建日期：2026-11-25  
-> 修订日期：2026-11-29\
+> 修订日期：2026-11-30\
 > 所属阶段：Phase G  
 > 上游需求：[IR-005](../IR/IR%20总登记册.md#ir-005)  
 > 设计依据：[Plugin平台设计说明书](../设计说明书/F03-Plugin平台/Plugin平台设计说明书.md) v0.3.15 §8/§10；[Tool Interface 与 Provider 集成设计](../设计说明书/F03-Plugin平台/Tool%20Interface%20与%20Provider%20集成设计说明书.md) v0.4.14 §8.1～8.3；[Context与Artifact管理设计说明书](../设计说明书/F05-Context与Artifact管理/Context与Artifact管理设计说明书.md) v0.4.19 §5～6、§9～11；[公共契约与所有权规范](../规范/公共契约与所有权规范.md) v0.2.8 §2、5、6、8、10\
@@ -73,7 +73,7 @@
 | AC-010-07 | SR-026 正式发布的 DecodeNAS Capability 与单消息 0xD1、截断/错误类型 | 正常 Decode 输出结构化 JSON 且原 bytes 保留；负例 fail-closed；未发布时 BLOCKED |
 | AC-010-08 | 1.6.0 Bundle 对已导出 Codec READ Capability 做真实 Runtime Tool Action | 必须经统一 Action Boundary + Provider channel；所需 new Package/Runtime Artifact 缺失时 NOT_RUN |
 | AC-010-09 | 同一 conformance fixtures 的 Host Python / Provider Go 联合测试 | 准确记录受测 SHA、请求/响应、GET/POST 字节、Slot、配额与错误映射；另测只有 Provider ok=true、HTTP 2xx、IPC 成功或模型成功文本，及 Receipt 的 Scope/Invocation 不符：按 SR-007 AC-007-05/06 均不得记 COMMITTED，无重复 mutation；仅算 Host 子模块，不算 OM E2E |
-| AC-010-10 | 固定 TS 29.502 `PostSmContexts.requestBody` multipart fixture；验证 `n1SmMsg.contentId`→N1、`n2SmInfo.contentId`→N2、`n2SmInfoExt1.contentId`→N2 Ext1 | 正例覆盖三组引用与命名 part / Content-ID / media type 一一对应；负例覆盖引用目标缺失、重复 Content-ID、错 slot、Content-Type 不符、malformed multipart；未引用或未知 part 不得交给 Codec，其拒绝 / 忽略由 ingress profile 明确规定；选定闭包外 refs 不触发 eager resolve。失败不得把错误 bytes 交给 Codec 或触发 Owner mutation；缺正式 Source Bundle / Consumer 时 BLOCKED / NOT_RUN |
+| AC-010-10 | 固定 TS 29.502 Create / Modify / Release 三个 requestBody fixtures；覆盖 `PostSmContexts` / `SmContextCreateData`、`UpdateSmContext` / `SmContextUpdateData`、`ReleaseSmContext` / `SmContextReleaseData`，并核对各自 body required 与 media type | 正例：Create 必须 multipart；Modify 必须 application/json 或 multipart；Release body optional，且支持 application/json / multipart。Create / Modify multipart 验证 N1、N2、N2 Ext1 三组 Content-ID / slot / media type；Release 只允许 N2。JSON-only 不接受无对应 multipart part 的 Content-ID 引用。负例覆盖 body 缺失、引用目标缺失、重复 Content-ID、错 slot、Content-Type 不符、malformed multipart；未引用 part 不得交给 Codec，额外 part 策略由 ingress profile 决定；三个 request roots 的 4 文件 / 119 Component 闭包按 pin 懒解析。失败不得把错误 bytes 交给 Codec 或触发 Owner mutation；缺正式 Source Bundle / Consumer 时 BLOCKED / NOT_RUN |
 
 ### 5.1 实现落点、运行和取证
 
@@ -141,13 +141,13 @@ ca-agent-next PR #1 是设计基线 PR，不是本 SR 的实现 PR，不得在�
 ## 8. OpenAMSM 原版 OpenAPI 3.0 Ingress 与 Codec READ 消费（IR-009）
 
 - SR-031 发布 OpenAMSM 实际支持的原版 OpenAPI 3.0 Source Bundle；逐字节保留 YAML、路径和相对 `$ref`。它是标准源快照，不是 Interface Package，不导出 Capability / Callable，也不需要 Adapter。
-- **T0 Ingress**：Plugin 按 pin 后的 TS 29.502 OAS 3.0 operation 解析 method/path/operationId，并将当前选定 surface 固定为 `requestBody`；`PostSmContexts` 的 `multipart/related` `jsonData` 引用 `SmContextCreateData`。只 lazy resolve 该选定 surface 的可达 refs，不全文件 eager resolve 其他 operation；当前闭包为 TS 29.502 / 29.571 / 29.510 NFManagement / 29.518 Namf Communication 四份原版 YAML。N1 / N2 / N2 Ext1 binary bytes 通过 slot / Content-ID / media type 验证后原样写入 Host ArtifactStore。
+- **T0 Ingress**：Plugin 按 pin 后的 TS 29.502 OAS 3.0 operation 解析 Create `PostSmContexts`、Modify `UpdateSmContext`、Release `ReleaseSmContext` 的 method/path/operationId 与 `requestBody`。三根 JSON Schema 分别为 `SmContextCreateData`、`SmContextUpdateData`、`SmContextReleaseData`；Create / Modify multipart 支持 N1、N2、N2 Ext1，Release 只支持 N2；Modify / Release 另支持 application/json，Release requestBody optional。只 lazy resolve 三根的可达 refs，闭包并集为四份 OpenAMSM YAML / 119 个唯一 Schema Component；不 eager resolve Response / Callback / 未选定 operation。原始 binary bytes 经 operation-specific slot / Content-ID / media type 验证后写入 Host ArtifactStore。
 - Plugin 只负责协议入口验证、最小业务 discriminator 和原始 Artifact staging；不完整解码 NAS / NGAP，不在 Host 中维护第二套 SBI Schema。OpenAPI 3.0 Schema Object 按原生语义解释，禁止改写 YAML。
-- **Content-ID 关联**：依据 CommonData `RefToBinaryData.contentId`，`jsonData.n1SmMsg.contentId` 必须匹配 `binaryDataN1SmMessage` 的 `Content-ID`；`jsonData.n2SmInfo.contentId` 匹配 `binaryDataN2SmInformation`；`jsonData.n2SmInfoExt1.contentId` 匹配 `binaryDataN2SmInformationExt1`。每个出现的引用必须且只能命中对应 slot；parts 的 Content-ID 必须唯一；引用目标缺失、重复 ID、错槽或错 media type 均拒绝。未被 JSON 引用的 part 不得交给 Codec；额外 / 未引用 part 的拒绝或忽略由选定 ingress profile 明确规定。Content-ID 值按标准 MIME 解析结果精确比较，不做自定义字符串变换。任何失败发生在 Artifact 发布与 Owner mutation 之前。
+- **Content-ID 关联**：依据 CommonData `RefToBinaryData.contentId`，Create / Modify 的 `n1SmMsg`、`n2SmInfo`、`n2SmInfoExt1` 分别匹配 N1、N2、N2 Ext1；Release 仅 `n2SmInfo` 匹配 N2。每个出现的引用必须且只能命中当前 operation 声明的 slot；parts 的 Content-ID 必须唯一；引用目标缺失、重复 ID、错槽或错 media type 均拒绝。application/json 请求若声明 Content-ID 引用却没有 multipart part，必须拒绝。未被 JSON 引用的 part 不得交给 Codec；额外 / 未引用 part 的拒绝或忽略由选定 ingress profile 明确规定。Content-ID 值按标准 MIME 解析结果精确比较，不做自定义字符串变换。任何失败发生在 Artifact 发布与 Owner mutation 之前。
 - **T1** 只按已收到的 SBI / 归一化 Event 字段选择 Skill；`when` 不调用 Codec。Skill-owned Request 根仍为 G.4，可经显式 pin 的 Source Bundle dependency 直接引用精确 OAS 3.0 `components/schemas`；Compiler 负责 dialect-aware Resolver（SR-013），Plugin 不做 Schema 投影。
 - **T2** 由已选 Skill Procedure 调用 ca-client-tools SR-026 正式 Codec READ；Provider Output Schema 必须匹配 OpenAMSM NAS / NGAP 支持版本和已资格化 Profile。原始 N1/N2 bytes 保留，Codec Result 不是 Owner Receipt / Commit Proof。
 - T4 的 0xD4 / N2 completion 只恢复原 Run，不创建新候选；核对 generation、PSI / PTI 和 N2 message type。
-- 原 AC-010-01～05/09 Host Channel 可独立验收；AC-010-07 的 0xD1 仅证明首批候选库向量，不代表公开 Provider。AC-010-10 验证 OAS 3.0 选定 requestBody / multipart / 三组 Content-ID 到 N1/N2/N2 Ext1 slot 的映射和负例；未引用或未知 part 不得交给 Codec，其拒绝 / 忽略策略由 ingress profile 明确规定。同时验证原始 byte staging、精确 Source Bundle pin、T1/T2 SourcePath、SBI/N1 冲突、越权 artifactRef 与错误 generation。缺正式 Source Bundle / Compiler Resolver / Provider 时对应子项 BLOCKED / NOT_RUN。
+- 原 AC-010-01～05/09 Host Channel 可独立验收；AC-010-07 的 0xD1 仅证明首批候选库向量，不代表公开 Provider。AC-010-10 覆盖 Create / Modify / Release 三个 OAS 3.0 requestBody、operation-specific multipart / Content-ID slots、JSON-only 与 optional Release body 正反例；同时验证原始 byte staging、精确 Source Bundle pin、T1/T2 SourcePath、SBI/N1 冲突、越权 artifactRef 与错误 generation。缺正式 Source Bundle / Compiler Resolver / Provider 时对应子项 BLOCKED / NOT_RUN。
 - 无 Codec 依赖的 Skill 不得被强制解码；不能发明 Provider Machine ID / Output Schema、动态 latest 或旧版迁移。权威说明见 [EC01.3GPP 设计](../设计说明书/EC01-3GPP公共Schema/3GPP公共Schema发布与Skill分阶段消费设计说明书.md)。
 
 ## 修订记录
@@ -185,3 +185,4 @@ ca-agent-next PR #1 是设计基线 PR，不是本 SR 的实现 PR，不得在�
 | 2026-11-29 | 0.2.17 | DeepSeek Harness（执行模型） | 文档头、§6、§6.1、修订记录 | 记录 PR #126 MERGED、merge `f23c7e7`、第五轮 APPROVE_FOR_READY（0 P0/0 P1）、81/368 与 required checks 全绿；修正修订顺序 | 将模块 AC-010-01～05 从候选提升为已合入实现，整项仍 DRAFT | Issue #94；PR #126 |
 | 2026-11-29 | 0.2.18 | DeepSeek Harness / deepseek-v4.1-flash-1017 | 文档头、§6、§6.1、修订记录 | 以合并后补录的独立复核（PR #126 comment 7248610899）替换未留存的“第五轮 APPROVE”；记录 1 P1（P1-01 fail-closed）/3 P2 与 AC-010-03 边界 FAIL，改状态为 PARTIAL，登记整改下一动作 | 修正不可审计的 APPROVE 表述，按 §8.3 以 GitHub 留存记录为准 | Issue #94；SR-010；PR #126/#130 |
 | 2026-11-29 | 0.2.19 | DeepSeek Harness / deepseek-v4.1-flash-1017 | 文档头、§6、§6.1、修订记录 | 登记 PR #131 MERGED（merge 131290b）与 4 轮独立复核最终 APPROVE；P1-01/P2-01/P2-02/P2-03 关闭，AC-010-03 恢复 PASS，模块 104/104、gate 391/391；记录 deadline 覆盖 finish/fsync 语义与剩余非阻断 follow-up | 将模块状态从 PARTIAL 恢复为 IMPLEMENTED，仍不提升整项 VERIFIED | Issue #94；SR-010；PR #126/#130/#131 |
+| 2026-11-30 | 0.2.20 | GPT-6.2（ChatGPT） | §8、AC-010-10、修订记录 | 将 OAS3 ingress 从单一 Create 扩展为 Create / Modify / Release 三个 requestBody roots，补齐 JSON-only、Release optional body 与 operation-specific N1/N2/N2 Ext1 slots | 使 Plugin ingress 与 4 文件 / 119 Component 生命周期 Source Bundle profile 一致，不把单一 Create 验收误报为完整 5GC 生命周期覆盖 | Issue #47；SR-031/013；EC01 |
