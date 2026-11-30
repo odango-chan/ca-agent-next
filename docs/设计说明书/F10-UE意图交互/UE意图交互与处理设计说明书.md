@@ -47,8 +47,8 @@ SR-033 的目标仓为 ca-ngc-plugin；SR-034 的 Intent Skill 作者源在 ca-s
 5. Host 校验 Event 后，F02 使用当前 Catalog / Resolver、规范化 Event metadata 与已发布 Skill Header / Routing Metadata 选择根 Intent Skill。唯一合格候选直接绑定；多候选按 F02 的受约束 Header-level routing / disambiguation 规则处理。此时不读取原始 Artifact 自然语言；Plugin 不解码 opaque payload，也不提供业务意图 discriminator。
 6. 根 Intent Skill 选中后，Host 才加载其完整 `SKILL.md` / preload，并从 Host-owned Artifact 严格 UTF-8 解码文本，交给该 Skill 的标准 F04 Model Loop / 已注入 ModelClient。Intent Skill 的模型先返回未经信任的 IntentDraft；Host 校验原文证据、操作、主体、参数和约束后，才构造规范 ProducedGoal。Intent LLM 是该 Skill 内部使用的模型能力，不是独立于 Skill 的 Host 前置阶段。
 7. Host 将校验通过的 ProducedGoal 放入 Host-governed Delegation 请求。承载请求的 Action ModelProposal / Host system Capability envelope 与 ProducedGoal 本身分离；具体载体由 SR-035 冻结（候选为复用现有 Action Boundary 的 Host-owned system Capability，例如 `host.skill.delegate`）。Host 使用同一个 F02 Resolver 根据 canonical Goal 和当前 Catalog 资格选择、加载并精确绑定子 Skill；不得新增第二套 Resolver，也不允许父 Skill 自行加载子 Skill。
-8. 首期目标子 Skill 为 CA-SL 1.6.0 5GC File Transfer Network Preparation Skill。该 Skill 在自身业务上下文中使用已准入的只读能力解析 UE 身份及当前网络事实，再通过 CA-SL 1.6.0 Procedure 使用所需的最小 Callable 集合准备网络资源。
-9. Skill / Runtime 返回网络资源准备结果。Mutation 的执行结果不能被模型或 Host 凭空推断；状态验证只使用所选 Capability / Owner 已有的权威 Observation / Predicate 契约。
+8. 只有接收方已经接受本次传输并明确同意加速时，Host 才通过 F02 委派 CA-SL 1.6.0 SR-036 可选加速网络资源准备 Skill。该 Skill 只为加速目标准备最小额外网络资源，不准备网站普通传输所用的基础网络。
+9. SR-036 / Runtime 返回加速网络资源准备结果。Mutation 的执行结果不能被模型或 Host 凭空推断；加速状态只使用所选 Capability / Owner 已有的权威 Observation / Predicate 契约验证。普通分块传输由网站继续管理，不等待加速准备。
 10. F04 Host 按 SR-037 的响应语义生成非空响应 Artifact，并通过既有 F05 response obligation / Delivery 返回本次 Plugin 响应通道。
 11. Plugin 将响应 Artifact 的原始字节作为 HTTP 响应返回 AMF；AMF 封装为 DL Cooperation AP Container 返回 UE。
 
@@ -266,7 +266,7 @@ sequenceDiagram
 |---|---|---|
 | EX-F10-01 | 三种 Intent 完整交互 | 同一根 Intent Skill 理解“我要传 / 我接受 / 我要加速”；Host 校验并发布 Goal；操作按请求与接收方身份关联；Agent 不负责通知或文件数据面 |
 | EX-F10-02 | 无效 UTF-8 / 空白意图 | 在调用 Intent Skill 的 Model Loop 前拒绝；不触发子 Skill 或网络 Mutation |
-| EX-F10-03 | 已知但未注册的 UE | 不触发 UE Registration；按外部前置条件等待，未授权 Mutation 为 0 |
+| EX-F10-03 | 加速 Callable 声明 Registration 前置条件 | 只有正式 Callable 契约要求时才读取权威 Registration Observation；不触发 UE Registration；前置条件不满足时加速 Mutation 为 0 |
 | EX-F10-04 | 多接收方独立决定 | UE-B 接受、UE-C 拒绝或未回复时，逐接收方记录；一个接收方的状态不覆盖其他接收方 |
 | EX-F10-05 | 网站上传与接收方交互时序 | 网站先计算文件大小再启动分块上传；上传启动后弹窗通知；接收方接受后，网站实时传输当前可用数据块，不等待整个文件上传完成 |
 | EX-F10-06 | 普通分块传输与加速询问并行 | 接收方接受后网站按普通网络传输，同时询问是否加速；Agent 不启动普通传输、不发送询问 |
