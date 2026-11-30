@@ -1,0 +1,329 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:wtlab:ca-client-tools:openamsm:codec-nas-pdu-session-release-request-output:v1",
+  "$comment": "Normative source in ca-agent-next. The Provider Interface Package must export this file verbatim at package-relative path schemas/codec/nas-pdu-session-release-request-output.schema.json.",
+  "title": "NAS 5GSM PDU Session Release Request Codec READ Output",
+  "description": "Closed public Observation for protocol.nas.5gsm.release-request.decode. The first batch is the header-only NAS 5GSM PDU Session Release Request 0xD1. Raw N1 bytes are retained by the Host ArtifactStore and never returned here.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "protocol",
+    "status",
+    "messageType",
+    "messageTypeCode",
+    "rawLength",
+    "qualification",
+    "diagnostics"
+  ],
+  "properties": {
+    "protocol": {
+      "const": "NAS"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "SUCCESS",
+        "PARTIAL",
+        "UNSUPPORTED_MESSAGE",
+        "UNSUPPORTED_IE",
+        "DUPLICATE_IE",
+        "INVALID",
+        "NOT_QUALIFIED"
+      ]
+    },
+    "messageType": {
+      "type": "string",
+      "enum": [
+        "PDU_SESSION_RELEASE_REQUEST",
+        "PDU_SESSION_RELEASE_COMPLETE",
+        "UNKNOWN"
+      ]
+    },
+    "messageTypeCode": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 255
+    },
+    "rawLength": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "header": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Required when status is not INVALID; omitted only for INVALID inputs without a complete four-octet header.",
+      "required": [
+        "extendedProtocolDiscriminator",
+        "pduSessionIdentity",
+        "procedureTransactionIdentity"
+      ],
+      "properties": {
+        "extendedProtocolDiscriminator": {
+          "const": 46
+        },
+        "pduSessionIdentity": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 15
+        },
+        "procedureTransactionIdentity": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 254
+        }
+      }
+    },
+    "message": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {},
+      "description": "Required for SUCCESS, PARTIAL and NOT_QUALIFIED; omitted for INVALID and for out-of-scope/unsupported/duplicate outcomes. First-batch projection is always {} because the qualified golden vector 2e 05 01 d1 is header-only; optional IEs such as Cause5GSM and ePCO are not first-batch fields."
+    },
+    "qualification": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "complete",
+        "qualified",
+        "rawPreserved",
+        "structuralParse",
+        "projectionValid",
+        "reencodeEligible",
+        "reencodeVerified",
+        "consumedBits",
+        "totalBits",
+        "ieToDo"
+      ],
+      "properties": {
+        "complete": {
+          "type": "boolean"
+        },
+        "qualified": {
+          "type": "boolean"
+        },
+        "rawPreserved": {
+          "type": "boolean"
+        },
+        "structuralParse": {
+          "type": "boolean"
+        },
+        "projectionValid": {
+          "type": "boolean"
+        },
+        "reencodeEligible": {
+          "type": "boolean"
+        },
+        "reencodeVerified": {
+          "type": "boolean",
+          "description": "True only when the decoded structure re-encodes to bytes identical to the original input. True implies reencodeEligible is true."
+        },
+        "consumedBits": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Bit cursor consumed from the start of the original N1 message by the structural parser. For 2e 05 01 d1 this is 32. For INVALID, it points at the first unconsumed or illegal bit position."
+        },
+        "totalBits": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "rawLength multiplied by 8. For 2e 05 01 d1 this is 32."
+        },
+        "ieToDo": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 255
+          },
+          "uniqueItems": true,
+          "description": "Always an array. Empty array when no IE remains to do; never omitted or null."
+        }
+      }
+    },
+    "diagnostics": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code",
+          "message"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "NAS_HEADER_INVALID",
+              "NAS_LENGTH_INVALID",
+              "NAS_UNSUPPORTED_MESSAGE",
+              "MESSAGE_TYPE_UNKNOWN",
+              "MESSAGE_TYPE_OUT_OF_SCOPE",
+              "NAS_UNKNOWN_IEI",
+              "NAS_DUPLICATE_IEI",
+              "NAS_IE_TODO",
+              "NAS_NOT_QUALIFIED",
+              "NAS_ROUND_TRIP_MISMATCH",
+              "RAW_BYTES_PRESERVED"
+            ]
+          },
+          "message": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Non-normative diagnostic text. Consumers must not parse it."
+          },
+          "iei": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 255
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "SUCCESS"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "required": [
+          "header",
+          "message"
+        ],
+        "properties": {
+          "messageType": {
+            "const": "PDU_SESSION_RELEASE_REQUEST"
+          },
+          "messageTypeCode": {
+            "const": 209
+          },
+          "qualification": {
+            "properties": {
+              "complete": {
+                "const": true
+              },
+              "qualified": {
+                "const": true
+              },
+              "rawPreserved": {
+                "const": true
+              },
+              "structuralParse": {
+                "const": true
+              },
+              "projectionValid": {
+                "const": true
+              },
+              "reencodeEligible": {
+                "const": true
+              },
+              "reencodeVerified": {
+                "const": true
+              },
+              "ieToDo": {
+                "maxItems": 0
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "PARTIAL"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "required": [
+          "header",
+          "message"
+        ],
+        "properties": {
+          "messageType": {
+            "const": "PDU_SESSION_RELEASE_REQUEST"
+          },
+          "messageTypeCode": {
+            "const": 209
+          },
+          "qualification": {
+            "properties": {
+              "complete": {
+                "const": false
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "NOT_QUALIFIED"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "required": [
+          "header",
+          "message"
+        ],
+        "properties": {
+          "messageType": {
+            "const": "PDU_SESSION_RELEASE_REQUEST"
+          },
+          "messageTypeCode": {
+            "const": 209
+          },
+          "qualification": {
+            "properties": {
+              "qualified": {
+                "const": false
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "enum": [
+              "UNSUPPORTED_MESSAGE",
+              "UNSUPPORTED_IE",
+              "DUPLICATE_IE"
+            ]
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "required": [
+          "header"
+        ]
+      }
+    }
+  ]
+}

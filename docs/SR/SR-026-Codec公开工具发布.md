@@ -1,15 +1,15 @@
 # SR-026：Codec公开工具发布
 
 > 文档类型：软件需求（SR）  
-> SR 版本：0.2.3
-> 状态：整项 DRAFT；中央生产端契约已固定，DESIGN_REVIEW_REQUESTED；AC-026-01～03 按既有候选库/Provider 基线分别验收；AC-026-04～06 的产品执行仍 BLOCKED_EXTERNAL_INPUT / NOT_RUN，Provider 2.0.0 尚未发布。
-> 下一步：独立评审本轮固定的 Codec Capability/Callable、Package 2.0.0、Runtime Bindings v2、Artifact Channel v2 和 Output Schema；达到 SR-026 READY 且 SR-029 依赖 READY 后，再创建 ca-client-tools 实施 Issue。
-> 阶段依据：[独立评审 #87](https://github.com/odango-chan/ca-agent-next/issues/87#issuecomment-7209366603)，评审 Head `42a7fe2ce7826b7cda74110e843f39401571299c`；本轮登记与实施入口见 [SR 总索引 §2.4](../治理/SR%20总索引.md)。
+> SR 版本：0.2.4
+> 状态：整项 DRAFT；按独立设计复评 #171 完成 P1-01/02/03 设计修订，等待针对性复评；SR-029 仅 Provider 3/3 子集 READY_FOR_IMPLEMENTATION，SR-026 仍未 READY；Provider 2.0.0 正式 Package/Release 仍 BLOCKED_EXTERNAL_INPUT。
+> 下一步：对 v0.2.4 + F03.05 v0.4.13 修订快照做针对性独立复评；通过并合并后再创建 ca-client-tools 独立 T2 实施 Issue，不复用 #44/#45。
+> 阶段依据：[独立设计复评 #171](https://github.com/odango-chan/ca-agent-next/issues/171#issuecomment-7270489123)（Next main `a309537630c7c481208771147c3ea2a318144592`，SR-026 v0.2.3）；本轮修订见 §2.3。
 > 创建日期：2026-11-26  
 > 修订日期：2026-11-30\
 > 上游需求：IR-006  
-> 设计依据：F03.05 v0.4.12 §8.2.1 / §8.3、F05 v0.4.13、SR-010 v0.2.8 与 EC03 外部生产端复验。\
-> 关联 Issue：ca-agent-next#12（设计）  
+> 设计依据：F03.05 v0.4.13 §6.4/§6.7/§8.2.1、F05 v0.4.13、SR-010 v0.2.19 与 EC03 外部生产端复验。\
+> 关联 Issue：ca-agent-next#12（设计）、ca-agent-next#171（独立设计复评）  
 > 全局评审范围：继承根目录 Agent.md 的 review_scope
 > 本文局部非目标：见 §4；本批仅验收指定 NAS Decode。
 
@@ -51,6 +51,8 @@ CA-SL 1.6.0 作者语言已由 ca-skills 正式发布：[Release `ca-sl-1.6.0`](
 | Runtime Bindings Sidecar | ca.tool-provider-runtime-bindings/v2 |
 | Provider Wire Protocol | ca-client-tools.provider/v2 |
 | Host Artifact Channel | ca-host.artifact-store/v2（no-hash Demo Channel；v1 SHA-256 仅为历史契约，不复用） |
+| Output Schema | schemas/codec/nas-pdu-session-release-request-output.schema.json；`$id=urn:wtlab:ca-client-tools:openamsm:codec-nas-pdu-session-release-request-output:v1` |
+| Provider 私有 Catalog | ca-client-tools.provider-bindings/v3（typed artifact input；v2 保持冻结） |
 | 首批消息 | NAS 5GSM PDU Session Release Request 0xD1 / PDUSessRelReq |
 
 Provider Interface Package 的公开闭包固定为 3 Capability / 3 Callable：
@@ -63,20 +65,61 @@ Provider Interface Package 的公开闭包固定为 3 Capability / 3 Callable：
 
 前两项分别使用封闭 contextKind、resourceKind selector；第三项是协议级 Codec READ。Capability↔Callable 严格双向一对一，私有 backendOperationId 不进入公开 Package 或 Skill 作者源。
 
-**Input：**公开 Input Schema 为 type: object、空 properties、additionalProperties: false。原始 NAS bytes 不作为 Skill / LLM 参数，不接受 Base64、文件路径或 URL。Host 通过 Runtime Bindings 私有参数 n1_sm（source PRIVATE_MATERIAL）注入当前 Invocation 的 n1Message Artifact，mediaType=application/vnd.3gpp.5gnas；Provider catalog descriptor 固定 artifactSlots.inputs.pointer=/n1_sm。Host 只注入当前 Invocation 授权的 opaque reference。
+**Input：**公开 Input Schema 为 type: object、空 properties、additionalProperties: false。原始 NAS bytes 不作为 Skill / LLM 参数，不接受 Base64、文件路径或 URL。Host 通过 Runtime Bindings 私有参数 n1_sm（source PRIVATE_MATERIAL）注入当前 Invocation 的 n1Message Artifact，mediaType=application/vnd.3gpp.5gnas；Provider catalog descriptor 按 §6.7 的私有 Catalog v3 固定 artifactSlots.inputs.pointer=/n1_sm。Host 只注入当前 Invocation 授权的 opaque reference。
 
-**Output：**闭合 Output Schema 固定 NAS / Release Request 语义字段：protocol=NAS、messageType=PDU_SESSION_RELEASE_REQUEST、messageTypeCode=209、header（EPD=46、PSI、PTI）、首批已资格化的 message projection、qualification 和 diagnostics。qualification 至少包含 complete、qualified、rawPreserved、structuralParse、projectionValid、reencodeEligible、reencodeVerified、consumedBits、totalBits、ieToDo。状态枚举为 SUCCESS、PARTIAL、UNSUPPORTED_MESSAGE、UNSUPPORTED_IE、DUPLICATE_IE、INVALID、NOT_QUALIFIED。只有 SUCCESS 且 complete/qualified/rawPreserved/projectionValid/reencodeVerified 均为 true 才能作为有效 Observation；原始 bytes 不返回、不 Base64 化，继续由 Host ArtifactStore 持有。
+**Output：**规范性 Schema 固定在 Provider Interface Package 的 `schemas/codec/nas-pdu-session-release-request-output.schema.json`；Next 设计仓 normative source 为 [同路径](../设计说明书/F03-Plugin平台/schemas/codec/nas-pdu-session-release-request-output.schema.json)，`$id=urn:wtlab:ca-client-tools:openamsm:codec-nas-pdu-session-release-request-output:v1`，JSON Schema 2020-12。顶层与每层均闭合（`additionalProperties: false`），required 为 `protocol`、`status`、`messageType`、`messageTypeCode`、`rawLength`、`qualification`、`diagnostics`。
+
+- `protocol=NAS`；`messageType` 枚举 `PDU_SESSION_RELEASE_REQUEST` / `PDU_SESSION_RELEASE_COMPLETE` / `UNKNOWN`；`messageTypeCode` 0～255；SUCCESS 必须为 `PDU_SESSION_RELEASE_REQUEST`/209。
+- `header` 在非 INVALID 时必填：`extendedProtocolDiscriminator=46`、`pduSessionIdentity=1～15`、`procedureTransactionIdentity=0～254`。
+- 首批 `2e 05 01 d1` 是 header-only，`message` 固定为 `{}`；不得合成 Cause5GSM、ePCO 等未资格化字段。
+- `qualification` 必含 complete、qualified、rawPreserved、structuralParse、projectionValid、reencodeEligible、reencodeVerified、consumedBits、totalBits、ieToDo；`ieToDo` 始终为数组，空为 `[]`；`reencodeVerified=true` 蕴含 `reencodeEligible=true`。
+- 状态与诊断映射、bit 语义、有效 Observation 条件按 F03.05 v0.4.13 §8.2.1 冻结；`consumedBits`/`totalBits` 对 `2e 05 01 d1` 分别为 32/32；错误 EPD 必须 `INVALID`。
+- 原始 bytes 不返回、不 Base64 化，继续由 Host ArtifactStore 持有；只返回 `rawLength` 和保留/往返验证标志。
 
 **执行：**Provider 进程内直接调用 Go protocol/codec NAS Facade；不启动 Python Worker 子进程、不发远程 SBI、不修改 Owner 状态。首批正例 2e 05 01 d1；截断 2e 05 01 必须 INVALID；2e 05 07 d4 对该 Capability 必须 UNSUPPORTED_MESSAGE。其他 NAS / NGAP 消息不因底层库可解码而自动进入公开范围。
 
 **发布边界：**以上是中央设计目标，不表示 Package、Schema、Golden、handler 或 Release 已存在。Provider 2.0.0 必须实现并发布该契约；v1.2.0 / PR #39 仅作为历史 Provider / Codec 库来源。v1 Artifact Channel 的 SHA-256 规则不得被静默忽略；Provider 2.0.0 只消费 v2 no-hash Channel.
+
+## 2.3 按独立设计复评 #171 完成的 P1 修订（2026-11-30）
+
+本版只闭合 #171 指出的 P1/P2 设计缺口，**不改变 SR 主状态 DRAFT，不创建 T2 实施 Issue**。
+
+### 2.3.1 P1-01 — Output Schema 规范性冻结
+
+- 新增 normative Schema：[nas-pdu-session-release-request-output.schema.json](../设计说明书/F03-Plugin平台/schemas/codec/nas-pdu-session-release-request-output.schema.json)，`$id=urn:wtlab:ca-client-tools:openamsm:codec-nas-pdu-session-release-request-output:v1`。
+- 冻结顶层/嵌套 `additionalProperties: false`、required、枚举、数值范围、null/省略语义；`message` 首批固定 `{}`。
+- 状态映射按 #171 Q3：错误 EPD/短 header/PSI/PTI 越界/截断或非法 IE length → `INVALID`；未知类型 → `UNSUPPORTED_MESSAGE` + `MESSAGE_TYPE_UNKNOWN`；D4 → `UNSUPPORTED_MESSAGE` + `MESSAGE_TYPE_OUT_OF_SCOPE`；不支持/重复 IE → `UNSUPPORTED_IE` / `DUPLICATE_IE`；上游 IEToDo → `PARTIAL`；结构可解析但资格不足 → `NOT_QUALIFIED`。
+- `totalBits = rawLength × 8`；`consumedBits` 为结构解析器已验证消费到的 bit cursor；`2e 05 01 d1` 为 32/32；`ieToDo` 空时 `[]`；`reencodeVerified=true` 蕴含 `reencodeEligible=true`。
+- 有效 Observation 条件追加 `reencodeEligible=true`；`reencodeVerified` 不替代 `qualified`。
+
+### 2.3.2 P1-02 — Artifact Channel 七字段对齐
+
+- F03.05 §6.4 改为七字段闭合对象：`apiVersion`、`baseUrl`、`processToken`、`requestTimeoutMs`、`maxArtifactBytes`、`maxAggregateBytes`、`maxAttachments`；`apiVersion` 必须为 `ca-host.artifact-store/v2`。
+- 缺失 channel → artifact-bearing binding `NOT_CONFIGURED`；存在但 `apiVersion` 缺失/错误或字段非法 → initialize `PROVIDER_CONFIGURATION_INVALID`。
+- Provider wire frame / method identity 仍为 `ca-client-tools.provider/v2`；Provider 2.0.0 必须严格接受并校验七字段，不得声称当前六字段实现已兼容。
+- 不回退 v1、不接受/忽略 v1 SHA-256 字段。
+
+### 2.3.3 P1-03 — typed artifact input 与私有 Catalog v3
+
+- F03.05 新增 §6.7：Provider 2.0.0 的 typed artifact input 使用私有 Catalog identity `ca-client-tools.provider-bindings/v3`；现有 v2 不静默修改。
+- v3 binding 增加闭合 `artifactSlots`：`inputs`/`outputs` 数组，每项恰含 `slot`、`pointer`、`mediaType`、`required`；本 Codec 固定 `inputs=[{slot:n1Message,pointer:/n1_sm,mediaType:application/vnd.3gpp.5gnas,required:true}]`。
+- `artifactSlots` 只进入私有 Catalog/Provider descriptor；公开 Input Schema 仍为空闭合对象，`n1_sm` 仍由 Runtime Bindings 以 `PRIVATE_MATERIAL` 注入；不改变 Compiler `/2` 公开 Schema closure。
+- Provider 2.0.0 `catalogVersion=3`；公开 Capability/Callable 仍严格 3/3。
+
+### 2.3.4 P2-01 — 稳定 diagnostic code
+
+冻结最小集合：`NAS_HEADER_INVALID`、`NAS_LENGTH_INVALID`、`NAS_UNSUPPORTED_MESSAGE`、`MESSAGE_TYPE_UNKNOWN`、`MESSAGE_TYPE_OUT_OF_SCOPE`、`NAS_UNKNOWN_IEI`、`NAS_DUPLICATE_IEI`、`NAS_IE_TODO`、`NAS_NOT_QUALIFIED`、`NAS_ROUND_TRIP_MISMATCH`、`RAW_BYTES_PRESERVED`；`message` 为非规范性文本，消费端不得解析。
+
+### 2.3.5 出口
+
+本修订仍需针对性独立复评并合并；在此之前 SR-026 保持 DRAFT，不创建 T2 Issue，不开始 T2 产品实施，不合并 PR #46，不发布 Provider 2.0.0。SR-029 的 Provider 3/3 子集已由 #171 判为 `READY_FOR_IMPLEMENTATION`，但整项状态不变。
 
 ## 3. 验收与退出条件
 
 | ID | 入口与判据 |
 |---|---|
 | AC-026-01 | 在选定候选根运行 `go test ./protocol/codec/...`，记录受测 SHA、支持子集、具体 fixture 和测试数；截断/不支持的消息失败 |
-| AC-026-02 | 按中央固定契约实现 Provider Interface Package 2.0.0、Runtime Bindings v2 与 Host Artifact Channel v2；运行 go test ./internal/provider ./internal/runtimebindings ./internal/interfacepkg，再用正式包的 provider serve 完成 initialize/catalog/invoke；断言 3/3 Capability↔Callable、私有 Artifact slot、闭合 Output Schema、零远端 SBI 请求、原字节不变、无 SHA-256 / digest |
+| AC-026-02 | 按中央固定契约实现 Provider Interface Package 2.0.0、Runtime Bindings v2、七字段 `ca-host.artifact-store/v2` channel 与私有 Catalog v3；原样导出规范性 `schemas/codec/nas-pdu-session-release-request-output.schema.json`。运行 go test ./internal/provider ./internal/runtimebindings ./internal/interfacepkg，再用正式包的 provider serve 完成 initialize/catalog/invoke；断言 3/3 Capability↔Callable、私有 Artifact slot、闭合 Output Schema、零远端 SBI 请求、原字节不变、无 SHA-256 / digest |
 | AC-026-03 | 用同一正式 Provider 2.0.0 包和同一 NAS fixture 执行 SR-010；未声明 protocol.nas.5gsm.release-request.decode 时验证零调用，声明并授权后验证一次 READ Observation；越权在派发前拒绝，非 SUCCESS / 未资格化结果不得提升为 PASS |
 | AC-026-04 | 固定 OpenAMSM source commit、NAS/NGAP 原生协议源版本、消息 Profile、原始 bytes 与字段来源；不得把 SBI binary part 当解码 Result 或伪造官方 YAML | BLOCKED_EXTERNAL_INPUT |
 | AC-026-05 | Provider Owner 发布正式 Codec READ Capability↔唯一 Callable、封闭 selector、Artifact slot、Output Schema、版本、handler 与 Golden；多 Profile 必须证明单一封闭 Schema 可表达，否则另提设计 | BLOCKED_EXTERNAL_INPUT |
@@ -138,3 +181,4 @@ Provider Interface Package 的公开闭包固定为 3 Capability / 3 Callable：
 | 2026-11-28 | 0.2.1 | GPT-6.2（ChatGPT） | §0、§2.2、§3、§4.1、修订记录 | 固定 Codec Capability/Callable、Interface Package 2.0.0、Provider/Bindings v2、Host Artifact Channel v2 与 0xD1 首批输出契约 | 将生产端接口从待外部命名收敛为中央唯一目标，且不复用含 SHA-256 的历史 v1 channel | Issue #113；F03.05；SR-010；SR-029；PR #115 |
 | 2026-11-28 | 0.2.2 | GPT-6（ChatGPT） | 文档头、设计依据、修订记录 | 同步 F05 v0.4.13 的二进制 staging/Ext1 与 T0/T2 职责边界；正式 Codec Provider / Tool 发布仍 NOT_RUN | 不将 T0 classifier 的窄库 API 与 T2 Agent Tool 混用，不把中央规范升级当作产品验收 | Issue #50/#116；PR #115 |
 | 2026-11-30 | 0.2.3 | GPT-6（ChatGPT） | 文档头、§0.A | 回填 ca-skills CA-SL 1.6.0 正式 Release 与 Codec Provider 2.0.0 尚缺的发行/资格化边界 | 避免将已解除的语言发布阻塞误作 Provider 3/3 / 0xD1 已发布，同时防止旧 T0/历史库冒充 Codec READ | Next #153/#113；SR-026；ca-skills #90 |
+| 2026-11-30 | 0.2.4 | ChatGPT / GPT-6.2（独立评审 #171 修订） | 文档头、§2.2、§2.3、设计依据、修订记录 | 按 #171 P1-01/02/03/P2-01 冻结 0xD1 Output Schema 规范性文件与状态/bit/诊断语义；对齐七字段 Artifact Channel；为 typed artifact input 引入私有 Catalog v3；保持 DRAFT 并等待针对性复评 | 将设计缺口在 Next 内闭合，避免 Host/Provider 契约留给实施者临时决定 | Issue #171/#113；F03.05 v0.4.13；F05；SR-010 |

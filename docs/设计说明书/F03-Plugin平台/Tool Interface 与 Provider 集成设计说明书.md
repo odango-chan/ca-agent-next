@@ -1,14 +1,14 @@
 # Tool Interface 与 Provider 集成设计说明书
 
 > 文档类型：功能子模块设计说明书
-> 文档版本：0.4.12
+> 文档版本：0.4.13
 > 状态：**设计待评审**（CA-SL 1.6.0 Capability-first 增量设计；实施及外部发布仍 NOT_RUN）
 > 功能归属：F03.05 — Tool Plugin 集成
 > 交叉功能：F03.01～F03.04、F04.01、F04.05、F05.02、F06
 > 关联 SR：SR-003、SR-007、SR-010、SR-015、SR-025、SR-026
 > 全局评审范围：继承根目录 Agent.md 的 review_scope。
 > 本文局部非目标：不实施 Provider/Host 代码迁移，不修改外部仓库，不完成 Codec Phase C，不声明生产资格；Demo 不做 SHA-256 / checksum / digest 校验、签名、Trust Registry 或生产准入。上游 digest 字段如存在仅作元数据，不由 Next 重新计算、比对或作为加载门禁。
-> 修订日期：2026-11-28
+> 修订日期：2026-11-30
 
 本文定义 CA Agent Next 如何消费 Tool Interface Package、Owner Contract Package 和 Provider Runtime Bindings，并将 Provider 作为唯一 Plugin Manager 管理的 Tools Extension 接入。本文是 **Next 消费侧架构与集成行为的权威设计**；外部包的实际字段、发布物和实现仍由各自所有者维护，Next 不复制其完整 Catalog 或 Schema。
 
@@ -226,7 +226,7 @@ ProviderV2 Driver 必须按 ca-client-tools.provider/v2 的精确字段消费，
 | invoke | backendOperationId、arguments、invocation（invocationId、producerInvocationId、deadline）；仅 typed MAS 可选 hostInvocation | Provider result envelope；MUTATION 只能走 typed MAS handler，genericSBI MUTATION 在远端 I/O 前拒绝；不得把 Owner Outcome 映射成 COMMITTED |
 | cancel | targetRequestId | CANCEL_REQUESTED / ALREADY_COMPLETED / NOT_FOUND；取消不等于远端 mutation 回滚 |
 
-initialize 的 limits 至少约束 maxFrameBytes、maxInFlight 和 maxCallDurationMs。可选 artifactChannel 是关闭对象，字段为 baseUrl、processToken、requestTimeoutMs、maxArtifactBytes、maxAggregateBytes、maxAttachments；缺失 channel 时 artifact-bearing binding 为 NOT_CONFIGURED，且必须在远端 I/O 前拒绝。显式提供格式非法的 channel 则 initialize 返回 PROVIDER_CONFIGURATION_INVALID，不进入 READY，不发 catalog 或 invoke。原始二进制通过 ca-host.artifact-store/v2 no-hash channel 传输，不进入 NDJSON；v1 仅为要求 SHA-256 的历史契约，不用于 1.6.0。
+initialize 的 limits 至少约束 maxFrameBytes、maxInFlight 和 maxCallDurationMs。可选 `artifactChannel` 是闭合对象，字段恰为 `apiVersion`、`baseUrl`、`processToken`、`requestTimeoutMs`、`maxArtifactBytes`、`maxAggregateBytes`、`maxAttachments`。`apiVersion` 必须等于 `ca-host.artifact-store/v2`。整个 channel 缺失时，artifact-bearing binding 为 `NOT_CONFIGURED`，且必须在远端 I/O 前拒绝；channel 存在但 `apiVersion` 缺失/错误或字段非法时，initialize 返回 `PROVIDER_CONFIGURATION_INVALID`，不进入 READY，不发 catalog 或 invoke。不得回退到 `ca-host.artifact-store/v1`，不得接受或忽略 v1 SHA-256 字段。原始二进制通过 `ca-host.artifact-store/v2` no-hash channel 传输，不进入 NDJSON。`apiVersion` 是嵌套 Host Artifact Channel 自身的版本；Provider wire frame / method identity 仍保持 `ca-client-tools.provider/v2`，不新增 IPC method 或第二套线协议。
 
 catalog descriptor 只包含私有 backendOperationId、Effect、request/response media type、参数或 generic schema、source pin 和 Artifact slot 描述。不得包含服务 origin、URL、HTTP method、route template、header/token、公开 Callable ID、Capability ID、Owner Outcome 或 Evidence guarantee。catalog 是可用性核对，不是授权。
 
@@ -306,6 +306,16 @@ Provider 内部基础 Catalog 的 identity 为 ca-client-tools.provider-bindings
 - genericSBI Catalog 中即使声明 MUTATION，也必须在远端 I/O 前以 BACKEND_OPERATION_UNSUPPORTED / MUTATION_GATED 拒绝；只有 separately registered typed openamsmMASInvoke handler 是业务 MUTATION dispatch path，并要求配置 private endpoint 与 Host 提供的 occurrence scope。
 - Provider 启动时把 31 个 typed MAS Callables 和 2 个 evidence handlers 追加到基础 11 个 READ bindings，并把扩展后的 catalog digest 返回给 Host。Receipt Query 是只读 Owner evidence Callable；Reconcile 是专用只读 Reconcile target，均不重新派发 mutation。
 - Host 不读取或复制 Provider 内部 Catalog；Host 只通过 catalog 方法核对 provider.yaml 与 Runtime Bindings 已明确声明的 backendOperationIds。
+
+### 6.7 Provider Backend Binding Catalog v3（Provider 2.0.0 typed artifact input，私有）
+
+Provider 2.0.0 为 typed artifact input 引入新的私有 Catalog identity `ca-client-tools.provider-bindings/v3` / `ProviderBackendBindingCatalogV3`。已冻结的 v2 身份不得静默修改；v2 继续作为历史/基础 typed READ Catalog，v3 仅增加 typed artifact binding 能力。
+
+- v3 的 `spec.bindings[*]` 增加可选闭合 `artifactSlots` 对象；`inputs` 和 `outputs` 为数组，每项恰含 `slot`、`pointer`、`mediaType`、`required`，未知字段拒绝。
+- Codec binding 的唯一输入为 `inputs=[{slot:n1Message,pointer:/n1_sm,mediaType:application/vnd.3gpp.5gnas,required:true}]`，`outputs=[]`。
+- `artifactSlots` 只存在于私有 Catalog / Provider descriptor；不得进入公开 Capability Input Schema。公开 Input Schema 仍是空闭合对象，`n1_sm` 仍由 Runtime Bindings 以 `PRIVATE_MATERIAL` 注入。
+- Provider 在 initialize/catalog 中报告的 `catalogVersion` 为 `3`；Host 只核对 provider.yaml / Runtime Bindings 声明的 backendOperationIds，不读取 Catalog 内容。
+- v3 不改变 `ca-client-tools.provider/v2` 线协议、不改变 Compiler `/2` Interface Package 的公开 Schema closure；Provider 2.0.0 的公开 Capability/Callable 仍是 3/3。
 
 ## 7. Tool Invocation 端到端流程
 
@@ -444,18 +454,25 @@ privateArguments:
       required: true
 ~~~
 
-Provider catalog 对应 descriptor 必须声明 artifactSlots.inputs，pointer 为 /n1_sm、slot 为 n1Message、mediaType 为 application/vnd.3gpp.5gnas。Host 只注入绑定到当前 Invocation 的 artifactRef；该字段不进入公开 Input Schema，也不允许 Skill 自行构造。未配置 v2 Artifact Channel、slot 不匹配或引用不属于当前 Invocation 时，在派发前 fail-closed。
+Provider catalog 对应 descriptor 必须按 §6.7 的私有 Catalog v3 声明 `artifactSlots.inputs`，pointer 为 `/n1_sm`、slot 为 `n1Message`、mediaType 为 `application/vnd.3gpp.5gnas`、required 为 true；输出 slot 为空数组。Host 只注入绑定到当前 Invocation 的 artifactRef；该字段不进入公开 Input Schema，也不允许 Skill 自行构造。未配置 v2 Artifact Channel、slot 不匹配或引用不属于当前 Invocation 时，在派发前 fail-closed。
 
-**输出契约：**Provider Interface Package 导出闭合的 schemas/codec/nas-pdu-session-release-request-output.schema.json。字段采用 3GPP 语义命名，不直接暴露 Free5GC Go struct 字段名或 ProjectToJSON 的反射字段名：
+**输出契约：**Provider Interface Package 必须原样导出规范性 Schema
+`schemas/codec/nas-pdu-session-release-request-output.schema.json`（本设计仓 normative source：
+[codec/nas-pdu-session-release-request-output.schema.json](schemas/codec/nas-pdu-session-release-request-output.schema.json)；
+`$id=urn:wtlab:ca-client-tools:openamsm:codec-nas-pdu-session-release-request-output:v1`，
+JSON Schema 2020-12）。字段采用 3GPP 语义命名，不直接暴露 Free5GC Go struct 字段名或 ProjectToJSON 的反射字段名：
 
-- protocol 固定 NAS；messageType 固定 PDU_SESSION_RELEASE_REQUEST；messageTypeCode 固定 209。
-- header 必含 extendedProtocolDiscriminator（46）、pduSessionIdentity（1～15）和 procedureTransactionIdentity（0～254）。
-- message 只暴露首批已资格化的结构字段；首批 Golden 未覆盖的 IE（包括当前 Codec 标记为 lossy / NOT_QUALIFIED 的 ePCO）不得作为可用业务字段返回。
-- qualification 必含 complete、qualified、rawPreserved、structuralParse、projectionValid、reencodeEligible、reencodeVerified、consumedBits、totalBits 和 ieToDo。
-- status 使用 SUCCESS、PARTIAL、UNSUPPORTED_MESSAGE、UNSUPPORTED_IE、DUPLICATE_IE、INVALID、NOT_QUALIFIED；diagnostics 使用稳定 code/message，并可带 IEI / offset。
-- 不返回原始字节或 Base64；只返回 rawLength 和保留/往返验证标志。原始 Artifact 仍由 Host Artifact Store 持有。
+- 顶层闭合对象，required 为 `protocol`、`status`、`messageType`、`messageTypeCode`、`rawLength`、`qualification`、`diagnostics`；每层 `additionalProperties: false`。
+- `protocol` 固定 `NAS`。
+- `messageType` 枚举 `PDU_SESSION_RELEASE_REQUEST`、`PDU_SESSION_RELEASE_COMPLETE`、`UNKNOWN`；`messageTypeCode` 为 0～255。`SUCCESS` 时二者必须分别为 `PDU_SESSION_RELEASE_REQUEST` / 209；D4 为 `PDU_SESSION_RELEASE_COMPLETE` / 212；未知类型为 `UNKNOWN` / 原始字节值。
+- `header` 在 `status != INVALID` 时必填，含 `extendedProtocolDiscriminator=46`、`pduSessionIdentity=1～15`、`procedureTransactionIdentity=0～254`。
+- `message` 在 `SUCCESS` / `PARTIAL` / `NOT_QUALIFIED` 时必填。首批 `2e 05 01 d1` 是 header-only，`message` 固定为 `{}`；不得为填充字段而合成 Cause5GSM、ePCO 或其他未资格化 IE。
+- `qualification` 必含 `complete`、`qualified`、`rawPreserved`、`structuralParse`、`projectionValid`、`reencodeEligible`、`reencodeVerified`、`consumedBits`、`totalBits`、`ieToDo`。`totalBits = rawLength × 8`；`consumedBits` 是结构解析器从原始 N1 起点已验证消费到的 bit cursor；完整 `SUCCESS` / `PARTIAL` 且 framing 完整时 `consumedBits = totalBits`；`INVALID` 时指向第一个未消费/非法 bit；`2e 05 01 d1` 的 `consumedBits=32`、`totalBits=32`。`ieToDo` 始终是数组，无待处理 IE 时为 `[]`，不得省略或 null。`reencodeVerified=true` 必须蕴含 `reencodeEligible=true`。
+- `status` 映射冻结为：短 header、错误 EPD、PSI=0 或 PSI>15、PTI>254、截断/非法 IE length → `INVALID`；未知 Message Type → `UNSUPPORTED_MESSAGE` 且 diagnostic `MESSAGE_TYPE_UNKNOWN`；已知但不在本 Capability 范围内的 D4 → `UNSUPPORTED_MESSAGE` 且 diagnostic `MESSAGE_TYPE_OUT_OF_SCOPE`；不支持的 IE → `UNSUPPORTED_IE`；重复 IE → `DUPLICATE_IE`；上游 IEToDo / 未实现 IE → `PARTIAL`；结构可解析但不满足本 Profile 资格条件 → `NOT_QUALIFIED`。**错误 EPD 必须是 INVALID，不得沿用 PR #39 候选的 UNSUPPORTED_MESSAGE 映射。**
+- `diagnostics` 使用闭合稳定 code 集合：`NAS_HEADER_INVALID`、`NAS_LENGTH_INVALID`、`NAS_UNSUPPORTED_MESSAGE`、`MESSAGE_TYPE_UNKNOWN`、`MESSAGE_TYPE_OUT_OF_SCOPE`、`NAS_UNKNOWN_IEI`、`NAS_DUPLICATE_IEI`、`NAS_IE_TODO`、`NAS_NOT_QUALIFIED`、`NAS_ROUND_TRIP_MISMATCH`、`RAW_BYTES_PRESERVED`；每项可带 `iei`（0～255）和 `offset`（≥0）。`message` 为非规范性诊断文本，消费端不得解析。
+- 不返回原始字节或 Base64；只返回 `rawLength` 和保留/往返验证标志。原始 Artifact 仍由 Host Artifact Store 持有。
 
-只有 status=SUCCESS 且 complete=true、qualified=true、rawPreserved=true、projectionValid=true、reencodeVerified=true 时，Runtime 才能把解码结构作为有效 Observation。其他状态是显式结果，不得提升为 PASS；传输、Artifact 引用或 Provider 失败仍按 Provider READ 错误处理。
+只有 `status=SUCCESS` 且 `complete=true`、`qualified=true`、`rawPreserved=true`、`projectionValid=true`、`reencodeEligible=true`、`reencodeVerified=true` 时，Runtime 才能把解码结构作为有效 Observation；`reencodeVerified` 不能替代 qualification。其他状态是显式结果，不得提升为 PASS；传输、Artifact 引用或 Provider 失败仍按 Provider READ 错误处理。
 
 **执行路径：**Host 注入 invocation-scoped artifact reference → Provider Artifact Channel v2 读取原字节 → Provider 进程内直接调用 Go protocol/codec NAS Facade → 显式映射到上述 3GPP Output Schema → 返回 READ Observation。Provider 不启动 Python codec-worker 子进程，不向远端 SBI 转发，不修改原始 Artifact。Python Worker 仅是独立开发/消费入口，不是 Agent Runtime 依赖。
 
@@ -695,3 +712,4 @@ Runtime Action 以 Capability ID 为 Skill / Procedure 作者侧入口。Runtime
 | 2026-11-28 | 0.4.8 | GPT-6（ChatGPT） | §4.4、§8.3、§12.2、§12.8、修订记录 | 将 Owner Parser 数量从固定 24/24 改为逐项签认矩阵，补齐混合裁决与未签认阻断 | 避免合法 Owner Package 因固定成员数被误拒，并确保 Compiler 只接受 Owner 冻结的实际 1:1 成员 | Issue #12；SR-025；PR #46；Review #6095143611 |
 | 2026-11-28 | 0.4.9 | GLM-5.3（DeepSeek Harness） | 修订记录 | 合并被空行拆断的孤儿修订表段为单一连续表格，不改变任何历史行内容 | 修复 R8-09 同类 Markdown 渲染断裂，保证修订数据完整可见 | Issue #12；PR #46；Review #6095143611 |
 | 2026-11-28 | 0.4.12 | GPT-6.2（ChatGPT） | §8.1～8.3、修订记录 | 收编 SR-026 Codec 公开 READ 的固定 Capability/Callable/Package 2.0.0 契约，并改用 no-hash Artifact Channel v2 | 将 Codec 生产接口从候选转为中央固定设计，同时消除 v1 SHA-256 与 Demo 限制冲突 | Issue #113；SR-026；SR-010；F05；SR-029；PR #115 |
+| 2026-11-30 | 0.4.13 | ChatGPT / GPT-6.2（独立评审 #171 修订） | §6.4、§6.7、§8.2.1、修订记录 | 按 #171 P1-01/02/03 修正：冻结 0xD1 Output Schema 规范性文件与状态/bit/诊断语义；artifactChannel 对齐 F05 七字段 apiVersion；为 typed artifact input 引入私有 Catalog v3 与闭合 artifactSlots | 消除 Host/Provider v2 channel 六/七字段不一致、Output Schema 未闭合和 typed artifact slot 不可表达三个 P1 设计缺口 | Issue #171/#113；SR-026；F05；SR-010；ca-client-tools #46 |
