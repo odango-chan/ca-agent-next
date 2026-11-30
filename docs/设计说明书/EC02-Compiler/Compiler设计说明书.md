@@ -2,7 +2,7 @@
 
 > 文档版本：0.2.24\
 > 状态：**设计待评审**（CA-SL 1.6.0 Capability-first 增量设计；实施及外部发布仍 NOT_RUN）
-> 修订日期：2026-11-28\
+> 修订日期：2026-11-30\
 > 全局评审范围：继承根目录 Agent.md 的 review_scope  
 > 本文局部非目标：生产准入、Owner 信任运营、签名、Trust Registry、生产资格及真实 5GC/MAS 认证。
 
@@ -180,6 +180,8 @@ AC-013-01 报告采用 Go 1.26.6、cel-go 0.33.2、Go protobuf 1.36.10、CPython
 | Compiler Release SemVer | 3.0.0（从 v2.1.0 进行不兼容主版本升级；不发布 alpha / rc） |
 | MAS Owner Contract Package 身份 | ToolCatalog `connectionagent.io/toolcatalog/2`、CapabilityContracts `connectionagent.io/capability-contracts/2`、package version `1.6.0`（完整定义见 [SR-025 §2.1.1](../../SR/SR-025-MAS%20Owner%20Interface%20Package%20Publisher.md)） |
 | MAS Owner publication manifest | `openamsm.mas-publication/2`，顶层 `languageTarget=connectionagent.io/v1.6.0`（同上） |
+
+MAS Owner Contract Package 的 `/2` DTO 结构 Schema 由 `env-openamsm` 随包发布（`contracts/mas/v1_6_0/publication/*.schema.json`，所有者为其文档结构的权威）；Compiler 1.6.0 不直接消费 Owner 原始 ToolCatalog/CapabilityContracts DTO，只消费 `ca-client-tools` Publisher 生成的 Interface Package，其正式 Schema 仍待 Compiler `/2` 发布。因此 Compiler 内不存在 Owner `/2` 与 Provider `v1alpha4` 的双轨 dispatch。
 
 以上是中央设计目标，不表示这些 API、Schema、Golden、可执行文件或 Release 已经存在。ca-skill-compiler#61 的目标是 CA-SL v1alpha5，保留为历史设计/实现记录，不得用于 1.6.0 实施、验收或发布；CA-SL 1.6.0-only Compiler 实施 Issue [#62](https://github.com/odango-chan/ca-skill-compiler/issues/62) 已存在；本仓 SR-013 的具体实施阶段仍须满足 READY/授权门槛，并在 #62 记录受测设计 SHA，不再重复创建新 Issue。
 
@@ -373,7 +375,7 @@ Link 阶段不访问 Provider 动态 catalog，也不选择 backendOperationId�
 | 边界 | 当前可评审决议 | 实施前由谁冻结 |
 |---|---|---|
 | 作者与语言 | 仅 1.6.0 Contract/Procedure/when/Capability；旧 Alias::Callable 全拒绝 | Next：languageTarget 唯一值；ca-skills：正式作者 Schema、Golden 与 Release |
-| 一对一 Link | Owner 旧两项 N1 Parser 必须由 Owner 分别签认移除或改造为纯业务 READ，公开基数可能为 22/22、23/23 或 24/24，未签认前不固定数量；Provider 查询子集 2/2，含 Codec 全量 3/3（单包和跨包均须双向唯一）；Reconcile internal-only；每公开 Callable 仅一 Capability | Owner/Provider 发布新 Package/Schema 与最终成员数；Compiler 不猜测 |
+| 一对一 Link | Owner 已在 env-openamsm #30 分别签认两项旧 N1 Parser 从新公开导出移除，公开基数固定为 **22/22**（23/23、24/24 仅保留为历史对照/负例）；Provider 查询子集 2/2，含 Codec 全量 3/3（单包和跨包均须双向唯一）；Reconcile internal-only；每公开 Callable 仅一 Capability | Owner/Provider 发布新 Package/Schema 与最终成员数；Compiler 不猜测 |
 | Capability roots 与 Schema dependency closure | 零 Capability roots 合法；若有 contexts Schema-only 引用，Package dependency closure 可非空；仅无外部 Capability / Schema 引用时整体闭包为空 | Compiler：新 BuildRequest / DependencyInspection 必须区分 Capability roots 与 Schema-only 依赖 |
 | Schema-only Interface Package | 显式导出 Schema、0 Capability / 0 Callable，可作为 contexts Schema 依赖；不产生 Capability grant、Callable binding、Tool allowlist 或 Tool Effect | Compiler 1.6.0 Package Schema / Link / Build / Verify；SR-013 AC-013-06 与 SR-030 AC-030-03 联合验收 |
 | when 与 Request Schema | input 使用需 Schema；event.type-only 不要求；Guard/nullable 静态检查；有 Schema 时无 when 也发布根闭包 | ca-skills 新 CEL 剖面 + Compiler CheckedExpr/DescriptorSet |
@@ -432,4 +434,4 @@ SR-013 AC-013-07 需验证原版组件直接引用、跨文件 CommonData 闭包
 | 2026-11-28 | 0.2.21 | GPT-6.2（ChatGPT） | 文档头、§1、修订记录 | 同步 1.6.0-only Compiler 实施入口至 #62，并纳入 PR #52 作者资源 / Script Registry 与 OAS3 dialect-aware Artifact 表示 | 避免 1.6.0 实施继续指向历史 #61；保持本地 G.4 与外部 OAS3 的 Artifact/Manifest 分型 | Issue #40/#47/#49/#62；IR-008/009；SR-013/031/032；PR #52/#115 |
 | 2026-11-28 | 0.2.22 | GPT-6.2（ChatGPT） | §1、§5.1、§5.1.1、修订记录 | 固定 CA-SL 1.6.0 languageTarget、Compiler 3.0.0 与四项机器 API /2 目标 | 将 Compiler 机器契约从 Owner 待命名候选收敛为 Next 唯一设计目标，保留正式 Schema/Release 未发布状态 | Issue #113；SR-013；SR-027；F08；CA-SL 1.6.0；PR #115 |
 | 2026-11-28 | 0.2.23 | GPT-6（ChatGPT） | §5.1、§9、§11、修订记录 | 修复重复创建 Compiler #62 Issue 口径；Bundle 归 ca-skills；Owner 最终 22/23/24 一对一基数需两项 Parser 分别签认 | 避免 EC02 意外回退 F06/SR-029/EC05 已确定的责任与条件合同 | Issue #50/#40/#113；Compiler #62；PR #115 |
-| 2026-11-30 | 0.2.24 | DeepSeek Harness | §5.1.1、修订记录 | 在中央冻结表新增 MAS Owner Contract Package 身份（ToolCatalog/CapabilityContracts `/2`、package `1.6.0`）与 Owner publication manifest 行，完整定义指向 SR-025 §2.1.1 | 使 1.6.0 Owner 22/22 机器契约的身份冻结位于中央表且不与其他机器标识分叉 | Issue #113/#153；SR-025/029；Owner #30/#31；ca-client-tools #45 |
+| 2026-11-30 | 0.2.24 | DeepSeek Harness | 文档头、§5.1.1、§10.2、修订记录 | 在中央冻结表新增 MAS Owner Contract Package 身份（ToolCatalog/CapabilityContracts `/2`、package `1.6.0`）与 Owner publication manifest 行，完整定义指向 SR-025 §2.1.1；说明 Owner `/2` DTO Schema 由 Owner 随包发布、Compiler 不直接消费原始 Owner DTO；同步 22/22 已固定措辞 | 使 1.6.0 Owner 22/22 机器契约的身份冻结位于中央表且不与其他机器标识分叉，并消除“数量未冻结”的旧表述 | Issue #113/#153；SR-025/029；Owner #30/#31；ca-client-tools #45 |
