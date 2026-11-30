@@ -1,7 +1,7 @@
 # SR 总索引
 
 > 文档类型：软件需求索引  
-> 文档版本：0.3.130
+> 文档版本：0.3.131
 > 状态：36 项 SR：4 VERIFIED（SR-001/002/003/024 限定模块）、2 IMPLEMENTED（SR-015 设计移交 / SR-028 uv 主干实现）、30 DRAFT、0 IN_PROGRESS。PR #115 已合入受保护 main（最终受审 Head `041e21ac8a4c99b509b09c809c156ed528455899`，merge `574ca51122b49e48be20fadedca225b5fad3137c`）；原作者/源 PR 的 CLOSED/superseded 不等于独立 MERGED。AC-028-01～10 原始证据见 Issue #96，合并后的 main SHA 产品独立复验仍待执行，不能升级 VERIFIED/RELEASED。 CI 和后续 PR 的最新状态必须按 GitHub 实时查询。
 > 修订日期：2026-11-30\
 > 权威规则：[SR 管理规范](../规范/SR%20管理规范.md)  
@@ -56,7 +56,7 @@
 | [SR-032](../SR/SR-032-SKILL作者规范与Node设计原则.md) | [IR-008](../IR/IR%20总登记册.md#ir-008) | CA-SL 1.6.0 SKILL 作者规范、Node 拆分与注释原则；共享 Package 资源、Script Registry 与 Host system Capability | **DRAFT（PR #115 集成独立终审已完成并合入 main；产品/发布验收仍 NOT_RUN）** |
 | [SR-033](../SR/SR-033-AMF自定义IntentHandlerIngressPlugin.md) | [IR-010](../IR/IR%20总登记册.md#ir-010) | AMF 自定义 IntentHandler Ingress Plugin（唯一 /intent/supi/{supi}；opaque-byte ingress / response transport） | DRAFT（中央设计待独立评审；ca-ngc-plugin 已创建但为空） |
 | [SR-034](../SR/SR-034-UE自然语言意图理解与ProducedGoal契约.md) | [IR-010](../IR/IR%20总登记册.md#ir-010) | 三种 Intent 家族；网站负责文件选择 / 大小计算 / 上传 / 弹窗 / 普通分块传输；撤回 Agent transfer.start；机器 Schema 待按网站请求关联和三种 Intent 修订 | DRAFT（v0.8.1；F01/F04 Skill Result 通道仍为 P1；ca-agent-next Host + ca-skills Intent Skill） |
-| [SR-035](../SR/SR-035-5GCIntent路由与Skill选择.md) | [IR-010](../IR/IR%20总登记册.md#ir-010) | 按三种 Intent 路由；只有接收方明确同意加速才通过 F02 委派 SR-036；网站控制普通传输 | DRAFT（v0.5.1；委派载体 / 父子 Invocation 仍待专项设计；目标 ca-agent-next） |
+| [SR-035](../SR/SR-035-5GCIntent路由与Skill选择.md) | [IR-010](../IR/IR%20总登记册.md#ir-010) | 按三种 Intent 路由；只有接收方明确同意加速才通过 F02 委派 SR-036；网站控制普通传输 | DRAFT（v0.5.2；委派载体 / 父子 Invocation 仍待专项设计；目标 ca-agent-next） |
 | [SR-036](../SR/SR-036-5GC文件传输网络资源准备Skill.md) | [IR-010](../IR/IR%20总登记册.md#ir-010) | 仅为已接受且明确同意加速的接收方准备最小额外 5GC 加速网络资源；普通基础网络 / 文件传输由网站负责 | DRAFT（v0.3.2；Registration 仅在加速 Callable 契约要求时读取；最小加速 Capability / Owner / Callable / Observation 待设计；目标 ca-skills） |
 | [SR-037](../SR/SR-037-UE响应语义与Payload契约.md) | [IR-010](../IR/IR%20总登记册.md#ir-010) | 三种 Intent 的 Agent 处理结果、逐接收方加速决定和可选加速网络状态；不包含网站文件 / 普通传输状态 | DRAFT（v0.3.1；响应 Schema 待专项评审；目标 ca-agent-next） |
 
@@ -398,3 +398,4 @@
 | 2026-11-30 | 0.3.128 | 同步 SR-034 v0.8.0、SR-035 v0.5.0、SR-036 / SR-037 v0.3.0；明确网站负责上传和普通分块传输，SR-036 仅处理明确同意后的加速网络资源 | 保持 SR 总索引与 F10 v0.4.0 的网站流程和 Agent 边界一致 | Issue #174；F10 v0.4.0；SR-034～SR-037；PR #170 |
 | 2026-11-30 | 0.3.129 | 同步 SR-035 v0.5.1、SR-036 v0.3.1、SR-037 v0.3.1；明确加速 Skill 的 Registration 检查为条件性只读前置 | 保持 SR 索引与 F10 v0.4.1 当前边界一致 | Issue #174；F10 v0.4.1；SR-034～SR-037；PR #170 |
 | 2026-11-30 | 0.3.130 | 同步 SR-034 v0.8.1、SR-036 v0.3.2、F10 v0.4.2；明确接收者经现有 Intent ingress 提交加速意图，响应走既有 UE 路径 | 保持索引摘要与当前业务流程和接口边界一致 | Issue #174；F10 v0.4.2；SR-034～SR-037；PR #170 |
+| 2026-11-30 | 0.3.131 | 同步 SR-035 v0.5.2，统一子 Skill 名称为可选加速网络资源准备 Skill | 避免 SR-035 路由和 SR-036 业务 Skill 身份仍使用普通网络准备旧名称 | Issue #174；SR-035/036；F10；PR #170 |
