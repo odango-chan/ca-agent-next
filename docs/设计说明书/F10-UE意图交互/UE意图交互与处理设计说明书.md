@@ -14,7 +14,7 @@
 
 ## 1. 功能目标
 
-支持 UE 将 UTF-8 自然语言意图经修改版 Open5GS AMF 转交给 CA Agent。F02 首先绑定一个普通、受治理的根 Intent Skill；该 Skill 使用既有 F04 Model Loop / ModelClient 理解用户意图并形成结构化 ProducedGoal。随后 Host 通过同一个 F02 Resolver 委派并选择已准入的精确子 Skill；首期由 CA-SL 1.6.0 的 5GC File Transfer Network Preparation Skill 确定性地准备大文件传输所需的最小 5GC 网络资源；Host 将业务结果转换为 UE 可理解的响应，并经原请求响应路径返回 AMF 和 UE。
+支持 UE 将 UTF-8 自然语言意图经修改版 Open5GS AMF 转交给 CA Agent。F02 首先依据规范化 Event metadata 与已发布 Skill Header / Routing Metadata 选择普通、受治理的根 Intent Skill；选中后才加载完整 SKILL.md / preload。该 Skill 使用既有 F04 Model Loop / ModelClient 理解用户意图并形成结构化 ProducedGoal。随后 Host 通过同一个 F02 Resolver 委派并选择已准入的精确子 Skill；首期由 CA-SL 1.6.0 的 5GC File Transfer Network Preparation Skill 确定性地准备大文件传输所需的最小 5GC 网络资源；Host 将业务结果转换为 UE 可理解的响应，并经原请求响应路径返回 AMF 和 UE。
 
 **首期 E2E 的业务完成点是“网络资源准备结果已返回 UE”，不是文件已上传、下载或传输完成。** Gateway / 文件应用生命周期不属于本批范围。
 
