@@ -15,9 +15,9 @@
 
 **SR-031 只负责固定 OpenAMSM OpenAPI 3.0 source snapshot 的确定性代发布。它不是 Schema-only Interface Package Publisher，也不是 Adapter / Projection 生成器。** 发布权威是精确 pin 的 OpenAMSM source snapshot；除非另有 ETSI companion byte-equivalence 证据，不得把该快照宣称为 ETSI 官方 ZIP 提取文件的逐字节副本。原始 OpenAMSM YAML 按固定来源逐字节发布；不得因 G.4 限制修改原件或预设必须生成 Adapter。
 
-- Publisher：从固定 OpenAMSM commit 复制选定 OpenAPI 根文件及其可达外部 `$ref` 闭包，保持原路径，附 Source Lock / byte-compare 证据。
+- Publisher：从固定 `odango-chan/env-openamsm` repository / commit 与 sourceRoot 选择 `standard/` 原始 OpenAPI 文件及其可达外部 `$ref` 闭包，保持仓内相对路径，附 Source Lock / byte-compare 证据。
 - Plugin / SR-010：原生解析 SBI operation、requestBody、multipart、JSON / binary parts、media type、Content-ID；不完整解码 NAS/NGAP。
-- Compiler / SR-013：Skill-owned G.4 Request 根可引用 pin 后 Source Bundle 中精确 OAS 3.0 `components/schemas`；外部目标按 OAS 3.0 Schema Object dialect 解析。
+- Compiler / SR-013：Skill-owned `requestSchema` 入口可为本地 G.4 根，或恰好只有一个 `$ref` 的 OAS3 根引用别名；精确引用 pin 后 Source Bundle 的 `components/schemas`，外部目标按 OAS 3.0 Schema Object dialect 解析。
 - Provider / SR-026：独立发布 NAS/NGAP Decoder Result Schema 与 READ Capability；SBI `format: binary` 不是解码结果契约。
 
 Source Bundle 不是 Interface Package，不导出 Capability / Callable，不产生 Capability Scope。SR-030 Host Context Schema-only Package 仍只经 `Contract.contexts` 使用。当前不设计 Adapter；若未来有可复现的 OAS 3.0 语义阻断，另开 Issue 并以证据评审最小方案。
@@ -75,7 +75,7 @@ Create 与 Modify 的 multipart slots 为 `binaryDataN1SmMessage`（`application
 
 Plugin 必须按原版 OAS 3.0 解释三个选定 operation 的 `requestBody` / `content` / multipart encoding / part Schema / media type / Content-ID，不得手写第二套 SBI Schema，也不得把 binary slot 当作已解码 NAS/NGAP 字段。仅 lazy resolve 三个 requestBody 根的可达 refs；Response、Callback 和未选定 operation 不进入本轮闭包，不全局 eager resolve。
 
-Skill-owned `requestSchema` 根仍是本地 G.4。显式声明并 pin Source Bundle 后，本地字段可直接引用原版 OAS 3.0 `#/components/schemas/...`，外部目标按 OAS 3.0 Schema Object 语义处理，保留 `nullable` / 组合 Schema / `format` 等，不做 Adapter / Projection。只允许精确 Schema Component；禁止任意 URL、动态 latest、Path Item / Operation / RequestBody / Response 或 Bundle 外文件。实际 dependency alias / path / pointer wire 表示由 ca-skills / Compiler Owner 在正式 1.6.0 Schema / Golden 冻结，本 SR 不伪造 DTO。
+Skill-owned `requestSchema` 入口路径始终位于当前 Skill Package 的 `schemas/*.schema.yaml`。入口有两种合法形式：本地 G.4 闭合对象根（本地节点按 G.4 校验，可引用已 pin 的外部组件）；或内容恰好只有一个 `$ref` 的 OAS3 根引用别名，精确指向已 pin Source Bundle 的原版 OAS 3.0 `components/schemas`。纯 `$ref` 别名不得添加兄弟 Schema 关键字或 G.4 wrapper / `additionalProperties: false`；其目标及可达外部闭包按 OAS 3.0 Schema Object dialect 原样处理，保留 `nullable` / 组合 Schema / `format` 等，不做 Adapter / Projection。只允许精确 Schema Component；禁止任意 URL、动态 latest、Path Item / Operation / RequestBody / Response 或 Bundle 外文件。实际 dependency alias / path / pointer wire 表示由 ca-skills / Compiler Owner 在正式 1.6.0 Schema / Golden 冻结，本 SR 不伪造 DTO。
 
 若 Compiler / Runtime 不支持可达闭包中的 OAS 3.0 语义，必须 fail-closed 并阻止 Build / Verify；不得静默丢关键字或生成部分 Artifact。此能力归 SR-013 / EC02，不归 Publisher。
 
@@ -90,7 +90,7 @@ Skill-owned `requestSchema` 根仍是本地 G.4。显式声明并 pin Source Bun
 | AC-031-05 | 向 SR-010 / SR-013 提供三 operation 的原始 OAS3 requestBody、JSON roots、media type、四文件 / 119 Component 并集及 Create/Modify/Release 各自 Content-ID slot fixtures；不声称 Publisher 已完成消费端解析 | Consumer handoff，NOT_RUN |
 | AC-031-06 | NAS / NGAP 不因 SBI binary parts 自动生成 Schema；DOCX / ASN.1 仅为 Codec 源证据 | Source inventory，NOT_RUN |
 | AC-031-07 | source snapshot 升级发布新不可变 Bundle；旧版不覆盖；混源 / latest / byte mismatch 失败 | Release identity，NOT_RUN |
-| AC-031-08 | 明确 Source Bundle provenance 为 `odango-chan/env-openamsm@dc83ccbf5be54dcc7112dd43ba95ea6fa5975550` 的 pinned archive snapshot；未核实上游 archive commit / ETSI companion byte-equivalence 时不得宣称 ETSI byte-identical；登记 RATTYPE-001 的官方 ETSI 来源页码与影响；不得改写或规范化原件 | Source provenance / anomaly inventory，NOT_RUN |
+| AC-031-08 | 明确 Source Bundle provenance 为 `odango-chan/env-openamsm@dc83ccbf5be54dcc7112dd43ba95ea6fa5975550` 的 pinned archive snapshot；Source Lock 的 sourceRoot 固定为 `upstream/openamsm/lib/sbi/support/r19-20260402-openapitools-7.20.0/`，selectedDirectory=`standard/`；未核实上游 archive commit / ETSI companion byte-equivalence 时不得宣称 ETSI byte-identical；登记 RATTYPE-001 的官方 ETSI 来源页码与影响；不得改写或规范化原件 | Source provenance / anomaly inventory，NOT_RUN |
 | AC-031-09 | Publisher 仅从固定 `standard/` 目录发布原始 OAS3 bytes；逐文件 byte-compare；验证 `patched/` / `modified/` 不进入 Source Bundle，不执行格式化、load/dump 或修补 | Publisher source-selection / immutability，NOT_RUN |
 | AC-031-10 | Source Lock / Publisher evidence 必须机器可读或可审计地登记 RATTYPE-001（源仓/commit、文件、`#/components/schemas/RatType`、原文、ETSI TS 29.571 V19.6.0 Annex A.2 p.204 与 Table 5.4.3.2 p.53、影响与 disposition）；Consumer 对依赖该 enum/open-string 语义的 Schema 使用不得静默通过，须 BLOCKED / 明确 Owner 签认；不得用 `patched/` / `modified/` 替代 | Known upstream anomaly disclosure / use gate，NOT_RUN |
 
