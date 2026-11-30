@@ -6,6 +6,7 @@
 > 固定 Next 设计快照：`ca-agent-next@a309537630c7c481208771147c3ea2a318144592`
 > 固定 Compiler 代码基线：`ca-skill-compiler@255ab85fa5abb4b0bf36656bf64250cafebf45cb`
 > 关联：[SR-013](../SR/SR-013-Compiler已检查when与发布产物.md) v0.2.49；[SR-029](../SR/SR-029-Capability-first-Skill作者接口与Callable一对一绑定.md) v0.2.15；[EC02 Compiler](../设计说明书/EC02-Compiler/Compiler设计说明书.md) v0.2.24；[F08](../设计说明书/F08-技能编译与发布/技能编译与发布设计说明书.md) v0.3.34；[CA-SL 1.6.0](../规范/CA-SL%201.6.0完整语言规范.md) v0.2.14；Compiler Issue #62。
+> 全局评审范围：继承根目录 Agent.md 的 review_scope
 > 本文局部非目标：发布 Compiler 3.0.0、修改 SR 状态、把任何 NOT_RUN 项写成 PASS、代替独立设计复评。
 
 ## 1. 启动时重新固定的基线（非沿用历史观察值）
