@@ -15,7 +15,7 @@
 
 ## 1. 目标
 
-将 Intent Skill 返回的 IntentDraft 经 Host 校验并构造成 canonical ProducedGoal，再通过 Host 管理的 Skill Delegation 交给一个当前 Catalog 中已发布、已准入且精确可加载的子 Skill Artifact。首期入口为 UE Intent Event 对应的根 Intent Skill；该 Skill 完成意图理解后请求委派，目标业务 Skill 为 SR-036 定义的 5GC File Transfer Network Preparation Skill。
+将 Intent Skill 返回的 IntentDraft 经 Host 校验并构造成 canonical ProducedGoal，再通过 Host 管理的 Skill Delegation 交给一个当前 Catalog 中已发布、已准入且精确可加载的子 Skill Artifact。首期入口为 UE Intent Event 对应的根 Intent Skill；该 Skill 完成意图理解后返回 IntentDraft，Host 校验并生成 canonical ProducedGoal，再发起委派；目标业务 Skill 为 SR-036 定义的 5GC File Transfer Network Preparation Skill。
 
 本 SR 负责 F02 唯一 Catalog / Resolver 在根 Skill 绑定和子 Skill 委派中的使用方式、委派请求与结果契约、父子 Invocation 生命周期、精确 Artifact 选择 / 加载和权限隔离。不创建第二套 Resolver，也不允许 Skill 自行读取其他 Skill Package 或直接启动 Runtime。
 
