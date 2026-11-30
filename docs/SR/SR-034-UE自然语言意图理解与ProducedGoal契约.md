@@ -66,8 +66,8 @@ ProducedGoal 不得包含模型臆造的下列事实：
 
 - Intent Understanding 由普通 Skill 承担，不是独立 Host 阶段或独立 LLM 服务。Host 通过 F02 选择并加载 Intent Skill，Skill 使用标准 F04 Model Loop / 已注入 ModelClient 执行模型理解；不在 Plugin 内调用模型，不创建第二套 ModelClient / Provider Registry / Model Loop。
 - 模型提供方 / 模型版本由部署配置，不在本 SR 固定供应商。
-- Intent Skill 的模型输出必须经过严格 Schema 校验和业务语义校验，形成唯一版本化 ProducedGoal。
-- ProducedGoal 是 Skill 的结构化业务结果 / handoff contract，不是可执行 Action、Callable invocation 或 Runtime outcome；其具体输出承载方式必须与 F01/F02/F04 公共边界一致并由本 SR 设计冻结，不得把通用 Action ModelProposal 直接改名为 ProducedGoal。
+- Intent Skill 的 Model Loop 必须形成唯一、版本化的 ProducedGoal 业务对象，并由 Host 执行严格 Schema / 语义校验后才允许委派。
+- ProducedGoal 本身不是 Action ModelProposal、Callable invocation 或 Runtime outcome。由于现有 F01 Model Loop 的公共输出是 ModelProposal，SR-035 必须冻结 ProducedGoal 如何作为 Host-governed Delegation 的数据载荷传递；可评估的候选是由模型提出 Host-owned system Capability（例如 `host.skill.delegate`），由 Host 在现有 Action Boundary 内接管 F02 选择。该候选尚未冻结，不得在 SR-034 中假定其已经存在。
 - 模型不可用、超时、拒绝、输出不完整或输出非法时，返回明确的未完成 / 可重试业务错误；不得静默回退到固定模板、场景 fixture 或 deterministic stub。
 - Deterministic stub 只可用于 Host / Schema 机制测试；真实模型调用必须单独留存模型配置、输入输出摘要和验收证据。
 - Intent Skill 内部模型调用、F02 多候选 Skill 消歧调用及后续 Skill Planning 调用必须分别计数、分别记录 ModelInput / ModelOutput 和原因；不能把一次调用伪装成另一个阶段。
@@ -109,7 +109,7 @@ ProducedGoal 不得包含模型臆造的下列事实：
 |---|---|
 | AC-034-01 | Host 从 Host-owned Artifact 严格读取并解码 UTF-8；有效文本保真；无效 UTF-8 / 空 / 空白输入在 Intent Skill / Model Loop 调用前拒绝。 |
 | AC-034-02 | F02 将首期 UE Intent Event 绑定到普通 Intent Skill；Intent Skill 使用标准 F04 Model Loop / 已注入 ModelClient，不存在独立于 Skill 的 Intent LLM 阶段。 |
-| AC-034-03 | Intent Skill 输出唯一版本化 ProducedGoal；它是结构化 Skill 结果，不是 Action ModelProposal、Callable invocation 或 Runtime Action。 |
+| AC-034-03 | Intent Skill 形成唯一版本化 ProducedGoal 业务对象；它与承载委派请求的 Action ModelProposal 明确分离，Host 校验后才能交给 F02 选择子 Skill。 |
 | AC-034-04 | ProducedGoal Schema 可表达操作、主体引用、用户参数、语义约束、显式性与来源；下游复用同一语义对象，不重复造 DTO。 |
 | AC-034-05 | 发送方 / 接收方引用、接收方数量与顺序严格保留用户意图；Scenario 不得绑定或覆盖 receiver 集合。 |
 | AC-034-06 | 负例证明模型不能创造 IMSI / IP / Session / QoS / 注册状态 / 网络资源事实或 Tool / Callable 权限。 |
@@ -122,7 +122,7 @@ ProducedGoal 不得包含模型臆造的下列事实：
 - Intent Skill 的 CA-SL 1.6.0 作者源结构、SKILL.md / Schema / Prompt 约束及发布输入；
 - ProducedGoal Schema、字段字典、版本规则、显式性 / provenance 语义；
 - Intent Skill 的 F02 root binding 与 F04 Model Loop 调用序列；
-- ProducedGoal 作为 Skill 结果交给 Host 的精确 handoff contract（与 SR-035 委派请求衔接）；
+- ProducedGoal 的精确 handoff contract：如何作为 Host-governed Delegation 请求的数据载荷传递；与 SR-035 对齐，不得把 ProducedGoal 直接等同于 ModelProposal；
 - Prompt / Context 组成、数据最小化、模型输出校验与错误语义；
 - 代表性自然语言输入及 Golden ProducedGoal fixtures；单 / 多接收方、别名、歧义、缺参、冲突和提示注入负例；
 - 机制 Fake 与真实模型验收分层方案。
