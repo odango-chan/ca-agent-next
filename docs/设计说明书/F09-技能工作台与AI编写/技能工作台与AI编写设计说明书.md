@@ -1,13 +1,16 @@
 # 技能工作台与AI编写设计说明书
 
 > 文档类型：设计说明书  
-> 文档版本：0.3.49\
+> 文档版本：0.3.50\
 > 状态：**设计待评审**（CA-SL 1.6.0；有 Assurance Skill 才允许 assurance/contract.yaml 顶层 when；SKILL.md Front Matter 不声明 when；无 Assurance Skill 不声明 when；AI Authoring / Schema Explorer 实施与发布 NOT_RUN）
 > 修订日期：2026-11-30\
 > 全局评审范围：继承根目录 Agent.md 的 review_scope  
 > 本文局部非目标：生产级准入、额外 package-level digest、签名和 Trust Registry；历史 Compiler v2.1.0 的 `files[].sha256` 要求仅归旧版审计，不转为新版 Schema 要求
 
 关联 IR-006、IR-008、SR-015、SR-016、SR-020（参考宿主架构审计）、SR-024（旧 Development Host Publisher，仅历史）、SR-025（MAS Owner 1.6.0 Publisher）、SR-030（Host Context 1.6.0 Schema-only Publisher）、SR-032（中央 SKILL 作者规范）；新 1.6.0 Compiler 接口以 [EC02 Compiler 设计说明书](../EC02-Compiler/Compiler设计说明书.md) v0.2.22 和 [SR-013](../../SR/SR-013-Compiler已检查when与发布产物.md) v0.2.53 为准；历史 EC02 Development Build 设计只保留源审计，不作为当前 Compiler DTO/Worker/Bundle 发布入口。基线为 [docs/architecture/studio-boundaries.md](https://github.com/odango-chan/ca-skill-studio-demo/blob/5b666c0ef754ed32fa37c97ce2429f328c70477f/docs/architecture/studio-boundaries.md)、[docs/design/ai-procedure-authoring.md](https://github.com/odango-chan/ca-skill-studio-demo/blob/5b666c0ef754ed32fa37c97ce2429f328c70477f/docs/design/ai-procedure-authoring.md)。
+
+> **RATTYPE-001 解析勘误（2026-11-30，覆盖本文件较早的“非法 anyOf scalar”表述）：**旧 V19.6.0 原文 `- HSPA_EVOLUTION        - type: string` 在 PyYAML 中解析为 `enum` 列表内映射 `{'HSPA_EVOLUTION        - type': 'string'}`，而 `RatType.anyOf` 仍只有一个 Schema Object 成员；并非 `anyOf` 数组里的非法 scalar。真正的问题是合法字符串枚举值 `HSPA_EVOLUTION` 缺失、可扩展的第二个 `type: string` 分支缺失，造成 3GPP 来源语义异常。**OAS3 结构语法检查可能通过，不能据此认定正式消费合格**。对仍 pin V19.6.0 / blob `e09e9bb4aef0cf24aee008da06b1ef0023475efb` 且闭包可达 RatType 的 Create/Modify 根，继续按 `RATTYPE-001_SEMANTIC_MISMATCH` 做来源资格门禁 BLOCKED；Release 独立判断。解除必须取得真实 OpenAMSM V19.7+ `standard/` 来源、新 pin，分别核对 enum 为纯字符串 `HSPA_EVOLUTION`、两个独立 anyOf Schema Object 和完整 `$ref` 闭包；禁止以 patched/modified、Owner waiver 或静默修补放行。产品 AC 仍 NOT_RUN。
+
 
 ## 1. 编辑与语言服务
 
@@ -272,3 +275,4 @@ AI Authoring 的 Change Set 必须遵守中央 [SKILL 作者规范](../../规范
 | 2026-11-30 | 0.3.47 | GPT-6.2（ChatGPT） | §10、修订记录 | Project Lock / Schema Explorer provenance 同时固定 repository、commit、sourceRoot 与 selectedDirectory，明确保留 `standard/` 原始相对路径；同步 SR-013 v0.2.53 | 避免 Studio 只显示提交 SHA 却无法唯一定位源目录，确保与 Publisher / Compiler 的 Source Lock 字段一致 | Issue #47；PR #175；SR-010/013/016/031；EC01/F08 |
 | 2026-11-30 | 0.3.48 | GPT-6.2（ChatGPT） | §10、修订记录 | Schema Explorer / LSP 补齐 N11 multipart legal slot combinations 与 N2Ext1 dependency 诊断，Release 仅接受 N2 | 防止只校验 binary part 数量而未校验 operation-specific slot 语义 | Issue #47；PR #175；SR-010/013/016/031；EC01/F08 |
 | 2026-11-30 | 0.3.49 | GPT-6.2（ChatGPT） | §10、修订记录 | 同步 RATTYPE-001 的上游正式修正：CR #0722 / TS 29.571 V19.7.0；Studio 按 source version 显示当前 V19.6.0 pin 仍 INVALID/BLOCKED，只有新 OpenAMSM V19.7+ source pin 和完整闭包验证后才能清除诊断 | 防止 Studio 将上游标准已修正误报为当前 Source Bundle 已升级，保持与 Publisher / Compiler / Plugin 的根级 gate 一致 | Issue #47；env-openamsm#34；PR #175；SR-010/013/016/027/031；EC01/F08 |
+| 2026-11-30 | 0.3.50 | ChatGPT | RATTYPE-001 解析勘误、来源资格门禁与修订记录 | 更正旧版“anyOf 非法 scalar”误判：旧源实为 enum 内映射值加缺失第二个可扩展 string 分支；维持 Create/Modify 来源语义 BLOCKED，Release 独立，真实 V19.7+ 来源新 pin 后才可资格化 | 明确 YAML/OAS3 结构可通过不等于原版 3GPP 语义合格，避免使用错误错误码或错误的放行逻辑 | Issue #47；env-openamsm#34/#35；PR #175 |
