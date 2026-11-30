@@ -1,7 +1,7 @@
 # IR 总登记册
 
 > 文档类型：需求项（IR）权威记录\
-> 文档版本：0.1.44\
+> 文档版本：0.1.45
 > 修订日期：2026-11-30
 > 状态：10 项 IR（含 IR-009 3GPP 公共 Schema、IR-010 UE 意图交互与处理）；IR-008 为 CA-SL 1.6.0 Capability-first 严格一对一且无旧版兼容；IR-006/008 含 SR-030 Host Context Schema-only Publisher；IR-009 的 SR-031 原版 OpenAPI Source Bundle 设计待独立评审，产品仍 NOT_RUN / BLOCKED。
 > 全局评审范围：继承根目录 Agent.md 的 review_scope\
@@ -132,15 +132,15 @@ Next 的 Python 项目需要统一依赖声明、版本锁定、解释器选择�
 
 **UE 意图交互与处理**
 
-UE 需要能够将意图消息经 AMF 转交给 CA Agent。Agent 以 UE SUPI 和意图载荷为输入，由 Host 选择并执行对应 Skill / Procedure，完成意图解释与业务处理；当业务需要时，Skill 复用现有 OpenAMSM Callable / Provider 执行下游操作；处理结果经原请求响应路径返回 AMF，再由 AMF 封装为 DL Cooperation AP Container 返回 UE。
+UE 需要能够将意图消息经 AMF 转交给 CA Agent。首期 UE Intent Payload 固定为 UTF-8 自然语言文本；AMF 与 `ca-ngc-plugin` 只透传原始 bytes，Agent Next 复用 F04 Host / Agent Model Loop 使用 LLM 理解意图并生成结构化 Intent / Goal，再由 Host / F02 Resolver 选择并执行对应 Skill / Procedure；当业务需要时，Skill 复用现有 OpenAMSM Callable / Provider 执行下游操作；处理结果经原请求响应路径返回 AMF，再由 AMF 封装为 DL Cooperation AP Container 返回 UE。
 
 - 协作设计 Issue：[Next #168](https://github.com/odango-chan/ca-agent-next/issues/168)（IR-010 / SR-033 中央设计追踪；不代表目标仓实施授权）。
 - 功能设计：[F10 UE 意图交互与处理设计说明书](../设计说明书/F10-UE意图交互/UE意图交互与处理设计说明书.md)。
 - 功能分解：F10.01 UE 意图接入、F10.02 UE 意图解释与业务处理、F10.03 UE 响应交付。
 - 实施分解：[SR-033](../SR/SR-033-AMF自定义IntentHandlerIngressPlugin.md)（唯一 AMF IntentHandler 入口、二进制 Event/Artifact 交接、Host Delivery 响应）。
-- 首期接口：仅 \`POST /intent/supi/{supi}\`，h2c prior-knowledge，application/octet-stream 原始 payload；不包含 DialogHandler、ServiceHandler 或 LogCollector。
-- 责任边界：AMF 只转发；ca-ngc-plugin 只接入与交付；Host 负责 Skill 选择和 Run；Skill 负责意图解释及业务逻辑；OpenAMSM 是按业务需要复用的下游能力，不是该入口的提供方。
-- 未冻结事项：AMF 契约没有定义意图 payload 内部编码和业务 Schema；首个 Skill 必须明确自身的 payload Schema / decoder，不得由 Plugin 猜测或把任意 bytes 直接当作 LLM 文本。
+- 首期接口：仅 `POST /intent/supi/{supi}`，h2c prior-knowledge，application/octet-stream 原始 payload；业务 Payload Profile 为 `ue-intent/utf8-natural-language-v1`（直接 UTF-8 自然语言文本，不使用 JSON / Protobuf envelope）；不包含 DialogHandler、ServiceHandler 或 LogCollector。
+- 责任边界：AMF 只转发；ca-ngc-plugin 只接入、原始 bytes 交接与响应交付；F04 Host / Agent Model Loop 使用 LLM 理解自然语言并生成结构化 Intent / Goal；F02 Resolver / Host 校验并选择 Skill；Skill / Procedure 负责领域业务处理；OpenAMSM 是按业务需要复用的下游能力，不是该入口的提供方。
+- 已冻结事项：首期 payload 为 UTF-8 自然语言文本；HTTP 仍使用 application/octet-stream，Plugin 不解码，Host / Model Loop 严格解码后调用 LLM。未冻结事项：结构化 Intent / Goal Schema、LLM 输出约束、意图类别与 Skill / Procedure 映射、歧义澄清策略及 UE 响应 payload 格式。
 - 完成依据：需至少一个代表性 UE Intent 从真实 AMF 进入 Host / Skill 并收到非空二进制响应；Plugin 模块 PASS 不等于 UE 意图功能整体完成。当前设计 DRAFT，目标仓未创建/实施，产品验收 NOT_RUN。
 
 ## 修订记录
@@ -200,3 +200,4 @@ UE 需要能够将意图消息经 AMF 转交给 CA Agent。Agent 以 UE SUPI 和
 | 2026-11-28 | 0.1.43 | GPT-6.2（ChatGPT） | IR-007、修订记录 | 将 IR-007 的 G02 版本指针更新至 v0.2.13，并与 SR-028 v0.2.15 当前状态保持一致 | 防止 IR 总登记册继续指向过期设计说明书版本 | Issue #50/#96/#111；IR-007；SR-028 v0.2.15；G02 v0.2.13 |
 
 | 2026-11-30 | 0.1.44 | GPT-6.2（ChatGPT） | IR-010、修订记录 | 新增 UE 意图交互与处理需求，建立 F10 功能树并关联 SR-033 / Next #168；明确 AMF 转发、Skill 处理、可选 OpenAMSM 下游和二进制响应闭环 | 将 UE 意图作为独立业务能力登记，而不是 OpenAMSM SBI 的子场景 | Issue #168；F10；SR-033 |
+| 2026-11-30 | 0.1.45 | GPT-6.2（ChatGPT） | IR-010 | 冻结首期 UTF-8 自然语言 Payload Profile，明确 F04 Host / Agent Model Loop 使用 LLM 形成结构化 Intent / Goal，AMF 与 Plugin 继续 opaque-byte 透传 | 将用户确认的文本输入和 LLM 意图理解要求纳入正式 IR 基线 | Issue #168；PR #170；F10.02；SR-033 |
