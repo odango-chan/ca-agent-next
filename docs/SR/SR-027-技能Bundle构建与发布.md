@@ -1,14 +1,14 @@
 # SR-027：技能Bundle构建与发布
 
 > 文档类型：软件需求（SR）  
-> SR 版本：0.3.7\
+> SR 版本：0.3.8\
 > 状态：整项 DRAFT；中央作者源与 Bundle 构建机器契约已固定，DESIGN_REVIEW_REQUESTED；产品 AC 仍 NOT_RUN，ca-skills 1.6.0 作者 Schema/Golden、Compiler 3.0.0 Release 与五根作者源尚未发布。
 > 下一步：独立评审本轮五根作者源、Compiler pin、release/bundle-inputs.yaml、Bundle 目录与原子 ZIP 契约；达到 SR-027 READY 后再创建 ca-skills 实施 Issue。
 > 阶段依据：[独立评审 #89](https://github.com/odango-chan/ca-agent-next/issues/89#issuecomment-7209388846)，评审 Head `42a7fe2ce7826b7cda74110e843f39401571299c`；本轮登记与实施入口见 [SR 总索引 §2.4](../治理/SR%20总索引.md)。
 > 创建日期：2026-11-26  
 > 修订日期：2026-11-30\
 > 上游需求：IR-006  
-> 设计依据：F08 v0.3.35 §4、§6.1；EC02 v0.2.22；SR-013 v0.2.53；CA-SL 1.6.0 规范 v0.2.10；SR-029。\
+> 设计依据：F08 v0.3.36 §4、§6.1；EC02 v0.2.22；SR-013 v0.2.53；CA-SL 1.6.0 规范 v0.2.10；SR-029。\
 > 关联 Issue：ca-agent-next#12（设计）  
 > 全局评审范围：继承根目录 Agent.md 的 review_scope
 > 本文局部非目标：见 §4；本批限外部构建与发布。
@@ -154,3 +154,4 @@ ca-skills / SR-031 原样发布 OpenAMSM `standard/` 目录中的 OpenAPI 3.0 So
 | 2026-11-30 | 0.3.2 | GPT-6.2（ChatGPT） | §6、修订记录 | 将 1.6.0 Skill Bundle 的 Source Bundle 输入限定为 OpenAMSM `standard/` 原始 OAS3，排除 `patched/` / `modified/` | 防止 C codegen 语义变换污染 Compiler / Runtime Artifact 的外部 Schema 依赖 | Issue #47；SR-031/013；EC01/F09 |
 | 2026-11-30 | 0.3.6 | GPT-6.2（ChatGPT） | §2.1、§2.2、§5.1、§6、AC-027-05 | 将三项 MAS 根统一为正式 Codec READ T2 路径，按 Owner 已发布 22/22 Package 移除历史 N1 Parser Grant；固定 Codec Profile / Output Schema 与 Source Bundle pin；对齐 CA-SL 1.6.0 的双 requestSchema 根；登记 ETSI TS 29.571 V19.6.0 `RatType` 上游 OAS3 来源异常 RATTYPE-001，并要求依赖该语义的消费阻断至上游更正 / Owner 签认 | 关闭旧 Parser 与 G.4-only 设计冲突，同时保持 3GPP 原始 bytes 不可改写，不把 C codegen patch 伪装为标准源 | Issue #47；PR #125（语义收敛，未合并）；SR-010/013/025/026/029/031；EC01/F09 |
 | 2026-11-30 | 0.3.7 | GPT-6.2（ChatGPT） | §6、AC-027-05、修订记录 | 明确 RATTYPE-001 是 OAS3 `anyOf` 中的非法 scalar Schema item；因 Create / Modify 两个完整可达闭包均含 RatType，阻断完整根级 Link/Validate/Build/Verify，而不是仅阻断直接读取该字段；修复 AC-027-05 两列表格列数 | 防止把含无效可达 Schema Component 的完整根误报可消费，同时吸收 PR #125 已有的表格修正，不合并其重叠分支 | Issue #47；PR #125/#175；SR-010/013/031；EC01/F08/F09 |
+| 2026-11-30 | 0.3.8 | GPT-6.2（ChatGPT） | §2.1、§6、修订记录 | 对 Create / Modify Bundle roots 增加 AC-027-05 的 RATTYPE-001 根级阻断提示；同步 F08 v0.3.36 的 N11 multipart slot 规则 | 防止 Bundle 测试矩阵将含无效 OAS3 root 的 Create / Modify 包误当作可成功 Build/Verify 的正例 | Issue #47；PR #175；SR-010/013/031；EC01/F08/F09 |
