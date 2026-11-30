@@ -187,6 +187,23 @@ Host 返回的 IntentInterpretationResult 使用以下状态：
 - 不使用模型 confidence 分数决定是否执行；信息不足就返回 `NEEDS_CONTEXT`。
 - IntentInterpretationResult 是内部结果，不是 UE 响应格式。SR-037 负责将它映射为面向 UE 的业务响应；HTTP 2xx 不代表 Goal 成功。
 
+### 3.9 v1 数量与长度上限（本轮建议值，待评审）
+
+| 项目 | Schema 当前上限 | 说明 |
+|---|---:|---|
+| receiver | 16 个 | sender 不计入 receiver 数量 |
+| business parameter | 32 项 | 实际可用项仍受 operation allowlist 限制 |
+| semantic constraint | 32 项 | 只保存用户明确表达的约束 |
+| 单个字段的 evidence span | 8 段 | 每段都必须回到原始请求字节 |
+| receiver 原始引用 | 256 个 Unicode 字符 | 保留原文，不做身份归一化 |
+| 单条 constraint / evidence quote | 1024 个 Unicode 字符 | 位置仍以 UTF-8 byte offset 计算 |
+| 字符串参数值 | 1024 个 Unicode 字符 | 仅允许标量，不允许 null、数组或对象 |
+| 单次结果 issues | 8 项 | 对外解释由 SR-037 负责 |
+
+这些数字是首期防止输入无界增长的建议上限，不是 5GC 业务规则，也没有宣称来自现网容量数据。请在评审时确认是否合适；冻结前可以调整。JSON Schema 的 maxLength 按 Unicode 字符计数，evidence 的 start/end 则按 UTF-8 字节计数，两者不能混淆。
+
+IntentResult 引用 ProducedGoal Schema 的稳定 URI `urn:connectionagent:produced-goal:v1`；校验 IntentResult 时，Schema Registry 必须先登记 ProducedGoal v1 Schema，不能把未解析的 $ref 当成通过。
+
 ## 4. LLM 调用与 F01 / F04 返回边界
 
 - 意图理解仍由普通 Intent Skill 使用标准 F04 Model Loop 和部署注入的 ModelClient 完成；不增加第二个模型、第二套 Model Loop、第二个 ModelClient 或独立 Intent LLM 服务。
