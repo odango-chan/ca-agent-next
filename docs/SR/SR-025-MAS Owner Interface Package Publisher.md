@@ -52,7 +52,7 @@
 ### 2.1 新发布契约（需 Owner/Compiler 正式冻结）
 
 - 唯一语言目标 **CA-SL 1.6.0**，Next 权威规范 v0.2.14 状态回填与 ca-skills 正式 `ca-sl-1.6.0` Release 的唯一 `languageTarget=connectionagent.io/v1.6.0` 已核对；**不得再由 Compiler/Owner Publisher 重新选择机器标识**。但 **Owner 新 Interface Package** 的 `apiVersion`、Schema/文件名、Publisher package `version`、Builder CLI、Golden/Release **仍须另行发布并实证互操作**；不得假定旧 `connectionagent.io/v1alpha5`、`interface-package/v1alpha1`、旧 `1.0.0` 仍合法，也不能把语言 Release 当作 Owner 已发布接口。
-- 目标 Owner Skill-facing Capability ↔ 公开 Callable 严格双向一对一；**最终数量尚未由 Owner Publisher 冻结**：两项历史 N1 Parser `SSM.PARSE_N1_MODIFY`、`SSM.PARSE_N1_RELEASE` 已在 [Owner #30](https://github.com/odango-chan/env-openamsm/issues/30#issuecomment-7264986155) 分别记录 **从新公开导出移除**的正式设计决定，因此新 Owner Publisher 的**目标为 22/22**。一项移除/一项改造 23/23、双业务 READ 24/24 等历史评审情景保留作反例/设计比较，**不再是当前待选择方案**；最终 22/22 的实际机器成员仍须在 Publisher 源、Schema 和 Golden 中冻结验收。其他导出变化重新计数。**历史 25 个 Owner ToolCatalog contracts / 24 Capability IDs 与 25 memberships 仅供只读审计**，不能当作 1.6.0 正式发布合同。`MAS.RECONCILE` 仅 Runtime Coordinator internal-only，不属于 Skill-facing Capability；不得作为 NAS/NGAP Codec fallback。详见 [SR-029 §3/§6](SR-029-Capability-first-Skill作者接口与Callable一对一绑定.md)。
+- 目标 Owner Skill-facing Capability ↔ 公开 Callable 严格双向一对一；**最终公开基数已由 Owner 决定固定为 22/22**：两项历史 N1 Parser `SSM.PARSE_N1_MODIFY`、`SSM.PARSE_N1_RELEASE` 已在 [Owner #30](https://github.com/odango-chan/env-openamsm/issues/30#issuecomment-7264986155) 分别记录 **从新公开导出移除**的正式设计决定，因此新 Owner Publisher 的公开成员固定为 **22/22**。一项移除/一项改造 23/23、双业务 READ 24/24 等历史评审情景保留作反例/设计比较，**不再是当前待选择方案**；最终 22/22 的实际机器成员仍须在 Publisher 源、Schema 和 Golden 中冻结验收。其他导出变化重新计数。**历史 25 个 Owner ToolCatalog contracts / 24 Capability IDs 与 25 memberships 仅供只读审计**，不能当作 1.6.0 正式发布合同。`MAS.RECONCILE` 仅 Runtime Coordinator internal-only，不属于 Skill-facing Capability；不得作为 NAS/NGAP Codec fallback。详见 [SR-029 §3/§6](SR-029-Capability-first-Skill作者接口与Callable一对一绑定.md)。
 - 原 `mas.se.events.emit` 一对二（`SE.EMIT_EVENTS`、`SE.EMIT_RELEASE_EVENT_C`）必须拆为 `mas.se.establishment-event.record` 和 `mas.se.release-event-marker.write`：Input Schema、Effect、Evidence Guarantee 分开保留，不能伪合并为一种动态 Callable。
 - `MAS.RECEIPT_QUERY` 是可对 Skill 授权的 READ Capability/Callable；`MAS.RECONCILE` 虽保留 Owner ToolCatalog/Runtime Bindings，但任何普通 Skill/LLM/Studio 补全不得将其当作公开 Capability。所有公开 Callable 都应恰好有一个 Capability，只有 Reconcile 这类明确 internal-only callable 被排除于公开双射。
 - Owner 权威发布应明确每个 Capability 的全局 ID、唯一 Callable ID、kind、Effect、输入/输出 Schema、Evidence / Receipt/Commit Proof 描述和 Owner identity。Publisher 只验证并输出 Owner 已冻结的事实；不能由 ca-client-tools 根据旧数组猜测新 Identity/Schema、生成新业务语义或改变 Owner guarantee。
@@ -113,8 +113,8 @@
 元素结构：
 
 - `PublicMember` = `{capability, callable, kind:"operation", effect, guarantee, commitBasis, source, sourceCapability, transformation}`，全部必需；`transformation ∈ {preserved-from-historical-source, split-public-1-to-2-event-capability}`。
-- `InternalOnlyMember` = `{callable, capability, kind:"operation", effect:"READ", reason:"runtime-internal-only", runtimeBinding, decisionUrl}`；`runtimeBinding` 描述 Provider Runtime Bindings sidecar 的 `commitProof.reconcile.bindingId` 关系，Owner 包内不新增 `bindingId`。
-- `RetiredMember` = `{callable, capability, decision, decisionUrl, reason, sourceEvidence[]}`。
+- `InternalOnlyMember` = `{callable, capability, kind:"operation", effect:"READ", reason:"runtime-internal-only", runtimeBinding, decisionUrl}`；`runtimeBinding` 是对象 `{source:"provider-runtime-bindings-sidecar", pointer:"commitProof.reconcile.bindingId"}`，仅声明解析位置，Owner 包内不新增 `bindingId`。
+- `RetiredMember` = `{callable, capability, decision, decisionUrl, reason, sourceEvidence[]}`；`sourceEvidence[]` 为仓库相对 POSIX 路径字符串数组（≥1），指向声明源或补丁。
 - `NotPublishedMember` = `{callable, reason}`；仅用于 7 个从未声明为合并 Scheme C 事务的 legacy callable。
 
 **校验与失败语义：**
@@ -122,11 +122,13 @@
 - 生成器在内存中完成：成员基数、双向 1:1、三类互斥、`$ref` 闭包、guarantee、Effect/Owner/Evidence、manifest 字段与 `artifacts`/`publicationDigest` 重算，并用随包发布的四份 DTO Schema 做 JSON Schema 校验。
 - `--check` 对已提交树执行同一校验并要求逐字节一致；失败 exit 1，打印 `[FAIL] <reason>` 或 `[STALE] <path>`，且不写出任何产物。
 - Fail-closed 扫描范围限 ToolCatalog、CapabilityContracts、evidence-guarantees、Schema `$id`/文件名与成员集合；`deployment-binding.patches[]` 中保留的构建 patch 名（含 `ssm-n1-modify-parse` 等）不在扫描范围，不得因此误报。
-- 拒绝：旧 `v1alpha4`/`v1alpha5`/`interface-package/v1alpha1` 身份、缺 `languageTarget`、非 22/22、重复 Capability/Callable、悬空 `$ref`、Effect/Owner/Evidence 不一致、Reconcile 公开、旧 Parser 重新导出、公开成员含 `parse_n1`/`n1_sm`。
+- 拒绝：旧 `v1alpha4`/`v1alpha5`/`interface-package/v1alpha1` 身份、缺 `languageTarget`、非 22/22、重复 Capability/Callable、悬空 `$ref`、Effect/Owner/Evidence 不一致、Reconcile 公开、旧 Parser 重新导出、公开成员的**输入字段名**为 `parse_n1` 或 `n1_sm`（`n1_sm_hex` 等 Build 输出不在拒绝范围）。
 
 **确定性与发布：**
 
 - 生成器 CLI 固定：`--declaration`、`--out`、`--check`、`--zip`；成功 exit 0，失败 exit 1。
+- `publicationDigest` 固定格式：对 58 个 artifact 按 POSIX 路径升序逐行拼接 `<path>  <sha256:...>\n`（路径与摘要间两个空格），对拼接字节取 SHA-256 并加 `sha256:` 前缀。
+- 重复构建：同一固定源在两个独立空目录必须产出逐字节相同的 **59 文件**；生成路径先在内存完成全部校验（含四份 DTO Schema），再写临时目录并原子替换，任何校验失败均零部分产物。
 - ZIP 固定：条目按 POSIX 路径排序；时间戳 `SOURCE_DATE_EPOCH=315532800`（1980-01-01T00:00:00Z）；deflate level 9；权限 `0644`；无根前缀；重复构建 byte-identical。
 - Release 在 **`env-openamsm`**：tag `owner-mas-1.6.0`，资产 `openamsm-mas-owner-1.6.0.zip` 与 `SHA256SUMS`；Release 说明记录源 SHA、`publicationDigest`、`buildIdentity`（Owner 构建身份，不单独区分版本）、两项 Parser 决定 URL 与验证边界。
 
@@ -176,10 +178,10 @@ Owner `v1alpha4` source 的 `tool-catalog.yaml` 含 25 published contracts、旧
 
 | 项目 | 状态 |
 |---|---|
-| 目标仓 | `odango-chan/ca-client-tools` |
+| 目标仓 | 包装层 Publisher：`odango-chan/ca-client-tools`；Owner Contract Package 发布：`odango-chan/env-openamsm` |
 | 设计 Issue | [Next #12](https://github.com/odango-chan/ca-agent-next/issues/12)、[Next #40](https://github.com/odango-chan/ca-agent-next/issues/40) |
-| 新 Owner 1.6.0 发布与 Package 机器 Schema | Owner #30 已登记公开 22/22 设计成员选择；正式 Schema/Evidence/Golden/CLI/Release 仍 NOT_RELEASED / BLOCKED |
-| 实施 Issue / PR / Commit | 新版唯一实施追踪：[ca-client-tools #45](https://github.com/odango-chan/ca-client-tools/issues/45) OPEN / TRACK / BLOCKED；实施 PR/Commit NOT_CREATED / NOT_RUN。历史 v1alpha5 Development [#43](https://github.com/odango-chan/ca-client-tools/issues/43) 已归档关闭，不构成 1.6.0 产品实施 |
+| 新 Owner 1.6.0 发布与 Package 机器 Schema | Owner #30 已固定公开 22/22 设计成员；`env-openamsm` 机器契约实施于 [#32](https://github.com/odango-chan/env-openamsm/issues/32)，发布为 tag `owner-mas-1.6.0`；本地证据与独立复核前仍 NOT_RELEASED |
+| 实施 Issue / PR / Commit | Owner 1.6.0 Package：[env-openamsm #32](https://github.com/odango-chan/env-openamsm/issues/32) / PR #33；包装层 Publisher：[ca-client-tools #45](https://github.com/odango-chan/ca-client-tools/issues/45) OPEN / TRACK / BLOCKED（依赖 Compiler `/2`）。历史 v1alpha5 Development [#43](https://github.com/odango-chan/ca-client-tools/issues/43) 已归档关闭，不构成 1.6.0 产品实施 |
 | 验收 | AC-025-01～08 全部 NOT_RUN / 依赖正式发布部分 BLOCKED |
 
 本 SR 的新规范性 §2～§6 已替换历史 v1alpha5 Development Publisher 方案。历史源输入可作为审计证据，不再构成新版本合法构建/消费路径；待正式设计评审通过、分类型依赖和对应 Publisher/Compiler 发布获得授权后，才提供针对可执行阶段的 Harness Goal。

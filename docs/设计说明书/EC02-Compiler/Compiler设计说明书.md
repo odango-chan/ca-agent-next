@@ -179,7 +179,7 @@ AC-013-01 报告采用 Go 1.26.6、cel-go 0.33.2、Go protobuf 1.36.10、CPython
 | Runtime Artifact Manifest | connectionagent.io/compiler-artifact/2 |
 | Compiler Release SemVer | 3.0.0（从 v2.1.0 进行不兼容主版本升级；不发布 alpha / rc） |
 | MAS Owner Contract Package 身份 | ToolCatalog `connectionagent.io/toolcatalog/2`、CapabilityContracts `connectionagent.io/capability-contracts/2`、package version `1.6.0`（完整定义见 [SR-025 §2.1.1](../../SR/SR-025-MAS%20Owner%20Interface%20Package%20Publisher.md)） |
-| MAS Owner publication manifest | `openamsm.mas-publication/2`，顶层 `languageTarget=connectionagent.io/v1.6.0`（同上） |
+| MAS Owner publication manifest | `openamsm.mas-publication/v2`，顶层 `languageTarget=connectionagent.io/v1.6.0`（同上） |
 
 MAS Owner Contract Package 的 `/2` DTO 结构 Schema 由 `env-openamsm` 随包发布（`contracts/mas/v1_6_0/publication/*.schema.json`，所有者为其文档结构的权威）；Compiler 1.6.0 不直接消费 Owner 原始 ToolCatalog/CapabilityContracts DTO，只消费 `ca-client-tools` Publisher 生成的 Interface Package，其正式 Schema 仍待 Compiler `/2` 发布。因此 Compiler 内不存在 Owner `/2` 与 Provider `v1alpha4` 的双轨 dispatch。
 
@@ -329,7 +329,7 @@ Compiler 对每个 Procedure Capability 使用点执行以下确定性步骤：
 2. 在该 Skill 的显式 dependency closure 中查找 Capability export；必须恰好命中一个 Package。零个报 CAPABILITY_UNRESOLVED；多个报 CAPABILITY_AMBIGUOUS。
 3. 读取该 Capability 的公开 Callable membership；数量必须恰好为 1。零个或多个报 CAPABILITY_CALLABLE_CARDINALITY_INVALID。
 4. 检查该 Callable 只归属一个 Skill-facing Capability；重复归属报 CALLABLE_CAPABILITY_CARDINALITY_INVALID。
-5. 在同一 Package / Owner 的 ToolCatalog 中解析 Callable；Owner、ID、kind、Effect、Input/Output Schema 必须唯一一致。
+5. 在解析后的 Interface Package Callable / Schema export 中解析 Callable（其上游 Owner `/2` ToolCatalog 仅由 Publisher 读取，不进入 Compiler Parser）；Owner、ID、kind、Effect、Input/Output Schema 必须唯一一致。
 6. operation.capability 必须匹配 kind=operation；observation.capability 必须匹配 kind=observation 且 Effect=READ。Operation Effect 由 ToolCatalog 决定，不由 Skill 声明。
 7. 复用现有 Schema closure、Evidence、Scope identity / provenance、Mutation Receipt / Commit Proof / Reconcile 校验；Reconcile 不作为普通 Capability 导出。
 8. 对未被任何 Procedure 使用的 Grant 报 CAPABILITY_GRANT_UNUSED；不得因未使用而保留隐式授权。
