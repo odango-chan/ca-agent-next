@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:connectionagent:intent-draft:v1",
   "title": "IntentDraft v1",
-  "description": "Untrusted, transient model output. Host validates it and constructs ProducedGoal; this object is never passed to a child Skill.",
+  "description": "Untrusted transient model output. Host validates schema, evidence and source, then constructs ProducedGoal. Entity values are mentions, never resolved identities.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -20,225 +20,65 @@
         "UNSUPPORTED"
       ]
     },
-    "operation": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "id",
-        "support",
-        "evidence"
-      ],
-      "properties": {
-        "id": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 128,
-          "pattern": "^[a-z][a-z0-9_.-]*$"
-        },
-        "support": {
-          "enum": [
-            "EXPLICIT",
-            "INFERRED"
-          ]
-        },
-        "evidence": {
-          "type": "array",
-          "minItems": 1,
-          "maxItems": 8,
-          "items": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "start_byte",
-              "end_byte",
-              "quote"
-            ],
-            "properties": {
-              "start_byte": {
-                "type": "integer",
-                "minimum": 0
-              },
-              "end_byte": {
-                "type": "integer",
-                "minimum": 1
-              },
-              "quote": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 1024
-              }
-            }
-          }
-        }
+    "intent": {
+      "const": "file_transfer"
+    },
+    "intent_support": {
+      "enum": [
+        "EXPLICIT",
+        "INFERRED"
+      ]
+    },
+    "intent_evidence": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 8,
+      "items": {
+        "$ref": "#/$defs/evidenceSpan"
       }
     },
-    "receivers": {
+    "operation": {
+      "enum": [
+        "send",
+        "accept",
+        "reject",
+        "acceleration_accept",
+        "acceleration_reject"
+      ]
+    },
+    "operation_support": {
+      "enum": [
+        "EXPLICIT",
+        "INFERRED"
+      ]
+    },
+    "operation_evidence": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 8,
+      "items": {
+        "$ref": "#/$defs/evidenceSpan"
+      }
+    },
+    "entities": {
       "type": "array",
       "maxItems": 16,
       "items": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": [
-          "reference",
-          "evidence"
-        ],
-        "properties": {
-          "reference": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 256
-          },
-          "evidence": {
-            "type": "array",
-            "minItems": 1,
-            "maxItems": 8,
-            "items": {
-              "type": "object",
-              "additionalProperties": false,
-              "required": [
-                "start_byte",
-                "end_byte",
-                "quote"
-              ],
-              "properties": {
-                "start_byte": {
-                  "type": "integer",
-                  "minimum": 0
-                },
-                "end_byte": {
-                  "type": "integer",
-                  "minimum": 1
-                },
-                "quote": {
-                  "type": "string",
-                  "minLength": 1,
-                  "maxLength": 1024
-                }
-              }
-            }
-          }
-        }
+        "$ref": "#/$defs/entityMention"
       }
     },
     "business_parameters": {
       "type": "array",
       "maxItems": 32,
       "items": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": [
-          "name",
-          "value",
-          "evidence"
-        ],
-        "properties": {
-          "name": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 64,
-            "pattern": "^[a-z][a-z0-9_]*$"
-          },
-          "value": {
-            "oneOf": [
-              {
-                "type": "string",
-                "maxLength": 1024
-              },
-              {
-                "type": "number"
-              },
-              {
-                "type": "boolean"
-              }
-            ]
-          },
-          "evidence": {
-            "type": "array",
-            "minItems": 1,
-            "maxItems": 8,
-            "items": {
-              "type": "object",
-              "additionalProperties": false,
-              "required": [
-                "start_byte",
-                "end_byte",
-                "quote"
-              ],
-              "properties": {
-                "start_byte": {
-                  "type": "integer",
-                  "minimum": 0
-                },
-                "end_byte": {
-                  "type": "integer",
-                  "minimum": 1
-                },
-                "quote": {
-                  "type": "string",
-                  "minLength": 1,
-                  "maxLength": 1024
-                }
-              }
-            }
-          }
-        }
+        "$ref": "#/$defs/businessParameter"
       }
     },
     "semantic_constraints": {
       "type": "array",
       "maxItems": 32,
       "items": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": [
-          "text",
-          "applies_to",
-          "evidence"
-        ],
-        "properties": {
-          "text": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 1024
-          },
-          "evidence": {
-            "type": "array",
-            "minItems": 1,
-            "maxItems": 8,
-            "items": {
-              "type": "object",
-              "additionalProperties": false,
-              "required": [
-                "start_byte",
-                "end_byte",
-                "quote"
-              ],
-              "properties": {
-                "start_byte": {
-                  "type": "integer",
-                  "minimum": 0
-                },
-                "end_byte": {
-                  "type": "integer",
-                  "minimum": 1
-                },
-                "quote": {
-                  "type": "string",
-                  "minLength": 1,
-                  "maxLength": 1024
-                }
-              }
-            }
-          },
-          "applies_to": {
-            "type": "array",
-            "maxItems": 16,
-            "uniqueItems": true,
-            "items": {
-              "$ref": "#/$defs/subjectLocator"
-            }
-          }
-        }
+        "$ref": "#/$defs/semanticConstraint"
       }
     },
     "issues": {
@@ -253,13 +93,12 @@
         "properties": {
           "code": {
             "enum": [
-              "MISSING_RECEIVER",
-              "AMBIGUOUS_RECEIVER",
-              "DUPLICATE_RECEIVER",
-              "SENDER_CONFLICT",
+              "INTENT_NOT_UNDERSTOOD",
+              "AMBIGUOUS_OPERATION",
+              "UNSUPPORTED_INTENT",
+              "UNSUPPORTED_OPERATION",
               "CONFLICTING_CONSTRAINTS",
               "AMBIGUOUS_PARAMETER",
-              "UNSUPPORTED_OPERATION",
               "OUT_OF_SCOPE_REQUEST"
             ]
           },
@@ -271,28 +110,7 @@
             "type": "array",
             "maxItems": 8,
             "items": {
-              "type": "object",
-              "additionalProperties": false,
-              "required": [
-                "start_byte",
-                "end_byte",
-                "quote"
-              ],
-              "properties": {
-                "start_byte": {
-                  "type": "integer",
-                  "minimum": 0
-                },
-                "end_byte": {
-                  "type": "integer",
-                  "minimum": 1
-                },
-                "quote": {
-                  "type": "string",
-                  "minLength": 1,
-                  "maxLength": 1024
-                }
-              }
+              "$ref": "#/$defs/evidenceSpan"
             }
           }
         }
@@ -313,13 +131,14 @@
       },
       "then": {
         "required": [
+          "intent",
+          "intent_support",
+          "intent_evidence",
           "operation",
-          "receivers"
+          "operation_support",
+          "operation_evidence"
         ],
         "properties": {
-          "receivers": {
-            "minItems": 1
-          },
           "issues": {
             "maxItems": 0
           }
@@ -372,6 +191,135 @@
     }
   ],
   "$defs": {
+    "evidenceSpan": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "start_byte",
+        "end_byte",
+        "quote"
+      ],
+      "properties": {
+        "start_byte": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "end_byte": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "quote": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024
+        }
+      }
+    },
+    "entityMention": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "mention",
+        "support",
+        "evidence"
+      ],
+      "properties": {
+        "kind": {
+          "const": "recipient"
+        },
+        "mention": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "support": {
+          "enum": [
+            "EXPLICIT",
+            "INFERRED"
+          ]
+        },
+        "evidence": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "items": {
+            "$ref": "#/$defs/evidenceSpan"
+          }
+        }
+      }
+    },
+    "businessParameter": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "value",
+        "evidence"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "value": {
+          "oneOf": [
+            {
+              "type": "string",
+              "maxLength": 1024
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "boolean"
+            }
+          ]
+        },
+        "evidence": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "items": {
+            "$ref": "#/$defs/evidenceSpan"
+          }
+        }
+      }
+    },
+    "semanticConstraint": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "text",
+        "applies_to",
+        "evidence"
+      ],
+      "properties": {
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024
+        },
+        "applies_to": {
+          "type": "array",
+          "maxItems": 16,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/subjectLocator"
+          }
+        },
+        "evidence": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "items": {
+            "$ref": "#/$defs/evidenceSpan"
+          }
+        }
+      }
+    },
     "subjectLocator": {
       "oneOf": [
         {
@@ -383,7 +331,7 @@
           ],
           "properties": {
             "role": {
-              "const": "sender"
+              "const": "actor"
             },
             "index": {
               "const": 0
@@ -399,7 +347,7 @@
           ],
           "properties": {
             "role": {
-              "const": "receiver"
+              "const": "entity"
             },
             "index": {
               "type": "integer",
