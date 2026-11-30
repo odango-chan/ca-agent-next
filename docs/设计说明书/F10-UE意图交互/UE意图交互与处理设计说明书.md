@@ -1,7 +1,7 @@
 # UE 意图交互与处理设计说明书
 
 > 文档类型：业务功能设计说明书  
-> 文档版本：0.2.0  
+> 文档版本：0.2.1  
 > 状态：DRAFT（IR-010 / F10 五项 SR 已拆分；各 SR 待独立设计评审；目标仓实施未授权、未开始）  
 > 功能归属：F10 — UE 意图交互与处理  
 > 上游需求：[IR-010](../../IR/IR%20总登记册.md#ir-010)  
@@ -26,17 +26,17 @@
 F10 UE 意图交互与处理
 ├── F10.01 UE 意图接入与原始载荷交接
 │   └── SR-033：AMF IntentHandler Ingress Plugin
-├── F10.02 自然语言意图理解与 ProducedGoal
-│   └── SR-034：Intent Interpreter / ProducedGoal 契约
-├── F10.03 5GC Intent 路由与精确 Skill 选择
-│   └── SR-035：复用 F02 Resolver / Catalog 选择已准入 Skill
+├── F10.02 Intent Skill 与 ProducedGoal
+│   └── SR-034：Intent Understanding Skill / ProducedGoal 契约
+├── F10.03 Skill Delegation 与精确 Skill 选择
+│   └── SR-035：Host-governed Skill Delegation / F02 精确选择
 ├── F10.04 5GC 文件传输网络资源准备
 │   └── SR-036：CA-SL 1.6.0 File Transfer Network Preparation Skill
 └── F10.05 UE 响应语义与交付
     └── SR-037：响应结果、Payload Profile 与 Host Delivery
 ~~~
 
-SR-033 的目标仓为 ca-ngc-plugin；SR-034、035、037 的目标仓为 ca-agent-next；SR-036 的 Skill 作者源目标仓为 ca-skills。所有设计和 SR 由 Next 统一维护。现有 ca-agent-demo 只作为参考实现和历史验收证据，不自动成为本批目标实现仓。
+SR-033 的目标仓为 ca-ngc-plugin；SR-034 的 Intent Skill 作者源在 ca-skills、Host / ProducedGoal contract 在 ca-agent-next；SR-035 的 Host-governed Delegation / F02 机制在 ca-agent-next；SR-036 的业务 Skill 作者源在 ca-skills；SR-037 在 ca-agent-next。所有设计和 SR 由 Next 统一维护。现有 ca-agent-demo 只作为参考实现和历史验收证据，不自动成为本批目标实现仓。
 
 ## 3. 首期端到端交互
 
@@ -44,12 +44,15 @@ SR-033 的目标仓为 ca-ngc-plugin；SR-034、035、037 的目标仓为 ca-age
 2. 修改版 Open5GS AMF 完成 UL 分片重组，并在约定的 Intent Container 条件满足时调用唯一 IntentHandler。
 3. AMF 通过 HTTP/2 cleartext prior-knowledge（h2c）向 POST /intent/supi/{supi} 发送原始 payload bytes；HTTP Content-Type 保持 application/octet-stream。
 4. ca-ngc-plugin 只负责 h2c 入口、原始 bytes staging、Event / Artifact 交接和本次响应交付；不解码文本、不调用 LLM、不选择 Skill、不直接调用 NF / OpenAMSM。
-5. F04 Host 从 Host-owned Artifact 读取请求，严格 UTF-8 解码并调用现有 Agent Model Loop / 配置的 LLM，生成经 Schema / 语义校验的 ProducedGoal。
-6. F02 Resolver / Skill Catalog 根据 Goal 和现有准入策略选择精确 Skill Artifact。模型输出不构成 Skill 或 Callable 授权；不得绕过 Catalog、Contract 或 Runtime Action Boundary。
-7. 首期选择 5GC File Transfer Network Preparation Skill。Skill 在自身业务上下文中使用已准入的只读能力解析 UE 身份及当前网络事实，再通过 CA-SL 1.6.0 Procedure 使用所需的最小 Callable 集合准备网络资源。
-8. Skill / Runtime 返回网络资源准备结果。Mutation 的执行结果不能被模型或 Host 凭空推断；状态验证只使用所选 Capability / Owner 已有的权威 Observation / Predicate 契约。
-9. F04 Host 按 SR-037 的响应语义生成非空响应 Artifact，并通过既有 F05 response obligation / Delivery 返回本次 Plugin 响应通道。
-10. Plugin 将响应 Artifact 的原始字节作为 HTTP 响应返回 AMF；AMF 封装为 DL Cooperation AP Container 返回 UE。
+5. F04 Host 从 Host-owned Artifact 读取请求并严格 UTF-8 解码；F02 使用同一 Catalog / Resolver 将该 Intent Event 绑定到受治理的根 Intent Skill。Plugin 不需要读取或解释 opaque payload，也不提供业务意图 discriminator。
+6. 根 Intent Skill 使用标准 F04 Model Loop / 已注入 ModelClient 理解自然语言，生成经过 Schema / 语义校验的 ProducedGoal。Intent LLM 是该 Skill 内部使用的模型能力，不是独立于 Skill 的 Host 前置阶段。
+7. Intent Skill 将 ProducedGoal 作为结构化 Skill 结果交给 Host，并请求委派给目标业务 Skill。Host 校验委派请求，使用同一个 F02 Resolver 根据 ProducedGoal 和当前 Catalog 资格选择、加载并精确绑定子 Skill；不得新增第二套 Resolver，也不允许父 Skill 自行加载子 Skill。
+8. 首期目标子 Skill 为 CA-SL 1.6.0 5GC File Transfer Network Preparation Skill。该 Skill 在自身业务上下文中使用已准入的只读能力解析 UE 身份及当前网络事实，再通过 CA-SL 1.6.0 Procedure 使用所需的最小 Callable 集合准备网络资源。
+9. Skill / Runtime 返回网络资源准备结果。Mutation 的执行结果不能被模型或 Host 凭空推断；状态验证只使用所选 Capability / Owner 已有的权威 Observation / Predicate 契约。
+10. F04 Host 按 SR-037 的响应语义生成非空响应 Artifact，并通过既有 F05 response obligation / Delivery 返回本次 Plugin 响应通道。
+11. Plugin 将响应 Artifact 的原始字节作为 HTTP 响应返回 AMF；AMF 封装为 DL Cooperation AP Container 返回 UE。
+
+Intent Skill 的 ProducedGoal handoff、子 Skill delegation、父子 Invocation / Run 关联和结果传播由 SR-034 / SR-035 分别冻结；不把父子 Skill 调用伪装成第二个外部 Event，也不创建第二个 response obligation。
 
 ## 4. 首期请求传输契约
 
@@ -69,15 +72,18 @@ SR-033 的目标仓为 ca-ngc-plugin；SR-034、035、037 的目标仓为 ca-age
 
 请求文本的严格 UTF-8 解码只发生在 Host / Agent Model Loop 读取 Artifact 后。Plugin、AMF 和 Artifact staging 保持 opaque-byte 传输，不解码、不重编码、不 Base64 化。
 
-## 5. 意图理解与 Goal 边界
+## 5. Intent Skill 与 ProducedGoal 边界
 
-- 首期自然语言理解必须调用现有 F04 Host / Agent Model Loop 中配置的 Intent LLM；不在 Plugin 中直接调用模型。
-- ProducedGoal 只表达用户业务意图：操作目标、主体引用、用户明确提供的业务参数和语义约束。精确 Schema 由 SR-034 冻结。
+- 首期自然语言理解由一个普通、受 F02 管理的 Intent Understanding Skill 承担；不把 Intent LLM 建模为独立 Host 组件、独立前置阶段或第二套 Model Loop。
+- Host 从 Artifact 严格解码 UTF-8 后，通过 F02 绑定根 Intent Skill；Intent Skill 使用标准 F04 Model Loop 和部署注入的 ModelClient 理解用户意图。模型 Provider / 模型版本仍由部署配置，不在 Plugin 或 Skill 作者源内创建独立服务。
+- Intent Skill 产出唯一、版本化 ProducedGoal。ProducedGoal 是结构化 Skill 结果 / delegation handoff，不是 Action ModelProposal、Callable invocation、Procedure DAG 或 Runtime outcome。具体输出承载方式必须与 F01/F02/F04 公共边界一致。
+- ProducedGoal 只表达用户业务意图：操作目标、主体引用、用户明确提供的业务参数和语义约束。下游必须复用同一语义对象，不复制出含义不同的 Intent / Goal / Planning DTO。
 - Goal 中的 sender / receiver 数量和顺序来自用户意图或经授权的业务输入；测试 Scenario 只提供网络世界、Owner 状态和可用 UE，不得替用户指定 receiver 集合。
 - 模型不得创造当前 IMSI、SUPI、UE IP、PDU Session、QoS、注册状态、虚拟组状态、Provider Binding 或其他动态网络事实。
-- 模型不得输出 Callable 调用、Procedure 图、Predicate verdict、Runtime outcome 或可执行代码。
-- Intent LLM 与后续 Skill routing / Planning 是不同责任和可观测阶段。Intent LLM 是首期必需；Planning LLM 不是默认前置，只有现有确定性机制留下真实、已定义的语义选择边界时才可按其自身契约调用。不得为制造模型调用而削弱确定性规划。
-- 无效 UTF-8、空白文本、模型不可用或模型输出无效时，不得静默回退为固定 Goal 或跳过 LLM。
+- Intent Skill 不得直接加载、启动或执行目标 Skill。它只能向 Host 提交结构化 Delegation 请求；Host 使用同一个 F02 Resolver 选择并加载子 Skill，具体契约由 SR-035 冻结。
+- Intent Skill 内部模型调用、F02 多候选 Skill 消歧调用和后续业务 Skill Planning 调用是不同责任与可观测阶段，必须分别计数、分别记录。首期 Intent Skill 的模型理解必需；只有多个合格子 Skill 候选且无法由确定性规则唯一选择时才额外调用 Routing LLM；Planning LLM 不默认调用。
+- 无效 UTF-8、空白文本、模型不可用或模型输出无效时，不得静默回退为固定 Goal 或跳过 Intent Skill；无效 ProducedGoal 不得触发子 Skill 委派。
+- Intent Skill 和业务 Skill 的 Capability Scope 相互隔离；不得通过 ProducedGoal / delegation handoff 传递 callable 权限、Provider Binding、私有 Context 或任意 Artifact 引用。
 
 ## 6. 首期业务范围：5GC 大文件传输网络资源准备
 
@@ -113,10 +119,14 @@ SR-033 的目标仓为 ca-ngc-plugin；SR-034、035、037 的目标仓为 ca-age
 
 ## 7. Skill 选择与执行边界
 
-- 复用 F02 Skill Catalog / Resolver 的唯一选择权威；不新增 Resolver。
-- 现有 5gc-intent 如作为模型可见路由指导，只是 Agent routing policy，不作为先执行一次的 Runtime Skill，也不形成“路由 Skill → 第二次 Skill 执行”的伪执行链。
-- 首期目标 Skill 为 5GC File Transfer Network Preparation；wifi-file-transfer 不在本批范围。
-- 精确 Skill Artifact / Package 身份、准入状态、输入 Schema 和 assurance/contract.yaml 的 when 由 Host / F02 校验。模型不能创建 Skill、扩大 Capability Scope 或绕过 Runtime。
+- F02 Skill Catalog / Resolver 是根 Intent Skill 与后续业务 Skill 的唯一选择权威；不新增 Resolver、Registry 或 Event→Skill 业务路由表。
+- 首期 AMF Intent Event 使用同一个 eventType，Plugin 保持 payload opaque；根 Intent Skill 必须通过 F02 当前 Catalog 的唯一合格候选形成 catch-all root binding，不能要求 Plugin 或 Host 在 Skill 运行前解读自然语言来区分多个业务 Skill。
+- Intent Skill 产生 ProducedGoal 后，Host 才进入 Skill Delegation：验证 ProducedGoal 与父 Invocation 身份，再调用同一个 F02 Resolver 根据 Goal 语义、目标 Skill requestSchema / when 和当前 Catalog generation 形成子 Skill 候选。
+- 首期子 Skill 为 5GC File Transfer Network Preparation；wifi-file-transfer 不在本批范围。
+- 当前 ca-skills 的 `skills/5gc-intent` 只是一份模型可见路由策略参考，其现有 SKILL.md 明确声明它不是 Runtime 执行跳；不得将其现状直接视为符合要求的 Intent Skill。若复用该 Skill ID，必须在 SR-034 / ca-skills 实施中重构为真正可由 F02 绑定和执行的 Intent Skill。
+- F02 选择和委派必须使用精确 Skill / Variant / Artifact identity；Host 校验 Catalog generation、准入状态、Schema 与实际加载内容。模型不得创建 Skill、扩大 Capability Scope 或绕过 Catalog、Contract、Runtime Action Boundary。
+- 父 Skill 不直接读取或加载子 Skill Package；子 Skill 不继承父 Skill 的 Capability Scope 或私有 Package resources。父子之间仅通过显式 ProducedGoal / allowlisted handoff fields 传递业务数据。
+- 父子 Invocation 的关联、调用深度 / 次数预算、循环检测、重复委派幂等、取消 / 失败传播与 response obligation 归属由 SR-035 冻结；不得无限递归、隐式重试或创建重复外部 Run / response obligation。
 - Skill 使用 CA-SL 1.6.0；不保留 v1alpha5 兼容、旧格式回退或自动迁移。旧 Skill 仅供业务语义参考，必须重新按 1.6.0 设计。
 
 ## 8. UE 响应边界
@@ -133,9 +143,10 @@ SR-033 的目标仓为 ca-ngc-plugin；SR-034、035、037 的目标仓为 ca-age
 |---|---|---|
 | Open5GS AMF | UL 重组、SUPI path、h2c 请求、DL 容器封装 | 意图理解、Skill 选择、业务决策 |
 | ca-ngc-plugin | 唯一 HTTP/2 入口、原始 bytes staging、Event / Artifact 交接、原始响应返回 | UTF-8 解码、LLM、Resolver、Procedure、NF 直接调用 |
-| Agent Next F04 Host / Model Loop | 严格解码、Intent LLM、ProducedGoal 校验、Run / Delivery 协调 | 创造网络事实、生成未授权 Callable |
-| Agent Next F02 Resolver / Catalog | 候选资格、精确 Skill 身份选择和 Artifact 加载 | 领域业务 Procedure 执行 |
-| CA-SL 1.6.0 Skill | 领域约束、必要的只读事实查询、最小网络资源准备、结果验证 | 文件字节上传 / 下载、UE Registration 触发、越权 Tool 调用 |
+| Agent Next F04 Host / Agent Core | 严格解码、根 / 子 Skill Invocation 协调、ProducedGoal 校验、Run / Delivery 协调 | 创造网络事实、生成未授权 Callable |
+| Agent Next F02 Resolver / Catalog | 根 Intent Skill 与子业务 Skill 的候选资格、精确身份选择和 Artifact 加载 | 领域业务 Procedure 执行 |
+| Intent Skill（ca-skills） | 自然语言理解、ProducedGoal 生成、提交 Host Delegation 请求 | 自行加载 / 执行子 Skill、创造网络事实、直接调用 Provider |
+| CA-SL 1.6.0 业务 Skill | 领域约束、必要的只读事实查询、最小网络资源准备、结果验证 | 文件字节上传 / 下载、UE Registration 触发、越权 Tool 调用 |
 | Tool Provider / Owner | 既有公开 Callable、网络资源和权威 Observation | 接收 UE Intent ingress 或替代 Host |
 | UE / Gateway 应用 | UE 发起 Registration；后续文件和应用生命周期 | 将 Scenario fixture 作为用户意图来源 |
 
@@ -144,7 +155,8 @@ SR-033 的目标仓为 ca-ngc-plugin；SR-034、035、037 的目标仓为 ca-age
 ### 设计依赖
 
 - F03 / SR-033：Plugin IPC、Event、Artifact staging 和 Delivery 现有契约。
-- F04：Host Model Loop、LLM 注入与 Run 生命周期。
+- F01 / F04：Host / Agent Core Skill Invocation 协调、被选 Skill 内的 Model Loop / ModelClient 注入与 Run 生命周期。
+- F02：根 Intent Skill binding、ProducedGoal 驱动的子 Skill Delegation 与精确 Artifact 选择。
 - F02：Catalog、Resolver、精确 Skill Artifact 与 assurance/contract.yaml 选择规则。
 - F05：Host-owned ArtifactStore、response obligation 和 Delivery。
 - CA-SL 1.6.0 / SR-029 / SR-032：Capability-first、Node、Procedure、Predicate 和公开 Callable 绑定规则。
@@ -189,3 +201,4 @@ SR-036 的具体最小 Capability / Callable 闭包、transfer identity 来源�
 | 2026-11-30 | 0.1.0 | 建立 F10 UE 意图交互与处理设计，定义 AMF ingress、Host/LLM、Skill 和响应交付的初始链路 | 新增 UE-facing 意图业务能力 | SR-033 |
 | 2026-11-30 | 0.1.1 | 冻结首期 UTF-8 自然语言请求载荷，明确 AMF / Plugin opaque-byte 透传、F04 LLM 意图理解和 F02 Resolver 选择边界 | 区分传输编码与业务语义 | SR-033 |
 | 2026-11-30 | 0.2.0 | 将 F10 拆分为五个独立 SR；冻结首期只做 5GC 大文件传输的最小网络资源准备，不包含 UE Registration、QoS 加速和文件下载；明确 Tool 设计仅为参考，并排除生产 Generic SBI / Multipart / 新 Owner Receipt 子系统 | 用户确认先拆分方案、逐项设计；避免把早期 Tool 参考或旧 Skill 流程误作实施范围 | SR-033～SR-037 |
+| 2026-11-30 | 0.2.1 | 将 Intent LLM 统一为普通 Intent Skill；ProducedGoal 作为 Skill 结构化结果，由 Host 通过同一个 F02 Resolver 委派子 Skill，并补充父子 Invocation / 权限隔离设计要求 | 用户明确 Intent LLM 本身是 Skill，Skill 可以引入另一个 Skill；纠正原先把 Intent LLM 独立于 Skill 及禁止 Skill-to-Skill 的错误划分 | Issue #168/#174；SR-034/035；F01/F02；PR #170 |
