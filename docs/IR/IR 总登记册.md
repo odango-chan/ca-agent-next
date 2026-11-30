@@ -1,7 +1,7 @@
 # IR 总登记册
 
 > 文档类型：需求项（IR）权威记录\
-> 文档版本：0.1.54
+> 文档版本：0.1.55
 > 修订日期：2026-11-30
 > 状态：10 项 IR（含 IR-009 3GPP 公共 Schema、IR-010 UE 意图交互与处理）；IR-008 为 CA-SL 1.6.0 Capability-first 严格一对一且无旧版兼容；IR-006/008 含 SR-030 Host Context Schema-only Publisher；IR-009 的 SR-031 原版 OpenAPI Source Bundle 设计待独立评审，产品仍 NOT_RUN / BLOCKED。
 > 全局评审范围：继承根目录 Agent.md 的 review_scope\
@@ -217,3 +217,4 @@ UE 将 UTF-8 自然语言意图经修改版 Open5GS AMF 转交给 CA Agent。首
 | 2026-11-30 | 0.1.52 | GPT-6.2（ChatGPT） | IR-010 | 将首期业务更新为三种 Intent 家族，明确 transfer.start、上传 / 接收方交互并行、逐接收方接受与可选加速、普通传输不等待加速；同步 SR-034～SR-037 边界 | 对齐用户确认的完整首期交互，同时保持 Agent 只负责网络侧协同 | Issue #174；F10；SR-034～SR-037；PR #170 |
 | 2026-11-30 | 0.1.53 | GPT-6.2（ChatGPT） | IR-010 | 将网站确定为文件业务流程 Owner；撤回 Agent transfer.start；SR-036 收缩为接收方明确同意后的可选加速网络资源准备 | 对齐网站先算大小再上传、上传后弹窗、接受后普通分块传输并同步询问加速的实际时序 | Issue #174；F10 v0.4.0；SR-034～SR-037；PR #170 |
 | 2026-11-30 | 0.1.54 | GPT-6.2（ChatGPT） | IR-010 | 明确 SR-036 只在已接受且明确同意加速后执行；普通基础网络不进入 SR-036；Registration 只在加速 Callable 契约要求时只读核验 | 避免把旧 Skill 的 UE Registration 前置流程和普通网络准备照搬进首期 | Issue #174；F10 v0.4.1；SR-034～SR-037；PR #170 |
+| 2026-11-30 | 0.1.55 | GPT-6.2（ChatGPT） | IR-010 | 明确加速 Intent 由接收者经现有 Intent ingress 提交，网站只负责弹窗询问；Agent 结果走既有 UE 响应路径，不假设网站直接回调 Host | 避免在网站与 Agent 之间凭空新增直接 API / 回调 | Issue #174；F10 v0.4.2；SR-034～SR-037；PR #170 |
