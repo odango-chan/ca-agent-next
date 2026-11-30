@@ -1,14 +1,14 @@
 # SR-027：技能Bundle构建与发布
 
 > 文档类型：软件需求（SR）  
-> SR 版本：0.3.0\
+> SR 版本：0.3.1\
 > 状态：整项 DRAFT；中央作者源与 Bundle 构建机器契约已固定，DESIGN_REVIEW_REQUESTED；产品 AC 仍 NOT_RUN，ca-skills 1.6.0 作者 Schema/Golden、Compiler 3.0.0 Release 与五根作者源尚未发布。
 > 下一步：独立评审本轮五根作者源、Compiler pin、release/bundle-inputs.yaml、Bundle 目录与原子 ZIP 契约；达到 SR-027 READY 后再创建 ca-skills 实施 Issue。
 > 阶段依据：[独立评审 #89](https://github.com/odango-chan/ca-agent-next/issues/89#issuecomment-7209388846)，评审 Head `42a7fe2ce7826b7cda74110e843f39401571299c`；本轮登记与实施入口见 [SR 总索引 §2.4](../治理/SR%20总索引.md)。
 > 创建日期：2026-11-26  
-> 修订日期：2026-11-28\
+> 修订日期：2026-11-30\
 > 上游需求：IR-006  
-> 设计依据：F08 v0.3.34 §4、§6.1；EC02 v0.2.22；SR-013 v0.2.40；CA-SL 1.6.0 规范 v0.2.10；SR-029。\
+> 设计依据：F08 v0.3.34 §4、§6.1；EC02 v0.2.22；SR-013 v0.2.50；CA-SL 1.6.0 规范 v0.2.10；SR-029。\
 > 关联 Issue：ca-agent-next#12（设计）  
 > 全局评审范围：继承根目录 Agent.md 的 review_scope
 > 本文局部非目标：见 §4；本批限外部构建与发布。
@@ -116,7 +116,7 @@ ca-skills / SR-031 原样发布 OpenAMSM 实际支持版本的 OpenAPI 3.0 Sourc
 
 - 新 CA-SL 1.6.0 Skill 的 Request 根始终自有、遵循 G.4，并且只描述 T1 已可用的 SBI / 归一化字段。若字段类型需要复用原版 3GPP 类型，Skill 显式声明并 pin Source Bundle dependency，Compiler 直接解析精确 `components/schemas`；外部目标使用 OAS 3.0 dialect，不做投影。
 - Bundle / Compiler Lock 必须固定 OpenAMSM source commit、Source Bundle identity、每个文件的原始相对路径 / Git blob ID / byte length、选定 operation surface、完整可达 `$ref` 闭包和标准版本取证；Publisher 直接 byte-compare 原件，不新增 per-file SHA-256 / digest 或 package hash。Build / Verify 不得动态下载 latest 或跨 commit 混源。
-- 当前 `PostSmContexts.requestBody` → `jsonData` → `SmContextCreateData` 的选定闭包是四份原版 YAML / 102 个 Schema Component；不要求复制 472 份 standard YAML，也不要求解析根文件中未选定 operation 的 refs。
+- 当前完整生命周期 Source Bundle 选定 Create `PostSmContexts` → `SmContextCreateData`（102 Components）、Modify `UpdateSmContext` → `SmContextUpdateData`（97）、Release `ReleaseSmContext` → `SmContextReleaseData`（49）；去重并集为四份 OpenAMSM YAML / 119 个唯一可达 Schema Component。只锁三个 requestBody roots，不要求复制 472 份 standard YAML，也不解析 Response / Callback / 未选定 operation refs。
 - Provider Codec Output Schema 与 OpenAPI Source Bundle 是不同依赖。NAS / NGAP 结果由 ca-client-tools SR-026 发布，必须固定 OpenAMSM 协议源版本和已资格化 Profile；0xD1 首批不能证明 Create / Modify / N2 支持。
 - Host Context SR-030 的 0/0 Schema-only Package 仍只经 `Contract.contexts` 使用；不得把 Source Bundle 当 Host Context 或 Capability Package。
 - 无 3GPP 依赖的 Echo 不强制下载 Source Bundle / Codec。Publisher CI 验证真实 Link / Build / Verify 与完整快照；缺正式 OAS3 Resolver / Source Lock / Provider Output Schema 时相应子项 BLOCKED / NOT_RUN。
@@ -146,3 +146,4 @@ ca-skills / SR-031 原样发布 OpenAMSM 实际支持版本的 OpenAPI 3.0 Sourc
 | 2026-11-28 | 0.2.5 | GPT-6（ChatGPT） | 分支整合、设计依据与修订记录 | 合并恢复分支已批准的 F08 v0.3.19 引用与 #46 新版 Bundle 设计；保留 CA-SL 1.6.0-only、未发布 Compiler/Publisher 门槛 | 避免把历史 Bundle 误作新版成品，保持 SR-027 独立 Publisher/验收责任 | Issue #12；#40；#113；PR #45；#46 |
 | 2026-11-28 | 0.2.5-integration-fix | GPT-6（ChatGPT） | 文档头与修订记录 | 修正整合期间版本/验收时点一致性，不改变产品状态 | 保持历史证据与新 1.6.0 设计边界 | Issue #12；PR #45；#46 |
 | 2026-11-28 | 0.3.0 | GPT-6.2（ChatGPT） | §0、§2.2、§3～6、修订记录 | 固定 CA-SL 1.6.0 languageTarget、Compiler 3.0.0 / API /2、五根作者源、Bundle 输入锁与原子 ZIP 契约 | 把生产端设计从等待外部命名推进为中央可评审的唯一目标，同时保留产品未发布状态 | Issue #113；F08；EC02；SR-013/027/029/030；PR #115 |
+| 2026-11-30 | 0.3.1 | GPT-6.2（ChatGPT） | §5.1、§6、修订记录 | 将 Source Bundle 输入从单一 Create 扩展为 Create / Modify / Release 三个 requestBody roots，并固定 4 文件 / 119 Component 去重闭包及 OpenAMSM source provenance 限制 | 确保 1.6.0 Bundle 的 Schema 依赖锁覆盖完整生命周期请求面，不把单根 Create 验收当作全生命周期闭环 | Issue #47；SR-031/013；EC01；SR-010 |
