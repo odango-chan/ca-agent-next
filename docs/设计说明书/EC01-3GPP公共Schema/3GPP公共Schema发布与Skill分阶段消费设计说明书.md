@@ -1,13 +1,16 @@
 # 3GPP 公共 OpenAPI Source Bundle 引用与 Skill 分阶段消费设计说明书
 
 > 文档类型：功能设计说明书（EC01.3GPP；关联 EC03/F02/F06/F08/F09）
-> 文档版本：0.3.11
+> 文档版本：0.3.12
 > 修订日期：2026-11-30
 > 状态：DRAFT / REVIEW_REQUESTED；DS-3GPP-08 provenance / RATTYPE-001 上游修正已确认、当前 V19.6.0 pin 仍待升级、DS-3GPP-09 standard-only Publisher、DS-3GPP-10 anomaly consumer gate 均 NOT_RUN；Runtime parity 由 SR-010 AC-010-11 验收；Source Bundle、OAS3 Consumer、Compiler 外部引用与 Codec 产品均未完成产品验收
 > 全局评审范围：继承根目录 Agent.md 的 review_scope
 > 本文局部非目标：生产级资格、全量 NAS/NGAP、修改上游 YAML、重定义 3GPP 标准、旧 CA-SL 兼容
 > 上游：[IR-009](../../IR/IR%20总登记册.md#ir-009)、[Issue #47](https://github.com/odango-chan/ca-agent-next/issues/47)
 > SR：[SR-031](../../SR/SR-031-3GPP公共Schema-only-Publisher.md)、[SR-010](../../SR/SR-010-OpenAMSM%20工具插件与按需编解码集成.md)、[SR-013](../../SR/SR-013-Compiler已检查when与发布产物.md)、[SR-026](../../SR/SR-026-Codec公开工具发布.md)
+
+> **RATTYPE-001 解析勘误（2026-11-30，覆盖本文件较早的“非法 anyOf scalar”表述）：**旧 V19.6.0 原文 `- HSPA_EVOLUTION        - type: string` 在 PyYAML 中解析为 `enum` 列表内映射 `{'HSPA_EVOLUTION        - type': 'string'}`，而 `RatType.anyOf` 仍只有一个 Schema Object 成员；并非 `anyOf` 数组里的非法 scalar。真正的问题是合法字符串枚举值 `HSPA_EVOLUTION` 缺失、可扩展的第二个 `type: string` 分支缺失，造成 3GPP 来源语义异常。**OAS3 结构语法检查可能通过，不能据此认定正式消费合格**。对仍 pin V19.6.0 / blob `e09e9bb4aef0cf24aee008da06b1ef0023475efb` 且闭包可达 RatType 的 Create/Modify 根，继续按 `RATTYPE-001_SEMANTIC_MISMATCH` 做来源资格门禁 BLOCKED；Release 独立判断。解除必须取得真实 OpenAMSM V19.7+ `standard/` 来源、新 pin，分别核对 enum 为纯字符串 `HSPA_EVOLUTION`、两个独立 anyOf Schema Object 和完整 `$ref` 闭包；禁止以 patched/modified、Owner waiver 或静默修补放行。产品 AC 仍 NOT_RUN。
+
 
 ## 1. 不可变原则与本轮裁决
 
@@ -114,7 +117,7 @@ ca-client-tools PR #39 的 Go 内部解码向量 / 方法不等于公开 Provide
 | DS-3GPP-07 | 0xD4 / N2 completion 只续跑原 Run；原 bytes 保留；Codec Result 不作 Commit Proof | 联合实测 NOT_RUN |
 | DS-3GPP-08 | Source Bundle provenance 明确标识为 `odango-chan/env-openamsm@dc83ccbf5be54dcc7112dd43ba95ea6fa5975550` pinned archive snapshot；未验证 ETSI companion byte-equivalence 时不得宣称 ETSI byte-identical；同时登记 RATTYPE-001 的 ETSI 官方来源页码与影响 | 来源分类 / anomaly inventory / Owner 签认 NOT_RUN |
 | DS-3GPP-09 | Publisher 仅发布 `standard/` 原始 OAS3 bytes；`patched/` / `modified/` 不进入 Bundle；Publisher 只负责 source selection / byte immutability，Runtime parity 由 SR-010 AC-010-11 负责 | Publisher source selection NOT_RUN |
-| DS-3GPP-10 | Source Lock / Consumer diagnostics 必须登记 RATTYPE-001 的正式处置及版本化状态：3GPP CR #0722 Rev.1（C4-262281 / CP-261046）已将修正进入 TS 29.571 V19.7.0；当前 pinned V19.6.0 blob `e09e9bb4aef0cf24aee008da06b1ef0023475efb` 仍为非法 `anyOf` scalar。故当前 Create / Modify 完整闭包的 Schema Link/Validate、Build/Verify 与依赖 Bundle roots 必须 BLOCKED；只有真实 OpenAMSM V19.7+ `standard/` snapshot 新 pin 与完整闭包验证后才可清除。不得使用 `patched/` / `modified/` 或仅按字段降级诊断 | Upstream corrected; current V19.6 source pin still BLOCKED, NOT_RUN |
+| DS-3GPP-10 | Source Lock / Consumer diagnostics 必须登记 RATTYPE-001 的正式处置及版本化状态：3GPP CR #0722 Rev.1（C4-262281 / CP-261046）已将修正进入 TS 29.571 V19.7.0；当前 pinned V19.6.0 blob `e09e9bb4aef0cf24aee008da06b1ef0023475efb` 仍为RATTYPE-001 enum 映射/扩展 string 分支缺失的来源语义异常。故当前 Create / Modify 完整闭包的 Schema Link/Validate、Build/Verify 与依赖 Bundle roots 必须 BLOCKED；只有真实 OpenAMSM V19.7+ `standard/` snapshot 新 pin 与完整闭包验证后才可清除。不得使用 `patched/` / `modified/` 或仅按字段降级诊断 | Upstream corrected; current V19.6 source pin still BLOCKED, NOT_RUN |
 
 SR-031、SR-010、SR-013、SR-026、SR-027 各自独立验收；任何一层 PASS 不自动升级下一层或系统 E2E。无 Codec 的 Skill 不因 Source Bundle / Codec 缺失被阻塞。
 
@@ -135,3 +138,4 @@ SR-031、SR-010、SR-013、SR-026、SR-027 各自独立验收；任何一层 PAS
 | 2026-11-30 | 0.3.9 | GPT-6.2（ChatGPT） | §2、DS-3GPP-10、修订记录 | 明确 RATTYPE-001 在 YAML 中解析为非法 OAS3 `anyOf` scalar；当前 Create / Modify 两个完整闭包均含 RatType，因此根级 Schema Link/Validate/Build/Verify 与依赖 Bundle roots 必须 BLOCKED，source publication 与 consumer qualification 分离 | 避免将无效可达 Schema 降格为单字段 warning，或把原件 byte-preserving 发布误报为消费者可用 | Issue #47；PR #175；SR-010/013/027/031；F08/F09/SR-016 |
 | 2026-11-30 | 0.3.10 | GPT-6.2（ChatGPT） | §4、修订记录 | 按 TS 29.502 §6.1.2.4 与 `n2SmInfoExt1` 条件语义固定 N11 的四种合法 binary slot 集合；N2Ext1 必须伴随基础 N2，Release 仅 N2 | 防止 multipart 仅按 1～2 个 part 计数而接受语义错误的 slot 组合 | Issue #47；PR #175；SR-010/031；F08/F09/SR-016 |
 | 2026-11-30 | 0.3.11 | GPT-6.2（ChatGPT） | §2、DS-3GPP-08/10、修订记录 | 根据 3GPP CR #0722 Rev.1 / ETSI V19.7.0 修订 RATTYPE-001 的上游状态；将当前 V19.6.0 pin 保持 BLOCKED，明确新 OpenAMSM V19.7+ snapshot 与完整闭包为唯一标准源升级路径 | 避免把已修正标准版本与尚未升级的 Source Bundle 混为一谈，维持原始 OAS3 bytes 不可修补 | Issue #47；env-openamsm#34；PR #175；SR-010/013/016/027/031；F08/F09 |
+| 2026-11-30 | 0.3.12 | ChatGPT | RATTYPE-001 解析勘误、来源资格门禁与修订记录 | 更正旧版“anyOf 非法 scalar”误判：旧源实为 enum 内映射值加缺失第二个可扩展 string 分支；维持 Create/Modify 来源语义 BLOCKED，Release 独立，真实 V19.7+ 来源新 pin 后才可资格化 | 明确 YAML/OAS3 结构可通过不等于原版 3GPP 语义合格，避免使用错误错误码或错误的放行逻辑 | Issue #47；env-openamsm#34/#35；PR #175 |
