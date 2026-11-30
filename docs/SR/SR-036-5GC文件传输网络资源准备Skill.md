@@ -1,10 +1,10 @@
-# SR-036：5GC 文件传输网络资源准备 Skill
+# SR-036：5GC 文件传输可选加速网络资源准备 Skill
 
 > 文档类型：软件需求（SR）  
-> SR 版本：0.2.0  
-> 状态：DRAFT（首期范围已限定；最小 Capability 闭包、身份来源和 Procedure 待专项设计与独立评审）  
+> SR 版本：0.3.0  
+> 状态：DRAFT（首期仅限接收方明确同意后的可选加速网络资源准备；最小加速 Capability 闭包、身份来源和 Procedure 待专项设计与独立评审）  
 > 上游需求：[IR-010](../IR/IR%20总登记册.md#ir-010)  
-> 功能归属：F10.04 5GC 文件传输网络资源准备  
+> 功能归属：F10.04 5GC 文件传输可选加速网络资源准备  
 > 设计中心：odango-chan/ca-agent-next  
 > 目标作者源 / 实施仓：odango-chan/ca-skills  
 > 设计依据：[F10 UE 意图交互与处理设计说明书](../设计说明书/F10-UE意图交互/UE意图交互与处理设计说明书.md) §6～§7；CA-SL 1.6.0、SKILL 作者规范、F03.05 Tool Interface / Provider、F04 Runtime、F06 业务接入  
@@ -12,11 +12,11 @@
 > 参考资料：现有 ca-skills/skills/5gc-file-transfer（旧源，仅业务语义参考）；ca-agent-demo#38 / #39（参考设计，不是产品验收）  
 > 修订日期：2026-11-30  
 > 全局评审范围：继承根目录 Agent.md 的 review_scope。  
-> 本文局部非目标：UE Registration、未经接收方明确同意的加速、文件字节上传 / 下载、通知发送、Gateway 生命周期、通用 Tool 平台、生产 Generic SBI / Multipart 互操作。
+> 本文局部非目标：普通速度传输及其既有基础网络、UE Registration 主动收敛、未经接收方明确同意的加速、文件大小 / 预计耗时计算、文件字节上传 / 下载、网站通知和传输生命周期、Gateway 生命周期、通用 Tool 平台、生产 Generic SBI / Multipart 互操作。
 
 ## 1. 目标
 
-按 CA-SL 1.6.0 重新设计一个面向 5GC 文件传输的网络资源 Skill。首期职责为：**为已接受传输的接收方准备确实必要的基础 5GC 网络资源；只有该接收方明确同意加速后，才准备可选的加速网络资源；分别验证两类准备结果。** 普通速度传输不等待加速决定，加速准备失败不得取消普通传输。
+按 CA-SL 1.6.0 重新设计一个面向 5GC 文件传输的可选加速网络资源 Skill。首期职责为：**只有在接收方已经接受本次传输、并进一步明确同意加速后，才为该接收方准备实现加速所必需的最小 5GC 网络资源，并通过权威 Observation 验证加速资源确已生效。** 普通速度传输使用网站现有基础网络，不属于本 SR；加速准备期间或失败后，普通分块传输继续。资源生效后，网站可让后续数据块使用加速后的网络条件。
 
 该 Skill 消费 SR-034 ProducedGoal，由 SR-035 选择并加载；执行时使用已发布、已准入的 Capability / Callable 与权威 Observation。现有旧版 5gc-file-transfer 只用于提取业务语义和历史反例，不得直接迁移其旧 Procedure、依赖列表或 Tool 清单。
 
@@ -24,30 +24,32 @@
 
 ### 2.1 纳入范围
 
-- 保留发起者、一个或多个接收方、传输请求引用和明确业务约束；接收方集合及顺序来自用户意图。
-- 通过 Skill 内已准入的只读身份能力，将用户可见名称 / 别名解析为当前环境的规范身份；使用当前结果及其来源，不复用历史 IMSI 或静态 Scenario roster。
-- 对已接受传输的接收方，基于实际网络状态和目标网络策略，识别并准备确实必要的最小基础 5GC 网络路径资源；如果当前普通网络路径已经满足要求，不重复创建资源。
-- **可选加速按接收方单独处理：**只有收到该接收方明确、有效的加速同意，才评估并准备额外加速网络资源。接收方拒绝、尚未回复、决定过期或身份 / 请求关联不确定时，不执行加速 Mutation。
-- 基础网络准备与可选加速准备分别验证，使用已有权威 Observation / Predicate；不能把普通路径可用误报为加速已生效。
-- 返回每个接收方的基础网络准备、加速决定、加速准备和整体状态；不将部分成功伪装为全部成功。
+- 一次调用只针对一个已经接受传输、且明确同意加速的接收方；多接收方由上游按接收方分别关联和调用，不把其他接收方的状态混入当前 Mutation。
+- 使用网站 / Host 提供的可信传输请求引用和当前请求 UE 身份，将加速同意绑定到正确的传输请求与接收方；不得从 SUPI、HTTP request ID、Scenario 名称或测试序号合成业务引用。
+- 通过已准入的只读身份 / 网络状态能力，取得当前加速资源准备所必需的事实；只读取实际被选 Callable / Owner 契约要求的字段。
+- 基于实际网络状态、正式网络策略和加速目标，识别并准备实现加速所必需的**最小额外 5GC 网络资源**。不得为了普通速度传输创建、修改或收敛基础网络资源。
+- 只对当前接收方的明确、有效加速同意执行 Mutation。拒绝、尚未回复、决定过期、接收状态未确认或身份 / 请求关联不确定时，必须 fail closed，不执行加速 Mutation。
+- 使用已有权威 Observation / Predicate 验证加速资源确已生效；Mutation 返回成功本身不等于加速已经生效。
+- 返回当前接收方的加速授权、资源准备和验证状态；不得把网络资源已准备误报为文件传输已完成或实际速率已提升。
 
 ### 2.2 明确排除
 
-- **UE Registration 不属于本 Skill 的可执行前置收敛。** Initial Registration 由 UE 发起。已知 UE 未注册时，该 receiver 是外部前置条件未满足；Skill 不得调用 ue-registration；不得由 urgency 或其他业务约束改变 Registration 触发权。
-- **不默认加速。** 不允许在接收方没有明确同意、拒绝、未回复、决定过期或参与者身份无法验证时执行加速 Mutation。具体采用 QoS 或其他网络机制，必须由 SR-036 根据正式 Callable / Owner 契约证明，不能把旧 Tool 名称当作授权。
-- **文件上传 / 下载 / 字节搬运不属于本 Skill。** 不读取文件内容、不启动或控制实际数据传输、不发送接收邀请或加速询问、不控制 Gateway 文件应用生命周期；网络资源准备完成不等于文件传输完成。
-- 不预先纳入旧 Skill 中的完整 UE 注册、Session/QoS 收敛、Edge Cache、Virtual Group、boost、release 等动作清单；每项候选资源必须重新证明其必要性和 Owner 归属。
-- 用户要求多个接收方时，Goal 必须保留完整、有序的接收方集合；不可因某一接收方暂不可用而静默删减或宣称整个 Goal 完成。receiver-scoped 工作与共享资源工作按真实 Owner 前置条件区分；不承诺当前 Runtime 不具备的并行调度。
-- Scenario 只描述环境与网络状态，不固定业务 receiver 数量、用户意图、transfer identity 或 Skill 选择。
+- **普通速度传输及其基础网络不属于本 SR。** 网站现有基础网络直接承载普通分块传输；SR-036 不为普通传输新建或修改基础 PDU Session、基础 QoS 或用户面路径。
+- **UE Registration 主动收敛不属于本 Skill。** Initial Registration 由 UE 发起。不得调用 ue-registration；只有被选加速 Callable 的正式契约明确要求时，才可读取必要的 Registration 状态作为外部前置条件，不得由本 Skill 主动注册 UE。
+- **未经明确同意不得加速。** 接收方未接受传输、拒绝加速、尚未回复、决定过期或参与者身份 / 请求关联无法验证时，不执行任何加速 Mutation。具体采用 QoS 或其他网络机制，必须由正式 Callable / Owner 契约证明，不能把旧 Tool 名称当作授权。
+- **网站文件流程不属于本 Skill。** 不计算文件大小或预计耗时，不读取文件内容，不上传 / 下载 / 转发文件字节，不启动普通传输，不发送接收邀请或加速询问，不控制网站或 Gateway 文件应用生命周期。
+- 不预先纳入旧 Skill 中的完整 UE 注册、普通 Session / QoS 收敛、Edge Cache、Virtual Group、boost、release 等动作清单；每项候选资源必须重新证明它是实现已同意加速所必需，并核对真实 Owner。
+- 多接收方状态由上游逐一处理；本 Skill 的一次执行不得因其他接收方的接受 / 拒绝 / 加速决定而改变当前接收方的授权。
+- Scenario 只描述环境与网络状态，不固定业务 receiver、用户意图、transfer identity 或 Skill 选择。
 
 ## 3. 业务语义与输入边界
 
-- 业务接收方集合来自 ProducedGoal，保留用户请求的数量、顺序和逻辑身份；Scenario 只提供网络世界、Owner 状态和可用 UE，不得替用户决定 receiver 集合。
-- sender / receiver 的名称或别名是业务引用；当前 IMSI / SUPI 由已准入 READ 能力解析，不得由 LLM、静态 roster 或历史 Goal 推导。
-- 需要的网络策略值（例如 DNN、S-NSSAI、PDU Session 目标或基础 QoS）由正式 Environment / Policy 来源提供，不由模型或 Skill 自行发明默认值。
-- 若某个 transfer-scoped Callable 要求 transferId，必须明确其权威来源和生命周期。不得从 HTTP requestId、SUPI、Scenario 名称或测试序号合成 transferId。若首期没有合法来源，该 Callable 不得进入首期必需闭包。
-- Skill 只接收与网络资源准备有关的业务输入；不接收文件字节、Gateway 下载状态或未授权内部身份。
-- 文件大小、文件是否已可供外部系统读取、传输请求引用等若参与预计耗时或网络决策，必须来自可验证的可信外部业务上下文；模型不得推断或编造。预计耗时必须同时标明计算时间、使用的网络事实 / 速率来源和适用假设，只是估算，不是 SLA。
+- 当前执行的接收方、其已接受状态、明确加速同意和网站传输请求引用由 Host / 网站可信上下文提供；模型不得自行生成或替换这些事实。
+- 当前 IMSI / SUPI 由已准入 READ 能力或 Host 已有可信上下文提供，不得由 LLM、静态 roster 或历史 Goal 推导。
+- 需要的加速网络策略值（例如加速专用 QoS 参数、DNN / S-NSSAI 或 PDU Session 目标）由正式 Environment / Policy 来源提供，不由模型或 Skill 自行发明默认值。
+- 只有被选中的加速 Callable 确实要求传输级引用时，才传递网站生成的权威 transfer reference；不得从 HTTP requestId、SUPI、Scenario 名称或测试序号合成。若无合法来源，该 Callable 不得进入首期必需闭包。
+- Skill 只接收与当前接收方加速网络资源准备有关的业务输入；不接收文件字节、文件大小、预计耗时、网站上传进度或普通传输状态。
+- 普通传输的基础速率、文件大小和预计周期由网站计算与管理，不属于 SR-036 的输入、计算或验收范围。
 
 ## 4. UE Registration 外部前置条件
 
@@ -69,14 +71,13 @@ SR-036 的专项设计必须从业务 Goal 推导最小资源闭包，不得从�
 
 | 候选类别 | 设计问题 | 纳入条件 |
 |---|---|---|
-| UE identity lookup | 是否有现成 READ Callable；结果如何绑定逻辑主体和当前 IMSI | 必须能提供当前权威身份映射及来源 |
-| PDU Session | 是否需要新建 / 复用目标 Session；Owner / Provider 的正式 Callable 是什么 | 仅当目标用户面路径确实需要且有正式契约 |
-| 基础 QoS / 基础策略 | 是否是建立最低可用网络路径的必要条件 | 仅纳入已证明必要的基础策略；不得把基础策略误称为加速 |
-| User-plane connectivity | 哪个 Owner Observation 能证明实际路径可用 | 必须是权威 Observation，不得由 Session 或 Mutation 结果推断 |
-| Edge Cache | 是否属于本次 5GC 网络资源准备，是否有 transfer identity 和权威 readiness Observation | 无合法 transferId 来源或无权威状态时不得作为必需步骤 |
-| Virtual Group | 是否是目标业务网络路径的必要资源，是否存在精确 receiver-set 语义 | 不得因旧 Procedure 顺序而默认创建；若需要，必须明确组级屏障 |
-| 可选加速资源 | 对单个接收方是否存在明确同意；是否有正式 Callable / Owner 和权威生效 Observation | 仅对明确同意的接收方纳入；准备失败不得影响普通传输 |
-| 其他候选 | 是否有已发布 Capability / Callable 与 Owner | 逐项说明必要性、Effects、输入输出、Observation 和失败语义 |
+| UE identity lookup | 是否有现成 READ Callable；结果如何绑定当前请求接收方和 IMSI | 只有加速 Callable 需要身份映射时才纳入，且必须有权威来源 |
+| 加速 QoS / 网络策略 | 是否存在已发布的加速策略和明确的 Owner / Provider 契约 | 只纳入实现接收方已同意加速所必需的策略；不得改变普通路径的基础配置 |
+| 加速 PDU Session / 用户面资源 | 加速是否确实需要独立或额外 Session / 路径；正式 Callable 与 Owner 是什么 | 只有加速路径确实需要且存在正式契约时纳入；不得为普通传输创建资源 |
+| 加速生效 Observation | 哪个 Owner Observation 能证明加速资源真正生效 | 必须是权威 Observation；Mutation 返回成功或网站开始传输均不能替代 |
+| Edge Cache | 是否属于加速网络资源而非文件应用生命周期；是否有权威 readiness Observation | 不得因旧 Procedure 默认纳入；无明确加速必要性 / 合法引用 / 权威状态时排除 |
+| Virtual Group | 是否是加速路径的必要网络资源，是否存在精确 receiver-scoped 语义 | 不得因旧 Procedure 顺序默认创建；若需要，必须明确组级屏障和 Owner |
+| 其他候选 | 是否有已发布 Capability / Callable 与 Owner | 逐项说明加速必要性、Effects、输入输出、Observation 和失败语义 |
 
 Tool 分类必须遵守现有 F03.05 边界：
 
@@ -109,11 +110,11 @@ Tool 分类必须遵守现有 F03.05 边界：
 
 ### 设计依赖
 
-- SR-034 ProducedGoal 的 sender / receiver / business constraints 语义。
+- SR-034 ProducedGoal 中当前接收方、网站传输请求引用和明确加速同意的来源语义。
 - SR-035 选择的精确 Root Skill identity。
 - CA-SL 1.6.0 / SR-029 / SR-032 的 Capability-first、Node、Procedure、Schema 和作者规范。
 - F03.05 已发布 Tool Interface / Provider / Owner 契约。
-- 目标 5GC Environment 的 Policy、Owner Observation 和资源状态定义。
+- 目标 5GC Environment 的加速策略、Owner Observation 和资源状态定义。
 
 ### 实施依赖
 
@@ -138,18 +139,18 @@ Tool 分类必须遵守现有 F03.05 边界：
 | AC | 验收内容 |
 |---|---|
 | AC-036-01 | 新 Skill 源只使用 CA-SL 1.6.0；无旧版兼容；Capability / Callable 双向一对一；when 仅在 assurance/contract.yaml。 |
-| AC-036-02 | sender / receiver 和接收方数量来自 ProducedGoal；Scenario 只提供网络状态；身份映射使用当前 READ 结果并保留来源。 |
-| AC-036-03 | 对 NOT_FOUND、AMBIGUOUS、Registration FAIL、Observation UNKNOWN 分别处理；Registration FAIL 时不调用 ue-registration，且该 receiver Mutation 数为 0。 |
-| AC-036-04 | 最小网络资源闭包有逐项业务理由、Callable / Owner / Effect / Schema / Observation 映射；每项未纳入候选均有排除理由。 |
-| AC-036-05 | PDU Session / 基础策略只在目标用户面路径必要且存在正式契约时纳入；可选加速只对明确同意的接收方执行，并以真实 Owner / Callable / Observation 证明生效。 |
+| AC-036-02 | 当前接收方、已接受状态、明确加速同意和网站传输请求引用来自可信 Host / 网站上下文；Scenario 只提供网络状态；身份映射使用当前 READ 结果并保留来源。 |
+| AC-036-03 | 仅当加速 Callable 契约要求时才读取 Registration 状态；对 NOT_FOUND、AMBIGUOUS 或必需 Observation UNKNOWN fail closed；任何情况下不调用 ue-registration。 |
+| AC-036-04 | 最小**加速**网络资源闭包有逐项业务理由、Callable / Owner / Effect / Schema / Observation 映射；普通传输基础网络不属于闭包；每项未纳入候选均有排除理由。 |
+| AC-036-05 | 不为普通传输创建或修改基础 PDU Session / QoS / 用户面路径；只有加速路径确实需要且存在正式契约时，才纳入额外 Session / QoS / 网络资源。 |
 | AC-036-06 | Edge Cache / Virtual Group 不因旧 Skill Procedure 顺序自动纳入；transferId 来源、组级前置和权威状态未明确时 fail closed。 |
-| AC-036-07 | 多接收方 Goal 保留完整、有序 receiver 集合；不可用 receiver 不被静默删除；共享资源动作满足其真实 Owner 前置条件；不声称实际并行。 |
-| AC-036-08 | 不读取 / 上传 / 下载 / 搬运文件字节，不控制 Gateway 生命周期，不发送通知；最终结果只表达网络资源准备与加速状态。 |
+| AC-036-07 | 每次执行只处理一个接收方的加速授权和资源；多个接收方由上游独立关联；不因其他接收方状态而扩大当前 Mutation。 |
+| AC-036-08 | 不读取 / 上传 / 下载 / 搬运文件字节，不控制网站或 Gateway 生命周期，不计算文件大小 / 预计耗时，不发送通知、不调度普通传输；最终结果只表达加速网络资源准备状态。 |
 | AC-036-09 | 所有业务 Mutation 通过已准入 Callable / Runtime 执行；Predicate 使用权威 Observation；不从 Mutation 返回值直接推断最终状态。 |
 | AC-036-10 | 不新增 Tool Catalog / Provider 平台、生产 Generic SBI / Multipart、TLS / OAuth2 / 服务发现或 Owner Receipt / Commit Proof / Reconcile 子系统。 |
-| AC-036-11 | 对每个接收方分别处理基础网络与加速状态；加速决定 PENDING / DECLINED / EXPIRED 时不执行加速 Mutation；明确同意后才允许加速准备。 |
+| AC-036-11 | 只有接收方已接受传输且明确同意加速，当前请求 / 接收方身份均验证通过后才允许加速 Mutation；PENDING / DECLINED / EXPIRED / UNKNOWN 时不执行。 |
 | AC-036-12 | 普通传输可以在加速决定尚未到达或加速资源 PREPARING 时继续；加速准备失败 / UNKNOWN 不得取消或伪报普通传输失败。 |
-| AC-036-13 | 文件上传与接收方交互可以并行；若本 Skill 提供预计耗时或网络速率输入，必须使用可信文件大小和权威网络事实，记录来源 / 时间 / 假设，不将估算当 SLA；计算责任归属须在 F10 设计中明确。 |
+
 
 ## 10. 设计交付物
 
@@ -157,8 +158,8 @@ Tool 分类必须遵守现有 F03.05 边界：
 - 最小 Capability ↔ Callable 矩阵及每项的 Owner / Provider / Effect / Input / Output / Observation；
 - sender / receiver 身份映射与 Registration 外部前置条件；
 - 多 receiver 的 Goal 保留、receiver-local 状态和共享资源屏障规则；
-- 基础网络准备与可选加速准备的分离、逐接收方授权门槛、加速失败时普通传输继续的降级规则；
-- 预计耗时使用的文件大小 / 网络事实权威来源、计算时间和假设；
+- 仅针对明确同意接收方的最小加速资源闭包；
+- 逐接收方授权门槛、加速资源生效 Observation、加速失败时网站普通分块传输继续的降级规则；
 - transfer identity 来源裁决（如任何必需能力需要 transferId）；
 - Golden 正例、负例、UNKNOWN、部分可用 receiver 和不支持能力场景；
 - Build / Verify 与真实 Owner 运行验收分层方案。
@@ -173,3 +174,4 @@ Tool 分类必须遵守现有 F03.05 边界：
 |---|---|---|---|---|
 | 2026-11-30 | 0.1.0 | 从 IR-010 / F10 拆出 CA-SL 1.6.0 5GC File Transfer Network Preparation Skill SR，限定最小网络资源准备 | 将旧 Skill 作为参考而非直接迁移，先冻结首期业务边界 | IR-010；SR-034/035/037；ca-agent-demo#38/#39；PR #170 |
 | 2026-11-30 | 0.2.0 | 将 SR-036 扩展为基础网络准备 + 接收方明确同意后的可选加速准备；明确逐接收方授权、普通传输不等待加速、加速失败不影响普通传输；排除通知和文件字节传输 | 对齐三种 Intent 和并行交互流程，避免将加速作为传输前置条件 | Issue #174；SR-034/035/037；F10；PR #170 |
+| 2026-11-30 | 0.3.0 | 将首期范围收缩为接收方已接受且明确同意加速后的最小 5GC 加速网络资源准备；普通基础网络和分块传输由网站现有能力承担，不进入 SR-036；移除文件大小 / 预计耗时输入与计算 | 用户确认网站负责文件大小、上传、弹窗通知、普通传输；Agent 只在加速同意后准备网络资源 | Issue #174；F10；SR-034/035/037；PR #170 |
