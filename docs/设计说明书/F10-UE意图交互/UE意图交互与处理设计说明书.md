@@ -1,7 +1,7 @@
 # UE 意图交互与处理设计说明书
 
 > 文档类型：业务功能设计说明书  
-> 文档版本：0.4.4  
+> 文档版本：0.4.5  
 > 状态：DRAFT（IR-010 / F10 五项 SR 已拆分；各 SR 待独立设计评审；目标仓实施未授权、未开始）  
 > 功能归属：F10 — UE 意图交互与处理  
 > 上游需求：[IR-010](../../IR/IR%20总登记册.md#ir-010)  
@@ -196,8 +196,8 @@ sequenceDiagram
 
 ### 6.1 纳入范围
 
-- 从 Host 校验后的 ProducedGoal / 可信上下文取得当前接收方、已接受状态、明确加速同意及网站传输请求引用。
-- 仅在当前接收方已接受本次文件传输、并明确同意加速后，才评估是否需要额外网络资源。
+- 从 Host 校验后的 ProducedGoal 取得 intent=file_transfer、operation=acceleration_accept、actor_ref 和原文同意证据；ProducedGoal 不预置接收方身份、网站传输请求状态或已接受状态。
+- 通过本 Skill 的已准入权威 READ Tool 查询网站传输请求、当前 actor 的参与者关系、请求有效性和已接受状态；只有 Tool 结果确认当前 actor 是目标接收方且传输已接受时，才评估是否需要额外网络资源。
 - 通过已准入的只读身份 / 网络状态能力，取得实现该加速目标所必需的当前事实；使用当前结果及其来源，不复用历史 IMSI 或静态 Scenario roster。
 - 基于实际网络状态和正式加速策略，识别并准备实现加速所必需的最小额外 5GC 网络资源。
 - 对每个接收方分别授权和执行；接收方拒绝、未回复、决定过期或身份 / 请求关联不确定时，不执行加速 Mutation。
@@ -328,3 +328,5 @@ SR-036 的具体最小加速 Capability / Callable 闭包、网站传输请求�
 | 2026-11-30 | 0.4.3 | GPT-6.2（ChatGPT） | §1、§3、§5～§10、修订记录 | 将三种 Intent 家族收敛为唯一 file_transfer + 五种 operation；根 Intent Skill 和业务 Skill 均由同一个 F02 Resolver 的 when 机制确定性选择；Host 不解析小王或查询网站状态，业务 Skill 通过 READ Tool 处理；删除额外预加载设计 | 对齐 Intent 由 LLM 理解后才注入、Host 只做结构 / 证据 / 来源校验、业务 Tool 查询归 Procedure 的责任边界 | IR-010；SR-033～SR-037；F02；Issue #168/#174；PR #170 |
 
 | 2026-11-30 | 0.4.4 | GPT-6.2（ChatGPT） | §3.1～§3.3、§8～§9、修订记录 | 修正 E2E 时序中根 Skill 的 Header routing 与 Host 查询接收方 / 网站状态的旧描述；明确根 when、ProducedGoal 后同一 F02 Resolver 和业务 Skill READ Tool 职责 | 让端到端时序、组件职责与 SR-034 / SR-035 / F02 的最新架构一致 | IR-010；F02；SR-033～SR-037；Issue #168；PR #170 |
+
+| 2026-11-30 | 0.4.5 | GPT-6.2（ChatGPT） | §6.1、修订记录 | 修正 SR-036 输入边界：ProducedGoal 只提供 intent / operation / actor 与同意证据；传输请求、接收方关系、请求有效性和接受状态由 SR-036 Skill 的权威 READ Tool 查询 | 避免将外部业务状态误写成 Host 已提供的可信上下文 | IR-010；SR-034/035/036；PR #170 |
