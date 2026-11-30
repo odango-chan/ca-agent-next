@@ -1,7 +1,7 @@
 # SR-027：技能Bundle构建与发布
 
 > 文档类型：软件需求（SR）  
-> SR 版本：0.3.1\
+> SR 版本：0.3.2\
 > 状态：整项 DRAFT；中央作者源与 Bundle 构建机器契约已固定，DESIGN_REVIEW_REQUESTED；产品 AC 仍 NOT_RUN，ca-skills 1.6.0 作者 Schema/Golden、Compiler 3.0.0 Release 与五根作者源尚未发布。
 > 下一步：独立评审本轮五根作者源、Compiler pin、release/bundle-inputs.yaml、Bundle 目录与原子 ZIP 契约；达到 SR-027 READY 后再创建 ca-skills 实施 Issue。
 > 阶段依据：[独立评审 #89](https://github.com/odango-chan/ca-agent-next/issues/89#issuecomment-7209388846)，评审 Head `42a7fe2ce7826b7cda74110e843f39401571299c`；本轮登记与实施入口见 [SR 总索引 §2.4](../治理/SR%20总索引.md)。
@@ -112,7 +112,7 @@ ZIP 复用仓库既有确定性归档规则：路径排序、统一 /、固定�
 
 ## 6. OpenAMSM OpenAPI Source Bundle 与 MAS 1.6.0 Bundle 的严格分层（IR-009）
 
-ca-skills / SR-031 原样发布 OpenAMSM 实际支持版本的 OpenAPI 3.0 Source Bundle；原始 YAML bytes、相对路径和 `$ref` 不变。Source Bundle 是不可变标准来源快照，不是 Schema-only Interface Package，不导出 Capability / Callable，也不需要 Adapter。
+ca-skills / SR-031 原样发布 OpenAMSM `standard/` 目录中的 OpenAPI 3.0 Source Bundle；只允许原始 `standard/` YAML bytes、相对路径和 `$ref`，不得纳入 `patched/` / `modified/` C codegen 输入或产物。Source Bundle 是不可变标准来源快照，不是 Schema-only Interface Package，不导出 Capability / Callable，也不需要 Adapter。
 
 - 新 CA-SL 1.6.0 Skill 的 Request 根始终自有、遵循 G.4，并且只描述 T1 已可用的 SBI / 归一化字段。若字段类型需要复用原版 3GPP 类型，Skill 显式声明并 pin Source Bundle dependency，Compiler 直接解析精确 `components/schemas`；外部目标使用 OAS 3.0 dialect，不做投影。
 - Bundle / Compiler Lock 必须固定 OpenAMSM source commit、Source Bundle identity、每个文件的原始相对路径 / Git blob ID / byte length、选定 operation surface、完整可达 `$ref` 闭包和标准版本取证；Publisher 直接 byte-compare 原件，不新增 per-file SHA-256 / digest 或 package hash。Build / Verify 不得动态下载 latest 或跨 commit 混源。
@@ -147,3 +147,4 @@ ca-skills / SR-031 原样发布 OpenAMSM 实际支持版本的 OpenAPI 3.0 Sourc
 | 2026-11-28 | 0.2.5-integration-fix | GPT-6（ChatGPT） | 文档头与修订记录 | 修正整合期间版本/验收时点一致性，不改变产品状态 | 保持历史证据与新 1.6.0 设计边界 | Issue #12；PR #45；#46 |
 | 2026-11-28 | 0.3.0 | GPT-6.2（ChatGPT） | §0、§2.2、§3～6、修订记录 | 固定 CA-SL 1.6.0 languageTarget、Compiler 3.0.0 / API /2、五根作者源、Bundle 输入锁与原子 ZIP 契约 | 把生产端设计从等待外部命名推进为中央可评审的唯一目标，同时保留产品未发布状态 | Issue #113；F08；EC02；SR-013/027/029/030；PR #115 |
 | 2026-11-30 | 0.3.1 | GPT-6.2（ChatGPT） | §5.1、§6、修订记录 | 将 Source Bundle 输入从单一 Create 扩展为 Create / Modify / Release 三个 requestBody roots，并固定 4 文件 / 119 Component 去重闭包及 OpenAMSM source provenance 限制 | 确保 1.6.0 Bundle 的 Schema 依赖锁覆盖完整生命周期请求面，不把单根 Create 验收当作全生命周期闭环 | Issue #47；SR-031/013；EC01；SR-010 |
+| 2026-11-30 | 0.3.2 | GPT-6.2（ChatGPT） | §6、修订记录 | 将 1.6.0 Skill Bundle 的 Source Bundle 输入限定为 OpenAMSM `standard/` 原始 OAS3，排除 `patched/` / `modified/` | 防止 C codegen 语义变换污染 Compiler / Runtime Artifact 的外部 Schema 依赖 | Issue #47；SR-031/013；EC01/F09 |
