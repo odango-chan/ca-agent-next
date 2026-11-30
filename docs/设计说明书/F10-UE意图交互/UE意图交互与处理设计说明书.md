@@ -1,7 +1,7 @@
 # UE 意图交互与处理设计说明书
 
 > 文档类型：业务功能设计说明书  
-> 文档版本：0.2.5  
+> 文档版本：0.2.6  
 > 状态：DRAFT（IR-010 / F10 五项 SR 已拆分；各 SR 待独立设计评审；目标仓实施未授权、未开始）  
 > 功能归属：F10 — UE 意图交互与处理  
 > 上游需求：[IR-010](../../IR/IR%20总登记册.md#ir-010)  
@@ -45,7 +45,7 @@ SR-033 的目标仓为 ca-ngc-plugin；SR-034 的 Intent Skill 作者源在 ca-s
 3. AMF 通过 HTTP/2 cleartext prior-knowledge（h2c）向 POST /intent/supi/{supi} 发送原始 payload bytes；HTTP Content-Type 保持 application/octet-stream。
 4. ca-ngc-plugin 只负责 h2c 入口、原始 bytes staging、Event / Artifact 交接和本次响应交付；不解码文本、不调用 LLM、不选择 Skill、不直接调用 NF / OpenAMSM。
 5. Host 校验 Event 后，F02 使用当前 Catalog / Resolver、规范化 Event metadata 与已发布 Skill Header / Routing Metadata 选择根 Intent Skill。唯一合格候选直接绑定；多候选按 F02 的受约束 Header-level routing / disambiguation 规则处理。此时不读取原始 Artifact 自然语言；Plugin 不解码 opaque payload，也不提供业务意图 discriminator。
-6. 根 Intent Skill 选中后，Host 才加载其完整 `SKILL.md` / preload，并从 Host-owned Artifact 严格 UTF-8 解码文本，交给该 Skill 的标准 F04 Model Loop / 已注入 ModelClient。Intent Skill 理解自然语言并生成经过 Schema / 语义校验的 ProducedGoal。Intent LLM 是该 Skill 内部使用的模型能力，不是独立于 Skill 的 Host 前置阶段。
+6. 根 Intent Skill 选中后，Host 才加载其完整 `SKILL.md` / preload，并从 Host-owned Artifact 严格 UTF-8 解码文本，交给该 Skill 的标准 F04 Model Loop / 已注入 ModelClient。Intent Skill 的模型先返回未经信任的 IntentDraft；Host 校验原文证据、操作、主体、参数和约束后，才构造规范 ProducedGoal。Intent LLM 是该 Skill 内部使用的模型能力，不是独立于 Skill 的 Host 前置阶段。
 7. Intent Skill 提交包含 ProducedGoal 的结构化 Delegation 请求。ProducedGoal 是业务目标对象，承载请求的 Action ModelProposal / Host system Capability envelope 与 ProducedGoal 本身分离；具体载体由 SR-035 冻结（候选为复用现有 Action Boundary 的 Host-owned system Capability，例如 `host.skill.delegate`）。Host 校验 ProducedGoal 与父 Invocation 身份后，使用同一个 F02 Resolver 根据 Goal 和当前 Catalog 资格选择、加载并精确绑定子 Skill；不得新增第二套 Resolver，也不允许父 Skill 自行加载子 Skill。
 8. 首期目标子 Skill 为 CA-SL 1.6.0 5GC File Transfer Network Preparation Skill。该 Skill 在自身业务上下文中使用已准入的只读能力解析 UE 身份及当前网络事实，再通过 CA-SL 1.6.0 Procedure 使用所需的最小 Callable 集合准备网络资源。
 9. Skill / Runtime 返回网络资源准备结果。Mutation 的执行结果不能被模型或 Host 凭空推断；状态验证只使用所选 Capability / Owner 已有的权威 Observation / Predicate 契约。
@@ -76,13 +76,14 @@ Intent Skill 的 ProducedGoal handoff、子 Skill delegation、父子 Invocation
 
 - 首期自然语言理解由一个普通、受 F02 管理的 Intent Understanding Skill 承担；不把 Intent LLM 建模为独立 Host 组件、独立前置阶段或第二套 Model Loop。
 - Host 从 Artifact 严格解码 UTF-8 后，通过 F02 绑定根 Intent Skill；Intent Skill 使用标准 F04 Model Loop 和部署注入的 ModelClient 理解用户意图。模型 Provider / 模型版本仍由部署配置，不在 Plugin 或 Skill 作者源内创建独立服务。
-- Intent Skill 产出唯一、版本化 ProducedGoal 业务对象。ProducedGoal 本身不是 Action ModelProposal、Callable invocation、Procedure DAG 或 Runtime outcome；它作为数据载荷进入 Host-governed Delegation 请求。承载请求的 Action Proposal / Host system Capability envelope 与 ProducedGoal 分离；具体载体由 SR-035 冻结，候选为 `host.skill.delegate`。
+- Intent Skill 的模型输出是未经信任的 IntentDraft；Host 校验后构造唯一、版本化 ProducedGoal。只有 Host 生成的 ProducedGoal 可以进入 Host-governed Delegation；IntentDraft 不跨越 Host。ProducedGoal 本身不是 Action ModelProposal、Callable invocation、Procedure DAG 或 Runtime outcome。承载委派请求的 Action Proposal / Host system Capability envelope 与 ProducedGoal 分离；具体载体由 SR-035 冻结，候选为 `host.skill.delegate`。
 - ProducedGoal 只表达用户业务意图：操作目标、主体引用、用户明确提供的业务参数和语义约束。下游必须复用同一语义对象，不复制出含义不同的 Intent / Goal / Planning DTO。
 - Goal 中的 receiver 数量和顺序来自用户意图，必须保留用户原始引用；sender 仅以 `current_requesting_ue` 逻辑引用出现在 ProducedGoal 中。实际 sender SUPI 留在 Host-owned Context，不进入模型输入或 ProducedGoal，只能按最小授权传给业务子 Skill。测试 Scenario 只提供网络世界、Owner 状态和可用 UE，不得替用户指定 receiver 集合。
 - 模型不得创造当前 IMSI、SUPI、UE IP、PDU Session、QoS、注册状态、虚拟组状态、Provider Binding 或其他动态网络事实。receiver 的名称 / 别名到当前身份映射由后续业务 Skill 通过已准入 READ 查询，不使用 Scenario roster 或历史 IMSI。
 - Intent Skill 不得直接加载、启动或执行目标 Skill。它只能向 Host 提交结构化 Delegation 请求；Host 使用同一个 F02 Resolver 选择并加载子 Skill，具体契约由 SR-035 冻结。
 - Intent Skill 内部模型调用、F02 多候选 Skill 消歧调用和后续业务 Skill Planning 调用是不同责任与可观测阶段，必须分别计数、分别记录。首期 Intent Skill 的模型理解必需；只有多个合格子 Skill 候选且无法由确定性规则唯一选择时才额外调用 Routing LLM；Planning LLM 不默认调用。
-- 无效 UTF-8、空白文本、模型不可用或模型输出无效时，不得静默回退为固定 Goal 或跳过 Intent Skill；无效 ProducedGoal 不得触发子 Skill 委派。
+- 无效 UTF-8、空白文本、模型不可用、IntentDraft 无效或 Host 校验失败时，不得静默回退为固定 Goal 或跳过 Intent Skill；除 IntentResult=PRODUCED 外不得触发子 Skill 委派。
+- F01 / F04 当前只明确 ModelProposal Action Proposal；IntentDraft 需要一个不触发 Action Boundary 的终结 Skill Result 返回通道。该接口尚待 SR-034 / F01 / F04 设计冻结，不得假定已经存在。
 - Intent Skill 和业务 Skill 的 Capability Scope 相互隔离；不得通过 ProducedGoal / delegation handoff 传递 callable 权限、Provider Binding、私有 Context 或任意 Artifact 引用。
 
 ## 6. 首期业务范围：5GC 大文件传输网络资源准备
@@ -205,3 +206,4 @@ SR-036 的具体最小 Capability / Callable 闭包、transfer identity 来源�
 | 2026-11-30 | 0.2.3 | 同步 ProducedGoal 的四组字段和身份来源：sender SUPI 由 Host 注入，receiver 保留用户有序引用并由业务 Skill 后续解析 | 恢复此前确认的可信身份与用户引用分离规则，避免模型生成或场景固定身份 | Issue #174；SR-034；ca-skills 5gc-intent schemas；PR #170 |
 | 2026-11-30 | 0.2.4 | 明确 F02 先按 Event metadata 与 Skill Header / Routing Metadata 选择 Intent Skill，选中后再加载完整 SKILL.md / preload 并进行 Skill-qualified Intent 理解 | 恢复分层 Skill 加载规则，避免在路由前加载所有 Skill 内容或要求 Plugin 解析 opaque payload | Issue #174；SR-034/035；F02；PR #170 |
 | 2026-11-30 | 0.2.5 | 明确 sender 逻辑引用留在 ProducedGoal，实际 SUPI 留在 Host-owned Context 并按最小授权传给业务子 Skill | 将业务目标与可信身份上下文分离，避免敏感身份标识进入模型输入或 Goal | Issue #174；SR-034/035；F05；PR #170 |
+| 2026-11-30 | 0.2.6 | 将 IntentDraft 定义为模型未信任输出，由 Host 校验证据并构造唯一 ProducedGoal；补充 F01/F04 终结 Skill Result 返回通道的待冻结依赖 | 防止模型输出直接成为业务 Goal，明确 Goal 发布权归 Host | Issue #174；SR-034；F01/F04；SR-035；PR #170 |
