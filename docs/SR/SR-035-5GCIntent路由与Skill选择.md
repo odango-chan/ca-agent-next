@@ -1,7 +1,7 @@
 # SR-035：Intent Skill 委派与 5GC 业务 Skill 精确选择
 
 > 文档类型：软件需求（SR）  
-> SR 版本：0.5.10  
+> SR 版本：0.5.11  
 > 状态：DRAFT（待专项设计与独立评审；未授权实施）  
 > 上游需求：[IR-010](../IR/IR%20总登记册.md#ir-010)  
 > 功能归属：F10.03 Intent Skill 委派与 5GC Skill 精确选择  
@@ -111,6 +111,40 @@
 
 **确定的 P1 边界：**F02 消费方必须与 CA-SL Publisher / Compiler Owner 明确“内部 Host Skill Invocation 的 typed request payload 是否作为 `when.input`，其 `event.type` 来源和 requestSchema 校验如何绑定”，并补充正/负向互操作验收。**不能修改 tag、不能暗自把外部 Plugin Event 改写成新 Event、不能声称当前机器 Profile 已冻结此语义。**
 
+### 2.3.2 Host Goal 与 CA-SL G.4 Selection Request Schema 必须分离
+
+**已核对的具体冲突：**Next 的 Host-owned `docs/SR/schemas/produced-goal-v1.schema.json`（当前 Blob `ac0224823d7b68d0ccb0bb5cb67b8b72c4c5bed6`）使用 JSON Schema Draft 2020-12 的 `$defs`、`oneOf`、`pattern`。ca-skills 正式发布 `ca-sl-1.6.0/contracts/ca-sl-1.6.0/author-profile.json` 的 **本地 G.4 Schema Profile 禁止**这三类关键字。因此不能把完整 ProducedGoal JSON Schema 直接搬进 Skill 包的 `schemas/*.schema.yaml` 并把它当作 CA-SL `assurance/contract.yaml requestSchema` 使用。
+
+**设计裁决：Host Goal 与 F02 选择输入不同对象，不能混用。**
+
+1. `ProducedGoal` 仍由 Host 按完整 Host JSON Schema 校验、持有和保持不可变，包含 actor provenance、未解析 entity mention、业务参数和约束。
+2. Host 对每次业务/后继 F02 选择只投影**最小可信 SelectionInput**：`{ intent: "file_transfer", operation: one-of-five }`，只读、精确来自已验证 canonical ProducedGoal，不允许 LLM/Plugin/父 Skill 插入额外字段；与原 Goal ref 关联。
+3. 每个要读取 `input.intent` / `input.operation` 的 Assurance Skill 应在自己 Skill Package 的 `assurance/contract.yaml` 声明 **Skill-owned** `requestSchema: schemas/file-transfer-selection.schema.yaml`，且本地 Schema 遵守 G.4 封闭对象 Profile。以下只是待 Publisher/Compiler 检查的概念性候选示例，不是已经发布的 ca-skills Artifact：
+
+```yaml
+type: object
+additionalProperties: false
+required:
+  - intent
+  - operation
+properties:
+  intent:
+    type: string
+    const: file_transfer
+  operation:
+    type: string
+    enum:
+      - send
+      - accept
+      - reject
+      - acceleration_accept
+      - acceleration_reject
+```
+
+4. **类型兼容不等于来源兼容。**即使该 G.4 Schema 静态合法，CA-SL 1.6.0 的 `when.input` 仍写作“当前规范化 Event payload”。Host 内部 Skill Invocation 的上述 SelectionInput 如何成为**本次** when 输入，必须按 §2.3.1 的 Publisher / Compiler / F02 Runtime P1 正式核对；不可擅自构造第二个外部 Event、覆盖原 Event payload 或以直接给 CEL 传任意字典绕过契约。
+5. 业务 Skill 在执行 Procedure 时需要用户 mention 和原请求 provenance，但 `Procedure.inputs` 只能绑定已声明的 **`context.*`**，不能直接拿 `when.input` 当操作参数。Host 应将完整 Goal ref 与已授权的最小执行输入，经 F01/SR-030 的正式 Host Context Schema-only Package / Contract 投影给 Skill；精确 Context Schema、SourcePath 和 published binding 在实施前核对，不能用本节的最小 SelectionInput 替代业务执行数据或越权暴露 SUPI。
+6. 上述最小 Schema 候选本身不代表 `ProducedGoal` Host JSON Schema 降级，也不复制改写权威 3GPP OAS3 Schema；正式语言、Skill 作者源和 Compiler 产物必须各守边界。未完成内部 typed input 来源及 Context 数据投影互操作 AC 前，SR-035 仍为 **DRAFT / P1 OPEN**。
+
 ### 2.4 File Transfer Business READ Tool 的最小契约缺口
 
 现有 F03.05 盘点的是 OpenAMSM SMF Context / NF Metrics 等 5GC READ；它**不证明**已经发布用户目录或网站文件传输业务的 READ Capability。不能把 Nsmf / SMF 查询 Tool 冒充网站业务事实查询，也不能令 Host 自己直接查询。
@@ -198,7 +232,8 @@ SR-035 需冻结与 F02 Host 选择契约一致的结果语义。当前业务语
 | AC-035-13 | “小王”等实体 mention 由 File Transfer Business Skill 通过已准入 READ Tool 解析；Host 不调用业务 Tool、不把 mention 当作已解析用户 ID；无匹配 / 多匹配由 Skill 澄清。 |
 | AC-035-14 | 接受状态、请求参与者关系和网站传输状态由业务 Skill 通过权威 Tool 查询；Host 只校验 Goal 结构与可信来源，不凭上下文推断业务状态。 |
 | AC-035-15 | 根 Intent Skill 的 when 只使用可信 ingress Event type；业务 Skill 的 when 只使用 ProducedGoal 的 typed input.intent / input.operation；两阶段共用唯一 F02 Resolver，不引入第二套 Intent Router。 |
-| AC-035-16 | INV-01～INV-16 以 Host 顺序编排重述：已终结业务 Skill 不恢复，SR-036 Result 只回 Host；覆盖后继调用鉴权、generation、重复/迟到/取消/超时、F04 预算、Owner UNKNOWN、F05 单次 Delivery；全部仍 NOT_RUN。 |
+| AC-035-16 | INV-01～INV-20 以 Host 顺序编排重述：已终结业务 Skill 不恢复，SR-036 Result 只回 Host；覆盖后继鉴权、generation、重复/迟到/取消/超时、F04 预算、Owner UNKNOWN、F05 单次 Delivery；全部 NOT_RUN。 |
+| AC-035-17 | ProducedGoal 的 Host Draft 2020-12 Schema 不直接进入 CA-SL 本地 G.4 requestSchema；F02 使用仅包含 intent / operation 的 Skill-owned G.4 selection Schema；完整业务输入通过受控 Host Context Schema 投影；Publisher/Compiler/Runtime 对内部 when.input 值来源与 Context 绑定的互操作需单独资格化，未跑不得 READY。 |
 
 ### 7.1 顺序编排与 READ Tool 合同验收矩阵（全部 NOT_RUN）
 
@@ -221,11 +256,18 @@ SR-035 需冻结与 F02 Host 选择契约一致的结果语义。当前业务语
 | INV-15 | 业务结果无匹配 / 多待处理请求 / 网站拒绝 / 已过期 | Host 不发起 SR-036；SR-037 提供正确澄清/拒绝，F05 恰好一次交付 |
 | INV-16 | Next 现有 ModelProposal-only Host 与新业务 Result 链路对照 | 明确实际 Request/Result 接口或适配、Result projection 及测试；未实现不得宣称 E2E PASS |
 | INV-17 | 1.6.0 四阶段与顺序后继 Skill | 用 CA-SL 正式 Schema / Compiler 检验业务 Skill 没有新增 delegate/call/wait/return 节点；后继只由 Host 编排 |
-| INV-18 | F02 业务 Skill 的 `when(input.intent)` | 校验内部 typed input 的 requestSchema/CheckedExpr 与已发布 1.6.0 `input` 语义一致；如 Publisher 尚未确认则保留 P1、不得宣布兼容 |
+| INV-18 | F02 业务 Skill 的 `when(input.intent)` | 校验仅含 intent / operation 的 Skill-owned G.4 selection Schema，通过后还须验证内部 typed input 来源与已发布 1.6.0 语义一致；未确认则保留 P1 |
 | INV-19 | website transfer ref / recipient 身份解析 | 必须引用实际网站/目录 Publisher 的 READ 契约、Schema、作用域与 Provenance；缺失则 MISSING_PUBLISHED_READ_CONTRACT，严禁用 5GC metrics 冒充 |
 | INV-20 | 已终结业务 Skill 与后继 SR-036 的结果传播 | SR-036 结果只交 Host，由 Host 合并一次外部回应；前驱业务 Invocation 不存在 resume / await |
 
 业务 Tool Fake、Compiler Schema 验证、完整 Next 接口测试和真实 AMF/UE E2E 必须分别报告，任何一层的静态通过不自动推导下一层 PASS。
+
+### 7.2 Schema Profile 与 Context 负例（均 NOT_RUN）
+
+- 完整 ProducedGoal Host JSON Schema 的 `$defs` / `oneOf` / `pattern` 被误用作 CA-SL 本地 G.4 `requestSchema`：必须明确拒绝，不以 Host JSON 验证通过代替 Compiler G.4 校验。
+- SelectionInput 包含未知字段、缺少 intent/operation、错误 Operation 或 Plugin/LLM 修改过的身份：Host / Schema 拒绝；不能调用第二阶段 F02。
+- Schema 静态合格但 Host 无法证明它来自当前已校验 Goal、root Run / 正式内部 Invocation 输入：必须拒绝或保持 P1；不能伪造外部 Event。
+- 业务 Skill 无正式 Host Context Schema/SourcePath 却试图在 Procedure 中直接读取 `when.input.entities`：静态或运行期拒绝；不得将 mention、SUPI 或未经授权的业务状态自动注入 Capability arguments。
 
 ## 8. 设计交付物
 
@@ -275,3 +317,5 @@ SR-035 需冻结与 F02 Host 选择契约一致的结果语义。当前业务语
 | 2026-11-30 | 0.5.9 | GPT-6.2（ChatGPT） | §2～§8、AC 与 INV 矩阵 | 基于 CA-SL 1.6.0 正式语法改为 Host 在业务 Skill 正常结束后的顺序后继编排；业务 READ Tool 缺口明确为网站/目录 Publisher 责任；补上 Result projection 与 typed when input 两项 P1 核对 | 消除不存在的嵌套 Procedure/Skill 调用假设，严格遵循 Result 返回原 Request 且不新增 Result 通道 / Action / Router | IR-010；F01/F02/F04/F10；SR-034/036/037；PR #170 |
 
 | 2026-11-30 | 0.5.10 | GPT-6.2（ChatGPT） | §2.3.1、修订记录 | 直接核对 ca-skills 已发布 ca-sl-1.6.0 的 author-profile / procedure.schema / Golden 固定 Blob：Node 只有四阶段，when.input 类型来自 requestSchema 但未定义 ProducedGoal 内部值来源 | 将两个 P1 中的 Publisher 语义缺口从推测升级为固定发布机器证据，保留缺口未关闭，不更改已发布语言 | IR-010；F02；F10；SR-034/036；PR #170 |
+
+| 2026-11-30 | 0.5.11 | GPT-6.2（ChatGPT） | §2.3.2、§7、AC-035-17、修订记录 | 从 ProducedGoal Host Schema 中核实 $defs/oneOf/pattern 与已发布 CA-SL G.4 不兼容；规定只把 Host 生成的 intent+operation 最小 SelectionInput 放入 Skill-owned G.4 requestSchema，业务参数另走 Host Context | 避免把完整 Goal 错作 when 输入，保留 Publisher/Compiler 对内部输入来源与 Context 投影的 P1 实测门槛 | IR-010；F01/F02/F04/F10；SR-030/034/036；PR #170 |
