@@ -1,7 +1,7 @@
 # SR 总索引
 
 > 文档类型：软件需求索引  
-> 文档版本：0.3.119
+> 文档版本：0.3.120
 > 状态：32 项 SR：4 VERIFIED（SR-001/002/003/024 限定模块）、2 IMPLEMENTED（SR-015 设计移交 / SR-028 uv 主干实现）、26 DRAFT、0 IN_PROGRESS。PR #115 已合入受保护 main（最终受审 Head `041e21ac8a4c99b509b09c809c156ed528455899`，merge `574ca51122b49e48be20fadedca225b5fad3137c`）；原作者/源 PR 的 CLOSED/superseded 不等于独立 MERGED。AC-028-01～10 原始证据见 Issue #96，合并后的 main SHA 产品独立复验仍待执行，不能升级 VERIFIED/RELEASED。 CI 和后续 PR 的最新状态必须按 GitHub 实时查询。
 > 修订日期：2026-11-30\
 > 权威规则：[SR 管理规范](../规范/SR%20管理规范.md)  
@@ -54,7 +54,7 @@
 | [SR-030](../SR/SR-030-Host%20Context%201.6.0%20Schema-only%20Interface%20Package%20Publisher.md) | [IR-006](../IR/IR%20总登记册.md#ir-006) | Host Context 1.6.0 Schema-only Interface Package Publisher | DRAFT |
 | [SR-031](../SR/SR-031-3GPP公共Schema-only-Publisher.md) | [IR-009](../IR/IR%20总登记册.md#ir-009) | OpenAMSM 3GPP OpenAPI 原版 Source Bundle 原样代发布（当前 PostSmContexts requestBody 选定闭包 4 文件 / 102 Schema Component） | **DRAFT（增量设计待评审、Publisher / Consumer 产品 NOT_RUN）** |
 | [SR-032](../SR/SR-032-SKILL作者规范与Node设计原则.md) | [IR-008](../IR/IR%20总登记册.md#ir-008) | CA-SL 1.6.0 SKILL 作者规范、Node 拆分与注释原则；共享 Package 资源、Script Registry 与 Host system Capability | **DRAFT（PR #115 集成独立终审已完成并合入 main；产品/发布验收仍 NOT_RUN）** |
-| [SR-033](../SR/SR-033-AMF自定义IntentHandlerIngressPlugin.md) | [IR-010](../IR/IR%20总登记册.md#ir-010) | AMF 自定义 IntentHandler Ingress Plugin（ca-ngc-plugin；仅 `/intent/supi/{supi}`） | DRAFT（中央设计待独立评审；目标仓未创建/实施） |
+| [SR-033](../SR/SR-033-AMF自定义IntentHandlerIngressPlugin.md) | [IR-010](../IR/IR%20总登记册.md#ir-010) | AMF 自定义 IntentHandler Ingress Plugin（ca-ngc-plugin；仅 `/intent/supi/{supi}`；F10 首期 UTF-8 自然语言载荷，Plugin opaque-byte 透传，LLM 理解归 F04 Host Model Loop） | DRAFT（中央设计待独立评审；目标仓未创建/实施） |
 
 
 **五项 SR 的阶段专项记录（以下为阶段 READY/REVIEW_REQUESTED，不提升整项主状态）：**
@@ -382,3 +382,4 @@
 | 2026-11-30 | 0.3.118 | DeepSeek Harness（lead） | §2 阶段专项、§2.4、§3.1、修订记录 | 回填 SR-019 AC-019-03 模块/进程 PASS（env-5gc-sim PR #91 merge `e3d1542`，CI `46339407315`/`46339605575`）与 peer ↔ Plugin Create 跨进程组合 PASS（plugin PR #6 merge `821e6fa`，CI `46340524001`/`46340838773`）；登记路径改写部署前提与正向 Update/continuation 的 `BLOCKED_EXTERNAL_INPUT` | 完成可执行的组合子集并精确记录不可执行部分，不提升真实 NF/系统 E2E | Issue #90；PR #91；ca-openamsm-plugin PR #6；SR-011 |
 
 | 2026-11-30 | 0.3.119 | GPT-6.2（ChatGPT） | §2 SR 清单、统计、修订记录 | 新增 SR-033，归属 IR-010 / F10，限定唯一 AMF IntentHandler 路由和现有 Host/Skill/Artifact/Delivery 复用 | 为 UE 意图交互建立独立、可验收的 Ingress Plugin 系统需求，避免并入 SR-009 | IR-010；F10；SR-033；Issue #168 |
+| 2026-11-30 | 0.3.120 | GPT-6.2（ChatGPT） | §2 SR 清单、修订记录 | 同步 SR-033 的 UTF-8 自然语言 Payload Profile 与 F04 LLM 意图理解边界；Plugin 继续只做 opaque-byte ingress | 将首期文本与 LLM 决策纳入需求追踪，同时保持 Plugin / Host / Skill 职责分离 | IR-010；F10.02；SR-033；Issue #168；PR #170 |
