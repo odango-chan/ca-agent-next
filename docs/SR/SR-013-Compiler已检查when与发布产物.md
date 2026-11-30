@@ -1,6 +1,6 @@
 # SR-013 Compiler 已检查 when 与发布产物
 
-> 文档版本：0.2.50\
+> 文档版本：0.2.51\
 > 状态：整项 DRAFT；阶段 READY（中央只读核验，仅 AC-013-01 历史隔离 PoC/归档完整性范围）；AC-013-01 固定归档完整性与历史 PoC 独立复验 PASS（Issue #102；PR #110 修复快照 `39ccb00be8d14f7f1be7b02061454e9b927471b8`）；`vet.log` NOT_ARCHIVED / NOT_INDEPENDENTLY_VERIFIABLE；AC-013-02～06 产品仍 NOT_RUN/BLOCKED；AC-013-07 BLOCKED / NOT_RUN；when 唯一来自 assurance/contract.yaml。
 > 下一步：按本 SR 已冻结的 CA-SL 1.6.0 / Compiler 3.0.0 / API /2 契约推进 AC-013-02～07 的正式输入与独立评审；AC-013-01 仅为历史隔离 PoC/归档完整性 PASS，不授权 Compiler 产品实现、发布或 Next Runtime 验收。
 > 阶段依据：[独立评审 #77](https://github.com/odango-chan/ca-agent-next/issues/77#issuecomment-7209276846)，评审 Head `42a7fe2ce7826b7cda74110e843f39401571299c`；本轮登记与实施入口见 [SR 总索引 §2.4](../治理/SR%20总索引.md)。  
@@ -406,9 +406,9 @@ SR-013 只有 AC-013-01～06 均达到各自通过条件，Compiler Release 有�
 
 | 子例 | 固定输入 | 必须结果 |
 |---|---|---|
-| 07a Source Bundle pin | OpenAMSM commit `dc83ccbf5be54dcc7112dd43ba95ea6fa5975550`；TS 29.502 V19.5.0、TS 29.571 / 29.510 / 29.518 V19.6.0 四文件 Git blob；来源身份标记为 OpenAMSM archive snapshot | Lock 唯一不可变；仅锁 Git blob / byte length 与原始 bytes；dynamic latest / 混源 / 缺文件拒绝，不新增 per-file digest / package hash；未验证 ETSI companion byte-equivalence 时不得宣称 ETSI byte-identical |
+| 07a Source Bundle pin | OpenAMSM commit `dc83ccbf5be54dcc7112dd43ba95ea6fa5975550` 的 `standard/` 四文件 Git blob；TS 29.502 V19.5.0、TS 29.571 / 29.510 / 29.518 V19.6.0；来源身份标记为 OpenAMSM archive snapshot | Lock 唯一不可变；仅锁 Git blob / byte length 与原始 bytes；只允许 `standard/`，拒绝 `patched/` / `modified/`；dynamic latest / 混源 / 缺文件拒绝，不新增 per-file digest / package hash；未验证 ETSI companion byte-equivalence 时不得宣称 ETSI byte-identical |
 | 07b operation / schema ref | Create `PostSmContexts` → `SmContextCreateData`（102）；Modify `UpdateSmContext` → `SmContextUpdateData`（97）；Release `ReleaseSmContext` → `SmContextReleaseData`（49）；四文件 / 119 个去重可达 Schema Component 并集 | 原生 OAS3 解析；分别锁定三个 requestBody roots 与各自可达 refs；Response / Callback / 未选定 operation 不 eager resolve；选定闭包所有 refs 同一 snapshot，原件 byte 不变 |
-| 07c dialect boundary | `requestSchema` 为本地 G.4 根或纯 `$ref` OAS3 根别名；真实闭包含 `anyOf` / `oneOf` / `allOf` / `nullable` / `format` / `pattern` / `additionalProperties` | G.4 根闭合并声明 `additionalProperties: false`；纯引用别名仅含 `$ref`、不附加 G.4 siblings；外部按 OAS3 Schema Object 验证，保留组合语义和默认值，不投影 |
+| 07c dialect boundary | `requestSchema` 为本地 G.4 根或纯 `$ref` OAS3 根别名；真实闭包含 `anyOf` / `oneOf` / `allOf` / `nullable` / `format` / `pattern` / `additionalProperties` | G.4 根闭合并声明 `additionalProperties: false`；纯引用别名仅含 `$ref`、不附加 G.4 siblings；外部按 `standard/` 原始 OAS3 Schema Object 验证，保留组合语义和默认值，不投影；不得消费 C codegen 的 `modified/` 作为 Schema 输入 |
 | 07d type inference | CEL 读取 OAS3 Schema Component 字段，含 union / intersection / optional / nullable / 不同分支类型 | `anyOf` / `oneOf` 只无条件暴露在每个可满足分支均声明、均 required 且同类型的字段；可选字段必须作为 optional 建模，并且只有在同一左到右 `&&` 表达式中由 `has(input.field)` 守卫后才允许读取；`allOf` 按交集组合；Null 与 Missing 分离；歧义字段静态拒绝 |
 | 07e stage availability | T1 when / Request；T2 已选 Procedure Codec READ Output / SourcePath | when 不读 T2 Result、不调用 Codec；T2 Result 只能由后继 Node 显式引用 |
 | 07f failure isolation | 缺 dependency、错误 alias/path/pointer、非法 pointer escape、规范化后逃出 Source Root、选定闭包 nested ref 缺失、unsupported OAS keyword、跨 source commit、dynamic latest、OAS3 alias 文件包含兄弟 Schema 关键字、OAS3 闭包反向引用 G.4 本地文件 | `SCHEMA_INVALID` / 稳定诊断，Build 无部分 Artifact；选定闭包外 refs 不阻塞当前消费；允许规范化后仍在 Source Root 内的 `../`；逃出 Source Root 拒绝；不回退 Adapter / projection |
@@ -492,3 +492,4 @@ OpenAPI operation / multipart ingress 验证由 SR-010 负责；Compiler 负责�
 | 2026-11-30 | 0.2.47 | GPT-6（ChatGPT） | 文档头、设计依据 | 将已发布语言的现行设计引用从 0.2.10 更新至 v0.2.14、SKILL 作者规范引用更新至 0.2.5；只修引用与发布事实 | 解除 CA-SL 当前权威版本与 Compiler SR 旧引用并存的 G0 追溯歧义，保持产品 Gate 不变 | Next #153/#159；ca-skills #91 |
 | 2026-11-30 | 0.2.46 | GPT-6（ChatGPT） | 文档头、§0.A | 记录正式 CA-SL 1.6.0 Publisher Release 和 G0-01～04 具备的机器输入、测试与剩余产品阻塞 | 解除已失效的语言发布前置，但不提前实施 Compiler 产品 AC 或宣称 CEL 语义 Golden PASS | Next #153；ca-skills #90/#91；Compiler #62 |
 | 2026-11-30 | 0.2.50 | GPT-6.2（ChatGPT） | §13 AC-013-07 | 将外部 OAS3 Source Bundle 选定面扩展为 Create / Modify / Release 三个 requestBody roots，并锁定 4 文件 / 119 Component 去重并集；加入 OpenAMSM archive provenance 分类 | 确保 Compiler Link / Verify 覆盖完整 5GC 生命周期请求 Schema，而非仅 Create 单根 | Issue #47；SR-031；EC01；SR-010 |
+| 2026-11-30 | 0.2.51 | GPT-6.2（ChatGPT） | §13 AC-013-07a/07c | 明确 Compiler OAS3 Resolver 只消费 OpenAMSM `standard/` 原始文件，不得使用 `patched/` / `modified/` 代码生成产物；补充原始 OAS3 语义保留约束 | 避免 Compiler 将 C codegen 的约束降级误当作标准 Schema，保持 Compiler / Studio 的同源契约 | Issue #47；SR-031；EC01；SR-010 |
