@@ -134,7 +134,7 @@ SR-035 需冻结与 F02 Host 选择契约一致的结果语义。当前业务语
 - 选择失败、过期身份、候选集变化和迟到 / 重复 child result 负例；
 - 三种 Intent 家族 / 操作到 Host 状态处理和子 Skill 的路由矩阵；
 - 网站传输请求引用的可信来源、接收 / 加速决定的参与者校验、重复 / 冲突与幂等规则；
-- 首期 5GC File Transfer Network Preparation child Skill 的精确发布身份依赖。
+- 首期 5GC File Transfer Acceleration Network Preparation child Skill 的精确发布身份依赖。
 
 ## 9. 实施与留痕门禁
 
