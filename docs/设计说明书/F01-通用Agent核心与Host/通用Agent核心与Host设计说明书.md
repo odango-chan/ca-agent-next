@@ -1,7 +1,7 @@
 # 通用 Agent Core 与 Host 设计说明书
 
 > 文档类型：功能设计说明书  
-> 文档版本：0.3.13\
+> 文档版本：0.3.14\
 > 状态：Next 目标设计；本仓实现状态需独立验收，不以参考仓 PASS 代替  
 > 功能归属：F01 — 通用 Agent Core 与 Host  
 > 关联 SR：SR-002、SR-020、SR-021、SR-032  
@@ -253,6 +253,18 @@ Skill 的正常完成结果直接返回**调用该 Skill 的同一个 Skill Invo
 - 取消、超时和失败沿同一 Request 的错误路径传播，保留原 response obligation，不凭空生成成功 Goal。
 - §5.1～§5.5 的 SR-002 初始 API（ModelClient.propose → ModelProposal、Host.handle_event → HostResult）保持历史冻结语义。它不代表完整 Skill Invocation Request/Result 路径已实现。IR-010 的实际接口适配、Result 承载和关联验证由实现与测试证明，不要求建设新的结果通道，也不借此修改 SR-002 初始接口。
 
+### 5.7 Host 管理的内部 Child Skill Request（IR-010 / SR-035）
+
+普通 Skill Invocation 的内部父子调用属于 Host 控制面，不作为 `ModelProposal`、F04 `Action Request` 或新 system Capability。对父 Skill 的委派意图，Host 校验 parent Invocation 仍活跃、来源是被选中 Skill 的合法 Procedure/受控请求、canonical ProducedGoal 已验证、精确允许的 child candidate scope、Catalog generation、deadline / budget、同一 root Run 的权限投影；随后调用原 F02 Resolver 选择并绑定唯一子 Skill。
+
+**内部请求 / 返回与实现边界：**
+
+1. 内部 Child Request 由 Host 生成唯一关联身份，保留 root Run、parent Invocation、request correlation、canonical Goal ref、被约束的候选集、Catalog generation、允许的 Context 投影、剩余预算和 deadline。此处为抽象字段，不额外发布与现有 Host 不一致的第二套 wire DTO。
+2. Child Skill Result 只沿该 Request 返回原父调用方。Host 校验 child Request/Invocation、parent/root、Catalog generation、返回结果 Schema 和终结状态后，父 Skill 才能继续；每个 Request 至多接受一个终结结果。重复或迟到结果不得重复唤醒父 Skill。
+3. `SUCCEEDED`、`FAILED`、`CANCELLED`、`TIMED_OUT` 是调用层互斥的**设计级终结分类**，不是新外部响应码；最终错误字段复用现有 F01/F05 契约。父取消 / 超时向活动子调用传播，预算不能因子调用放宽。
+4. 业务事实必须由被选 Skill 通过 F04 授权 Tool 获取，Host 不替 Skill 查询小王、网站传输请求或接受状态；Host 只校验父 Skill 呈交的授权证据引用 / 交接投影是否合法。模型和父 Skill 不能伪造 Tool Observation，也不能选择任意 child Skill ID。
+5. 完整 Invocation Request/Result 调用链目前**未证明在产品 Host 实现**。SR-002 现有 `Host.handle_event(Event) -> HostResult(run, proposal)` 与 `ModelClient.propose() -> ModelProposal` 保持不变，不能通过改文档把它视为已实现。SR-035 需在实施阶段进行接口适配和负例验收；实现完成前不得声称 E2E PASS。
+
 ## 6. Context 与 Artifact 协调
 
 Core 只协调 Context 需求，不拥有业务事实。Observation 必须经只读 Tool 能力获取；Owner Receipt/Commit Proof 由 Owner 发布并由 Runtime 解释。原始 N1/N2 等二进制由 Host ArtifactStore 管理，模型只看到明确允许的结构化投影和 Artifact metadata，不直接看到原始字节。
@@ -343,3 +355,5 @@ SR-002 的独立模块验收为 AC-002-01～AC-002-08，详见《演示验收基
 | 2026-11-27 | 0.3.12 | GPT-6.2（ChatGPT） | §2 组件职责、修订记录 | 将 Runtime 的 Wait/Resume 表述改为异步 Operation Continuation / Reconcile，并明确不提供 Skill 层 Wait / Resume Node | 对齐 CA-SL 1.6.0 与 F04 的无 Skill Wait 设计，避免将协议异步恢复误读为作者级 Wait Node | Issue #49；IR-008；SR-032；PR #52 |
 
 | 2026-11-30 | 0.3.13 | GPT-6.2（ChatGPT） | Request / Result 约束、修订记录 | Skill Result 直接返回同一个 Skill Invocation Request；不新建独立通道、Action 或外部响应义务 | 对齐 IR-010 的直接返回方案，保留 SR-002 初始接口与实际验收边界 | IR-010；SR-034/035；F01/F04；PR #170 |
+
+| 2026-11-30 | 0.3.14 | GPT-6.2（ChatGPT） | §5.7、修订记录 | Host 内部 Child Skill Request/Result 复用普通 Invocation 控制面；固定父子关联、候选 scope、版本 pin、终结、重复和取消语义；不新增 host.skill.delegate Action | 原 SR-002 初始接口只有 Proposal，必须将目标契约与实际实现状态分开 | IR-010；F02/F04/F10；SR-034/035；PR #170 |
