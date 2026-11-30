@@ -1,7 +1,7 @@
 # SR 总索引
 
 > 文档类型：软件需求索引  
-> 文档版本：0.3.135
+> 文档版本：0.3.136
 > 状态：36 项 SR：4 VERIFIED（SR-001/002/003/024 限定模块）、2 IMPLEMENTED（SR-015 设计移交 / SR-028 uv 主干实现）、30 DRAFT、0 IN_PROGRESS。PR #115 已合入受保护 main（最终受审 Head `041e21ac8a4c99b509b09c809c156ed528455899`，merge `574ca51122b49e48be20fadedca225b5fad3137c`）；原作者/源 PR 的 CLOSED/superseded 不等于独立 MERGED。AC-028-01～10 原始证据见 Issue #96，合并后的 main SHA 产品独立复验仍待执行，不能升级 VERIFIED/RELEASED。 CI 和后续 PR 的最新状态必须按 GitHub 实时查询。
 > 修订日期：2026-11-30\
 > 权威规则：[SR 管理规范](../规范/SR%20管理规范.md)  
@@ -55,10 +55,10 @@
 | [SR-031](../SR/SR-031-3GPP公共Schema-only-Publisher.md) | [IR-009](../IR/IR%20总登记册.md#ir-009) | OpenAMSM 3GPP OpenAPI 原版 Source Bundle 原样代发布（当前 PostSmContexts requestBody 选定闭包 4 文件 / 102 Schema Component） | **DRAFT（增量设计待评审、Publisher / Consumer 产品 NOT_RUN）** |
 | [SR-032](../SR/SR-032-SKILL作者规范与Node设计原则.md) | [IR-008](../IR/IR%20总登记册.md#ir-008) | CA-SL 1.6.0 SKILL 作者规范、Node 拆分与注释原则；共享 Package 资源、Script Registry 与 Host system Capability | **DRAFT（PR #115 集成独立终审已完成并合入 main；产品/发布验收仍 NOT_RUN）** |
 | [SR-033](../SR/SR-033-AMF自定义IntentHandlerIngressPlugin.md) | [IR-010](../IR/IR%20总登记册.md#ir-010) | AMF 自定义 IntentHandler Ingress Plugin（唯一 /intent/supi/{supi}；opaque-byte ingress / response transport；固定可信 Event type amf.intent-handler.request） | DRAFT（v0.2.1；中央设计待独立评审；ca-ngc-plugin 已创建但为空） |
-| [SR-034](../SR/SR-034-UE自然语言意图理解与ProducedGoal契约.md) | [IR-010](../IR/IR%20总登记册.md#ir-010) | 唯一 file_transfer Intent + 五种 Operation；IntentDraft 由 LLM 理解后产生，Host 仅校验结构 / 证据 / 来源；未解析实体 mention 交给业务 Skill 通过 READ Tool 解析 | DRAFT（v0.8.4；F01/F04 Skill Result 通道仍为 P1；ca-agent-next Host + ca-skills Intent Skill） |
-| [SR-035](../SR/SR-035-5GCIntent路由与Skill选择.md) | [IR-010](../IR/IR%20总登记册.md#ir-010) | 根 Intent Skill 与 ProducedGoal 后业务 Skill 均由同一个 F02 Resolver 的 when 确定性选择；业务 Skill 通过 READ Tool 解析实体 / 状态，满足加速条件后委派 SR-036 | DRAFT（v0.5.4；委派载体 / 父子 Invocation 仍待专项设计；Next Resolver + ca-skills Business Skill） |
+| [SR-034](../SR/SR-034-UE自然语言意图理解与ProducedGoal契约.md) | [IR-010](../IR/IR%20总登记册.md#ir-010) | 唯一 file_transfer Intent + 五种 Operation；IntentDraft 由 LLM 理解后产生，Host 仅校验结构 / 证据 / 来源；未解析实体 mention 交给业务 Skill 通过 READ Tool 解析 | DRAFT（v0.8.5；Skill Result 复用原 Request 直接返回，取消新通道 P1；真实 Invocation 接口验收待完成；ca-agent-next Host + ca-skills Intent Skill） |
+| [SR-035](../SR/SR-035-5GCIntent路由与Skill选择.md) | [IR-010](../IR/IR%20总登记册.md#ir-010) | 根 Intent Skill 与 ProducedGoal 后业务 Skill 均由同一个 F02 Resolver 的 when 确定性选择；业务 Skill 通过 READ Tool 解析实体 / 状态，满足加速条件后委派 SR-036 | DRAFT（v0.5.5；委派载体 / 父子 Invocation 仍待专项设计；Result 返回原请求；Next Resolver + ca-skills Business Skill） |
 | [SR-036](../SR/SR-036-5GC文件传输网络资源准备Skill.md) | [IR-010](../IR/IR%20总登记册.md#ir-010) | 仅为已接受且明确同意加速的接收方准备最小额外 5GC 加速网络资源；接收方 / 请求 / 已接受状态由 Skill 通过权威 READ Tool 验证，Host 不查询 | DRAFT（v0.3.3；Registration 仅在加速 Callable 契约要求时读取；最小加速 Capability / Owner / Callable / Observation 待设计；目标 ca-skills） |
-| [SR-037](../SR/SR-037-UE响应语义与Payload契约.md) | [IR-010](../IR/IR%20总登记册.md#ir-010) | 唯一 file_transfer Intent 下五种 Operation 的 Agent 处理结果、逐接收方加速决定和可选加速网络状态；不包含网站文件 / 普通传输状态 | DRAFT（v0.3.2；响应 Schema 待专项评审；目标 ca-agent-next） |
+| [SR-037](../SR/SR-037-UE响应语义与Payload契约.md) | [IR-010](../IR/IR%20总登记册.md#ir-010) | 唯一 file_transfer Intent 下五种 Operation 的 Agent 处理结果、逐接收方加速决定和可选加速网络状态；不包含网站文件 / 普通传输状态 | DRAFT（v0.3.3；Skill Result / UE 最终 Response 区分，响应 Schema 待专项评审；目标 ca-agent-next） |
 
 
 **五项 SR 的阶段专项记录（以下为阶段 READY/REVIEW_REQUESTED，不提升整项主状态）：**
@@ -407,3 +407,5 @@
 | 2026-11-30 | 0.3.134 | GPT-6.2（ChatGPT） | SR-034、修订记录 | 同步 SR-034 v0.8.4；明确缺少 recipient mention 不阻止 ProducedGoal 产生，业务 Skill 后续通过 READ Tool 澄清 | 补齐意图理解成功但外部业务实体尚未解析的验收条件 | IR-010；F02；F10；SR-034/035；PR #170 |
 
 | 2026-11-30 | 0.3.135 | GPT-6.2（ChatGPT） | SR-035、修订记录 | 同步 SR-035 v0.5.4；明确 SR-036 只在父 Skill 显式委派后于 child candidate scope 中选择，不进入根级候选 | 避免根级 when 多重匹配，保持单一 F02 Resolver | IR-010；F02；F10；SR-035/036；PR #170 |
+
+| 2026-11-30 | 0.3.136 | GPT-6.2（ChatGPT） | IR-010 Skill Result 返回方案、版本索引与状态 | Skill Result 直接回复原 Skill Request，取消独立 Result 通道 P1；区分内部 IntentDraft、业务 Skill Result 和 UE 最终 Response，保留现有接口实测门槛 | 按最新用户裁定收敛设计，不虚报完整 Invocation 已实施或产品已验收 | IR-010；F01/F04/F10；SR-034/035/037；PR #170 |
