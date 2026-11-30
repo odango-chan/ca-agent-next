@@ -1,7 +1,7 @@
 # SR-033：AMF 自定义 IntentHandler Ingress Plugin
 
 > 文档类型：软件需求（SR）  
-> SR 版本：0.2.0  
+> SR 版本：0.2.1  
 > 状态：DRAFT（中央设计待独立评审；目标仓已创建但为空，未实施）  
 > 上游需求：[IR-010](../IR/IR%20总登记册.md#ir-010)  
 > 功能归属：F10.01 UE 意图接入、F10.05 响应传输  
@@ -58,12 +58,13 @@ AMF 不透传 type、pti、payload_id、flags 或 fragment_offset。Plugin 不�
 
 ## 4. Event 与 Artifact 契约
 
-以下标识作为首期候选，需在设计评审中冻结，并由 Manifest / Schema / fixtures 一致验证：
+以下标识作为本轮中央设计基线固定，并由 Manifest / Schema / fixtures 一致验证：
 
 - Event type：amf.intent-handler.request
 - 入站 slot：amf.intent.payload，media type application/octet-stream
 - 出站 slot：amf.intent.response，media type application/octet-stream
 - Event payload 携带 SUPI 及必要的非业务元数据；原始 payload bytes 只经 Artifact staging 交接，不进入 IPC JSON。
+- amf.intent-handler.request 是根 Intent Understanding Skill 的可信入口选择标识；它只表示进入自然语言理解入口，不代表任何业务 Intent 或 Operation。根 Skill 通过 assurance/contract.yaml 中的 when 确定性选择，不得预先读取用户文本推断业务 Intent。
 
 首期请求业务 Profile 为 ue-intent/utf8-natural-language-v1，但该语义不改变本 SR 的 opaque-byte 传输契约。Plugin 不检查 UTF-8、不识别自然语言、不调用 LLM。
 
@@ -137,3 +138,5 @@ AMF 不透传 type、pti、payload_id、flags 或 fragment_offset。Plugin 不�
 | 2026-11-30 | 0.1.0 | 建立单一 AMF IntentHandler Ingress Plugin 需求；限定唯一 /intent/supi/{supi} 接口；复用现有 Event / Artifact / Delivery | 新增 UE 意图交互功能，避免并入 OpenAMSM 3GPP SBI ingress | IR-010；F10；Next #168 |
 | 2026-11-30 | 0.1.1 | 冻结首期 UTF-8 自然语言 Payload Profile；明确 Plugin opaque-byte 透传、Host LLM 意图理解 | 区分传输与业务语义 | IR-010；F10.02；PR #170 |
 | 2026-11-30 | 0.2.0 | 将 SR-033 收窄为纯 Ingress / 原始响应传输；纠正 ca-ngc-plugin 仓库已创建但为空的事实；将业务响应语义移交 SR-037 | 避免把 LLM、Skill 和业务响应语义重复塞入 Plugin SR | SR-034～SR-037；Next #168/#170 |
+
+| 2026-11-30 | 0.2.1 | 明确并固定根 Intent Skill 使用的可信 Event type：amf.intent-handler.request；它只标识自然语言理解入口，不预置业务 Intent | 为 F02 根 Skill 的确定性 when 选择提供稳定入口条件，避免在 LLM 理解前读取或假定 input.intent | IR-010；F02；F10；SR-034/035；PR #170 |
