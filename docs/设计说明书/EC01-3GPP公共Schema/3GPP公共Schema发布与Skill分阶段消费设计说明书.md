@@ -36,6 +36,8 @@
 OpenAPI `info.version` 是 API 文档版本，不是 3GPP TS 版本。首批完整生命周期 Source Bundle 采用 OpenAMSM R19 分 TS 版本矩阵：TS 29.502 V19.5.0、TS 29.571 V19.6.0、TS 29.510 V19.6.0、TS 29.518 V19.6.0；版本选择以当前 OpenAMSM R19 source directory 与 Create / Modify / Release 三个真实 requestBody roots 的完整闭包为准，不追求所有 TS 的小版本号一致。ca-skills 已有的 TS 29.502 / 29.571 V19.7.0 官方来源锁仅覆盖 `UpdateSmContext` mapped request/response fields，`admissionAllowed=false`，不能代表完整生命周期 profile；V19.8.0 当前没有对应 OpenAMSM R19 source directory 和三根完整闭包证据，暂不采用。
 当前 OpenAMSM `standard/TS29502_Nsmf_PDUSession.yaml` 与 ca-skills ETSI V19.5.0 官方 companion lock 的 extracted YAML 字节长度不同（203,425 vs 209,138）；OpenAMSM 源文件来自已固定的用户归档快照，ZIP 注释 commit 尚未独立验证。因此本 Source Bundle 的来源身份是 pinned OpenAMSM archive snapshot，不得宣称 ETSI companion byte-identical。发布时原样保留 OpenAMSM bytes；若未来要求 ETSI exact-source，须另做来源核验和 OpenAMSM 运行兼容验证。
 
+OpenAMSM Runtime 的代码生成链另有语义边界：README 以 `patched/` 作为 `transform.py` 输入，再由 `generator.sh` 消费 `modified/`；`transform.py` 会注释部分 `allOf` pattern / `oneOf` required 约束，并压平可扩展 `anyOf` / `oneOf` 枚举。三个选定闭包中，`modified/` 相对 `standard/` 分别有 25 / 22 / 8 个 Schema Component block 文本不同。故 Compiler / Studio Source Bundle 只消费 `standard/`；`patched/` / `modified/` 不得进入 Bundle，也不得作为 OAS3 Schema 权威。Runtime generated C model 与原始 OAS3 的语义一致性另设验收，不因 generator 成功而默认 PASS。
+
 三个选定 requestBody roots 的静态递归 `$ref` 闭包如下（仅 Schema Component，不含 Response / Callback）：
 
 | 生命周期 | operationId / HTTP path | requestBody / JSON Schema root | multipart slots | 可达闭包 |
@@ -109,6 +111,7 @@ ca-client-tools PR #39 的 Go 内部解码向量 / 方法不等于公开 Provide
 | DS-3GPP-06 | 0xD1 / 0xC1 / 0xC9 / N2 独立资格化；截断 / 错 Profile / 0xD4 误作新候选失败 | Provider 未发布，BLOCKED |
 | DS-3GPP-07 | 0xD4 / N2 completion 只续跑原 Run；原 bytes 保留；Codec Result 不作 Commit Proof | 联合实测 NOT_RUN |
 | DS-3GPP-08 | Source Bundle provenance 明确标识为 pinned OpenAMSM archive snapshot；未完成 ETSI companion byte-equivalence 时不得宣称 ETSI byte-identical | 来源分类 / Owner 签认 NOT_RUN |
+| DS-3GPP-09 | Source Bundle 仅使用 `standard/` 原始 OAS3；不得混入 `patched/` / `modified/`；对 Create / Modify / Release 三根核验 `transform.py` 代码生成差异，Runtime 语义一致性未有正反 Golden 时保持 NOT_RUN | OpenAMSM Runtime parity NOT_RUN |
 
 SR-031、SR-010、SR-013、SR-026、SR-027 各自独立验收；任何一层 PASS 不自动升级下一层或系统 E2E。无 Codec 的 Skill 不因 Source Bundle / Codec 缺失被阻塞。
 
@@ -123,4 +126,4 @@ SR-031、SR-010、SR-013、SR-026、SR-027 各自独立验收；任何一层 PAS
 | 2026-11-27 | 0.3.2 | ChatGPT / GPT-6.2 | §4、DS-3GPP-03～04 | 收紧 union 类型推导到 required 字段；明确未引用 multipart part 的消费隔离与 ingress profile 策略 | 不把可选字段误判为必有，也不超出原版 OpenAPI Schema 施加隐含拒绝 | Issue #47；SR-010/013；CA-SL 1.6.0 |
 | 2026-11-27 | 0.3.3 | ChatGPT / GPT-6.2 | DS-3GPP-03 | 将未引用 part 的处理收敛为 Codec 隔离，额外 part 策略交由 ingress profile | 避免把 OpenAPI Schema 未声明的额外 part 一概判为非法 | Issue #47；SR-010/031；F06 |
 | 2026-11-27 | 0.3.4 | ChatGPT / GPT-6.2 | §2、§4 | 将 SBI Ingress Consumer 摘要补齐 N2 Ext1 原始 bytes staging，与三组 Content-ID 映射对齐 | 避免汇总表遗漏第三个二进制槽 | Issue #47；SR-010/031；F03.05/F06 |
-| 2026-11-30 | 0.3.6 | GPT-6.2（ChatGPT） | §2、§4、§7 | 将首批 profile 扩展为 Create / Modify / Release 三个 requestBody roots，静态锁定 4 文件 / 119 Component 并集；明确 V19.7 partial lock 与 OpenAMSM archive provenance 限制 | 让 Source Bundle 覆盖完整 5GC 生命周期请求面，并避免误把最新标准或 OpenAMSM archive 误标为 ETSI exact source | Issue #47；SR-031；SR-010/013/016/027；F09 |
+| 2026-11-30 | 0.3.6 | GPT-6.2（ChatGPT） | §2、§4、§7 | 将首批 profile 扩展为 Create / Modify / Release 三个 requestBody roots，静态锁定 4 文件 / 119 Component 并集；明确 V19.7 partial lock、OpenAMSM archive provenance 与 standard/modified codegen 边界 | 让 Source Bundle 覆盖完整 5GC 生命周期请求面，并避免误把最新标准、OpenAMSM archive 或 C codegen 产物误标为 ETSI exact source / 原始 Schema 语义 | Issue #47；SR-031；SR-010/013/016/027；F09 |
