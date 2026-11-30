@@ -1,6 +1,6 @@
 # CA-SL Compiler 设计说明书
 
-> 文档版本：0.2.24\
+> 文档版本：0.2.25\
 > 状态：**设计待评审**（CA-SL 1.6.0 Capability-first 增量设计；实施及外部发布仍 NOT_RUN）
 > 修订日期：2026-11-30\
 > 全局评审范围：继承根目录 Agent.md 的 review_scope  
@@ -211,7 +211,7 @@ skills/<skill-name>/compiled/when.types.pb
 
 ### 5.3 Manifest 最小语义
 
-新 Manifest **只由 1.6.0 唯一正式 Schema 定义**；候选语义包含 apiVersion、languageTarget、validationScope、generator、dependencyClosure、skills、outputFiles、已检查 capabilityBindings、when 和 Request Schema 闭包。任何历史 v1alpha5 字段名只可经新 Owner 明确裁决复用，**不能接受旧 Manifest/BuildResult 作为新 DTO**。每个 Skill 的 identity、编译文件、Wait/Continuation linkage 必须可确定性重建；不生成或校验 sourceDigest。
+新 Manifest **只由 1.6.0 唯一正式 Schema 定义**；候选语义包含 apiVersion、languageTarget、validationScope、generator、dependencyClosure、skills、outputFiles、已检查 capabilityBindings、已检查 contextBindings、when 和 Request Schema 闭包。任何历史 v1alpha5 字段名只可经新 Owner 明确裁决复用，**不能接受旧 Manifest/BuildResult 作为新 DTO**。每个 Skill 的 identity、编译文件、Wait/Continuation linkage 必须可确定性重建；不生成或校验 sourceDigest。
 
 每个声明 Contract.requestSchema 的 Skill 增加 requestSchema 元数据对象，至少记录：
 
@@ -355,7 +355,7 @@ Link 阶段不访问 Provider 动态 catalog，也不选择 backendOperationId�
 
 ### 10.4 稳定诊断与失败行为
 
-至少定义以下稳定诊断：CAPABILITY_UNRESOLVED、CAPABILITY_AMBIGUOUS、CAPABILITY_NOT_GRANTED、CAPABILITY_GRANT_UNUSED、CAPABILITY_CALLABLE_CARDINALITY_INVALID、CALLABLE_CAPABILITY_CARDINALITY_INVALID、CAPABILITY_PHASE_KIND_MISMATCH、CAPABILITY_SCHEMA_MISMATCH、CAPABILITY_BINDING_MISSING。
+至少定义以下稳定诊断：CAPABILITY_UNRESOLVED、CAPABILITY_AMBIGUOUS、CAPABILITY_NOT_GRANTED、CAPABILITY_GRANT_UNUSED、CAPABILITY_CALLABLE_CARDINALITY_INVALID、CALLABLE_CAPABILITY_CARDINALITY_INVALID、CAPABILITY_PHASE_KIND_MISMATCH、CAPABILITY_SCHEMA_MISMATCH、CAPABILITY_BINDING_MISSING、CONTEXT_SCHEMA_UNDECLARED、CONTEXT_SCHEMA_MISMATCH、DEPENDENCY_FILE_UNEXPECTED、SOURCE_PATH_INVALID、SOURCE_NOT_AVAILABLE、INPUT_TYPE_MISMATCH、INPUT_NULLABILITY_MISMATCH、PREDICATE_ARITY_MISMATCH、PREDICATE_TYPE_MISMATCH。
 
 任何 Capability Link、Schema、Evidence、Scope 或 Artifact 装配错误均返回完整诊断和空 OutputFiles，不生成部分 Artifact。禁止 fallback 到 v1alpha5、Development 或动态 Provider catalog。
 
@@ -368,6 +368,28 @@ Link 阶段不访问 Provider 动态 catalog，也不选择 backendOperationId�
 - Capability↔Callable Binding 由 SR-029 设计；Schema-only Package 由 CA-SL 1.6.0 规范 / SR-030 定义；SR-013 继续跟踪 when / Request Schema / Schema-only closure / Build / Verify / Release 的 Compiler 实施，AC-013-03 与 AC-013-06 必须消费本节唯一 Artifact v2 目标。
 
 **1.6.0-only 设计评审硬门槛：** 新 Compiler Parser/Check/Build/Verify/BuildRequest/BuildResult/Artifact 只支持 1.6.0。 此章节仅描述目标设计，外部代码/Release/E2E 均 NOT_RUN。
+
+### 10.6 Context Binding 与 Schema-only Context 依赖（additive 候选，未冻结）
+
+Contract.contexts 的每个 name 必须解析到已声明 dependency alias 的精确 Schema export。Manifest 的 `contextBindings[]` 记录该映射，每项至少包含 name、dependencyId、stablePackageId、schemaId、dialect、schemaPath、pointer。它解决一个现有 capabilityBindings 无法表达的真实关系：Runtime 必须知道 `context.<name>` 对应哪个依赖包、哪个 Schema export 和哪个指针对选中的 Schema root。
+
+不变量（Manifest 自校验与 Runtime 消费共用）：
+
+1. `contextBindings[].name` 唯一；同一个 schemaId 不得绑定到两个 Context name（同一 Schema 重复声明是作者错误）。
+2. dependencyId / stablePackageId 必须与 dependencyClosure 精确一致；schemaId 必须出现在该 dependency 的 `schemaExports[]`；dialect 必须与该 `SchemaExportRef.dialect` 一致。
+3. schemaPath 必须是 `manifest.files[]` 声明的正式 Package 文件；pointer 只能是空 / `#` / 合法 RFC 6901 JSON Pointer fragment（`~` 只允许 `~0`、`~1`，非法 escape 拒绝）。
+4. Schema-only Package 不生成 capabilityBindings、Callable allowlist 或 Tool Effect；contextBindings 不是 Capability / Tool 的替身。
+
+Runtime 恢复算法（F04 / SR-010 消费，正式 Ready 前必须有集成测试）：`context.<name>` → `contextBindings[name]` → `dependencyClosure[dependencyId].schemaExports[schemaId]` → pinned InterfacePackage 的 `manifest.files[schemaPath]`，按 pointer 选取 root。Runtime 必须逐项校验 dialect、schemaPath、pointer 与 pinned Package export 一致；任何缺失或不一致 fail-closed，不得回退整文件、猜测 pointer 或从别的 Context 借用。
+
+Compiler 静态边界：
+
+- 依赖快照只解析 InterfacePackage `manifest.files[]` 声明的文件；快照携带未声明的额外文件即 `DEPENDENCY_FILE_UNEXPECTED` 并 fail-closed，不能依赖 `$ref` 碰巧不引用。
+- 外部 OAS3 `file#/pointer` 跨文件 fragment 只允许落在已声明的 Package 文件与已 pin 闭包内；越界、未解析或非法 pointer escape 均拒绝。
+- 依赖 Package 的 Schema 关键字级语义（G.4 闭合 / 禁用关键字、OAS3 原生语义）由 Publisher 在发布 Package 时验证。Compiler 负责身份、指针对、可达闭包、SourcePath 类型一致性与 fail-closed，不重新解释 Provider Schema。该边界必须在 SR-030 正式 Host Context Package 发布和 Compiler 3.0.0 验收前以正式 Publisher 证据补齐；在那之前 Host Context 只算 TEST_FIXTURE_ONLY。
+- `validationScope.validatedPasses` 必须列出实际执行的 `ca-sl-1.6.0.context-binding`、`procedure-arguments`、`predicate-signature`；`notValidated` 必须如实声明未实现的 `script-registry-binding`（Script Registry / 输入 Schema 绑定）和 `dependency-schema-keyword-validation`。不得把未实现的语义列为已验证。
+
+**当前状态：** `contextBindings[]` 是 additive design candidate，不表示 Artifact /2 已冻结。AC-013-03 保持候选，Runtime consumer 集成测试与正式 Host Context Publisher Package 完成前不得宣称冻结。
 
 
 ## 11. 新 1.6.0 编译合同的设计评审与发布门槛
@@ -435,3 +457,4 @@ SR-013 AC-013-07 需验证原版组件直接引用、跨文件 CommonData 闭包
 | 2026-11-28 | 0.2.22 | GPT-6.2（ChatGPT） | §1、§5.1、§5.1.1、修订记录 | 固定 CA-SL 1.6.0 languageTarget、Compiler 3.0.0 与四项机器 API /2 目标 | 将 Compiler 机器契约从 Owner 待命名候选收敛为 Next 唯一设计目标，保留正式 Schema/Release 未发布状态 | Issue #113；SR-013；SR-027；F08；CA-SL 1.6.0；PR #115 |
 | 2026-11-28 | 0.2.23 | GPT-6（ChatGPT） | §5.1、§9、§11、修订记录 | 修复重复创建 Compiler #62 Issue 口径；Bundle 归 ca-skills；Owner 最终 22/23/24 一对一基数需两项 Parser 分别签认 | 避免 EC02 意外回退 F06/SR-029/EC05 已确定的责任与条件合同 | Issue #50/#40/#113；Compiler #62；PR #115 |
 | 2026-11-30 | 0.2.24 | DeepSeek Harness | 文档头、§5.1.1、§10.2、修订记录 | 在中央冻结表新增 MAS Owner Contract Package 身份（ToolCatalog/CapabilityContracts `/2`、package `1.6.0`）与 Owner publication manifest 行，完整定义指向 SR-025 §2.1.1；说明 Owner `/2` DTO Schema 由 Owner 随包发布、Compiler 不直接消费原始 Owner DTO；同步 22/22 已固定措辞 | 使 1.6.0 Owner 22/22 机器契约的身份冻结位于中央表且不与其他机器标识分叉，并消除“数量未冻结”的旧表述 | Issue #113/#153；SR-025/029；Owner #30/#31；ca-client-tools #45 |
+| 2026-11-30 | 0.2.25 | DeepSeek Harness | §5.3、§10.4、§10.6、修订记录 | 新增 `contextBindings[]` additive 设计候选、唯一性 / dialect / schemaPath / JSON Pointer 自校验、Runtime 恢复算法、`manifest.files[]` 文件闭包与 Publisher Schema 关键字验证边界；`validationScope` 如实区分已验证参数语义与未实现的 Script Registry / 依赖 Schema 关键字验证 | 第二轮独立复评 P2-06～P2-08 要求中央设计定义 Context→Schema export 映射并明确 Compiler/Runtime/Publisher 责任，Artifact /2 在正式复评前不得宣称冻结 | SR-013 AC-013-03/06；SR-030；Compiler #63；Review 2026-11-30 |
