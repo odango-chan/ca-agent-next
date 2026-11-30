@@ -1,7 +1,7 @@
 # SR-034：UE 自然语言意图理解与 ProducedGoal 契约
 
 > 文档类型：软件需求（SR）  
-> SR 版本：0.6.2  
+> SR 版本：0.7.0  
 > 状态：DRAFT（待专项设计与独立评审；未授权实施）  
 > 上游需求：[IR-010](../IR/IR%20总登记册.md#ir-010)  
 > 功能归属：F10.02 自然语言意图理解与 ProducedGoal  
@@ -62,25 +62,43 @@ ProducedGoal 不得包含模型臆造的下列事实：
 - 对别名、歧义、缺少主体或相互冲突的约束，必须保留可诊断结果供后续澄清；不得猜测。
 - 不把“网络资源准备完成”转换成“文件已发送 / 下载完成”。
 
-### 3.3 首期字段模型
+### 3.3 首期三种 Intent 家族与操作
 
-首期只支持一个业务操作：`file_transfer.prepare`，意思是“为文件传输准备必要的 5GC 网络资源”，**不表示已经发送、上传或下载文件**。其他操作返回 `UNSUPPORTED`，模型不能临时发明新操作。
+首期支持三种业务 Intent 家族。它们由同一个普通 Intent Skill 理解，不是三个独立 LLM，也不是三个必须串行执行的阶段。
 
-ProducedGoal 只有四组业务字段：
+| Intent 家族 | 用户通常怎么说 | 允许的业务操作 | 谁发起 | 作用 |
+|---|---|---|---|---|
+| **我要传（FILE_TRANSFER）** | “我要把文件发给 UE-B 和 UE-C” | `file_transfer.request`、`transfer.start` | 发起者 | 创建传输请求；之后由发起者明确启动本次协同流程 |
+| **我接受（RECIPIENT_ACCEPTANCE）** | “我接受这次传输”或“我不接受” | `recipient.accept`、`recipient.decline` | 接收者 | 对指定传输请求作出接收决定 |
+| **我要加速（ACCELERATION_DECISION）** | “我要加速”或“我不需要加速” | `recipient.acceleration.accept`、`recipient.acceleration.decline` | 接收者 | 独立决定是否允许为自己准备可选的加速网络资源 |
 
-| 字段 | 内容 | 规则 |
-|---|---|---|
-| `operation` | 业务操作 | 首期固定为 `file_transfer.prepare`，保留用户文本依据 |
-| `subject_refs` | sender 和 receiver | 第一项固定是 Host 注入的 sender；后面是一项或多项 receiver，按用户提及顺序保存 |
-| `business_parameters` | 业务参数 | 只保留用户明确提供或 Host 从允许的可信上游上下文补入的值；不猜默认值 |
-| `semantic_constraints` | 用户提出的限制和要求 | 保留原话，不擅自改写成 QoS、Session 或网络策略 |
+**`transfer.start` 的含义必须特别区分：**它表示发起者启动本次传输协同流程，不表示 Agent 开始传输文件字节，也不表示 Agent 负责启动外部文件传输系统的数据面。它属于“我要传”这一 Intent 家族，不是第四种 Intent。
 
-机器可读契约：
+#### 一次完整交互的说人话实例
 
-- [ProducedGoal v1 JSON Schema](schemas/produced-goal-v1.schema.json)
-- [IntentDraft v1 JSON Schema](schemas/intent-draft-v1.schema.json)
-- [IntentInterpretationResult v1 JSON Schema](schemas/intent-result-v1.schema.json)
-- [正反例与预期结果](fixtures/produced-goal-v1.fixtures.json)
+假设 UE-A 要把一个 2GB 文件发送给 UE-B 和 UE-C：
+
+1. **UE-A 提出请求：**“我要把这个文件传给 UE-B 和 UE-C。”系统记录发起者、接收方和用户提出的限制。
+2. **UE-A 开始上传：**文件直接上传到外部文件传输系统。Agent 不接收文件字节。
+3. **大小一旦可知，就可以并行推进：**外部系统提供可信文件大小（例如 2GB）后，发起者发出 `transfer.start`。系统可以立即计算普通网络和可选加速情况下的预计耗时，并通过现有外部机制向 UE-B、UE-C 发出接收邀请及加速询问；这些通知不是 Agent 的职责。此时文件上传可以仍在进行，不必等待上传全部结束才发起接收方交互。
+4. **接收方分别决定：**UE-B 回复“我接受”，UE-C 回复“我接受”。两个决定独立记录；某一个接收方的等待或拒绝不应自动阻塞另一个接收方。
+5. **普通传输与加速询问并行：**接收方接受后，外部文件传输系统按自己的数据可用条件启动该接收方的实际传输。与此同时，外部既有机制向各接收方询问是否加速。若外部系统支持边上传边读取，可以在文件尚未全部上传时开始；否则等待外部系统确认文件已可供读取。
+6. **加速是后到的可选决定：**UE-B 回复“我要加速”，SR-036 才可以为 UE-B 准备可选加速网络资源。在加速资源真正准备并验证生效之前，UE-B 的普通速度传输继续；生效后才可能提速。UE-C 回复“不需要加速”，则不为 UE-C 执行加速 Mutation，普通传输继续。
+7. **加速失败不取消普通传输：**如果 UE-B 的加速资源准备失败或状态未确定，应报告加速未生效 / 未确定；不得把正在进行的普通传输报告为失败，也不得伪称已经加速。
+
+上例中的 2GB、预计分钟数仅用于说明，不是现网测算结果。预计耗时必须依据可信文件大小、权威网络速率 / 状态数据及计算时间生成；不得让模型凭感觉估算，也不得把估算当作 SLA 或完成承诺。
+
+#### 三种 Intent 的业务字段（人类可读草案）
+
+| 字段 | “我要传” | “我接受” | “我要加速” |
+|---|---|---|---|
+| 当前操作人 | Host 可信上下文中的当前 UE（发起者） | Host 可信上下文中的当前 UE（接收者） | Host 可信上下文中的当前 UE（接收者） |
+| 传输请求引用 | 创建请求时由权威业务上下文建立；后续操作必须引用同一请求 | 必须引用已有请求 | 必须引用已有请求 |
+| 接收方 | 创建请求时由发起者指定，保留原始顺序 | 当前接收者必须属于该请求的接收方 | 当前接收者必须属于该请求的接收方 |
+| 文件信息 | 不接受模型臆造；大小等来自外部文件系统可信元数据 | 只引用该请求关联的文件信息 | 只引用该请求关联的文件信息 |
+| 决定 | `request` 或 `transfer.start` | `ACCEPT` / `DECLINE` | `ACCEPT_ACCELERATION` / `DECLINE_ACCELERATION` |
+
+当前 `ProducedGoal v1` / `IntentDraft v1` / fixtures 仍是此前单一 `file_transfer.prepare` 设计的机器可读草案，**尚不能完整表达以上三种 Intent 家族、接收方作为当前操作人、已有传输请求引用和外部文件元数据**。它们不作为本轮三种 Intent 的最终契约或实施依据。先由用户评审本节的业务实例和边界，再据此修订机器 Schema 与 fixtures；不得反过来让旧 Schema 限制首期业务范围。
 
 ### 3.4 三种对象，各自只做一件事
 
@@ -123,10 +141,11 @@ Host 必须从本次原始 Artifact 重新取出字节验证范围、UTF-8 和 q
 
 **操作**
 
-- 首期只接受 `file_transfer.prepare`。
-- “准备文件传输网络资源”可以映射为该操作。
-- “现在发送文件”“下载文件”或控制 Gateway 文件生命周期属于首期范围之外，返回 `UNSUPPORTED`。
-- 不能因为用户说“大文件”就自行生成文件大小、传输 ID 或网络参数。
+- 首期接受 §3.3 定义的三种 Intent 家族及其操作：`file_transfer.request`、`transfer.start`、`recipient.accept` / `recipient.decline`、`recipient.acceleration.accept` / `recipient.acceleration.decline`。
+- `transfer.start` 只启动协同流程；实际文件字节传输由外部文件传输系统负责。
+- 接收决定与加速决定是两个独立业务决定；接受传输不等于同意加速。
+- Agent 不发送接收邀请或加速询问；这些消息由用户已说明的外部机制负责。Agent 只处理后续到达的 Intent / 可信业务事实。
+- 不得因为用户说“大文件”就自行生成文件大小、传输请求引用、网络速率或网络参数；文件元数据与传输引用必须来自可信外部来源。
 
 **sender / receiver**
 
@@ -158,7 +177,7 @@ Host 必须按顺序检查，任一步失败都不能把 Goal 交给 SR-035：
 
 1. **结构**：IntentDraft 通过严格 JSON Schema；拒绝未知字段、错误类型和超出长度 / 数量限制的内容。
 2. **原文**：每个 evidence span 精确对应本次原始 UTF-8 字节；receiver 的 `reference` 与原文证据一致，约束文本与原文一致。
-3. **操作**：操作属于当前 Intent Skill 明确支持的集合；首期只有 `file_transfer.prepare`。
+3. **操作**：Intent 家族与操作属于 §3.3 的受限集合；校验当前操作人与传输请求参与者的关系；`transfer.start` 只能由对应发起者触发。
 4. **主体**：Host 注入唯一 sender；至少有一个 receiver；receiver 顺序与原文出现顺序一致；重复或歧义不自动修复。
 5. **参数**：参数名在操作 allowlist 中，值来自明确证据或可信 Gateway 字段；没有来源就不补默认值。
 6. **约束**：保留原文，引用的 receiver 序号必须存在；冲突或适用对象不明时不生成 Goal。
@@ -263,8 +282,9 @@ IntentResult 引用 ProducedGoal Schema 的稳定 URI `urn:connectionagent:produ
 | AC-034-10 | ProducedGoal 的 sender 仅为 Host 注入的 `current_requesting_ue` 逻辑引用；实际 SUPI 留在 Host-owned Context、不得进入模型输入或 ProducedGoal，并仅按最小授权传给业务 Skill；receiver 只保留用户原始引用，后续身份解析由业务 Skill 通过授权 READ 完成；不使用静态 roster。 |
 | AC-034-11 | 所有用户来源字段均携带可验证的 UTF-8 byte span；Host 验证 quote 与原始请求字节完全一致，模型不得自我声明可信 provenance。 |
 | AC-034-12 | Host 只在所有结构、证据、操作、主体、参数和约束检查通过后生成不可变 ProducedGoal；任何非 PRODUCED 结果均无 Goal、无子 Skill 委派。 |
-| AC-034-13 | v1 只允许 `file_transfer.prepare`；实际文件发送 / 下载、动态网络事实和未登记参数均不得进入 ProducedGoal。 |
+| AC-034-13 | 三种 Intent 家族及其操作均有明确允许集合；`transfer.start` 仅启动协同流程；接收决定与加速决定分离；文件字节和实际传输仍由外部系统负责。 |
 | AC-034-14 | F01 / F04 明确终结 Skill Result 与 Action ModelProposal 的分离及 Host 校验入口；若该公共边界尚未冻结，SR-034 不得 READY。 |
+| AC-034-15 | 文件上传与接收方交互可并行；文件大小一旦由可信来源提供即可开始预计耗时计算和外部接收方交互，不要求等待上传全部完成；Agent 不承担通知发送。 |
 
 ## 8. 设计交付物
 
@@ -294,3 +314,4 @@ IntentResult 引用 ProducedGoal Schema 的稳定 URI `urn:connectionagent:produ
 | 2026-11-30 | 0.6.0 | 增加 IntentDraft / ProducedGoal / IntentInterpretationResult 三层契约、三份 JSON Schema、原文 byte-span 证据、Host 校验规则、状态语义与正反例；明确 F01/F04 终结 Skill Result 是待冻结 P1 依赖 | 让 Goal 可验证、可追踪且不能被模型伪造身份或权限；避免将 Action ModelProposal 当作业务 Goal | Issue #174；F01/F04；F02；F05；SR-035/036/037；PR #170 |
 | 2026-11-30 | 0.6.1 | 修订历史中的 sender 来源表述，使其与当前契约一致：ProducedGoal 仅含 Host 注入的 current_requesting_ue 逻辑引用，实际 SUPI 留在 Host-owned Context | 避免历史版本记录与当前身份边界相互矛盾 | Issue #174；F10；F05；PR #170 |
 | 2026-11-30 | 0.6.2 | 统一 IntentDraft / ProducedGoal 的 semantic constraint subject locator；补充空参数 / 约束数组归一化和必需 / 不支持参数的结果映射；同步 IntentResult Schema 与 fixtures | 避免约束引用方式不一致，并明确参数缺失与不支持的区别 | Issue #174；SR-035/036/037；PR #170 |
+| 2026-11-30 | 0.7.0 | 将首期业务从单一 file_transfer.prepare 修订为三种 Intent 家族：我要传、我接受、我要加速；将 transfer.start 定义为发起者启动协同流程的操作；补充上传与接收方交互并行、逐接收方接受 / 加速决定和普通传输不中断规则 | 用户确认首期必须覆盖三种交互；加速不是传输前置条件，Agent 不负责通知和文件字节传输 | Issue #174；F10；SR-035/036/037；PR #170 |
