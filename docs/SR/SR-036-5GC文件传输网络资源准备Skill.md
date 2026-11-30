@@ -1,7 +1,7 @@
 # SR-036：5GC 文件传输可选加速网络资源准备 Skill
 
 > 文档类型：软件需求（SR）  
-> SR 版本：0.3.2  
+> SR 版本：0.3.3  
 > 状态：DRAFT（首期仅限接收方明确同意后的可选加速网络资源准备；最小加速 Capability 闭包、身份来源和 Procedure 待专项设计与独立评审）  
 > 上游需求：[IR-010](../IR/IR%20总登记册.md#ir-010)  
 > 功能归属：F10.04 5GC 文件传输可选加速网络资源准备  
@@ -25,7 +25,7 @@
 ### 2.1 纳入范围
 
 - 一次调用只针对一个已经接受传输、且明确同意加速的接收方；多接收方由上游按接收方分别关联和调用，不把其他接收方的状态混入当前 Mutation。
-- 使用网站 / Host 提供的可信传输请求引用和当前请求 UE 身份，将加速同意绑定到正确的传输请求与接收方；不得从 SUPI、HTTP request ID、Scenario 名称或测试序号合成业务引用。
+- Host 只提供当前请求 actor 的最小可信身份上下文和可验证的 Intent provenance；本 Skill 必须通过已准入 READ Tool 查询权威网站传输请求，确认当前 actor 是该请求接收方、请求仍有效且传输已接受。不得仅信任 Goal 文本、模型声明或 Host 推断的业务状态；不得从 SUPI、HTTP request ID、Scenario 名称或测试序号合成业务引用。
 - 通过已准入的只读身份 / 网络状态能力，取得当前加速资源准备所必需的事实；只读取实际被选 Callable / Owner 契约要求的字段。
 - 基于实际网络状态、正式网络策略和加速目标，识别并准备实现加速所必需的**最小额外 5GC 网络资源**。不得为了普通速度传输创建、修改或收敛基础网络资源。
 - 只对当前接收方的明确、有效加速同意执行 Mutation。拒绝、尚未回复、决定过期、接收状态未确认或身份 / 请求关联不确定时，必须 fail closed，不执行加速 Mutation。
@@ -44,7 +44,8 @@
 
 ## 3. 业务语义与输入边界
 
-- 当前执行的接收方、其已接受状态、明确加速同意和网站传输请求引用由 Host / 网站可信上下文提供；模型不得自行生成或替换这些事实。
+- ProducedGoal 的 operation=acceleration_accept 和原文证据表达用户明确同意加速；Host 只验证结构、证据和 actor 来源，不验证网站业务状态。
+- 当前执行的接收方、其已接受状态、网站传输请求存在性及参与者关系必须由本 Skill 通过已准入 READ Tool 查询权威网站状态；模型不得自行生成或替换这些事实。
 - 当前 IMSI / SUPI 由已准入 READ 能力或 Host 已有可信上下文提供，不得由 LLM、静态 roster 或历史 Goal 推导。
 - 需要的加速网络策略值（例如加速专用 QoS 参数、DNN / S-NSSAI 或 PDU Session 目标）由正式 Environment / Policy 来源提供，不由模型或 Skill 自行发明默认值。
 - 只有被选中的加速 Callable 确实要求传输级引用时，才传递网站生成的权威 transfer reference；不得从 HTTP requestId、SUPI、Scenario 名称或测试序号合成。若无合法来源，该 Callable 不得进入首期必需闭包。
@@ -53,7 +54,7 @@
 
 ## 4. 加速执行的身份与外部前置条件
 
-本 Skill 只在 Host 已验证当前接收方已接受传输、并明确同意加速后运行。UE Registration 不是本 Skill 的流程：
+本 Skill 由 SR-035 在 intent=file_transfer、operation=acceleration_accept 的 Goal 下经同一 F02 Resolver 选择。Host 已验证 Goal 的结构、证据和 actor 来源；当前 actor 是否为该请求接收方、传输是否已接受、请求是否仍有效，必须由本 Skill 在执行期通过权威 READ Tool 验证。在这些条件验证前不得执行任何 Mutation。UE Registration 不是本 Skill 的流程：
 
 - 当前接收方身份只在加速 Callable / Owner 契约确实要求时才查询；优先复用 Host 已有的可信身份上下文或已准入 READ Callable。
 - 只有被选中的加速 Callable 明确要求 Registration 状态时，才读取对应权威 Observation；不因“文件传输”这个业务名称而默认增加 Registration 检查。
@@ -139,7 +140,7 @@ Tool 分类必须遵守现有 F03.05 边界：
 | AC | 验收内容 |
 |---|---|
 | AC-036-01 | 新 Skill 源只使用 CA-SL 1.6.0；无旧版兼容；Capability / Callable 双向一对一；when 仅在 assurance/contract.yaml。 |
-| AC-036-02 | 当前接收方、已接受状态、明确加速同意和网站传输请求引用来自可信 Host / 网站上下文；Scenario 只提供网络状态；身份映射使用当前 READ 结果并保留来源。 |
+| AC-036-02 | 明确加速同意来自 ProducedGoal 的 acceleration_accept 与可验证原文 / 可信事件来源；当前接收方、请求存在性、参与者关系和已接受状态由 Skill 通过权威 READ Tool 查询；Scenario 只提供网络状态；所有查询结果保留来源。 |
 | AC-036-03 | 仅当加速 Callable 契约要求时才读取 Registration 状态；对 NOT_FOUND、AMBIGUOUS 或必需 Observation UNKNOWN fail closed；任何情况下不调用 ue-registration。 |
 | AC-036-04 | 最小**加速**网络资源闭包有逐项业务理由、Callable / Owner / Effect / Schema / Observation 映射；普通传输基础网络不属于闭包；每项未纳入候选均有排除理由。 |
 | AC-036-05 | 不为普通传输创建或修改基础 PDU Session / QoS / 用户面路径；只有加速路径确实需要且存在正式契约时，才纳入额外 Session / QoS / 网络资源。 |
@@ -148,7 +149,7 @@ Tool 分类必须遵守现有 F03.05 边界：
 | AC-036-08 | 不读取 / 上传 / 下载 / 搬运文件字节，不控制网站或 Gateway 生命周期，不计算文件大小 / 预计耗时，不发送通知、不调度普通传输；最终结果只表达加速网络资源准备状态。 |
 | AC-036-09 | 所有业务 Mutation 通过已准入 Callable / Runtime 执行；Predicate 使用权威 Observation；不从 Mutation 返回值直接推断最终状态。 |
 | AC-036-10 | 不新增 Tool Catalog / Provider 平台、生产 Generic SBI / Multipart、TLS / OAuth2 / 服务发现或 Owner Receipt / Commit Proof / Reconcile 子系统。 |
-| AC-036-11 | 只有接收方已接受传输且明确同意加速，当前请求 / 接收方身份均验证通过后才允许加速 Mutation；PENDING / DECLINED / EXPIRED / UNKNOWN 时不执行。 |
+| AC-036-11 | Host 不负责验证网站业务状态；SR-036 Procedure 必须先通过权威 READ Tool 验证当前 actor 是目标请求的接收方、传输已接受、请求未过期且存在明确 acceleration_accept；PENDING / DECLINED / EXPIRED / UNKNOWN / 查询失败时不执行 Mutation。 |
 | AC-036-12 | 普通传输可以在加速决定尚未到达或加速资源 PREPARING 时继续；加速准备失败 / UNKNOWN 不得取消或伪报普通传输失败。 |
 
 
@@ -156,7 +157,7 @@ Tool 分类必须遵守现有 F03.05 边界：
 
 - 新版 5GC File Transfer Network Preparation Skill 的 SKILL.md / schemas / assurance / Procedure 设计；
 - 最小 Capability ↔ Callable 矩阵及每项的 Owner / Provider / Effect / Input / Output / Observation；
-- 当前接收方身份映射与加速 Callable 条件性外部前置条件（只有正式契约要求时才读取 Registration Observation）；
+- 网站传输请求、当前 actor / 接收方关系、已接受状态的权威 READ Tool 契约；当前接收方身份映射与加速 Callable 条件性外部前置条件（只有正式契约要求时才读取 Registration Observation）；
 - 多 receiver 的 Goal 保留、receiver-local 状态和共享资源屏障规则；
 - 仅针对明确同意接收方的最小加速资源闭包；
 - 逐接收方授权门槛、加速资源生效 Observation、加速失败时网站普通分块传输继续的降级规则；
@@ -177,3 +178,5 @@ Tool 分类必须遵守现有 F03.05 边界：
 | 2026-11-30 | 0.3.0 | 将首期范围收缩为接收方已接受且明确同意加速后的最小 5GC 加速网络资源准备；普通基础网络和分块传输由网站现有能力承担，不进入 SR-036；移除文件大小 / 预计耗时输入与计算 | 用户确认网站负责文件大小、上传、弹窗通知、普通传输；Agent 只在加速同意后准备网络资源 | Issue #174；F10；SR-034/035/037；PR #170 |
 | 2026-11-30 | 0.3.1 | 明确 UE Registration 仅在加速 Callable 正式契约要求时读取权威 Observation；不作为 SR-036 默认流程；一次执行只处理一个接收方 | 防止把旧 Skill 的 Registration 前置流程整体带入可选加速 Skill | Issue #174；F10；SR-034/035/037；PR #170 |
 | 2026-11-30 | 0.3.2 | 将身份映射与 Registration 设计交付物限定为加速 Callable 契约要求时的条件性前置；不默认查询 Registration | 避免把 UE Registration 变成 SR-036 默认流程 | Issue #174；F10；SR-034/035/037；PR #170 |
+
+| 2026-11-30 | 0.3.3 | GPT-6.2（ChatGPT） | §2～§4、AC、修订记录 | 将传输请求存在性、接收方参与关系和已接受状态的验证责任移交 SR-036 Skill Procedure，通过权威 READ Tool 获取；Host 仅校验 Intent / Goal 结构、证据和 actor 来源 | 避免 Host 在没有业务 Tool 的情况下声称知道当前用户是否为接收方或传输是否已接受 | IR-010；F02；F10；SR-034/035；PR #170 |
