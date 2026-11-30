@@ -1,9 +1,9 @@
 # SR-025：MAS Owner 1.6.0 Capability-first Interface Package Publisher
 
 > 文档类型：软件需求（SR）
-> SR 版本：0.1.22
-> 状态：整项 DRAFT；限定设计已认可，等待直接依赖。中央 Owner Publisher 设计已认可。  
-> 下一步：Owner 已在 env-openamsm #30 将两个旧 N1 Parser 从**新 1.6.0 公开导出**分别决定移除；真实 22/22 Package 实施追踪已创建 [ca-client-tools #45](https://github.com/odango-chan/ca-client-tools/issues/45)，**仅 TRACK/BLOCKED，须待 Owner PR #31 本地测试、正式机器契约和 Compiler `/2` 依赖满足后实施、独立复核、发布**。AC-025-01～08 产品仍 NOT_RUN，Compiler G0-05 仍 MISSING。  
+> SR 版本：0.1.23
+> 状态：整项 DRAFT；限定设计已认可；2026-11-30 新增 §2.1.1 Owner 1.6.0 机器编码受限补充，待限定范围独立复核；产品实施/发布仍未授权。  
+> 下一步：Owner PR #31 已在 `484e4b3676fb8edb625ad3020fafaa735a1770e2` 取得真实本地 6/6 Python unittest PASS 并留痕；[ca-client-tools #45](https://github.com/odango-chan/ca-client-tools/issues/45) 仍 TRACK/BLOCKED。本 SR §2.1.1 已冻结 Owner 1.6.0 机器编码身份与派生规则，待限定范围独立复核后，`env-openamsm` 方可实施 `contracts/mas/v1_6_0/`、Golden 与 Owner Release；AC-025-07/08 仍分别依赖 Compiler `/2` 与 #45。AC-025-01～08 产品仍 NOT_RUN，Compiler G0-05 仍 MISSING。  
 > 阶段依据：[独立评审 #86](https://github.com/odango-chan/ca-agent-next/issues/86#issuecomment-7209318291)，评审 Head `42a7fe2ce7826b7cda74110e843f39401571299c`；本轮登记与实施入口见 [SR 总索引 §2.4](../治理/SR%20总索引.md)。
 > 创建日期：2026-11-25
 > 修订日期：2026-11-30\
@@ -57,6 +57,41 @@
 - `MAS.RECEIPT_QUERY` 是可对 Skill 授权的 READ Capability/Callable；`MAS.RECONCILE` 虽保留 Owner ToolCatalog/Runtime Bindings，但任何普通 Skill/LLM/Studio 补全不得将其当作公开 Capability。所有公开 Callable 都应恰好有一个 Capability，只有 Reconcile 这类明确 internal-only callable 被排除于公开双射。
 - Owner 权威发布应明确每个 Capability 的全局 ID、唯一 Callable ID、kind、Effect、输入/输出 Schema、Evidence / Receipt/Commit Proof 描述和 Owner identity。Publisher 只验证并输出 Owner 已冻结的事实；不能由 ca-client-tools 根据旧数组猜测新 Identity/Schema、生成新业务语义或改变 Owner guarantee。
 - 不引入生产 Trust Registry/Admission/签名，也不依赖额外包级 SHA-256 机制；若正式新版 Package Schema 自身规定逐文件完整性字段，则只依其 schema，不在 Next 发明新字段。
+
+### 2.1.1 Owner 1.6.0 机器编码受限补充（2026-11-30）
+
+> 状态：`LIMITED_MACHINE_ENCODING_FROZEN_PENDING_INDEPENDENT_REVIEW`。本小节只冻结**机器编码层**的字符串、承载位置与派生/失败规则；不改变 22/22 成员集、Owner 业务语义、Effect、Input/Output Schema 内容或 Receipt / Commit Proof 语义。Compiler 侧 `/2` DTO 身份见 [EC02 §5.1.1](../设计说明书/EC02-Compiler/Compiler设计说明书.md#511-中央冻结的-160-机器契约目标尚未发布)。
+
+**产物边界与分工：**`env-openamsm` 发布的是 **Owner Contract Package**，不是 Compiler Interface Package。Compiler 1.6.0 的 Interface Package 包装层由 `ca-client-tools` 在 Compiler 正式 `/2` Schema 发布后生成；Owner 不输出 `connectionagent.io/interface-package/*`，也不选择该层身份。
+
+| 契约项 | 1.6.0 唯一值 |
+|---|---|
+| Owner package stableId | `urn:openamsm:mas:tool-contracts`（保持） |
+| Owner package version | `1.6.0`（替代历史 `v1alpha4`，作为本次 Owner 发布的版本身份） |
+| ToolCatalog apiVersion | `connectionagent.io/toolcatalog/2` |
+| CapabilityContracts apiVersion | `connectionagent.io/capability-contracts/2` |
+| Owner publication manifest `schemaVersion` | `openamsm.mas-publication/2` |
+| Owner publication `languageTarget` | `connectionagent.io/v1.6.0`，必须出现在 `manifest.json` 顶层 |
+| 生成 Schema `$id` 命名空间 | `urn:openamsm:mas:2:` |
+| 历史 `v1alpha4` 树 | 冻结只读；不得改名、修改或重新标注为 1.6.0 |
+
+`/2` 与 Compiler 1.6.0 唯一 DTO 族（`compiler-build-request/2` 等）保持同一代际号；Owner package version `1.6.0`、语言目标 `connectionagent.io/v1.6.0` 与 API 代际彼此独立，符合既有“产品版本、语言目标、线格式版本和包发布版本独立”原则。
+
+**派生规则：**
+
+1. `contracts/mas/operations.yaml` 是唯一声明源；1.6.0 发布树由新生成器 `contracts/mas/publish_v1_6_0.py` 确定性派生，不得手工编辑生成物。
+2. 公开成员恰为 **22 Capability / 22 Callable**，来源为 [Owner #30 D-01/D-02](https://github.com/odango-chan/env-openamsm/issues/30#issuecomment-7264986155) 与 22/22 逐成员投影；事件 Capability 固定为 `mas.se.establishment-event.record` → `SE.EMIT_EVENTS`、`mas.se.release-event-marker.write` → `SE.EMIT_RELEASE_EVENT_C`，各自保留原 Input Schema、Effect 与 Evidence Guarantee。
+3. 除事件 Capability ID 与 Schema `$id` 命名空间外，全部独立成员的 kind、Effect、Input/Output Schema 的结构与约束内容（`properties` / `required` / `additionalProperties` 等）、guarantee、Receipt 绑定、commitProof 路径与业务保证逐项沿用 v1alpha4 声明；不新增、不改名、不改语义。
+4. `MAS.RECEIPT_QUERY` 保持公开 READ。`MAS.RECONCILE` 保留于 Owner ToolCatalog（23 个 contract = 22 公开 + 1 internal-only），但**不进入** CapabilityContracts；必须在 `manifest.json.internalOnly` 登记 callable、capability、effect、reason 与 Runtime binding 关系。任何 Skill-facing 导出或 Capability 成员均 fail-closed。
+5. 两个旧 N1 Parser 不进入 ToolCatalog、CapabilityContracts、Evidence Guarantees 或 Schema 树；必须在 `manifest.json.retiredFromPublic` 登记 `REMOVE_FROM_PUBLIC_1_6_0`、决定 URL、源 Capability/Callable 与补丁证据。任何重新导出、别名或 NAS 解码 fallback 均 fail-closed。
+6. `pattern` 政策：1.6.0 IO Schema 继续不输出 `pattern`（CA-SL 1.6.0 G.4 profile 不支持）；相关词法约束由 Owner 与 typed Provider 在 I/O 前强制。该政策自本小节起为规范性条款，不再是代码注释。
+7. 母版固定：1.6.0 派生自 `env-openamsm@d306b95a7a3eccb2cdbd6174ae63f83b1ca15f97` 的 `operations.yaml`、`patches/` 与当前 v1alpha4 发布树（manifest blob `4f8f61d80516cad587523363bf8d85cd58e0e9fd`、buildIdentity `sha256:5837a9a097a7bf0b5116199f2f9f5e2ddca0e2c2ae7fc19f2fc1ee87b55fe35b`）。§1/§6.1 的 `dc83ccb`/`ac8340…` 仅保留为该时点历史审计，不再代表 1.6.0 母版。
+8. 确定性：同一固定源在两个独立空目录重复构建必须产出逐字节相同的 **55 文件**（54 artifacts + `manifest.json`）；干净树上 `--check` 必须 PASS；任一 Schema / `$ref` / guarantee / identity 校验失败时不得写出任何部分产物（先内存构建并校验，全部通过后原子落盘）。
+9. Release 身份：tag `owner-mas-1.6.0`；资产 `openamsm-mas-owner-1.6.0.zip` 与 `SHA256SUMS`；ZIP 条目按路径排序并固定时间戳，重复构建 byte-identical；Release 说明必须记录完整源 SHA、`buildIdentity`、`publicationDigest`、两项 Parser 决定 URL 及本地/独立验证边界。
+
+**失败语义：**旧 `v1alpha4`/`v1alpha5`/`interface-package/v1alpha1` 身份、缺 `languageTarget`、非 22/22、重复 Capability/Callable、缺失或悬空 `$ref`、Effect/Owner/Evidence 不一致、Reconcile 公开、旧 Parser 重新导出，全部 fail-closed 且本次发布零产物。
+
+**AC 归属：**AC-025-01～06 的 Owner 侧正负例由 `env-openamsm` 目标仓实施；AC-025-07（Compiler 3.0.0 正式 Check/Build/Verify）与 AC-025-08（`ca-client-tools` 正式流水线发布）仍分别依赖 Compiler `/2` 与 #45，本小节不解除。
 
 ### 2.2 当前历史输入（仅审计，不满足新发布条件）
 
@@ -154,4 +189,5 @@ Owner `v1alpha4` source 的 `tool-catalog.yaml` 含 25 published contracts、旧
 | 2026-11-30 | 0.1.22 | GPT-6（ChatGPT） | 文档头、§6 | 将新版 1.6.0 Owner Publisher 唯一目标仓实施 Issue #45 绑定到中央 SR-025，旧 v1alpha5 Development #43 归档，保留产品 BLOCKED | 防止新版 Owner 22/22 实施误走 Compiler v2.1.0 / v1alpha5 历史入口，不把追踪 Issue 当完成证据 | Next #153；ca-client-tools #43/#45；Owner #30/#31 |
 | 2026-11-30 | 0.1.21 | GPT-6（ChatGPT） | 文档头、§0.1、§2.1 | 按 Owner #30 有来源的双 Parser 独立去留决策，固定 22/22 为**公开接口设计目标**；仍需源仓 Publisher 实施、真正本地测试和正式 Release | 解锁成员设计选择但不冒充 G0-05 Package PRESENT 或产品 AC PASS | Owner #30/#31；Next #153/#159 |
 | 2026-11-30 | 0.1.20 | GPT-6（ChatGPT） | §2.1、文档头 | 明确语言唯一标识已由 ca-skills 正式发布，Owner Interface Package 的版本、Schema、CLI、Release 仍另行冻结 | 避免“语言已发布”与 §2.1 旧设计候选时点混同，保留 Owner G0-05 阻塞 | Next #153/#159；Owner #30/#31 |
+| 2026-11-30 | 0.1.23 | DeepSeek Harness | 文档头、§2.1.1、修订记录 | 新增 Owner 1.6.0 机器编码受限补充：冻结 ToolCatalog/CapabilityContracts `/2` 身份、Owner package `1.6.0`、manifest `openamsm.mas-publication/2`、`languageTarget` 承载位置、Schema `$id` 命名空间、Reconcile internal-only 与 Parser 退役的机器登记字段、`pattern` 政策、母版 SHA、确定性 55 文件与 Release 身份 | 解除“身份字符串未冻结”与“批准范围早于 22/22”两个实施阻断，使 22/22 可由固定源确定性派生且不发明业务语义 | Issue #113/#153；SR-029；EC02；Owner #30/#31；ca-client-tools #45 |
 | 2026-11-30 | 0.1.19 | GPT-6（ChatGPT） | 文档头、§0.1 | 回填 ca-skills 正式 1.6.0 Release 身份，基于 Owner 当前 operations.yaml 逐 Parser 建立双移除 22/22 候选与签认门禁 | 将已解除的语言发布阻塞与仍缺的 Owner 正式裁决/1:1 Package 严格分离 | Next #153/#113；ca-skills #90；SR-025/029 |
