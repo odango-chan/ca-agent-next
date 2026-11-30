@@ -24,7 +24,7 @@ Source Bundle 不是 Interface Package，不导出 Capability / Callable，不�
 
 ## 1. 已核实的 OpenAMSM 来源样本
 
-截至 2026-11-27，`env-openamsm/main` = `dc83ccbf5be54dcc7112dd43ba95ea6fa5975550`。这是已观察快照，不替代 OpenAMSM Owner 对正式构建基线的签认。
+截至 2026-11-30，`env-openamsm/main` = `989e064cc02d4851d1e334a226bbcfd37524d5a3`；既有固定源 commit `dc83ccbf5be54dcc7112dd43ba95ea6fa5975550` 的四个选定 YAML Git blob 与当前 main 完全一致，故继续保留原固定 source pin。该快照是已观察来源，不替代 OpenAMSM Owner 对正式构建基线的签认。
 
 | 文件 | 3GPP 标准版本 | OpenAPI / 源版本 | Git blob |
 |---|---|---|---|
