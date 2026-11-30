@@ -2,7 +2,7 @@
 
 > 文档类型：机制设计说明书  
 > 状态：**设计待评审**（CA-SL 1.6.0 Capability-first 增量设计；实施及外部发布仍 NOT_RUN）
-> 文档版本：0.3.17
+> 文档版本：0.3.18
 > 功能归属：F04 — Runtime 执行  
 > 关联 SR：SR-007、SR-032    
 > 全局评审范围：继承根目录 Agent.md 的 review_scope    
@@ -55,7 +55,7 @@ Skill Invocation 正常完成后，Skill Result 作为调用方发起的同一 S
 
 **这不影响执行过程中的 Action 门禁。**Skill 调用 READ Tool、Script、Resource Read 或任何业务 Capability 时，仍走唯一 F04 Action Boundary，继续执行授权、预算、Schema、Evidence 与 Owner Outcome 检查；不能用最终返回值绕过实际 Action 的检查。
 
-子 Skill Result 返回父 Skill / Host；外部 Request 由 Host 依 F05 response obligation 最终履约一次。失败、取消和超时通过原 Request / Invocation 传播。Skill Result 不能作为业务 COMMITTED 证明，也不能创建新的外部 response obligation。调用关联定义以 F01 §5.6、SR-034 / SR-035 为准，不新增独立返回通道。
+IR-010 首期采用 Host 顺序 Skill Request：Intent、Business、可选 SR-036 各自的正常 Result 返回调用方 Host；业务 Skill 已终结后，Host 才根据带权威 READ 来源的结果判断是否开启 SR-036，不恢复业务 Procedure。CA-SL 1.6.0 不提供嵌套 Procedure/Skill Call、wait/await 或自定义 return Node，不允许将后继调用构造为业务 Capability 或脚本 Action。外部 Request 仍由根 Host 依 F05 response obligation 最终履约一次；失败、取消/超时经原 root Run 与各 Request 关联传播。普通 Skill Result 不能作为 Owner COMMITTED 证明，也不能创建新的外部 response obligation；真实业务 READ/MUTATION 仍通过本 F04 统一 Action Boundary。完整接口语义与 P1 缺口见 F01 §5.7、SR-035 §2.3。
 
 ## 4. 两种执行模式
 
@@ -199,3 +199,5 @@ MAS.RECONCILE 不是 Skill-facing Capability.普通 Skill / LLM Action 必须在
 | 2026-11-27 | 0.3.16 | GPT-6.2（ChatGPT） | §3、§10.3、修订记录 | 定义 Host per-Run Runtime Action Budget 对业务 Capability、Resource Read 与 Script Execution 的计数边界，并与 Contract.limits.maxActions 分离 | 防止 Host 系统动作绕过统一预算，同时避免将纯 Script / Resource Read 错计为业务 Capability Actions | Issue #49；IR-008；SR-007/032；PR #52 |
 
 | 2026-11-30 | 0.3.17 | GPT-6.2（ChatGPT） | Request / Result 约束、修订记录 | Skill Result 直接返回同一个 Skill Invocation Request；不新建独立通道、Action 或外部响应义务 | 对齐 IR-010 的直接返回方案，保留 SR-002 初始接口与实际验收边界 | IR-010；SR-034/035；F01/F04；PR #170 |
+
+| 2026-11-30 | 0.3.18 | GPT-6.2（ChatGPT） | §3.1、修订记录 | 规范首期 CA-SL 1.6.0 兼容的 Host 顺序 Skill Result 返回；业务 Skill 不挂起/恢复，无嵌套 Skill Call；真实 READ/MUTATION 仍过 F04 | 保护 Procedure 语法不被 Host 编排误用为 Capability Action | IR-010；F01/F02/F10；SR-034/035/036；PR #170 |
