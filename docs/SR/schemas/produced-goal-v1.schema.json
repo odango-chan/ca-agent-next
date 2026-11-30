@@ -2,14 +2,18 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:connectionagent:produced-goal:v1",
   "title": "ProducedGoal v1",
-  "description": "Canonical Host-validated business goal. Only this object is passed to a child Skill.",
+  "description": "Canonical Host-validated goal. Host validates structure, evidence and trusted actor provenance; external business entities remain unresolved until a selected Skill queries authoritative Tools.",
   "type": "object",
   "additionalProperties": false,
   "required": [
     "schema_version",
     "goal_id",
+    "intent",
     "operation",
-    "subject_refs",
+    "intent_provenance",
+    "operation_provenance",
+    "actor_ref",
+    "entities",
     "business_parameters",
     "semantic_constraints"
   ],
@@ -21,33 +25,32 @@
       "type": "string",
       "pattern": "^goal_[0-9a-f]{32}$"
     },
-    "operation": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "id",
-        "provenance"
-      ],
-      "properties": {
-        "id": {
-          "const": "file_transfer.prepare"
-        },
-        "provenance": {
-          "$ref": "#/$defs/userProvenance"
-        }
-      }
+    "intent": {
+      "const": "file_transfer"
     },
-    "subject_refs": {
+    "operation": {
+      "enum": [
+        "send",
+        "accept",
+        "reject",
+        "acceleration_accept",
+        "acceleration_reject"
+      ]
+    },
+    "intent_provenance": {
+      "$ref": "#/$defs/userProvenance"
+    },
+    "operation_provenance": {
+      "$ref": "#/$defs/userProvenance"
+    },
+    "actor_ref": {
+      "$ref": "#/$defs/actorRef"
+    },
+    "entities": {
       "type": "array",
-      "minItems": 2,
-      "maxItems": 17,
-      "prefixItems": [
-        {
-          "$ref": "#/$defs/senderRef"
-        }
-      ],
+      "maxItems": 16,
       "items": {
-        "$ref": "#/$defs/receiverRef"
+        "$ref": "#/$defs/entityMention"
       }
     },
     "business_parameters": {
@@ -113,28 +116,7 @@
           "minItems": 1,
           "maxItems": 8,
           "items": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "start_byte",
-              "end_byte",
-              "quote"
-            ],
-            "properties": {
-              "start_byte": {
-                "type": "integer",
-                "minimum": 0
-              },
-              "end_byte": {
-                "type": "integer",
-                "minimum": 1
-              },
-              "quote": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 1024
-              }
-            }
+            "$ref": "#/$defs/evidenceSpan"
           }
         }
       }
@@ -159,122 +141,69 @@
           "minItems": 1,
           "maxItems": 8,
           "items": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "start_byte",
-              "end_byte",
-              "quote"
-            ],
-            "properties": {
-              "start_byte": {
-                "type": "integer",
-                "minimum": 0
-              },
-              "end_byte": {
-                "type": "integer",
-                "minimum": 1
-              },
-              "quote": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 1024
-              }
+            "$ref": "#/$defs/evidenceSpan"
+          }
+        }
+      }
+    },
+    "actorRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "role",
+        "reference",
+        "provenance"
+      ],
+      "properties": {
+        "role": {
+          "const": "actor"
+        },
+        "reference": {
+          "const": "current_requesting_ue"
+        },
+        "provenance": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "context_key"
+          ],
+          "properties": {
+            "kind": {
+              "const": "HOST_CONTEXT"
+            },
+            "context_key": {
+              "const": "current_requesting_ue"
             }
           }
         }
       }
     },
-    "hostProvenance": {
+    "entityMention": {
       "type": "object",
       "additionalProperties": false,
       "required": [
         "kind",
-        "context_key"
-      ],
-      "properties": {
-        "kind": {
-          "const": "HOST_CONTEXT"
-        },
-        "context_key": {
-          "const": "current_requesting_ue"
-        }
-      }
-    },
-    "gatewayProvenance": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "kind",
-        "context_key"
-      ],
-      "properties": {
-        "kind": {
-          "const": "TRUSTED_GATEWAY_CONTEXT"
-        },
-        "context_key": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 128,
-          "pattern": "^[a-z][a-z0-9_.-]*$"
-        }
-      }
-    },
-    "senderRef": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "role",
-        "reference",
+        "mention",
+        "resolution",
         "provenance"
       ],
       "properties": {
-        "role": {
-          "const": "sender"
+        "kind": {
+          "const": "recipient"
         },
-        "reference": {
-          "const": "current_requesting_ue"
-        },
-        "provenance": {
-          "$ref": "#/$defs/hostProvenance"
-        }
-      }
-    },
-    "receiverRef": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "role",
-        "reference",
-        "provenance"
-      ],
-      "properties": {
-        "role": {
-          "const": "receiver"
-        },
-        "reference": {
+        "mention": {
           "type": "string",
           "minLength": 1,
           "maxLength": 256
         },
+        "resolution": {
+          "const": "UNRESOLVED"
+        },
         "provenance": {
-          "$ref": "#/$defs/explicitUserProvenance"
+          "$ref": "#/$defs/userProvenance"
         }
       }
-    },
-    "jsonScalar": {
-      "oneOf": [
-        {
-          "type": "string",
-          "maxLength": 1024
-        },
-        {
-          "type": "number"
-        },
-        {
-          "type": "boolean"
-        }
-      ]
     },
     "businessParameter": {
       "type": "object",
@@ -290,7 +219,18 @@
           "pattern": "^[a-z][a-z0-9_]{0,63}$"
         },
         "value": {
-          "$ref": "#/$defs/jsonScalar"
+          "oneOf": [
+            {
+              "type": "string",
+              "maxLength": 1024
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "boolean"
+            }
+          ]
         },
         "provenance": {
           "oneOf": [
@@ -298,7 +238,23 @@
               "$ref": "#/$defs/explicitUserProvenance"
             },
             {
-              "$ref": "#/$defs/gatewayProvenance"
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "kind",
+                "context_key"
+              ],
+              "properties": {
+                "kind": {
+                  "const": "TRUSTED_GATEWAY_CONTEXT"
+                },
+                "context_key": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128,
+                  "pattern": "^[a-z][a-z0-9_.-]*$"
+                }
+              }
             }
           ]
         }
@@ -315,7 +271,7 @@
           ],
           "properties": {
             "role": {
-              "const": "sender"
+              "const": "actor"
             },
             "index": {
               "const": 0
@@ -331,7 +287,7 @@
           ],
           "properties": {
             "role": {
-              "const": "receiver"
+              "const": "entity"
             },
             "index": {
               "type": "integer",
