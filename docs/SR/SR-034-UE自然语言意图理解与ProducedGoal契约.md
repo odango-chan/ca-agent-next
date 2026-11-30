@@ -1,7 +1,7 @@
 # SR-034：UE 自然语言意图理解与 ProducedGoal 契约
 
 > 文档类型：软件需求（SR）  
-> SR 版本：0.1.0  
+> SR 版本：0.3.0  
 > 状态：DRAFT（待专项设计与独立评审；未授权实施）  
 > 上游需求：[IR-010](../IR/IR%20总登记册.md#ir-010)  
 > 功能归属：F10.02 自然语言意图理解与 ProducedGoal  
@@ -122,6 +122,8 @@ semantic_constraints:
 
 该示意不授权模型输出 SUPI，也不表示 `schema_version` 的最终字面值已经冻结。Host 在模型结果校验后补入 sender identity；原始 Artifact 与模型输入输出证据仍按 F05 / SR-034 的数据最小化规则管理。
 
+当前 ca-skills `skills/5gc-intent/schemas/5gc-intent-request.schema.yaml` 的 `senderImsi` / `roster` 以及 `agent-routing-result.schema.yaml` 的 `selection.skill` 属于旧的 routing/request 形态，不是 ProducedGoal 契约：不能直接复制 senderImsi 作为模型输出，不能使用 roster 作为 receiver 权威来源，也不能让 Intent Skill 自己输出被选 Skill identity。它们仅供迁移审计；本 SR 必须建立独立 ProducedGoal Schema。
+
 ## 4. LLM 调用边界
 
 - Intent Understanding 由普通 Skill 承担，不是独立 Host 阶段或独立 LLM 服务。Host 通过 F02 选择并加载 Intent Skill，Skill 使用标准 F04 Model Loop / 已注入 ModelClient 执行模型理解；不在 Plugin 内调用模型，不创建第二套 ModelClient / Provider Registry / Model Loop。
@@ -176,6 +178,7 @@ semantic_constraints:
 | AC-034-07 | Prompt injection、冲突、歧义、缺参、不支持意图、模型不可用 / 超时 / 非法输出均有明确结果；不得触发未授权子 Skill 或业务 Action。 |
 | AC-034-08 | Intent Skill、F02 候选消歧和后续 Skill Planning 的模型调用次数及因果证据分别记录；不把一次调用伪装成另一个阶段。 |
 | AC-034-09 | Mechanism Fake 与真实模型验收分开记录；Fake 只证明 Host / Schema / Skill 机制，不作为 Model PASS。 |
+| AC-034-10 | sender SUPI 只由 Host 从可信 AMF / Event 上下文注入且不默认暴露给模型；receiver 只保留用户原始引用，后续身份解析由业务 Skill 通过授权 READ 完成；不使用静态 roster。 |
 
 ## 8. 设计交付物
 
@@ -189,7 +192,7 @@ semantic_constraints:
 
 ## 9. 实施与留痕门禁
 
-本 SR 只追踪 Next 中央设计；设计 READY 后才建立 ca-agent-next 实施 Issue。PR / Commit / AC 证据必须记录固定 SHA、模型配置、输入输出摘要、命令、环境和结果。不得把 Schema fixture PASS 记为真实模型 PASS。
+本 SR 只追踪 Next 中央设计；设计 READY 后才分别建立 ca-agent-next Host / ProducedGoal 实施 Issue 与 ca-skills Intent Skill 作者源实施 Issue。PR / Commit / AC 证据必须记录固定 SHA、模型配置、输入输出摘要、命令、环境和结果。不得把 Schema fixture PASS 记为真实模型 PASS。
 
 ## 修订记录
 
@@ -197,3 +200,4 @@ semantic_constraints:
 |---|---|---|---|---|
 | 2026-11-30 | 0.1.0 | 从 IR-010 / F10 拆出自然语言意图理解与 ProducedGoal 契约 SR | 将 LLM 语义理解与 Plugin、Resolver、Skill 执行分离 | IR-010；SR-033/035/037；PR #170 |
 | 2026-11-30 | 0.2.0 | 明确 Intent LLM 是普通 Intent Skill 内部使用的模型能力；ProducedGoal 是 Skill 结构化结果，后续委派由 Host / F02 统一治理 | 纠正将 Intent LLM 建模为独立 Host 前置组件的划分，统一 Skill 抽象并保持 Resolver 唯一性 | Issue #174；IR-010；SR-035；PR #170 |
+| 2026-11-30 | 0.3.0 | 冻结 ProducedGoal 首期字段组与来源语义：operation / subject_refs / business_parameters / semantic_constraints；明确 sender SUPI 由 Host 注入、receiver 保留用户引用，并排除旧 routing DTO 直接复用 | 恢复此前已确认的业务 Goal 语义和可信身份来源，避免将模型输出、可信上下文与动态网络事实混合 | Issue #174；IR-010；SR-035/036；ca-skills 5gc-intent schemas；PR #170 |
