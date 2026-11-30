@@ -1,7 +1,7 @@
 # IR 总登记册
 
 > 文档类型：需求项（IR）权威记录\
-> 文档版本：0.1.49
+> 文档版本：0.1.50
 > 修订日期：2026-11-30
 > 状态：10 项 IR（含 IR-009 3GPP 公共 Schema、IR-010 UE 意图交互与处理）；IR-008 为 CA-SL 1.6.0 Capability-first 严格一对一且无旧版兼容；IR-006/008 含 SR-030 Host Context Schema-only Publisher；IR-009 的 SR-031 原版 OpenAPI Source Bundle 设计待独立评审，产品仍 NOT_RUN / BLOCKED。
 > 全局评审范围：继承根目录 Agent.md 的 review_scope\
@@ -132,7 +132,7 @@ Next 的 Python 项目需要统一依赖声明、版本锁定、解释器选择�
 
 **UE 意图交互与处理**
 
-UE 将 UTF-8 自然语言意图经修改版 Open5GS AMF 转交给 CA Agent。F02 先使用规范化 Event metadata 与已发布 Skill Header / Routing Metadata 选择 Intent Skill，选中后加载完整 SKILL.md / preload；该 Skill 使用 F04 标准 Model Loop 理解意图并产生结构化 ProducedGoal。ProducedGoal 的 sender 仅保留 `current_requesting_ue` 逻辑引用，实际 SUPI 留在 Host-owned Context 并按最小授权传给业务子 Skill。Host 再通过同一个 F02 Resolver 委派并选择精确子 Skill；首期子 Skill 为 CA-SL 1.6.0 5GC File Transfer Network Preparation Skill，负责准备大文件传输所需的最小 5GC 网络资源，并将准确结果返回 UE。首期不执行 UE Registration、不做 QoS 加速、不上传或下载文件；不将网络资源准备完成表述为文件传输完成。
+UE 将 UTF-8 自然语言意图经修改版 Open5GS AMF 转交给 CA Agent。F02 先使用规范化 Event metadata 与已发布 Skill Header / Routing Metadata 选择 Intent Skill，选中后加载完整 SKILL.md / preload；该 Skill 使用 F04 标准 Model Loop 返回未经信任的 IntentDraft，Host 校验原文证据、操作、主体、参数和约束后构造 canonical ProducedGoal。ProducedGoal 的 sender 仅保留 `current_requesting_ue` 逻辑引用，实际 SUPI 留在 Host-owned Context，不进入模型输入或 Goal。Host 再通过同一个 F02 Resolver 委派并选择精确子 Skill；首期子 Skill 为 CA-SL 1.6.0 5GC File Transfer Network Preparation Skill，负责准备大文件传输所需的最小 5GC 网络资源，并将准确结果返回 UE。首期不执行 UE Registration、不做 QoS 加速、不上传或下载文件；不将网络资源准备完成表述为文件传输完成。
 
 - 协作设计 Issue：[Next #168](https://github.com/odango-chan/ca-agent-next/issues/168)（IR-010 / F10 五项 SR 的中央设计追踪；不代表目标仓实施授权）。
 - 中央设计 PR：[Next #170](https://github.com/odango-chan/ca-agent-next/pull/170)（DRAFT；五项 SR 拆分与设计基线）。
@@ -140,16 +140,16 @@ UE 将 UTF-8 自然语言意图经修改版 Open5GS AMF 转交给 CA Agent。F02
 - 功能分解：F10.01 Ingress、F10.02 Intent Skill / ProducedGoal、F10.03 Host-governed Skill Delegation / F02 子 Skill 选择、F10.04 最小网络资源准备、F10.05 UE 响应语义与交付。
 - 实施分解：
   - [SR-033](../SR/SR-033-AMF自定义IntentHandlerIngressPlugin.md)：唯一 AMF IntentHandler 入口、opaque-byte Event / Artifact 交接和响应传输；目标仓 ca-ngc-plugin 已创建但为空。
-  - [SR-034](../SR/SR-034-UE自然语言意图理解与ProducedGoal契约.md)：普通 Intent Skill、严格 UTF-8 解码和 ProducedGoal 契约；目标仓 ca-agent-next（Host）+ ca-skills（Intent Skill 作者源）。
-  - [SR-035](../SR/SR-035-5GCIntent路由与Skill选择.md)：Host-governed Skill Delegation，复用唯一 F02 Catalog / Resolver 选择精确子 Skill；目标仓 ca-agent-next。
+  - [SR-034](../SR/SR-034-UE自然语言意图理解与ProducedGoal契约.md)：普通 Intent Skill 返回 IntentDraft；Host 校验并构造 canonical ProducedGoal / IntentResult；三份 Schema 与 Golden fixtures；目标仓 ca-agent-next（Host）+ ca-skills（Intent Skill 作者源）。
+  - [SR-035](../SR/SR-035-5GCIntent路由与Skill选择.md)：Host 只将 canonical ProducedGoal 交给唯一 F02 Catalog / Resolver 选择精确子 Skill；目标仓 ca-agent-next。
   - [SR-036](../SR/SR-036-5GC文件传输网络资源准备Skill.md)：CA-SL 1.6.0 最小网络资源准备 Skill；目标作者源仓 ca-skills。
   - [SR-037](../SR/SR-037-UE响应语义与Payload契约.md)：UE 业务响应状态、Payload Profile 与 Host Delivery；目标仓 ca-agent-next。
 - 首期接口：仅 POST /intent/supi/{supi}，h2c prior-knowledge，application/octet-stream 原始 payload；业务请求 Profile 为 ue-intent/utf8-natural-language-v1。AMF / Plugin 不解码；Host 严格 UTF-8 解码后由 F02 绑定 Intent Skill，Skill 使用 F04 Model Loop 理解意图。
-- 责任边界：AMF 只转发；Plugin 只做 ingress / 原始 bytes / response transport；Intent Skill 使用 F04 Model Loop 生成 ProducedGoal；Host 通过唯一 F02 Resolver 管理根 / 子 Skill 选择与委派；CA-SL 1.6.0 业务 Skill 负责领域网络资源准备；SR-037 负责 UE 响应语义。Intent Skill 的模型理解是首期必需；Routing LLM 只在多个合格子 Skill 候选无法确定时调用；Planning LLM 不默认调用；Runtime 仍执行已准入的确定性 Procedure。
+- 责任边界：AMF 只转发；Plugin 只做 ingress / 原始 bytes / response transport；Intent Skill 的模型只返回 IntentDraft；Host 校验并发布 canonical ProducedGoal，再通过唯一 F02 Resolver 管理子 Skill 委派；CA-SL 1.6.0 业务 Skill 负责领域网络资源准备；SR-037 负责 UE 响应语义。Intent Skill 的模型理解是首期必需；Routing LLM 只在多个合格子 Skill 候选无法确定时调用；Planning LLM 不默认调用；Runtime 仍执行已准入的确定性 Procedure。
 - 首期排除：主动 UE Registration、QoS boost / urgent acceleration、文件上传 / 下载 / 文件字节搬运、Gateway 生命周期、生产 Generic SBI Binding、真实 NF Multipart、TLS、OAuth2、服务发现，以及新增 Owner Receipt / Commit Proof / Reconcile 子系统。
 - Tool 设计参考：仅作为 SR-036 能力盘点输入，不构成已冻结 Callable 清单或实施授权。复用现有 Interface Package / Provider / Owner / Observation；缺少具体能力时先记录缺口再决定是否新增 SR。
 - 参考资料：ca-agent-demo#38（UE-initiated Registration）、#39（多接收方渐进准备）、#118（精确 Skill 选择与执行 PoC）仅作为参考证据，不替代 Next 设计或产品验收。
-- 完成依据：至少一个真实 UE Intent 经 AMF / Plugin / F02 根 Intent Skill / F04 Model Loop / ProducedGoal / Host-governed F02 child Skill delegation / CA-SL 1.6.0 网络资源准备 Skill 完成受治理执行，并将准确结果返回 UE。Plugin 模块 PASS、Intent Skill Model PASS、Skill Delegation PASS、业务 Skill PASS 与系统 E2E PASS 分开记录。
+- 完成依据：至少一个真实 UE Intent 经 AMF / Plugin / F02 根 Intent Skill / F04 Model Loop / IntentDraft / Host canonical ProducedGoal / Host-governed F02 child Skill delegation / CA-SL 1.6.0 网络资源准备 Skill 完成受治理执行，并将准确结果返回 UE.Plugin 模块 PASS、Intent Skill Model PASS、Skill Delegation PASS、业务 Skill PASS 与系统 E2E PASS 分开记录。
 - 当前状态：SR-033～SR-037 均 DRAFT；本轮只完成中央 SR 拆分，不创建目标仓实施 Issue，不授权产品代码实施；产品验收 NOT_RUN。
 ## 修订记录
 
@@ -212,3 +212,4 @@ UE 将 UTF-8 自然语言意图经修改版 Open5GS AMF 转交给 CA Agent。F02
 | 2026-11-30 | 0.1.47 | GPT-6.2（ChatGPT） | IR-010 | 将 Intent LLM 统一为普通 Intent Skill；ProducedGoal 由 Skill 输出，Host 复用唯一 F02 Resolver 委派子 Skill；更新 SR-034 / SR-035 责任与目标仓 | 用户明确 Intent LLM 本身是 Skill，Skill 可以引入另一个 Skill；纠正原来将 Intent LLM 独立于 Skill 的错误架构 | Issue #168/#174；F10；SR-034/035；PR #170 |
 | 2026-11-30 | 0.1.48 | GPT-6.2（ChatGPT） | IR-010 | 明确 F02 先依据 Event metadata 与 Skill Header / Routing Metadata 选择 Intent Skill，选中后再加载完整 SKILL.md / preload 并理解自然语言 | 恢复分层 Skill 加载约定，避免路由前加载全部 Skill 内容或让 Plugin 解析 opaque payload | Issue #174；F10；SR-034/035；PR #170 |
 | 2026-11-30 | 0.1.49 | GPT-6.2（ChatGPT） | IR-010 | 将 sender SUPI 与 ProducedGoal 分离：Goal 只保留 current_requesting_ue 逻辑引用，实际 SUPI 由 Host-owned Context 最小授权传给业务 Skill | 避免敏感身份标识进入模型输入或业务 Goal | Issue #174；SR-034/035；F05；F10；PR #170 |
+| 2026-11-30 | 0.1.50 | GPT-6.2（ChatGPT） | IR-010 | 明确 Intent Skill 模型只返回 IntentDraft，Host 校验后构造 canonical ProducedGoal，再通过唯一 F02 Resolver 委派；登记 F01/F04 Skill Result 返回边界待冻结 | 固定 Goal 发布权与 F02 子 Skill 选择输入，避免模型输出直接驱动执行 | Issue #174；F01/F04；F02；F10；SR-034/035；PR #170 |
