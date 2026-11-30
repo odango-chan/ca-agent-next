@@ -1,9 +1,9 @@
 # SR-010：OpenAMSM 工具插件与按需编解码集成
 
 > 文档类型：软件需求（SR）  
-> SR 版本：0.2.20
-> 状态：整项 DRAFT；AC-010-01～05 Host 模块已合入 main（PR #126 merge `f23c7e7`），并完成合并后复核 P1-01/P2 整改（PR #131 merge `131290b`；4 轮独立评审，最终 Round 4 APPROVE_FOR_READY，0 P0/0 P1），AC-010-01/02/04（限定触发项）/05 与 AC-010-03 边界恢复 PASS；正式 Provider 2.0.0 互操作、AC-010-06a/06b/07/08/09/10 与系统 E2E 仍 NOT_RUN/BLOCKED。
-> 下一步：按依赖推进 AC-010-06a/06b/07/08/09/10 与正式 Provider 2.0.0 互操作（ca-client-tools SR-026）；AC-010-03 的 deadline 语义（含 finish/fsync，超时 400 且 Provider 应重试）已记录；整项在全部 AC/系统验收前保持 DRAFT。
+> SR 版本：0.2.21
+> 状态：整项 DRAFT；AC-010-01～05 Host 模块已合入 main（PR #126 merge `f23c7e7`），并完成合并后复核 P1-01/P2 整改（PR #131 merge `131290b`；4 轮独立评审，最终 Round 4 APPROVE_FOR_READY，0 P0/0 P1），AC-010-01/02/04（限定触发项）/05 与 AC-010-03 边界恢复 PASS；正式 Provider 2.0.0 互操作、AC-010-06a/06b/07/08/09/10/11 与系统 E2E 仍 NOT_RUN/BLOCKED。
+> 下一步：按依赖推进 AC-010-06a/06b/07/08/09/10/11 与正式 Provider 2.0.0 互操作（ca-client-tools SR-026）；AC-010-03 的 deadline 语义（含 finish/fsync，超时 400 且 Provider 应重试）已记录；整项在全部 AC/系统验收前保持 DRAFT。
 > 阶段依据：[独立评审 #74](https://github.com/odango-chan/ca-agent-next/issues/74#issuecomment-7210244694)，评审 Head `ee73ad48f9cf4132561f7a72065086ef00bb3606`；本轮登记与实施入口见 [SR 总索引 §2.4](../治理/SR%20总索引.md)。  
 > 工作项：[阶段工作项 #94](https://github.com/odango-chan/ca-agent-next/issues/94)。
 > 创建日期：2026-11-25  
@@ -74,6 +74,7 @@
 | AC-010-08 | 1.6.0 Bundle 对已导出 Codec READ Capability 做真实 Runtime Tool Action | 必须经统一 Action Boundary + Provider channel；所需 new Package/Runtime Artifact 缺失时 NOT_RUN |
 | AC-010-09 | 同一 conformance fixtures 的 Host Python / Provider Go 联合测试 | 准确记录受测 SHA、请求/响应、GET/POST 字节、Slot、配额与错误映射；另测只有 Provider ok=true、HTTP 2xx、IPC 成功或模型成功文本，及 Receipt 的 Scope/Invocation 不符：按 SR-007 AC-007-05/06 均不得记 COMMITTED，无重复 mutation；仅算 Host 子模块，不算 OM E2E |
 | AC-010-10 | 固定 TS 29.502 Create / Modify / Release 三个 requestBody fixtures；覆盖 `PostSmContexts` / `SmContextCreateData`、`UpdateSmContext` / `SmContextUpdateData`、`ReleaseSmContext` / `SmContextReleaseData`，并核对各自 body required 与 media type | 正例：Create 必须 multipart；Modify 必须 application/json 或 multipart；Release body optional，且支持 application/json / multipart。Create / Modify multipart 验证 N1、N2、N2 Ext1 三组 Content-ID / slot / media type；Release 只允许 N2。JSON-only 不接受无对应 multipart part 的 Content-ID 引用。负例覆盖 Create / Modify body 缺失（Release 缺省 body 为正例）、引用目标缺失、重复 Content-ID、错 slot、Content-Type 不符、malformed multipart；未引用 part 不得交给 Codec，额外 part 策略由 ingress profile 决定；三个 request roots 的 4 文件 / 119 Component 闭包按 pin 懒解析。失败不得把错误 bytes 交给 Codec 或触发 Owner mutation；缺正式 Source Bundle / Consumer 时 BLOCKED / NOT_RUN |
+| AC-010-11 | 对三个选定 request roots，比较 `standard/` 原始 OAS3、`patched/` 输入与 `modified/` 代码生成结果；核对 `transform.py` 对 `allOf` pattern / `oneOf` required / extensible enum 的改写 | Plugin / Compiler / Studio 只使用 `standard/` 原始 OAS3；`patched/` / `modified/` 不得进入 Source Bundle 或成为 Schema 权威。针对 Create / Modify / Release 运行枚举扩展值、pattern、oneOf required 正反 Golden；确认 OpenAMSM Runtime 不会静默拒绝标准允许的输入或接受标准禁止的输入。若生成模型不能保持语义，必须明确由 ingress 校验层兜底或保持 Runtime parity BLOCKED；不得以 C generator 成功替代语义一致性。NOT_RUN |
 
 ### 5.1 实现落点、运行和取证
 
@@ -142,12 +143,13 @@ ca-agent-next PR #1 是设计基线 PR，不是本 SR 的实现 PR，不得在�
 
 - SR-031 发布 OpenAMSM 实际支持的原版 OpenAPI 3.0 Source Bundle；逐字节保留 YAML、路径和相对 `$ref`。它是标准源快照，不是 Interface Package，不导出 Capability / Callable，也不需要 Adapter。
 - **T0 Ingress**：Plugin 按 pin 后的 TS 29.502 OAS 3.0 operation 解析 Create `PostSmContexts`、Modify `UpdateSmContext`、Release `ReleaseSmContext` 的 method/path/operationId 与 `requestBody`。三根 JSON Schema 分别为 `SmContextCreateData`、`SmContextUpdateData`、`SmContextReleaseData`；Create / Modify multipart 支持 N1、N2、N2 Ext1，Release 只支持 N2；Modify / Release 另支持 application/json，Release requestBody optional。只 lazy resolve 三根的可达 refs，闭包并集为四份 OpenAMSM YAML / 119 个唯一 Schema Component；不 eager resolve Response / Callback / 未选定 operation。原始 binary bytes 经 operation-specific slot / Content-ID / media type 验证后写入 Host ArtifactStore。
+- **OpenAMSM codegen boundary**：Source Bundle / Compiler / Studio 只读 `standard/`；OpenAMSM 自身 `generator.sh` 使用 `modified/`，而 `transform.py` 会对部分 Schema 约束和 extensible enum 作代码生成适配。该变换不自动等价于原始 OAS3；AC-010-11 单独核验 Runtime parity，未通过前不宣称 OpenAMSM Runtime 已完整实现原始 Schema 约束。
 - Plugin 只负责协议入口验证、最小业务 discriminator 和原始 Artifact staging；不完整解码 NAS / NGAP，不在 Host 中维护第二套 SBI Schema。OpenAPI 3.0 Schema Object 按原生语义解释，禁止改写 YAML。
 - **Content-ID 关联**：依据 CommonData `RefToBinaryData.contentId`，Create / Modify 的 `n1SmMsg`、`n2SmInfo`、`n2SmInfoExt1` 分别匹配 N1、N2、N2 Ext1；Release 仅 `n2SmInfo` 匹配 N2。每个出现的引用必须且只能命中当前 operation 声明的 slot；parts 的 Content-ID 必须唯一；引用目标缺失、重复 ID、错槽或错 media type 均拒绝。application/json 请求若声明 Content-ID 引用却没有 multipart part，必须拒绝。未被 JSON 引用的 part 不得交给 Codec；额外 / 未引用 part 的拒绝或忽略由选定 ingress profile 明确规定。Content-ID 值按标准 MIME 解析结果精确比较，不做自定义字符串变换。任何失败发生在 Artifact 发布与 Owner mutation 之前。
 - **T1** 只按已收到的 SBI / 归一化 Event 字段选择 Skill；`when` 不调用 Codec。Skill-owned Request 根仍为 G.4，可经显式 pin 的 Source Bundle dependency 直接引用精确 OAS 3.0 `components/schemas`；Compiler 负责 dialect-aware Resolver（SR-013），Plugin 不做 Schema 投影。
 - **T2** 由已选 Skill Procedure 调用 ca-client-tools SR-026 正式 Codec READ；Provider Output Schema 必须匹配 OpenAMSM NAS / NGAP 支持版本和已资格化 Profile。原始 N1/N2 bytes 保留，Codec Result 不是 Owner Receipt / Commit Proof。
 - T4 的 0xD4 / N2 completion 只恢复原 Run，不创建新候选；核对 generation、PSI / PTI 和 N2 message type。
-- 原 AC-010-01～05/09 Host Channel 可独立验收；AC-010-07 的 0xD1 仅证明首批候选库向量，不代表公开 Provider。AC-010-10 覆盖 Create / Modify / Release 三个 OAS 3.0 requestBody、operation-specific multipart / Content-ID slots、JSON-only 与 optional Release body 正反例；同时验证原始 byte staging、精确 Source Bundle pin、T1/T2 SourcePath、SBI/N1 冲突、越权 artifactRef 与错误 generation。缺正式 Source Bundle / Compiler Resolver / Provider 时对应子项 BLOCKED / NOT_RUN。
+- 原 AC-010-01～05/09 Host Channel 可独立验收；AC-010-07 的 0xD1 仅证明首批候选库向量，不代表公开 Provider。AC-010-10 覆盖 Create / Modify / Release 三个 OAS 3.0 requestBody、operation-specific multipart / Content-ID slots、JSON-only 与 optional Release body 正反例；同时验证原始 byte staging、精确 Source Bundle pin、T1/T2 SourcePath、SBI/N1 冲突、越权 artifactRef 与错误 generation。AC-010-11 独立核验 `standard/` 与 OpenAMSM `modified/` 生成模型的语义差异；在其 Golden 完成前 Runtime parity 保持 NOT_RUN / BLOCKED。缺正式 Source Bundle / Compiler Resolver / Provider 时对应子项 BLOCKED / NOT_RUN。
 - 无 Codec 依赖的 Skill 不得被强制解码；不能发明 Provider Machine ID / Output Schema、动态 latest 或旧版迁移。权威说明见 [EC01.3GPP 设计](../设计说明书/EC01-3GPP公共Schema/3GPP公共Schema发布与Skill分阶段消费设计说明书.md)。
 
 ## 修订记录
@@ -186,3 +188,4 @@ ca-agent-next PR #1 是设计基线 PR，不是本 SR 的实现 PR，不得在�
 | 2026-11-29 | 0.2.18 | DeepSeek Harness / deepseek-v4.1-flash-1017 | 文档头、§6、§6.1、修订记录 | 以合并后补录的独立复核（PR #126 comment 7248610899）替换未留存的“第五轮 APPROVE”；记录 1 P1（P1-01 fail-closed）/3 P2 与 AC-010-03 边界 FAIL，改状态为 PARTIAL，登记整改下一动作 | 修正不可审计的 APPROVE 表述，按 §8.3 以 GitHub 留存记录为准 | Issue #94；SR-010；PR #126/#130 |
 | 2026-11-29 | 0.2.19 | DeepSeek Harness / deepseek-v4.1-flash-1017 | 文档头、§6、§6.1、修订记录 | 登记 PR #131 MERGED（merge 131290b）与 4 轮独立复核最终 APPROVE；P1-01/P2-01/P2-02/P2-03 关闭，AC-010-03 恢复 PASS，模块 104/104、gate 391/391；记录 deadline 覆盖 finish/fsync 语义与剩余非阻断 follow-up | 将模块状态从 PARTIAL 恢复为 IMPLEMENTED，仍不提升整项 VERIFIED | Issue #94；SR-010；PR #126/#130/#131 |
 | 2026-11-30 | 0.2.20 | GPT-6.2（ChatGPT） | §8、AC-010-10、修订记录 | 将 OAS3 ingress 从单一 Create 扩展为 Create / Modify / Release 三个 requestBody roots，补齐 JSON-only、Release optional body 与 operation-specific N1/N2/N2 Ext1 slots | 使 Plugin ingress 与 4 文件 / 119 Component 生命周期 Source Bundle profile 一致，不把单一 Create 验收误报为完整 5GC 生命周期覆盖 | Issue #47；SR-031/013；EC01 |
+| 2026-11-30 | 0.2.21 | GPT-6.2（ChatGPT） | §8、AC-010-11、修订记录 | 增加 OpenAMSM `standard` / `patched` / `modified` codegen 语义边界与运行时一致性验收；明确 Compiler / Studio 只消费 `standard/` | 避免将 C 代码生成成功误报为原始 OAS3 Schema 语义保持，Runtime parity 未验证前保持 BLOCKED | Issue #47；SR-031；EC01 |
