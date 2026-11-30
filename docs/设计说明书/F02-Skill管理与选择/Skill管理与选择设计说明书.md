@@ -2,7 +2,7 @@
 
 > 文档类型：机制设计说明书  
 > 状态：**设计待评审**（唯一新目标 CA-SL 1.6.0；全链路不兼容任何旧作者语法、Build DTO、Artifact、Bundle；1.6.0 产品未发布）
-> 文档版本：0.4.10
+> 文档版本：0.4.11
 > 功能归属：F02 — Skill 管理与选择  
 > 关联 SR：SR-004、SR-005、SR-006、SR-032    
 > 全局评审范围：继承根目录 Agent.md 的 review_scope    
@@ -179,6 +179,8 @@ F02 仅决定选择资格和精确 Artifact identity；不执行 Procedure / Too
 
 **规范一致性 P1：**CA-SL 1.6.0 §9 当前将 `input` 定义为“当前规范化 Event payload”，而这里的业务 / 后继选择需要读取 **Host 内部 Skill Invocation 的 typed ProducedGoal input**。这是内部消费语义，不是创建新的外部 AMF Event，也不应靠修改 Producer 发布的 1.6.0 语言偷偷补丁。必须核对 Publisher 已发布 Schema / CheckedExpr / Compiler golden 是否允许该内部 input source（并保留原可信 `event.type`）；若没有正式消费解释，需先通过中央语言设计 / Publisher 的明确契约闭合后再实施。当前无法声称 IR-010 第二阶段 when 已完成 Compiler + Runtime 互操作验收。
 
+**Publisher 固定证据（ca-skills tag `ca-sl-1.6.0`）：**`contracts/ca-sl-1.6.0/author-profile.json` Blob `afd74807c6bcfc9d0f51c9522e6798f9aef02c98` 只规定 `when.bindings.input.typeFrom=contract.requestSchema`，`event.type.origin=host-validated-normalized-plugin-event`，不包含内部 ProducedGoal Result → 下一 Invocation 的动态 input 来源映射；`procedure.schema.json` Blob `37ffdaf1e200c5e761cf989a140b62ea28326712` 仅允许四阶段 Node（additionalProperties=false）。发布 Golden 没有涵盖内部 ProducedGoal when 选择。详情及受审路径见 SR-035 §2.3.1；此 P1 目前仍 OPEN，不允许使用运行时猜测或额外 Event 装配绕过。
+
 
 
 ## 7. when 程序的发布与运行时接口
@@ -340,3 +342,5 @@ T2 的 Provider Codec Result 只在选定 Skill Procedure 的 READ 后可用，�
 | 2026-11-30 | 0.4.9 | GPT-6.2（ChatGPT） | §6.4、修订记录 | 固定同一 F02 Resolver 用于根 Intent、根业务与委派子 Skill 的不同候选范围；子 Skill 通过正常 Host Request/Result 路径调用，不新增 system Action | 防止根级 when 多重命中并消除额外 Delegate Capability 的需求 | IR-010；F01/F04/F10；SR-034/035；PR #170 |
 
 | 2026-11-30 | 0.4.10 | GPT-6.2（ChatGPT） | §6.4、修订记录 | IR-010 改为 Host 在业务 Skill 正常 Result 后依序选择 SR-036；明确 CA-SL 1.6.0 input 当前 Event payload 与内部 ProducedGoal typed input 的 P1 语义核对 | 不依赖 CA-SL 不支持的嵌套 Procedure/Skill Call，避免在未核验 Publisher 的情况下虚报 when 兼容 | IR-010；F01/F04/F10；SR-034/035/036；PR #170 |
+
+| 2026-11-30 | 0.4.11 | GPT-6.2（ChatGPT） | §6.4、修订记录 | 回填 ca-skills 正式 ca-sl-1.6.0 Publisher 的 author-profile 和 Procedure Schema 固定 Blob，确认内部 ProducedGoal selection input 的来源尚未发布冻结 | 使 F02 的 P1 归因于真实机器契约而非仅凭中央文档猜测 | IR-010；CA-SL 1.6.0；SR-035；PR #170 |
