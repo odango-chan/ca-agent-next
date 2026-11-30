@@ -1,9 +1,9 @@
-# SR-031：OpenAMSM 3GPP OpenAPI 原版 Source Bundle 发布
+# SR-031：OpenAMSM 3GPP OpenAPI Source Bundle 发布
 
 > 文档类型：软件需求（SR）
-> SR 版本：0.3.3
+> SR 版本：0.3.4
 > 创建日期：2026-11-27
-> 修订日期：2026-11-27
+> 修订日期：2026-11-30
 > 状态：DRAFT / REVIEW_REQUESTED；Publisher / Compiler / Plugin / Codec 产品均 NOT_RUN 或 BLOCKED_EXTERNAL_INPUT
 > 全局评审范围：继承根目录 Agent.md 的 review_scope
 > 本文局部非目标：修改原版 YAML、改写 3GPP 标准、伪造 NAS/NGAP YAML、实现消费端、全量协议资格、旧版兼容
@@ -13,7 +13,7 @@
 
 ## 0. 唯一裁决与范围
 
-**SR-031 只负责原版 OpenAMSM 3GPP OpenAPI Source Bundle 的确定性代发布。它不是 Schema-only Interface Package Publisher，也不是 Adapter / Projection 生成器。** 原始 YAML 按 OpenAMSM 实际支持的来源快照逐字节发布。当前主路径是原生 OpenAPI 3.0 消费；不得因 G.4 限制修改原件或预设必须生成 Adapter。
+**SR-031 只负责固定 OpenAMSM OpenAPI 3.0 source snapshot 的确定性代发布。它不是 Schema-only Interface Package Publisher，也不是 Adapter / Projection 生成器。** 发布权威是精确 pin 的 OpenAMSM source snapshot；除非另有 ETSI companion byte-equivalence 证据，不得把该快照宣称为 ETSI 官方 ZIP 提取文件的逐字节副本。原始 OpenAMSM YAML 按固定来源逐字节发布；不得因 G.4 限制修改原件或预设必须生成 Adapter。
 
 - Publisher：从固定 OpenAMSM commit 复制选定 OpenAPI 根文件及其可达外部 `$ref` 闭包，保持原路径，附 Source Lock / byte-compare 证据。
 - Plugin / SR-010：原生解析 SBI operation、requestBody、multipart、JSON / binary parts、media type、Content-ID；不完整解码 NAS/NGAP。
@@ -33,13 +33,25 @@ Source Bundle 不是 Interface Package，不导出 Capability / Callable，不�
 | `upstream/openamsm/lib/sbi/support/r19-20260402-openapitools-7.20.0/standard/TS29510_Nnrf_NFManagement.yaml` | TS 29.510 V19.6.0 | OpenAPI 3.0.0；`info.version: 1.4.1` | `59d115ee6c7f4854aa123ad0c4ff7112fa879d73` |
 | `upstream/openamsm/lib/sbi/support/r19-20260402-openapitools-7.20.0/standard/TS29518_Namf_Communication.yaml` | TS 29.518 V19.6.0 | OpenAPI 3.0.0；`info.version: 1.4.1` | `b695453dad07d1dd7b0d9a5ee28a80a71fee805d` |
 
-不得把 OpenAPI `info.version` 误认为 3GPP TS 版本。当前 ingress 的选定面固定为 `PostSmContexts.requestBody` → `multipart/related` → `jsonData` → `#/components/schemas/SmContextCreateData`。在 source commit `dc83ccbf5be54dcc7112dd43ba95ea6fa5975550` 上，递归 Schema 引用静态遍历得到 4 份原版 YAML、102 个可达 Schema Component，无未解析目标或循环；文件为 TS 29.502、TS 29.571、TS 29.510 NFManagement、TS 29.518 Namf Communication。该结果只适用于此选定根，不是整个 operation 的 response / callback 闭包，也不是全部 472 份 YAML。若后续消费 response / callback，必须作为额外选定根显式登记。
+**首批完整生命周期版本选择（候选，待 OpenAMSM Owner 签认）：**采用当前 OpenAMSM R19 源快照中的分 TS 版本矩阵：TS 29.502 V19.5.0、TS 29.571 V19.6.0、TS 29.510 V19.6.0、TS 29.518 V19.6.0。各 TS 独立演进，不要求小版本号一致。`env-openamsm/main` 当前快照为 `989e064cc02d4851d1e334a226bbcfd37524d5a3`；原锁定 commit `dc83ccbf5be54dcc7112dd43ba95ea6fa5975550` 的四个选定 Git blob 与当前 main 完全一致，因此本轮不移动既有不可变源 pin。当前 R19 SBI support 目录只有 `r19-20260402-openapitools-7.20.0` 这一套来源。
+**为什么不选 V19.7.0 / V19.8.0：**ca-skills 的 TS 29.502 V19.7.0 官方来源锁只核验 `UpdateSmContext` 的 `mapped-request-response-fields`（`n1SmMsg` / `n2SmInfo` / `n2SmInfoExt1`），不是完整 `SmContextUpdateData` 闭包，更没有 Create / Release 三根；该锁 `admissionAllowed: false`。V19.8.0 虽是更新的标准版本，但当前 OpenAMSM 没有对应 R19 source directory，也没有覆盖三根的完整来源锁与运行联验。因此两者均保留为未来升级候选，不进入首批闭环基线。
+**来源身份限制：**当前 OpenAMSM 文件是 `env-openamsm` 所固定的用户归档快照（导入提交 `77c0a2f8511c3498d1270f059881b3cf0f7f5eeb`；`upstream.lock.yaml` 记录 archive ZIP SHA-256 和 11,904 文件 tree 摘要）。ZIP 注释中的上游 commit `c27e1761...` 未独立核实。另，OpenAMSM `standard/TS29502_Nsmf_PDUSession.yaml` 的 UTF-8 字节长度为 203,425，而 ca-skills ETSI V19.5.0 官方 companion lock 记录的提取文件为 209,138 字节，故两者不是同一字节文件。**本 SR 只能把它标识为 OpenAMSM pinned source snapshot，不得宣称已与 ETSI companion YAML byte-identical。**发布时仍逐字节保留 OpenAMSM 源文件；若未来要求 ETSI exact-source 认证，必须另做来源核验及 OpenAMSM 运行兼容验证，不能静默替换。
+
+**Create / Modify / Release 三个 requestBody 根（本轮静态引用闭包）：**
+
+| 生命周期 | HTTP / Path | operationId | requestBody | JSON Schema 根 | multipart binary slots | 可达闭包 |
+|---|---|---|---|---|---|---|
+| Create | `POST /sm-contexts` | `PostSmContexts` | required；`multipart/related` | `SmContextCreateData` | N1、N2、N2 Ext1 | 4 文件 / 102 Components |
+| Modify | `POST /sm-contexts/{smContextRef}/modify` | `UpdateSmContext` | required；`application/json` 或 `multipart/related` | `SmContextUpdateData` | N1、N2、N2 Ext1 | 3 文件 / 97 Components |
+| Release | `POST /sm-contexts/{smContextRef}/release` | `ReleaseSmContext` | optional；`application/json` 或 `multipart/related` | `SmContextReleaseData` | N2 | 2 文件 / 49 Components |
+
+三个根的去重并集为 **4 份 YAML / 119 个唯一可达 Schema Component**。这是三个 request Schema roots 的 `$ref` 闭包，不包含 Response、Callback 或全部 472 份 YAML；后续若消费 Response / Callback，必须作为新选定根单独登记。
 
 NAS / NGAP 是 Codec 源证据，不是本 SR 的 OpenAPI 发布对象：NAS TS 24.501 R19.6.2 DOCX `upstream/openamsm/lib/nas/5gs/support/r19.6.2/24501-j62-ch8-ch9.docx`，blob `82dcc4c97436ec85c3da14bb35f022385c9484b6`；NGAP TS 38.413 R19.2.0 ASN.1 `upstream/openamsm/lib/asn1c/support/ngap-r19.2.0/38413-j20.asn`，blob `3fa6da460a85bb2054316afec3da37d2b7043fe0`。不得伪造 NAS / NGAP 官方 YAML。
 
 ## 2. Source Lock 与复制规则
 
-Source Lock 必须固定 OpenAMSM repo / commit、源码根（当前为 `upstream/openamsm/lib/sbi/support/r19-20260402-openapitools-7.20.0/`）、标准版本证据、OpenAPI `openapi` / `info.version`、所选 HTTP method / path / operationId、选定消费 surface（当前 ingress 为 `requestBody` / `jsonData`）、每个文件的原始相对路径 / Git blob ID / byte length、Schema Component JSON Pointer 与该选定根的本地及跨文件 `$ref` 闭包。只使用 Git 原生 commit / blob 作为来源定位，不增加 per-file SHA-256 / digest、package hash、签名或 Trust Registry；Publisher 通过直接 byte-for-byte 比较验证原件。一个 Release 只对应一个 OpenAMSM snapshot，不得跨 commit 混源。
+Source Lock 必须固定 OpenAMSM repo / commit、源码根（当前为 `upstream/openamsm/lib/sbi/support/r19-20260402-openapitools-7.20.0/`）、标准版本证据、OpenAPI `openapi` / `info.version`、全部选定 HTTP method / path / operationId、每个 `requestBody` surface / media type / JSON Schema Component root / multipart slot，以及各根闭包与并集闭包、每个文件的原始相对路径 / Git blob ID / byte length、Schema Component JSON Pointer 与该选定根的本地及跨文件 `$ref` 闭包。只使用 Git 原生 commit / blob 作为来源定位，不增加 per-file SHA-256 / digest、package hash、签名或 Trust Registry；Publisher 通过直接 byte-for-byte 比较验证原件。一个 Release 只对应一个 OpenAMSM snapshot，不得跨 commit 混源。
 
 - 二进制复制；禁止 YAML load/dump、格式化、重序列化、key 重排、编码 / 换行转换、注释修改或生成“等价 YAML”。
 - 原文件名、目录、相对 `$ref` 保持原样；外围 manifest / Source Lock 放在原件树外。
@@ -51,11 +63,13 @@ Source Lock 必须固定 OpenAMSM repo / commit、源码根（当前为 `upstrea
 
 ## 3. 原生 OAS 3.0 消费契约
 
-TS 29.502 `PostSmContexts` 的 ingress surface 使用 `multipart/related`：`jsonData` 引用 `#/components/schemas/SmContextCreateData`。该 Schema Component 除 TS 29.571 CommonData 外，还引用 TS 29.510 NFManagement（`ServiceName` / `WAgfInfo` / `TngfInfo` / `TwifInfo`）和 TS 29.518 Namf Communication（`NgRanTargetId` / `SbiBindingLevel`）；所以当前 requestBody / jsonData 闭包必须锁定四份原版 YAML。其余 binary parts 为 `binaryDataN1SmMessage`（`application/vnd.3gpp.5gnas`）、`binaryDataN2SmInformation` / `binaryDataN2SmInformationExt1`（`application/vnd.3gpp.ngap`）；encoding 声明 JSON `application/json` 和 binary parts 的 `Content-Id`。
+当前选定的是 TS 29.502 三个生命周期 operation 的 `requestBody`，而不是只覆盖 Create：`PostSmContexts` → `SmContextCreateData`、`UpdateSmContext` → `SmContextUpdateData`、`ReleaseSmContext` → `SmContextReleaseData`。各 operation 的 HTTP method/path、requestBody required、media type、JSON root 和 multipart slots 见 §1 的生命周期矩阵。对 `application/json`，直接使用对应 Schema root；对 `multipart/related`，`jsonData` 引用相同 root，binary part 仍是独立 Artifact slot。
 
-CommonData `RefToBinaryData.contentId` 是被引用 binary body part 的 `Content-ID` header 值。Plugin 必须精确校验 `jsonData.n1SmMsg.contentId` ↔ `binaryDataN1SmMessage`、`jsonData.n2SmInfo.contentId` ↔ `binaryDataN2SmInformation`、`jsonData.n2SmInfoExt1.contentId` ↔ `binaryDataN2SmInformationExt1`。每个出现的引用必须唯一命中对应 slot；Content-ID 不得在 parts 间重复；引用目标缺失、错槽或媒体类型不符均拒绝。未被 JSON 引用的 part 不得交给 Codec；额外或未引用 part 的拒绝 / 忽略由选定 ingress profile 明确规定，不从 Schema 隐含推断。
+Create 与 Modify 的 multipart slots 为 `binaryDataN1SmMessage`（`application/vnd.3gpp.5gnas`）、`binaryDataN2SmInformation` 和 `binaryDataN2SmInformationExt1`（均为 `application/vnd.3gpp.ngap`）；Release 只有 `binaryDataN2SmInformation`。`SmContextCreateData` / `SmContextUpdateData` 的 `n1SmMsg`、`n2SmInfo`、`n2SmInfoExt1` 以及 `SmContextReleaseData` 的 `n2SmInfo` 均引用 CommonData `RefToBinaryData`。其 `contentId` 必须精确关联到该 operation 实际声明的 binary slot；Release 不得凭 Create / Modify 的规则接受 N1 或 N2 Ext1。
 
-Plugin 必须按原版 OAS 3.0 解释选定 operation / requestBody / content / multipart encoding / part Schema / media type / Content-ID，不得手写第二套 SBI Schema，也不得把 binary slot 当作已解码 NAS/NGAP 字段。只解析选定 surface 的可达 refs，不全局 eager resolve 根文件中其他 operation 的 refs。
+对 Create / Modify，Plugin 分别验证 `n1SmMsg.contentId` ↔ `binaryDataN1SmMessage`、`n2SmInfo.contentId` ↔ `binaryDataN2SmInformation`、`n2SmInfoExt1.contentId` ↔ `binaryDataN2SmInformationExt1`；对 Release 只验证 `n2SmInfo.contentId` ↔ `binaryDataN2SmInformation`。每个出现的引用必须唯一命中对应 slot；Content-ID 不得在 parts 间重复；引用目标缺失、错槽或媒体类型不符均拒绝。JSON-only 请求没有 binary parts，若 JSON 声明了 Content-ID 引用却没有对应 multipart part，必须拒绝。未被 JSON 引用的 part 不得交给 Codec；额外或未引用 part 的拒绝 / 忽略由选定 ingress profile 明确规定，不从 Schema 隐含推断。
+
+Plugin 必须按原版 OAS 3.0 解释三个选定 operation 的 `requestBody` / `content` / multipart encoding / part Schema / media type / Content-ID，不得手写第二套 SBI Schema，也不得把 binary slot 当作已解码 NAS/NGAP 字段。仅 lazy resolve 三个 requestBody 根的可达 refs；Response、Callback 和未选定 operation 不进入本轮闭包，不全局 eager resolve。
 
 Skill-owned `requestSchema` 根仍是本地 G.4。显式声明并 pin Source Bundle 后，本地字段可直接引用原版 OAS 3.0 `#/components/schemas/...`，外部目标按 OAS 3.0 Schema Object 语义处理，保留 `nullable` / 组合 Schema / `format` 等，不做 Adapter / Projection。只允许精确 Schema Component；禁止任意 URL、动态 latest、Path Item / Operation / RequestBody / Response 或 Bundle 外文件。实际 dependency alias / path / pointer wire 表示由 ca-skills / Compiler Owner 在正式 1.6.0 Schema / Golden 冻结，本 SR 不伪造 DTO。
 
@@ -65,19 +79,20 @@ Skill-owned `requestSchema` 根仍是本地 G.4。显式声明并 pin Source Bun
 
 | AC | 正反向断言 | 当前门槛 |
 |---|---|---|
-| AC-031-01 | 固定 OpenAMSM commit、TS 29.502 / 29.571 / 29.510 / 29.518 标准版本、四文件 Git blob、选定 requestBody surface 与完整可达 refs；跨 commit / 缺 ref 失败 | Owner source lock 未签认，NOT_RUN |
+| AC-031-01 | 固定 OpenAMSM commit、四 TS 版本矩阵、四文件 Git blob、Create / Modify / Release 三个 requestBody roots、每根闭包计数及 4 文件 / 119 Component 并集；跨 commit / 缺 ref 失败 | Owner source lock 未签认，NOT_RUN |
 | AC-031-02 | 每个源文件与发行文件 byte-for-byte 相同；单字节 / 空格 / 注释 / CRLF 反例失败；不新增 per-file digest / package hash | Publisher CI，NOT_RUN |
-| AC-031-03 | 仅对选定 surface 递归闭包；选定 refs 缺文件、错 pointer、循环、规范化后逃出 Source Root 失败；`../` 目标仍在 Source Root 内时允许；未选定 operation 的 refs 不触发 eager resolve | Source Lock validator，NOT_RUN |
+| AC-031-03 | 分别验证 Create 102、Modify 97、Release 49 个可达 Component 与 119 个去重并集；选定 refs 缺文件、错 pointer、循环、规范化后逃出 Source Root 失败；`../` 目标仍在 Source Root 内时允许；Response / Callback / 未选定 refs 不触发 eager resolve | Source Lock validator，NOT_RUN |
 | AC-031-04 | 不经 load/dump / format / generator / normalization；manifest 在 YAML 树外 | Publisher immutability，NOT_RUN |
-| AC-031-05 | 向 SR-010 / SR-013 提供原始 OAS3 文档、operation + surface 身份、四文件引用闭包和 Content-ID slot mapping fixtures；不声称 Publisher 已完成消费端解析 | Consumer handoff，NOT_RUN |
+| AC-031-05 | 向 SR-010 / SR-013 提供三 operation 的原始 OAS3 requestBody、JSON roots、media type、四文件 / 119 Component 并集及 Create/Modify/Release 各自 Content-ID slot fixtures；不声称 Publisher 已完成消费端解析 | Consumer handoff，NOT_RUN |
 | AC-031-06 | NAS / NGAP 不因 SBI binary parts 自动生成 Schema；DOCX / ASN.1 仅为 Codec 源证据 | Source inventory，NOT_RUN |
 | AC-031-07 | source snapshot 升级发布新不可变 Bundle；旧版不覆盖；混源 / latest / byte mismatch 失败 | Release identity，NOT_RUN |
+| AC-031-08 | 明确 Source Bundle 的 provenance 为 pinned OpenAMSM archive snapshot；ETSI companion byte-equivalence 未验证时禁止标注为 ETSI byte-identical；不得以此为由改写或规范化 OpenAMSM 原件 | Source provenance classification，NOT_RUN |
 
 Publisher CLI、Source Bundle identity 和正式 Golden 尚未由 ca-skills Owner 发布，不得由 Harness 猜测。实施 Issue 必须绑定本设计 SHA、OpenAMSM source SHA、授权目标仓、byte-compare 命令和远端发行证据。
 
 ## 5. 责任与状态
 
-- SR-010 / Plugin：原生 OAS3 SBI ingress、multipart / Content-ID 校验、原始 N1/N2 staging；不完整解码。
+- SR-010 / Plugin：原生 OAS3 Create / Modify / Release requestBody ingress、按 operation 校验 multipart / Content-ID、原始 N1/N2 staging；不完整解码。
 - SR-013 / Compiler：Skill-owned G.4 根对 pin 后 OAS3 Schema Component 的跨 dialect 引用、类型检查、运行期快照与 fail-closed。
 - SR-026 / Provider：NAS/NGAP Codec READ、唯一 Callable、Decoder Result Schema 和消息 Profile。
 - SR-027 / Bundle：固定实际使用的 Source Bundle、Compiler / Provider / Owner / Host snapshots；无关 Echo 不强制下载。
@@ -94,3 +109,4 @@ SR-031 主状态保持 DRAFT；本设计可独立评审，但 Publisher、Compil
 | 2026-11-27 | 0.3.0 | ChatGPT / GPT-6.2 | 全文 | 撤销强制 Adapter 假设；改为原生 OAS3 消费和精确组件引用；补齐源文件 / blob / 标准版本、Source Lock、NAS/NGAP 原生源 | G.4 与 OAS3 是不同 dialect，不应复制一套标准 | Issue #47；SR-010/013/026/027 |
 | 2026-11-27 | 0.3.1 | ChatGPT / GPT-6.2 | §1～4、AC-031-01～05 | 补齐 PostSmContexts requestBody 四文件 / 102 Component 闭包、选定面 lazy refs、Git blob + byte-compare Lock、RefToBinaryData Content-ID 对应 | 修复漏锁跨文件依赖、全文件 eager resolve 和 multipart part 错配风险 | Issue #47；SR-010/013/027；EC01/EC02 |
 | 2026-11-27 | 0.3.2 | ChatGPT / GPT-6.2 | §2～4 | 统一 Git blob 仅作来源定位、byte-for-byte 为唯一原件比较；未引用 multipart part 不交 Codec，拒绝策略归 ingress profile | 避免额外哈希机制和超出原版 Schema 的隐含拒绝 | Issue #47；SR-010/013；EC01/EC02 |
+| 2026-11-30 | 0.3.4 | GPT-6.2（ChatGPT） | §0～5、AC-031-01/03/05/08 | 选定 OpenAMSM R19 分 TS 版本矩阵作为首批完整生命周期候选；静态核算 Create / Modify / Release 三根与 4 文件 / 119 Component 并集；明确 V19.7 partial lock 不足以替换完整 profile，并披露 OpenAMSM archive 与 ETSI companion byte provenance 的差异 | 从单一 Create 根扩展到真实 5GC 生命周期，同时避免把 OpenAMSM archive snapshot 误标为 ETSI byte-identical 或盲目追最新 | Issue #47；IR-009；SR-010/013/016/027；EC01/F09 |
