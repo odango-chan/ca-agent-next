@@ -1,7 +1,7 @@
 # SR-034：UE 自然语言意图理解与 ProducedGoal 契约
 
 > 文档类型：软件需求（SR）  
-> SR 版本：0.8.2  
+> SR 版本：0.8.3  
 > 状态：DRAFT（待专项设计与独立评审；未授权实施）  
 > 上游需求：[IR-010](../IR/IR%20总登记册.md#ir-010)  
 > 功能归属：F10.02 自然语言意图理解与 ProducedGoal  
@@ -95,7 +95,7 @@ ProducedGoal 不得包含模型臆造的下列事实：
 3. **上传启动后通知接收方：**网站直接向同样登录网站的 UE-B、UE-C 弹窗通知。通知先后关系由网站保证，Agent 不发送通知。
 4. **接收方接受后开始普通传输：**UE-B、UE-C 分别点击接受或拒绝。对已接受的接收方，网站可以立即发送已经上传可用的数据块；不必等待整个文件上传完成。上传和接收方下载按数据块实时并行。
 5. **普通传输期间询问加速：**网站在普通速度传输继续进行的同时，向接收方询问是否需要加速。接受决定与加速决定是两件独立的事。
-6. **只有明确同意才准备加速网络：**UE-B 点击“我要加速”后，由该接收者通过现有 Intent ingress 提交与当前网站传输请求关联的加速 Intent。Host 校验请求引用、当前接收方身份和明确同意后，才允许 SR-035 委派 SR-036。
+6. **只有明确同意才准备加速网络：**UE-B 点击“我要加速”后，由该接收者通过现有 Intent ingress 提交自然语言请求。Intent Skill 将其理解为 intent=file_transfer、operation=acceleration_accept；Host 只校验 IntentDraft 的结构、原文证据和 actor 来源并生成 ProducedGoal。File Transfer Business Skill 随后通过权威 READ Tool 查询目标传输请求、当前 actor 的参与者关系和已接受状态；只有查询结果验证通过，Host 才允许 SR-035 委派 SR-036。
 7. **后续数据块使用加速后的网络条件：**SR-036 完成网络资源准备并由权威 Observation 验证生效后，网站对后续数据块使用已生效的加速网络条件；已经传输的数据块不需要回滚。资源准备期间，普通传输不中断。
 8. **拒绝或不加速：**UE-C 选择不加速，或没有作出加速同意时，不执行该接收方的加速 Mutation，网站继续普通速度传输。
 9. **加速失败：**若 UE-B 的加速准备失败或状态 UNKNOWN，网站的普通分块传输继续；Agent 只报告加速未生效 / 未确定，不把文件传输报告为失败。
@@ -338,3 +338,5 @@ IntentResult 引用 ProducedGoal Schema 的稳定 URI `urn:connectionagent:produ
 | 2026-11-30 | 0.8.1 | 明确接收者通过现有 Intent ingress 提交加速 Intent；网站负责询问，不由网站直接代替 UE 调用 Agent | 区分网站 UI 询问与 UE 自己提交业务 Intent 的责任 | Issue #174；SR-035/036/037；F10；PR #170 |
 
 | 2026-11-30 | 0.8.2 | GPT-6.2（ChatGPT） | §1、§3、§7、Schema / fixtures、修订记录 | 将三种 Intent 家族收敛为唯一 intent=file_transfer + 五种 operation；根 Intent Skill 由可信 Event type 的 when 选择；Host 只校验结构 / 证据 / 来源，保留未解析实体 mention；业务 Skill 通过 READ Tool 解析“小王”等外部实体 | 修正 Host 被要求查询外部业务事实的责任越界，避免把实体解析、参与者关系和网站状态错误塞入 ProducedGoal 发布门槛 | IR-010；F02；F10；SR-035/036/037；Issue #168/#174；PR #170 |
+
+| 2026-11-30 | 0.8.3 | GPT-6.2（ChatGPT） | §3 完整交互示例、修订记录 | 修正时序示例中 Host 直接校验请求引用和接收方身份的错误；改为业务 Skill 通过权威 READ Tool 查询请求、参与者关系和接受状态 | 保证人类可读示例与 Host / Skill 的真实职责边界一致 | IR-010；F02；F10；SR-035/036；PR #170 |
