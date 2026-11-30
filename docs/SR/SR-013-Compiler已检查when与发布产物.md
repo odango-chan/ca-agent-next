@@ -1,6 +1,6 @@
 # SR-013 Compiler 已检查 when 与发布产物
 
-> 文档版本：0.2.48\
+> 文档版本：0.2.49\
 > 状态：整项 DRAFT；阶段 READY（中央只读核验，仅 AC-013-01 历史隔离 PoC/归档完整性范围）；AC-013-01 固定归档完整性与历史 PoC 独立复验 PASS（Issue #102；PR #110 修复快照 `39ccb00be8d14f7f1be7b02061454e9b927471b8`）；`vet.log` NOT_ARCHIVED / NOT_INDEPENDENTLY_VERIFIABLE；AC-013-02～06 产品仍 NOT_RUN/BLOCKED；AC-013-07 BLOCKED / NOT_RUN；when 唯一来自 assurance/contract.yaml。
 > 下一步：按本 SR 已冻结的 CA-SL 1.6.0 / Compiler 3.0.0 / API /2 契约推进 AC-013-02～07 的正式输入与独立评审；AC-013-01 仅为历史隔离 PoC/归档完整性 PASS，不授权 Compiler 产品实现、发布或 Next Runtime 验收。
 > 阶段依据：[独立评审 #77](https://github.com/odango-chan/ca-agent-next/issues/77#issuecomment-7209276846)，评审 Head `42a7fe2ce7826b7cda74110e843f39401571299c`；本轮登记与实施入口见 [SR 总索引 §2.4](../治理/SR%20总索引.md)。  
@@ -18,7 +18,7 @@
 
 正式上游语言输入已发布：[CA-SL 1.6.0 Release `ca-sl-1.6.0`](https://github.com/odango-chan/ca-skills/releases/tag/ca-sl-1.6.0)（ca-skills commit `ce6301fd83f7e214044c7c13c3dcc400a6ec0b95`、Next 设计 commit `9061fe45a5f36d529dc3060348355c6909ad98a7`）。Publisher 机器契约包含 `languageTarget=connectionagent.io/v1.6.0`、四份作者结构 Schema、CEL/G.4/OAS3 和 Event metadata Profile、21 项已执行作者结构正负例、24 项**声明式**语义 Golden 预期；后者尚未由 Compiler 3.0.0 实际执行，不能宣称 CEL/Resolver 产品符合性 PASS。
 
-按 [G0 #153](https://github.com/odango-chan/ca-agent-next/issues/153) 当前发布矩阵，**G0-01～04 PRESENT、G0-05/06/08 MISSING、G0-07 BLOCKED/PARTIAL**。Compiler 产品 AC-013-02～07 仍 NOT_RUN/BLOCKED，尚不可跳过 Owner/Provider 1:1/Codec 和 Compiler `/2` DTO/Manifest 固定源门禁；旧 v1alpha5/v2.1.0 不得作为新产品输入。需将当前正式 Release 的机器 Profile/Golden 精确 pin 到新 Compiler 的设计/验收基线，而不是继续依赖此前「语言未发布」的历史记录。
+按 [G0 #153](https://github.com/odango-chan/ca-agent-next/issues/153) 当前发布矩阵，**G0-01～05 PRESENT、G0-06/08 MISSING、G0-07 BLOCKED/PARTIAL**；Owner 1.6.0 Package 已发布（tag `owner-mas-1.6.0` → `989e064…`）。Compiler 产品 AC-013-02～07 仍 NOT_RUN/BLOCKED，尚不可跳过 Owner/Provider 1:1/Codec 和 Compiler `/2` DTO/Manifest 固定源门禁；旧 v1alpha5/v2.1.0 不得作为新产品输入。需将当前正式 Release 的机器 Profile/Golden 精确 pin 到新 Compiler 的设计/验收基线，而不是继续依赖此前「语言未发布」的历史记录。
 
 ## 0. 本轮设计评审入口（2026-11-26）
 
@@ -56,7 +56,7 @@
 | Python PoC 环境 | CPython 3.14.6、cel-expr-python 0.1.4、protobuf 7.36.2 |
 | 目标仓写入授权 | 产品实现前须再次确认；本轮文档 PR 不授予 Compiler 写入权限 |
 | 合并 / 发布 | 必须单独授权；本轮不包含 |
-| 规范门槛 | **部分满足**：CA-SL 1.6.0 语言/机器标识已正式发布；Owner/Provider 1:1 Binding、Codec READ、Compiler `/2` DTO/Manifest 与产品 Golden 仍缺，不得启动 G1 产品发布；历史 v1alpha5 不可替代 |
+| 规范门槛 | **部分满足**：CA-SL 1.6.0 语言/机器标识与 MAS Owner 1:1 Package 已正式发布；Provider 1:1/Codec READ、Compiler `/2` DTO/Manifest 与产品 Golden 仍缺，不得启动 G1 产品发布；历史 v1alpha5 不可替代 |
 | PoC | [修复后固定归档](../参考与审计/fixtures/ac-013-01/isolated-poc)；PR #110 合并至专用证据分支 `docs/ac-013-01-poc-evidence` @ `39ccb00be8d14f7f1be7b02061454e9b927471b8`；Issue #102 独立 detached checkout 复验 58/58、SHA256SUMS、audit_evidence.py、Python 18/18 PASS；`vet.log` NOT_ARCHIVED |
 | 产品实施 | AC-013-02/04 NOT_RUN；AC-013-03/05/06 BLOCKED（依赖正式 Schema / Package Schema / 发布授权） |
 
@@ -486,5 +486,6 @@ OpenAPI operation / multipart ingress 验证由 SR-010 负责；Compiler 负责 
 | 2026-11-28 | 0.2.44 | GPT-6（ChatGPT） | §0、§1 与修订记录 | 纠正旧“机器标识未冻结”口径；明确仅 Schema/Golden/Release 未发布，引用 F02 新基线 v0.4.4 | 与 CA-SL 1.6.0 / EC02/F08 的冻结机器身份保持一致 | Issue #50/#14；Compiler #62；PR #115 |
 | 2026-11-28 | 0.2.45 | GPT-6（ChatGPT） | §2、修订记录 | 明示 languageTarget 已由 Next 冻结、生产者 Schema/Golden/Release 仍未发布 | 消除表格中“精确机器标识待发布”对已冻结设计身份的误导；产品状态不变 | Issue #50；Compiler #62；PR #115 |
 | 2026-11-30 | 0.2.48 | GPT-6（ChatGPT） | §0、§1、§2、AC-013-02 | 修正当前正文和前置表中仍将已发布语言写成 NOT_RELEASED 的陈旧门禁；保留 Compiler 产品缺件 | 杜绝与 ca-skills 真实 Release / Next G0 #153 状态冲突，历史时间点账本不改 | Next #153/#159；ca-skills #91 |
+| 2026-11-30 | 0.2.49 | DeepSeek Harness | 文档头、§0.A、§11 | 回填 Owner 1.6.0 Package 正式 Release（tag `owner-mas-1.6.0` → `989e064`）与 G0-05 PRESENT；G0 矩阵更新为 5/8；产品 AC 仍 NOT_RUN | 区分 Owner 发布输入与 Compiler 产品实现/验收 | Next #153/#136；SR-025/029；Owner #30/#32/#33；Release owner-mas-1.6.0 |
 | 2026-11-30 | 0.2.47 | GPT-6（ChatGPT） | 文档头、设计依据 | 将已发布语言的现行设计引用从 0.2.10 更新至 v0.2.14、SKILL 作者规范引用更新至 0.2.5；只修引用与发布事实 | 解除 CA-SL 当前权威版本与 Compiler SR 旧引用并存的 G0 追溯歧义，保持产品 Gate 不变 | Next #153/#159；ca-skills #91 |
 | 2026-11-30 | 0.2.46 | GPT-6（ChatGPT） | 文档头、§0.A | 记录正式 CA-SL 1.6.0 Publisher Release 和 G0-01～04 具备的机器输入、测试与剩余产品阻塞 | 解除已失效的语言发布前置，但不提前实施 Compiler 产品 AC 或宣称 CEL 语义 Golden PASS | Next #153；ca-skills #90/#91；Compiler #62 |

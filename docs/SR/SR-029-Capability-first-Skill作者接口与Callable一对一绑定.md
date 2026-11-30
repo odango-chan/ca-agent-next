@@ -1,8 +1,8 @@
 # SR-029：Capability-first Skill 作者接口与 Callable 一对一绑定
 
 > 文档类型：软件需求（SR）  
-> SR 版本：0.2.14  
-> 状态：待评审 / DESIGN_READY_FOR_REVIEW；非实施 READY；CA-SL 1.6.0 作者语言已正式发布，Owner/Provider/Compiler/Bundle 产品未发布
+> SR 版本：0.2.15  
+> 状态：待评审 / DESIGN_READY_FOR_REVIEW；非实施 READY；CA-SL 1.6.0 作者语言与 Owner 1.6.0 Package 已正式发布；Provider/Compiler/Bundle 产品未发布
 > 创建日期：2026-11-26  
 > 修订日期：2026-11-30\
 > 上游需求：[IR-008](../IR/IR%20总登记册.md#ir-008)；关联需求：[IR-003](../IR/IR%20总登记册.md#ir-003)  
@@ -17,7 +17,7 @@
 ## 0.A CA-SL 语言发布与 Owner 公共成员去留决定（2026-11-30）
 
 - 语言发布层已完成：[`ca-skills ca-sl-1.6.0`](https://github.com/odango-chan/ca-skills/releases/tag/ca-sl-1.6.0)，正式 tag 对应 commit `ce6301fd83f7e214044c7c13c3dcc400a6ec0b95`，Publisher CI SUCCESS；固定 Next 权威设计 commit `9061fe45a5f36d529dc3060348355c6909ad98a7`，机器 `languageTarget=connectionagent.io/v1.6.0`。G0-01～04 仅是语言发布物 PRESENT，24 项语义 Golden 尚未由 Compiler 产品执行，不能作为 Checker/Runtime PASS。
-- Owner 发布层仍缺失：`env-openamsm` 的历史 24 Capability / 25 membership 是 v1alpha4，两个 Parser 均含 `parse_n1=1` 且执行 NAS 解码。Owner 已在 [#30 D-01/D-02](https://github.com/odango-chan/env-openamsm/issues/30#issuecomment-7264986155) 分别决定**从新 1.6.0 Skill-facing 导出移除**，结合事件拆分与 Reconcile internal-only 后 **22/22 是公开接口设计目标**。完整 22/22 机器成员、Schema/Golden/CLI/Release 仍待目标仓实现、独立复核和正式发行，**不可将 Owner 决策直接记为 G0-05 PRESENT**。
+- Owner 发布层已解除：`env-openamsm` 已发布 1.6.0 Owner Contract Package（[`owner-mas-1.6.0`](https://github.com/odango-chan/env-openamsm/releases/tag/owner-mas-1.6.0)，tag → `989e064cc02d4851d1e334a226bbcfd37524d5a3`）：22 Capability / 22 Callable、`languageTarget=connectionagent.io/v1.6.0`、manifest `openamsm.mas-publication/v2`、随包 4 份 `/2` DTO Schema。两项 Parser 按 [#30 D-01/D-02](https://github.com/odango-chan/env-openamsm/issues/30#issuecomment-7264986155) 移除，Reconcile internal-only，事件拆为两个 1:1；**G0-05 因此 PRESENT**。该 Release 不代替 Provider/Compiler Publisher、AC-025 产品验收或 5GC E2E。
 - Provider 发布层仍缺失：首批 0xD1 的 `Codec READ`、两个通用查询收敛为 **3/3** 的目标不变；0xC9、NGAP 另行资格化，不由首批 0xD1 自动推得；Provider 2.0.0 正式 Interface Package 尚未发布。
 - SR-029 设计与 Publisher、Compiler 实施状态**独立**：本 SR 当前仍非整项 READY；本段仅覆盖已发生的语言 Release 与候选 Owner 决策，不追认任何旧 v1alpha5/new 1.6.0 混合消费。
 
@@ -328,6 +328,7 @@ Owner 待决事项在 Next [Issue #40](https://github.com/odango-chan/ca-agent-n
 | 2026-11-28 | 0.2.10 | GPT-6（ChatGPT） | §3、§6、§10～13、修订记录 | #46 与 #45 三方整合：保存三份 MAS Procedure 13/2/8 独立复评依据与 #45 Owner Parser 待签认、Codec 3/3/T1-T2 资格化门槛；保持 1.6.0-only、原历史分支修订账本可追溯 | 防止 24/24 固定口径回退和历史批准冒充已发布产品 | Issue #12；#40；#113；PR #45；#46 |
 | 2026-11-28 | 0.2.10-integration-fix | GPT-6（ChatGPT） | 文档头与修订记录 | 修正整合期间版本/验收时点一致性，不改变产品状态 | 保持历史证据与新 1.6.0 设计边界 | Issue #12；PR #45；#46 |
 | 2026-11-28 | 0.2.11 | GPT-6（ChatGPT） | §1、§5、§7、修订记录 | 与中央 CA-SL 1.6.0 v0.2.10、Compiler v0.2.22 §5.1.1 核对：唯一 languageTarget 已固定为 connectionagent.io/v1.6.0；正式作者/Compiler Schema、Golden、Publisher Release 与外部 API 仍未发布，Capability Binding 与实施资格不自动满足 | 关闭“languageTarget 尚待猜测/冻结”的现行设计歧义，避免重新开放已定版本决策或把设计冻结当作生产发布 | Issue #40/#50；PR #115 |
+| 2026-11-30 | 0.2.15 | DeepSeek Harness | 文档头、§0.A、修订记录 | 回填 Owner 1.6.0 Package 正式 Release（tag `owner-mas-1.6.0` → `989e064`，22/22）与 G0-05 PRESENT；Provider/Compiler/Bundle 仍未发布 | 解除 Owner 发布层缺失，同时保留产品互操作与 E2E 未验证边界 | Next #153/#136；SR-025；Owner #30/#32；Release owner-mas-1.6.0 |
 | 2026-11-30 | 0.2.14 | GPT-6（ChatGPT） | 文档头、§0.A、§6、§10 | 引入 env-openamsm #30 两个旧 N1 Parser 分别移除的 Owner 新公开接口决定，22/22 从待决策候选转为设计目标 | 避免反复阻塞 Owner 决策；仍将机器成员/Schema/Golden/Release 与 Compiler G0-05 保留为未验证 | Owner #30/#31；Next #153/#159 |
 | 2026-11-30 | 0.2.13 | GPT-6（ChatGPT） | §5、文档头 | 移除当前作者语法正文中“下一正式版本尚未发布”“Schema/Golden 尚未发布”的旧时点断言，明确 Release 已冻结且 Compiler 产品另验 | 消除与已回填的 §0.A、ca-skills 发布身份和 G0 #153 的自相矛盾 | Next #153/#159；ca-skills #91 |
 | 2026-11-30 | 0.2.12 | GPT-6（ChatGPT） | 文档头、§0.A | 回填 CA-SL 1.6.0 GitHub Release 与 Owner 双移除待签认 22/22 候选；保留 Provider 3/3 未发布 | 防止已发布语言继续误报 NOT_RELEASED，同时避免把 Owner 推导成员数冒充正式 Package | Next #153/#113；ca-skills #90；SR-025/026 |
