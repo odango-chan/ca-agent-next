@@ -1,6 +1,6 @@
 # SR-013 Compiler 已检查 when 与发布产物
 
-> 文档版本：0.2.55\
+> 文档版本：0.2.56\
 > 状态：整项 DRAFT；阶段 READY（中央只读核验，仅 AC-013-01 历史隔离 PoC/归档完整性范围）；AC-013-01 固定归档完整性与历史 PoC 独立复验 PASS（Issue #102；PR #110 修复快照 `39ccb00be8d14f7f1be7b02061454e9b927471b8`）；`vet.log` NOT_ARCHIVED / NOT_INDEPENDENTLY_VERIFIABLE；AC-013-02～06 产品仍 NOT_RUN/BLOCKED；AC-013-07 BLOCKED / NOT_RUN；when 唯一来自 assurance/contract.yaml。
 > 下一步：按本 SR 已冻结的 CA-SL 1.6.0 / Compiler 3.0.0 / API /2 契约推进 AC-013-02～07 的正式输入与独立评审；AC-013-01 仅为历史隔离 PoC/归档完整性 PASS，不授权 Compiler 产品实现、发布或 Next Runtime 验收。
 > 阶段依据：[独立评审 #77](https://github.com/odango-chan/ca-agent-next/issues/77#issuecomment-7209276846)，评审 Head `42a7fe2ce7826b7cda74110e843f39401571299c`；本轮登记与实施入口见 [SR 总索引 §2.4](../治理/SR%20总索引.md)。  
@@ -423,6 +423,12 @@ SR-013 只有 AC-013-01～06 均达到各自通过条件，Compiler Release 有�
 
 OpenAPI operation / multipart ingress 验证由 SR-010 负责；Compiler 负责三个 Request Schema roots 的跨 dialect 引用和类型检查，不解析 operation response / callback。Artifact / Manifest 必须区分“编译生成的本地 G.4 文件”与“外部 OAS3 Source Bundle 引用”：后者的每项资源以 Source Bundle dependency identity + 原始文件路径 + JSON Pointer + OAS3 dialect 标识，原始 YAML bytes 只在 Source Bundle 中出现一次，且不得计入 Compiler outputFiles。Build / Verify 与 Host 均只使用锁定 Bundle snapshot，离线完成解析。NAS / NGAP Output Schema 由 SR-026 Provider 发布，不能用 SBI binary slot 代替。一个 Codec Capability 是否可用单一封闭 Output Schema + 固定 enum selector 表达多 Profile，必须以 Provider Golden 证明；否则另提设计，不能静默增加 Callable 或放宽 1:1。
 
+### OAS3 引用递归与引用闭包（AC-013-07c 补充）
+
+按 [OpenAPI 3.0 Reference Object](https://spec.openapis.org/oas/v3.0.3#reference-object) 与 [JSON Schema recursion](https://json-schema.org/understanding-json-schema/structuring#recursion)，可解析的**递归对象/数组 Schema**（如 Node.children.items 指回 Node）不能仅因 $ref 图存在环而判 INVALID；Resolver / 静态闭包扫描应维护 visited/active 集合、有限终止并保留合法递归边。对**纯 $ref 别名互相循环、没有任何实际 Schema 结构**的不可生产引用，应 fail-closed；不得将其误作已完整 Link/Validate。原始外部 OAS3 bytes 不变；具体递归合法性仍由正式 dialect-aware Validator 判断，不以静态扫描替代产品验收。
+
+本轮对固定 OpenAMSM V19.6.0 选定三根按原件重新统计的 $ref 图无循环（Create 102 / Modify 97 / Release 49；并集 119），故该补充**不改变 RATTYPE-001 的 Create / Modify 来源语义阻断或 Release 独立资格化**。目标仓实现/静态工具的合成正反用例见 [env-openamsm PR #35](https://github.com/odango-chan/env-openamsm/pull/35)；其技术静态用例不授权 Compiler Build/Verify 产品 PASS。
+
 **产品门槛**：正式 Source Bundle dependency kind、URI / JSON Pointer wire 表示、Resolver / Validator 版本、Build DTO / Lock 字段和 Golden 未冻结前，`AC-013-07=BLOCKED/NOT_RUN`。SR-031 byte-compare 可独立验收，不得升级 Compiler AC。RATTYPE-001 已在标准层由 CR #0722 Rev.1 修正至 TS 29.571 V19.7.0；但当前 Source Lock 仍是无效 V19.6.0 blob，且没有受支持的新 OpenAMSM source snapshot。任何依赖该组件的 Skill Build / Verify 保持 BLOCKED，直至新 V19.7+ `standard/` 来源完成 pin 和完整 OAS3 Link/Validate；产品测试仍须独立执行，不以标准修正代替 PASS。
 
 ## 修订记录
@@ -501,3 +507,5 @@ OpenAPI operation / multipart ingress 验证由 SR-010 负责；Compiler 负责�
 | 2026-11-30 | 0.2.53 | GPT-6.2（ChatGPT） | §13 AC-013-07k、修订记录 | 明确 RATTYPE-001 的 YAML 解析结果为非法 OAS3 `anyOf` scalar；因 Create / Modify 完整可达闭包均包含 RatType，两个根的 Compiler Link/Validate/Build/Verify 必须 BLOCKED，而不是仅标记字段级消费受限 | 保持 Compiler fail-closed，避免对含无效可达 Schema 的根产出部分 Artifact 或虚报 Build/Verify PASS | Issue #47；PR #175；SR-010/027/031；EC01/F08/F09 |
 | 2026-11-30 | 0.2.54 | GPT-6.2（ChatGPT） | §13 AC-013-07a/07c/07k、修订记录 | 记录 3GPP CR #0722 Rev.1 已在 TS 29.571 V19.7.0 修正 RATTYPE-001；将 Compiler gate 改为版本敏感，明确当前 V19.6.0 pin 仍 BLOCKED，需真实 V19.7+ OpenAMSM source snapshot 与完整闭包 Link/Validate | 防止把上游标准修正错误套用到仍然锁定的旧 bytes，保持 Compiler 不修补外部原件 | Issue #47；env-openamsm#34；PR #175；SR-010/016/027/031；EC01/F08/F09 |
 | 2026-11-30 | 0.2.55 | ChatGPT | RATTYPE-001 解析勘误、来源资格门禁与修订记录 | 更正旧版“anyOf 非法 scalar”误判：旧源实为 enum 内映射值加缺失第二个可扩展 string 分支；维持 Create/Modify 来源语义 BLOCKED，Release 独立，真实 V19.7+ 来源新 pin 后才可资格化 | 明确 YAML/OAS3 结构可通过不等于原版 3GPP 语义合格，避免使用错误错误码或错误的放行逻辑 | Issue #47；env-openamsm#34/#35；PR #175 |
+
+| 2026-11-30 | 0.2.56 | ChatGPT | OAS3 递归 $ref 来源边界及修订记录 | 纠正全部循环引用一律非法的误判：容许有实际 Schema 结构的对象/数组递归、拒绝无结构纯 $ref 别名环；保持 OAS3 正式 Link/Validate 与静态扫描分离 | 防止未来 V19.7+ 新源被误阻断，旧源 RATTYPE-001 与产品 NOT_RUN 状态不变 | Issue #47；PR #175；env-openamsm#34/#35 |
