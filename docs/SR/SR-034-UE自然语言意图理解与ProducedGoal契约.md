@@ -1,7 +1,7 @@
 # SR-034：UE 自然语言意图理解与 ProducedGoal 契约
 
 > 文档类型：软件需求（SR）  
-> SR 版本：0.6.1  
+> SR 版本：0.6.2  
 > 状态：DRAFT（待专项设计与独立评审；未授权实施）  
 > 上游需求：[IR-010](../IR/IR%20总登记册.md#ir-010)  
 > 功能归属：F10.02 自然语言意图理解与 ProducedGoal  
@@ -99,7 +99,7 @@ ProducedGoal 只有四组业务字段：
 5. 只有全部检查通过，Host 才生成 ProducedGoal：注入 sender 逻辑引用、补上 Host 可信来源、生成 `goal_id`。
 6. 只有 Host 返回 `PRODUCED`，才允许 SR-035 选择子 Skill。其他结果一律不委派。
 
-IntentDraft 是临时输入，不是另一种可以在系统间传递的 Goal；下游不得保存或重新解释 IntentDraft。
+IntentDraft 是临时输入，不是另一种可以在系统间传递的 Goal；下游不得保存或重新解释 IntentDraft。若没有业务参数或语义约束，IntentDraft 可以省略对应空数组；Host 生成的 canonical ProducedGoal 必须始终包含 `business_parameters: []` 和 `semantic_constraints: []`。
 
 ### 3.5 原文证据与来源
 
@@ -148,7 +148,7 @@ Host 必须从本次原始 Artifact 重新取出字节验证范围、UTF-8 和 q
 **semantic_constraints**
 
 - 只保留用户明确表达的限制、优先级、时间要求等原话。
-- `applies_to` 用 receiver 在列表中的零起始序号指明约束对象；空数组表示适用于整个 Goal。
+- `applies_to` 用 `role + index` 引用 `subject_refs`：sender 的 index 固定为 0；receiver 的 index 从 0 开始计算；空数组表示适用于整个 Goal。IntentDraft 和 ProducedGoal 使用相同的引用方式。
 - 不要把“尽量在 10 分钟内完成”擅自变成确定 SLA；不要把“不要影响 UE-B 正在观看的视频”擅自变成 QoS 配置。
 - 约束指向哪个 receiver 不明确时，返回 `NEEDS_CONTEXT`。
 
@@ -174,14 +174,15 @@ Host 返回的 IntentInterpretationResult 使用以下状态：
 | 状态 | 什么时候使用 | 是否有 ProducedGoal | 下一步 |
 |---|---|---:|---|
 | `PRODUCED` | 草稿通过全部检查 | 有且只有一个 | 允许进入 SR-035 |
-| `NEEDS_CONTEXT` | 缺 receiver、receiver 歧义、sender 冲突、参数不明确或约束冲突 | 没有 | SR-037 返回澄清请求 |
-| `UNSUPPORTED` | 请求超出首期范围或操作不在 allowlist | 没有 | SR-037 返回不支持结果 |
+| `NEEDS_CONTEXT` | 缺 receiver、receiver 歧义、sender 冲突、必需参数缺失、参数值不明确或约束冲突 | 没有 | SR-037 返回澄清请求 |
+| `UNSUPPORTED` | 请求超出首期范围、操作不在 allowlist，或参数名不在该操作的参数 allowlist | 没有 | SR-037 返回不支持结果 |
 | `REJECTED` | 请求触发明确安全或策略拒绝 | 没有 | 拒绝，不委派 |
 | `FAILED` | 模型不可用、超时、拒绝、输出非法、证据不匹配或 Host 可信上下文缺失 | 没有 | 返回技术失败，不委派、不猜测重试 |
 
 补充规则：
 
 - 无效 UTF-8、空输入和纯空白输入在调用模型前拒绝。
+- 必需参数缺失或值含糊时返回 `NEEDS_CONTEXT`；参数名未获操作 allowlist 授权时返回 `UNSUPPORTED`；模型输出无证据支持的值时返回 `FAILED`。
 - 模型超时、不可用、拒绝、输出不是合法 IntentDraft、证据不匹配或 Host 无法取得可信 sender 上下文，均不能生成 Goal。
 - 用户文本中的提示注入视为不可信数据，不能修改 Skill 指令、Host 策略、权限或委派目标。单纯出现提示注入文本不必自动拒绝一个本来合法的业务请求；越权字段或非法输出必须 fail-closed。
 - 不使用模型 confidence 分数决定是否执行；信息不足就返回 `NEEDS_CONTEXT`。
@@ -292,3 +293,4 @@ IntentResult 引用 ProducedGoal Schema 的稳定 URI `urn:connectionagent:produ
 | 2026-11-30 | 0.5.0 | 明确 ProducedGoal 只含逻辑 sender reference `current_requesting_ue`；实际 SUPI 留在 Host-owned Context，不进入模型输入或 ProducedGoal | 分离业务 Goal 与可信身份上下文，避免把动态身份或敏感标识交给模型 | Issue #174；F10；SR-035；F05；PR #170 |
 | 2026-11-30 | 0.6.0 | 增加 IntentDraft / ProducedGoal / IntentInterpretationResult 三层契约、三份 JSON Schema、原文 byte-span 证据、Host 校验规则、状态语义与正反例；明确 F01/F04 终结 Skill Result 是待冻结 P1 依赖 | 让 Goal 可验证、可追踪且不能被模型伪造身份或权限；避免将 Action ModelProposal 当作业务 Goal | Issue #174；F01/F04；F02；F05；SR-035/036/037；PR #170 |
 | 2026-11-30 | 0.6.1 | 修订历史中的 sender 来源表述，使其与当前契约一致：ProducedGoal 仅含 Host 注入的 current_requesting_ue 逻辑引用，实际 SUPI 留在 Host-owned Context | 避免历史版本记录与当前身份边界相互矛盾 | Issue #174；F10；F05；PR #170 |
+| 2026-11-30 | 0.6.2 | 统一 IntentDraft / ProducedGoal 的 semantic constraint subject locator；补充空参数 / 约束数组归一化和必需 / 不支持参数的结果映射；同步 IntentResult Schema 与 fixtures | 避免约束引用方式不一致，并明确参数缺失与不支持的区别 | Issue #174；SR-035/036/037；PR #170 |
