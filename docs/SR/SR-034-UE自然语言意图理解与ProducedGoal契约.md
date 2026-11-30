@@ -1,7 +1,7 @@
 # SR-034：UE 自然语言意图理解与 ProducedGoal 契约
 
 > 文档类型：软件需求（SR）  
-> SR 版本：0.3.0  
+> SR 版本：0.4.0  
 > 状态：DRAFT（待专项设计与独立评审；未授权实施）  
 > 上游需求：[IR-010](../IR/IR%20总登记册.md#ir-010)  
 > 功能归属：F10.02 自然语言意图理解与 ProducedGoal  
@@ -201,3 +201,4 @@ semantic_constraints:
 | 2026-11-30 | 0.1.0 | 从 IR-010 / F10 拆出自然语言意图理解与 ProducedGoal 契约 SR | 将 LLM 语义理解与 Plugin、Resolver、Skill 执行分离 | IR-010；SR-033/035/037；PR #170 |
 | 2026-11-30 | 0.2.0 | 明确 Intent LLM 是普通 Intent Skill 内部使用的模型能力；ProducedGoal 是 Skill 结构化结果，后续委派由 Host / F02 统一治理 | 纠正将 Intent LLM 建模为独立 Host 前置组件的划分，统一 Skill 抽象并保持 Resolver 唯一性 | Issue #174；IR-010；SR-035；PR #170 |
 | 2026-11-30 | 0.3.0 | 冻结 ProducedGoal 首期字段组与来源语义：operation / subject_refs / business_parameters / semantic_constraints；明确 sender SUPI 由 Host 注入、receiver 保留用户引用，并排除旧 routing DTO 直接复用 | 恢复此前已确认的业务 Goal 语义和可信身份来源，避免将模型输出、可信上下文与动态网络事实混合 | Issue #174；IR-010；SR-035/036；ca-skills 5gc-intent schemas；PR #170 |
+| 2026-11-30 | 0.4.0 | 冻结 Intent Skill 的分层加载顺序：F02 先用 Event metadata / Skill Header / Routing Metadata 选择，选中后才加载完整 SKILL.md / preload，再执行 Skill-qualified Intent Understanding | 恢复此前已确认的 Header-first Skill 加载方式，避免路由前暴露所有完整 Skill 内容 | Issue #174；F02；SR-035；F10；PR #170 |
