@@ -85,7 +85,7 @@
 4. `MAS.RECEIPT_QUERY` 保持公开 READ。`MAS.RECONCILE` 保留于 Owner ToolCatalog（23 个 contract = 22 公开 + 1 internal-only），但**不进入** CapabilityContracts；必须在 `manifest.json.internalOnly` 登记 callable、capability、effect、reason 与 Runtime binding 关系。任何 Skill-facing 导出或 Capability 成员均 fail-closed。
 5. 两个旧 N1 Parser 不进入 ToolCatalog、CapabilityContracts、Evidence Guarantees 或 Schema 树；必须在 `manifest.json.retiredFromPublic` 登记 `REMOVE_FROM_PUBLIC_1_6_0`、决定 URL、源 Capability/Callable 与补丁证据。任何重新导出、别名或 NAS 解码 fallback 均 fail-closed。
 6. `pattern` 政策：1.6.0 IO Schema 继续不输出 `pattern`（CA-SL 1.6.0 G.4 profile 不支持）；相关词法约束由 Owner 与 typed Provider 在 I/O 前强制。该政策自本小节起为规范性条款，不再是代码注释。
-7. 母版固定：1.6.0 派生自 `env-openamsm@d306b95a7a3eccb2cdbd6174ae63f83b1ca15f97` 的 `operations.yaml`、`patches/` 与当前 v1alpha4 发布树（manifest blob `4f8f61d80516cad587523363bf8d85cd58e0e9fd`、buildIdentity `sha256:5837a9a097a7bf0b5116199f2f9f5e2ddca0e2c2ae7fc19f2fc1ee87b55fe35b`）。§1/§6.1 的 `dc83ccb`/`ac8340…` 仅保留为该时点历史审计，不再代表 1.6.0 母版。
+7. 母版固定：1.6.0 派生自 `env-openamsm@93d62b23bf2308fbe2836651cc8cfe2b4a4906f8`（PR #31 合并后 main）的 `operations.yaml`、`patches/` 与 v1alpha4 发布树（manifest blob `4f8f61d80516cad587523363bf8d85cd58e0e9fd`、buildIdentity `sha256:5837a9a097a7bf0b5116199f2f9f5e2ddca0e2c2ae7fc19f2fc1ee87b55fe35b`）；该合并只新增 G0-B 证据/测试文件，v1alpha4 树与 `d306b95` 逐 blob 相同。§1/§6.1 的 `dc83ccb`/`ac8340…` 仅保留为该时点历史审计，不再代表 1.6.0 母版。
 8. 确定性：同一固定源在两个独立空目录重复构建必须产出逐字节相同的 **55 文件**（54 artifacts + `manifest.json`）；干净树上 `--check` 必须 PASS；任一 Schema / `$ref` / guarantee / identity 校验失败时不得写出任何部分产物（先内存构建并校验，全部通过后原子落盘）。
 9. Release 身份：tag `owner-mas-1.6.0`；资产 `openamsm-mas-owner-1.6.0.zip` 与 `SHA256SUMS`；ZIP 条目按路径排序并固定时间戳，重复构建 byte-identical；Release 说明必须记录完整源 SHA、`buildIdentity`、`publicationDigest`、两项 Parser 决定 URL 及本地/独立验证边界。
 
