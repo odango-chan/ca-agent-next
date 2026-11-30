@@ -1,7 +1,7 @@
 # IR 总登记册
 
 > 文档类型：需求项（IR）权威记录\
-> 文档版本：0.1.50
+> 文档版本：0.1.51
 > 修订日期：2026-11-30
 > 状态：10 项 IR（含 IR-009 3GPP 公共 Schema、IR-010 UE 意图交互与处理）；IR-008 为 CA-SL 1.6.0 Capability-first 严格一对一且无旧版兼容；IR-006/008 含 SR-030 Host Context Schema-only Publisher；IR-009 的 SR-031 原版 OpenAPI Source Bundle 设计待独立评审，产品仍 NOT_RUN / BLOCKED。
 > 全局评审范围：继承根目录 Agent.md 的 review_scope\
@@ -213,3 +213,4 @@ UE 将 UTF-8 自然语言意图经修改版 Open5GS AMF 转交给 CA Agent。F02
 | 2026-11-30 | 0.1.48 | GPT-6.2（ChatGPT） | IR-010 | 明确 F02 先依据 Event metadata 与 Skill Header / Routing Metadata 选择 Intent Skill，选中后再加载完整 SKILL.md / preload 并理解自然语言 | 恢复分层 Skill 加载约定，避免路由前加载全部 Skill 内容或让 Plugin 解析 opaque payload | Issue #174；F10；SR-034/035；PR #170 |
 | 2026-11-30 | 0.1.49 | GPT-6.2（ChatGPT） | IR-010 | 将 sender SUPI 与 ProducedGoal 分离：Goal 只保留 current_requesting_ue 逻辑引用，实际 SUPI 由 Host-owned Context 最小授权传给业务 Skill | 避免敏感身份标识进入模型输入或业务 Goal | Issue #174；SR-034/035；F05；F10；PR #170 |
 | 2026-11-30 | 0.1.50 | GPT-6.2（ChatGPT） | IR-010 | 明确 Intent Skill 模型只返回 IntentDraft，Host 校验后构造 canonical ProducedGoal，再通过唯一 F02 Resolver 委派；登记 F01/F04 Skill Result 返回边界待冻结 | 固定 Goal 发布权与 F02 子 Skill 选择输入，避免模型输出直接驱动执行 | Issue #174；F01/F04；F02；F10；SR-034/035；PR #170 |
+| 2026-11-30 | 0.1.51 | 补充历史决策说明：Intent Skill 统一抽象后，Goal 发布权进一步明确归 Host；模型只返回 IntentDraft，Host 校验后生成 canonical ProducedGoal | 保持 IR 历史记录与当前 SR-034 / F10 责任边界一致 | Issue #174；F10；SR-034/035；PR #170 |
