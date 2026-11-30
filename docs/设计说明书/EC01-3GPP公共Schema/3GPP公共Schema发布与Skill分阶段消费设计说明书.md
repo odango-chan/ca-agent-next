@@ -1,8 +1,8 @@
 # 3GPP 公共 OpenAPI 原版引用与 Skill 分阶段消费设计说明书
 
 > 文档类型：功能设计说明书（EC01.3GPP；关联 EC03/F02/F06/F08/F09）
-> 文档版本：0.3.5
-> 修订日期：2026-11-27
+> 文档版本：0.3.6
+> 修订日期：2026-11-30
 > 状态：DRAFT / REVIEW_REQUESTED；原版 Source Bundle、OAS3 Consumer、Compiler 外部引用与 Codec 产品均未完成产品验收
 > 全局评审范围：继承根目录 Agent.md 的 review_scope
 > 本文局部非目标：生产级资格、全量 NAS/NGAP、修改上游 YAML、重定义 3GPP 标准、旧 CA-SL 兼容
@@ -33,7 +33,18 @@
 | NAS 5GSM | `upstream/openamsm/lib/nas/5gs/support/r19.6.2/24501-j62-ch8-ch9.docx` | TS 24.501 R19.6.2 | `82dcc4c97436ec85c3da14bb35f022385c9484b6` |
 | NGAP ASN.1 | `upstream/openamsm/lib/asn1c/support/ngap-r19.2.0/38413-j20.asn` | TS 38.413 R19.2.0 | `3fa6da460a85bb2054316afec3da37d2b7043fe0` |
 
-OpenAPI `info.version` 是 API 文档版本，不是 3GPP TS 版本。TS 29.571 externalDocs 标记 V19.6.0，`info.version` 为 1.6.1。当前 Plugin ingress 选定面固定为 `PostSmContexts.requestBody` → `multipart/related` → `jsonData` → `#/components/schemas/SmContextCreateData`。在 source commit `dc83ccbf5be54dcc7112dd43ba95ea6fa5975550` 上静态递归遍历得到 4 份原版 YAML、102 个可达 Schema Component；未发现选定闭包内未解析目标或循环。该计数是固定快照的来源审计结果，仍需 Publisher / Compiler Golden 验证，不代表产品验收。闭包文件为 TS 29.502、TS 29.571、TS 29.510 NFManagement、TS 29.518 Namf Communication；不默认复制全部 472 份。TS 29.502 根文件含其他 operation 的外部引用，消费端必须先定位选定 surface，再 lazy resolve 其可达引用；不得全文件 eager resolve。若以后消费 response / callback，须将其作为额外选定根加入 Lock。NAS README 说明 NAS C files 从 TS 24.501 Word 源生成；NGAP C files 由 ASN.1 源生成。二者不是 OpenAPI YAML。
+OpenAPI `info.version` 是 API 文档版本，不是 3GPP TS 版本。首批完整生命周期 Source Bundle 采用 OpenAMSM R19 分 TS 版本矩阵：TS 29.502 V19.5.0、TS 29.571 V19.6.0、TS 29.510 V19.6.0、TS 29.518 V19.6.0；版本选择以当前 OpenAMSM R19 source directory 与 Create / Modify / Release 三个真实 requestBody roots 的完整闭包为准，不追求所有 TS 的小版本号一致。ca-skills 已有的 TS 29.502 / 29.571 V19.7.0 官方来源锁仅覆盖 `UpdateSmContext` mapped request/response fields，`admissionAllowed=false`，不能代表完整生命周期 profile；V19.8.0 当前没有对应 OpenAMSM R19 source directory 和三根完整闭包证据，暂不采用。
+当前 OpenAMSM `standard/TS29502_Nsmf_PDUSession.yaml` 与 ca-skills ETSI V19.5.0 官方 companion lock 的 extracted YAML 字节长度不同（203,425 vs 209,138）；OpenAMSM 源文件来自已固定的用户归档快照，ZIP 注释 commit 尚未独立验证。因此本 Source Bundle 的来源身份是 pinned OpenAMSM archive snapshot，不得宣称 ETSI companion byte-identical。发布时原样保留 OpenAMSM bytes；若未来要求 ETSI exact-source，须另做来源核验和 OpenAMSM 运行兼容验证。
+
+三个选定 requestBody roots 的静态递归 `$ref` 闭包如下（仅 Schema Component，不含 Response / Callback）：
+
+| 生命周期 | operationId / HTTP path | requestBody / JSON Schema root | multipart slots | 可达闭包 |
+|---|---|---|---|---|
+| Create | `PostSmContexts` / `POST /sm-contexts` | required；multipart `jsonData` → `SmContextCreateData` | N1、N2、N2 Ext1 | 4 文件 / 102 Components |
+| Modify | `UpdateSmContext` / `POST /sm-contexts/{smContextRef}/modify` | required；application/json 或 multipart `jsonData` → `SmContextUpdateData` | N1、N2、N2 Ext1 | 3 文件 / 97 Components |
+| Release | `ReleaseSmContext` / `POST /sm-contexts/{smContextRef}/release` | optional；application/json 或 multipart `jsonData` → `SmContextReleaseData` | N2 | 2 文件 / 49 Components |
+
+三个根的去重并集为 4 份 YAML / 119 个唯一可达 Schema Component；不要求复制全部 472 份 YAML。每个 operation 的 Request Schema root 和闭包必须分别锁定，后续若消费 Response / Callback 再新增明确根。NAS README 说明 NAS C files 从 TS 24.501 Word 源生成；NGAP C files 由 ASN.1 源生成，二者不是 OpenAPI YAML。
 
 ## 3. 工件与所有权
 
@@ -49,9 +60,11 @@ Source Bundle 不是 Interface Package，不授予 Tool Scope。SR-030 Host Cont
 
 ## 4. 原生 OpenAPI 3.0 引用规则
 
-TS 29.502 `PostSmContexts` 的选定 ingress surface 为 operation 的 `requestBody`：`multipart/related` 中 `jsonData` 指向 `#/components/schemas/SmContextCreateData`。该组件不只引用 TS 29.571 CommonData，还引用 TS 29.510 NFManagement 的 `ServiceName` / `WAgfInfo` / `TngfInfo` / `TwifInfo`，以及 TS 29.518 Namf Communication 的 `NgRanTargetId` / `SbiBindingLevel`；因此该入口完整可达闭包为 §2 所列四份原版 YAML。binary slots 为 `binaryDataN1SmMessage`（`application/vnd.3gpp.5gnas`）、`binaryDataN2SmInformation` 与 `binaryDataN2SmInformationExt1`（`application/vnd.3gpp.ngap`）；encoding 声明 JSON `application/json` 与 binary part 的 `Content-Id`。
+Plugin / Compiler 的 SBI 选定面是三个 operation 的 `requestBody`，并分别解析其 `content` 与 JSON root：Create `PostSmContexts` 的 multipart `jsonData` → `SmContextCreateData`；Modify `UpdateSmContext` 的 application/json schema 或 multipart `jsonData` → `SmContextUpdateData`；Release `ReleaseSmContext` 的可选 application/json schema 或 multipart `jsonData` → `SmContextReleaseData`。三根的可达闭包分别为 4 文件 / 102 Components、3 文件 / 97 Components、2 文件 / 49 Components；并集为 4 文件 / 119 Components。
 
-Plugin 按 OAS3 原件解析选定 operation / requestBody / content / multipart encoding / part Schema / media type / Content-ID，不能把 binary part 当作已解码字段。原始 TS 29.502 YAML 中其他 operation 的 refs 不属于当前选定闭包；Plugin / Compiler 必须 selection-scoped lazy resolve，不得因未选定 refs 不在 Bundle 中而失败。相对 `$ref` 以引用文件为基准；`../` 只有在规范化后仍位于锁定 Source Root 内才允许，逃出 Source Root 必须拒绝。
+Create / Modify 的 multipart slots 为 `binaryDataN1SmMessage`（`application/vnd.3gpp.5gnas`）、`binaryDataN2SmInformation` 和 `binaryDataN2SmInformationExt1`（均为 `application/vnd.3gpp.ngap`）；Release 只定义 `binaryDataN2SmInformation`。依据 CommonData `RefToBinaryData.contentId`，Create / Modify 分别校验 `n1SmMsg.contentId` ↔ N1、`n2SmInfo.contentId` ↔ N2、`n2SmInfoExt1.contentId` ↔ N2 Ext1；Release 只校验 `n2SmInfo.contentId` ↔ N2。JSON-only 请求不得携带无法命中的 multipart Content-ID 引用；未被 JSON 引用的 binary part 不得交给 Codec。
+
+Plugin 按 OAS3 原件解析三个选定 operation 的 requestBody / content / multipart encoding / part Schema / media type / Content-ID，不能把 binary part 当作已解码字段。Response、Callback 和其他 operation 不属于当前选定闭包；Plugin / Compiler 必须 selection-scoped lazy resolve，不得因未选定 refs 不在 Bundle 中而失败。相对 `$ref` 以引用文件为基准；`../` 只有在规范化后仍位于锁定 Source Root 内才允许，逃出 Source Root 必须拒绝。
 
 3GPP CommonData 的 `RefToBinaryData.contentId` 表示被引用 binary body part 的 `Content-ID` header 值。对 `PostSmContexts` 必须精确关联：`jsonData.n1SmMsg.contentId` ↔ `binaryDataN1SmMessage`；`jsonData.n2SmInfo.contentId` ↔ `binaryDataN2SmInformation`；`jsonData.n2SmInfoExt1.contentId` ↔ `binaryDataN2SmInformationExt1`。每个已声明引用必须且只能命中对应 slot；Content-ID 在 parts 间唯一；引用目标缺失、重复 ID、错槽或媒体类型不符均 fail-closed。未被 JSON 引用的 part 不得交给 Codec；额外或未引用 part 的拒绝 / 忽略由选定 ingress profile 明确规定，不能由 Schema 隐含推断。Header 名按 MIME 规则识别，Content-ID 值按标准 MIME 解析结果精确比较，不做自定义大小写转换或字符串裁剪。
 
@@ -88,13 +101,14 @@ ca-client-tools PR #39 的 Go 内部解码向量 / 方法不等于公开 Provide
 
 | ID | 验收要求 | 当前状态 |
 |---|---|---|
-| DS-3GPP-01 | 固定 OpenAMSM commit / 四文件 Schema 闭包 / 标准版本 / Git blob / 选定 requestBody surface；跨 commit 混源失败 | Source Lock 未签认，NOT_RUN |
+| DS-3GPP-01 | 固定 OpenAMSM commit / 四 TS 版本矩阵 / 四文件 Git blob / Create、Modify、Release 三个 requestBody roots / 每根与并集闭包；跨 commit 混源失败 | Source Lock 未签认，NOT_RUN |
 | DS-3GPP-02 | Source Bundle 逐文件 byte-for-byte；单字节 / 空格 / 注释 / CRLF 改动失败；不增加 per-file digest / package hash | Publisher 未发布，NOT_RUN |
-| DS-3GPP-03 | PostSmContexts 的 n1SmMsg / n2SmInfo / n2SmInfoExt1 contentId 分别匹配对应 MIME Content-ID；引用目标缺失、重复 Content-ID、错槽、媒体类型不符时失败；未被 JSON 引用的 part 不得交给 Codec，额外 part 的拒绝 / 忽略由选定 ingress profile 决定 | Plugin / Compiler 未验收，NOT_RUN |
+| DS-3GPP-03 | Create / Modify 的 N1、N2、N2 Ext1 与 Release 的 N2 Content-ID 分别匹配 operation 声明的 slot；JSON-only 无法命中的 Content-ID、引用目标缺失、重复 ID、错槽、媒体类型不符均失败；未被 JSON 引用的 part 不得交给 Codec | Plugin / Compiler 未验收，NOT_RUN |
 | DS-3GPP-04 | Skill G.4 根直接引用 pin 后 OAS3 Schema Component；保留 anyOf / oneOf / allOf / nullable / pattern / additionalProperties / format；未选定 refs 不 eager resolve | Compiler Schema / Golden 未冻结，BLOCKED |
 | DS-3GPP-05 | Create T1 不要求 NAS-only 字段；T2 Codec Result 显式 SourcePath；SBI/N1 冲突在 mutation 前失败 | 作者源 / Provider Create Profile 未发布，BLOCKED |
 | DS-3GPP-06 | 0xD1 / 0xC1 / 0xC9 / N2 独立资格化；截断 / 错 Profile / 0xD4 误作新候选失败 | Provider 未发布，BLOCKED |
 | DS-3GPP-07 | 0xD4 / N2 completion 只续跑原 Run；原 bytes 保留；Codec Result 不作 Commit Proof | 联合实测 NOT_RUN |
+| DS-3GPP-08 | Source Bundle provenance 明确标识为 pinned OpenAMSM archive snapshot；未完成 ETSI companion byte-equivalence 时不得宣称 ETSI byte-identical | 来源分类 / Owner 签认 NOT_RUN |
 
 SR-031、SR-010、SR-013、SR-026、SR-027 各自独立验收；任何一层 PASS 不自动升级下一层或系统 E2E。无 Codec 的 Skill 不因 Source Bundle / Codec 缺失被阻塞。
 
@@ -109,3 +123,4 @@ SR-031、SR-010、SR-013、SR-026、SR-027 各自独立验收；任何一层 PAS
 | 2026-11-27 | 0.3.2 | ChatGPT / GPT-6.2 | §4、DS-3GPP-03～04 | 收紧 union 类型推导到 required 字段；明确未引用 multipart part 的消费隔离与 ingress profile 策略 | 不把可选字段误判为必有，也不超出原版 OpenAPI Schema 施加隐含拒绝 | Issue #47；SR-010/013；CA-SL 1.6.0 |
 | 2026-11-27 | 0.3.3 | ChatGPT / GPT-6.2 | DS-3GPP-03 | 将未引用 part 的处理收敛为 Codec 隔离，额外 part 策略交由 ingress profile | 避免把 OpenAPI Schema 未声明的额外 part 一概判为非法 | Issue #47；SR-010/031；F06 |
 | 2026-11-27 | 0.3.4 | ChatGPT / GPT-6.2 | §2、§4 | 将 SBI Ingress Consumer 摘要补齐 N2 Ext1 原始 bytes staging，与三组 Content-ID 映射对齐 | 避免汇总表遗漏第三个二进制槽 | Issue #47；SR-010/031；F03.05/F06 |
+| 2026-11-30 | 0.3.6 | GPT-6.2（ChatGPT） | §2、§4、§7 | 将首批 profile 扩展为 Create / Modify / Release 三个 requestBody roots，静态锁定 4 文件 / 119 Component 并集；明确 V19.7 partial lock 与 OpenAMSM archive provenance 限制 | 让 Source Bundle 覆盖完整 5GC 生命周期请求面，并避免误把最新标准或 OpenAMSM archive 误标为 ETSI exact source | Issue #47；SR-031；SR-010/013/016/027；F09 |
