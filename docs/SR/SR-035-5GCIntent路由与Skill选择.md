@@ -1,13 +1,13 @@
 # SR-035：Intent Skill 委派与 5GC 业务 Skill 精确选择
 
 > 文档类型：软件需求（SR）  
-> SR 版本：0.4.0  
+> SR 版本：0.5.0  
 > 状态：DRAFT（待专项设计与独立评审；未授权实施）  
 > 上游需求：[IR-010](../IR/IR%20总登记册.md#ir-010)  
 > 功能归属：F10.03 Intent Skill 委派与 5GC Skill 精确选择  
 > 设计中心 / 目标实施仓：odango-chan/ca-agent-next（Host-governed Skill Delegation；复用 F02 Catalog / Resolver）  
 > 设计依据：[F10 UE 意图交互与处理设计说明书](../设计说明书/F10-UE意图交互/UE意图交互与处理设计说明书.md) §3、§5、§7；F01 Agent Core / Host、F02 Skill 管理与选择  
-> 关联 SR：SR-034（Intent Skill / ProducedGoal）、SR-036（目标业务 Skill）、SR-037（委派失败与 UE 响应）  
+> 关联 SR：SR-034（Intent Skill / ProducedGoal）、SR-036（可选加速网络资源准备 Skill）、SR-037（委派失败与 UE 响应）  
 > 参考资料：ca-skills/skills/5gc-intent；ca-agent-demo#118（仅参考实现）  
 > 修订日期：2026-11-30  
 > 全局评审范围：继承根目录 Agent.md 的 review_scope。  
@@ -15,29 +15,30 @@
 
 ## 1. 目标
 
-将 Intent Skill 返回的 IntentDraft 经 Host 校验并构造成 canonical ProducedGoal，再由 Host 根据三种 Intent 家族及具体操作，通过唯一 F02 Resolver 选择真正需要的已发布、已准入 Skill。首期根 Intent Skill 统一理解“我要传”“我接受”“我要加速”三种 Intent；“我要传”家族包含创建请求与 `transfer.start` 两个操作。SR-036 只承接 5GC 基础网络准备和接收方明确同意后的可选加速网络准备，不自动承接通知、文件传输或外部业务生命周期。
+将 Intent Skill 返回的 IntentDraft 经 Host 校验并构造成 canonical ProducedGoal，再由 Host 根据三种 Intent 家族及具体操作，通过唯一 F02 Resolver 选择真正需要的已发布、已准入 Skill。首期根 Intent Skill 统一理解“我要传”“我接受”“我要加速”三种 Intent；网站负责文件选择、大小计算、上传启动、接收方弹窗、接受决定后的普通分块传输和加速询问。Agent 不提供 `transfer.start`，也不控制网站文件流程。SR-036 **只负责接收方明确同意加速后的最小 5GC 加速网络资源准备**；普通传输使用网站现有基础网络，不属于 SR-036。
 
 本 SR 负责 F02 唯一 Catalog / Resolver 在根 Skill 绑定和子 Skill 委派中的使用方式、三种 Intent 家族及其操作到业务 Skill 的受控路由、委派请求与结果契约、父子 Invocation 生命周期、精确 Artifact 选择 / 加载和权限隔离。不创建第二套 Resolver，也不允许 Skill 自行读取其他 Skill Package 或直接启动 Runtime。
 
 ## 2.1 首期三种 Intent 的路由边界
 
-| Intent 家族 | 操作 | F02 / Host 的处理要求 | SR-036 是否必然执行 |
+| Intent 家族 | 操作 | 网站 / Host 的处理 | SR-036 是否执行 |
 |---|---|---|---|
-| 我要传 | 创建传输请求 | 校验发起者、接收方和用户约束；关联权威传输请求上下文 | 否；创建请求本身不代表开始网络 Mutation |
-| 我要传 | `transfer.start` | 校验只能由该请求的发起者触发；启动协同处理并消费可信文件元数据 / 网络估算依据 | 视所需网络准备而定；该操作不代表 Agent 启动文件数据面 |
-| 我接受 | `recipient.accept` / `recipient.decline` | 校验当前请求 UE 是该传输请求的接收方；只更新该接收方的决定，不覆盖其他接收方 | 接受后如确有基础网络准备需要才执行；拒绝不执行该接收方网络 Mutation |
-| 我要加速 | `recipient.acceleration.accept` / `recipient.acceleration.decline` | 校验当前请求 UE 是该传输请求的接收方，且该接收方已接受传输；加速决定独立于接收决定 | 仅明确同意时，才可委派 SR-036 的可选加速准备；拒绝、未回复或过期均不加速 |
+| 我要传 | `file_transfer.request` | 发起者在网站选择文件和接收方；网站计算文件大小并启动上传。若该 Intent 送入 Agent，只用于理解 / 关联请求，不启动上传 | 否 |
+| 我接受 | `recipient.accept` / `recipient.decline` | 网站在上传启动后弹窗通知接收方并记录决定；接受后网站开始传输已可用的数据块。若该决定送入 Agent，只用于理解 / 关联状态 | 否 |
+| 我要加速 | `recipient.acceleration.accept` / `recipient.acceleration.decline` | 网站在普通分块传输进行时询问加速；Host 校验当前操作人是该请求的接收方，且已接受传输 | **仅明确、有效同意时执行**；拒绝、未回复、过期或关联不确定时不执行 |
 
 规则：
 
 1. 三种 Intent 家族由同一个根 Intent Skill 理解；不是三个独立模型或三套 Resolver。
-2. `transfer.start` 是发起者启动协同流程的操作，不是第四种 Intent，也不是文件字节传输命令。
-3. 上传与接收方交互可以并行。可信文件大小一旦可用，就可计算预计耗时并启动既有外部通知流程；不要求等待文件上传全部完成。
-4. 接收方逐个决定。一个接收方接受、拒绝或未回复，不得静默改变其他接收方的决定。
-5. 接收方接受后，外部文件传输系统按自身文件可用条件启动实际传输；Agent 不启动、代理或搬运文件数据。
-6. 普通速度传输不等待加速决定。加速决定可在传输开始后到达；加速准备进行或失败时，普通传输继续。
-7. Agent 不主动向 UE 发送接收邀请或加速询问。消息发送由用户已确认的其他既有机制负责；Agent 只接收相应 Intent / 可信业务事实。
-8. 纯业务决定不应为了形式统一而强制调用 SR-036。只有实际需要网络准备或可选加速时才委派该 Skill；精确子 Skill 映射须在本 SR 设计中逐项说明。
+2. 发起者点击网站“上传”是网站自己的动作。**不存在 Agent 的 `transfer.start` 操作**；不得把网站上传按钮或上传开始事件伪装成 Agent Intent 操作。
+3. 网站先计算文件大小，再启动分块上传；上传启动后由网站直接向登录的接收方弹窗通知。Agent 不负责文件大小 / 预计耗时计算，也不发送通知。
+4. 接收方接受后，网站即可对该接收方传输当前已上传可用的数据块；不等待整个文件上传完成。上传与接收方下载按数据块实时并行。
+5. 接收方接受后，网站一边按普通网络条件继续传输，一边询问是否加速。接受传输不等于同意加速。
+6. 只有接收方明确同意加速，且 Host 验证该决定与当前接收方、网站传输请求引用正确关联后，才通过唯一 F02 Resolver 委派 SR-036。
+7. SR-036 资源准备和权威生效验证期间，网站的普通分块传输继续；加速资源验证生效后，网站只对后续数据块使用加速后的网络条件。
+8. 接收方拒绝加速、尚未回复、决定过期或身份 / 请求关联不确定时，不执行加速 Mutation。加速准备失败 / UNKNOWN 不取消普通传输。
+9. 多个接收方的接受决定、加速决定和加速资源状态逐一处理；一个接收方的决定不覆盖或阻塞其他接收方。
+10. 网站控制上传、通知、接受交互、普通传输和分块调度；Agent 只处理实际送达的 Intent / 可信业务事实，不启动、代理或搬运文件数据。
 
 ## 2. 路由原则
 
@@ -45,7 +46,7 @@
 2. 首期相同的 AMF Intent Event 不依赖 Plugin 解码业务语义；F02 根 Intent Skill 选择使用规范化 Event metadata 与已发布 Skill Header / Routing Metadata。若只有一个合格候选则直接绑定；若存在多个候选，则按 F02 已定义的候选资格与 Header-level routing / disambiguation 规则选择，不能读取原始 Artifact 自然语言，也不新增 Event→Skill 业务路由表。完整 `SKILL.md` / preload 只在选中后加载。
 3. 根 Intent Skill 使用 F04 Model Loop 返回未经信任的 IntentDraft；Host 校验后生成 canonical ProducedGoal。随后由 Host 发起 Host-governed Delegation。SR-035 必须评估并冻结委派请求的承载方式；优先评估复用现有 Action Boundary 的 Host-owned system Capability（候选名 `host.skill.delegate`），而不是新增 Model Loop 或第二套 Provider。模型不得直接指定任意 Skill ID、加载 Package、创建 Runtime 或调用目标 Skill。
 4. Host 只接受本 SR-034 规定的 canonical ProducedGoal，拒绝 IntentDraft、原始模型输出或未经 Host 校验的 Goal。随后调用同一个 F02 Resolver 选择子 Skill。Resolver 仅根据 ProducedGoal 的规范化业务语义、已发布 Skill Header / Routing Metadata、当前 Catalog 资格与目标 Skill 契约形成候选；精确选择后由 Host 加载完整子 Skill `SKILL.md` / preload，并核对 Artifact identity。
-5. 首期只有确实涉及 5GC 网络资源准备的 Goal 才委派到 SR-036；基础网络准备与可选加速准备必须按操作及接收方状态区分。`recipient.decline`、`recipient.acceleration.decline` 和加速决定未到达时，不得执行加速 Mutation。wifi-file-transfer 不在本批范围。当前 ca-skills `skills/5gc-intent` 仅是路由策略参考，其现有 SKILL.md 明确声明不作为 Runtime 执行跳；不得在未重构前把它视为符合要求的 Intent Skill。
+5. 只有 `recipient.acceleration.accept` 且接收方 / 请求关联通过 Host 校验时才委派到 SR-036；`file_transfer.request`、`recipient.accept` / `recipient.decline` 和 `recipient.acceleration.decline` 不触发 SR-036。wifi-file-transfer 不在本批范围。当前 ca-skills `skills/5gc-intent` 仅是路由策略参考，其现有 SKILL.md 明确声明不作为 Runtime 执行跳；不得在未重构前把它视为符合要求的 Intent Skill。
 6. 只有多个合格子 Skill 候选且现有确定性规则无法唯一选择时，才允许模型在 Host 提供的精确候选集合内消歧；候选唯一时不额外调用 Routing LLM。Intent Skill 的理解调用与 F02 候选消歧调用分开统计。
 7. Skill Delegation 不授予子 Skill 超出自身已发布 Artifact / Capability Scope 的权限。父 Skill 的 Capability Scope 不传递给子 Skill，子 Skill 也不能读取父 Skill 的私有资源；仅通过显式 ProducedGoal / allowlisted handoff fields 传递数据。实际 sender SUPI 留在 Host-owned Context，不属于 ProducedGoal；Host 只按子 Skill 所需的最小权限投影，不向 Intent Skill / Routing LLM 暴露。
 8. Host 必须记录 parent/child Skill identity、Invocation correlation、Catalog generation、ProducedGoal reference、选择候选集和结果；子 Skill 的结果按明确契约返回父 Skill / root Run，不创建重复外部 Event 或第二个 response obligation。
@@ -89,7 +90,7 @@ SR-035 需冻结与 F02 Host 选择契约一致的结果语义。当前业务语
 - SR-034 的 Intent Skill / ProducedGoal Schema 与显式来源语义。
 - F01 的 Host / Agent Core Invocation 协调边界。
 - F02 Catalog / Resolver / exact Artifact load 契约，以及需要新增的 Host-governed child Skill delegation contract。
-- SR-036 的首期业务 Skill identity 与适用范围；其职责仅覆盖最小网络准备及明确同意后的可选加速准备。
+- SR-036 的首期业务 Skill identity 与适用范围；其职责仅覆盖接收方明确同意后的最小加速网络资源准备。
 - CA-SL 1.6.0 的 Skill Artifact / Assurance 契约；when 仅位于 assurance/contract.yaml。
 
 ### 实施依赖
@@ -117,8 +118,8 @@ SR-035 需冻结与 F02 Host 选择契约一致的结果语义。当前业务语
 | AC-035-08 | 选择 identity 与实际加载 / 注入的 Artifact 精确一致，记录候选集、generation 和因果 provenance。 |
 | AC-035-09 | NEEDS_CONTEXT / NEEDS_EXTENSION / REJECTED / delegation failure 进入 SR-037 对应响应语义；不因失败调用任意 Tool 或未准入 Skill。 |
 | AC-035-10 | Delegation request 的精确承载类型 / Schema 已冻结；若采用 `host.skill.delegate` 等 Host system Capability，必须经现有 Action Boundary 校验、不得成为业务 Callable grant、不得接受模型指定任意目标 Skill ID，最终选择仍由 F02 Resolver 完成。 |
-| AC-035-11 | `transfer.start` 仅由传输请求发起者触发；接收 / 加速决定按当前请求 UE 和传输请求逐一校验，重复 / 冲突决定有幂等和拒绝规则。 |
-| AC-035-12 | 文件上传与接收方交互可并行；接收方接受后普通传输不等待加速决定；加速准备失败不取消普通传输；Agent 不负责发送通知或传输文件字节。 |
+| AC-035-11 | 不存在 Agent `transfer.start`；网站上传启动由网站负责；接收 / 加速决定按当前请求 UE 和网站传输请求引用逐一校验，重复 / 冲突决定有幂等和拒绝规则。 |
+| AC-035-12 | 网站先计算文件大小再启动上传，上传启动后弹窗通知；接收方接受后网站实时传输已可用数据块，并在普通传输期间询问加速；仅加速同意委派 SR-036；加速准备失败不影响普通传输。 |
 
 ## 8. 设计交付物
 
@@ -132,7 +133,7 @@ SR-035 需冻结与 F02 Host 选择契约一致的结果语义。当前业务语
 - Routing LLM 的调用条件、输入输出和因果证据；
 - 选择失败、过期身份、候选集变化和迟到 / 重复 child result 负例；
 - 三种 Intent 家族 / 操作到 Host 状态处理和子 Skill 的路由矩阵；
-- `transfer.start` 发起者校验、接收 / 加速决定的参与者校验、重复 / 冲突与幂等规则；
+- 网站传输请求引用的可信来源、接收 / 加速决定的参与者校验、重复 / 冲突与幂等规则；
 - 首期 5GC File Transfer Network Preparation child Skill 的精确发布身份依赖。
 
 ## 9. 实施与留痕门禁
@@ -149,3 +150,4 @@ SR-035 需冻结与 F02 Host 选择契约一致的结果语义。当前业务语
 | 2026-11-30 | 0.3.1 | 明确实际 sender SUPI 不属于 ProducedGoal，留在 Host-owned Context，并通过子 Skill allowlisted context 最小授权传递 | 防止敏感身份标识混入业务 Goal、模型输入或父子 Skill 全量上下文 | Issue #174；SR-034；F05；F10；PR #170 |
 | 2026-11-30 | 0.3.2 | 明确 Intent Skill 返回 IntentDraft，Host 校验并生成 canonical ProducedGoal 后才发起 Delegation；F02 拒绝未经校验的 Goal | 将 Goal 发布权固定在 Host，防止模型输出直接驱动子 Skill 选择 | Issue #174；SR-034；F02；F10；PR #170 |
 | 2026-11-30 | 0.4.0 | 将 F02 路由从单一 file_transfer.prepare 扩展为三种 Intent 家族及其操作；明确 transfer.start 是协同流程启动、逐接收方接受 / 加速决定独立、普通传输不等待加速；Agent 不负责通知和文件数据面 | 对齐首期三段交互及上传 / 接收方交互并行的业务流程 | Issue #174；SR-034/036/037；F10；PR #170 |
+| 2026-11-30 | 0.5.0 | 撤回 Agent transfer.start；明确网站计算大小、启动分块上传、上传后弹窗通知、接受后普通分块传输并同步询问加速；仅明确同意加速时委派 SR-036 | 对齐用户澄清的网站工作流和 SR-036 仅负责可选加速网络准备 | Issue #174；F10；SR-034/036/037；PR #170 |
