@@ -2,7 +2,7 @@
 
 > 文档类型：机制设计说明书  
 > 状态：**设计待评审**（唯一新目标 CA-SL 1.6.0；全链路不兼容任何旧作者语法、Build DTO、Artifact、Bundle；1.6.0 产品未发布）
-> 文档版本：0.4.5
+> 文档版本：0.4.6
 > 功能归属：F02 — Skill 管理与选择  
 > 关联 SR：SR-004、SR-005、SR-006、SR-032    
 > 全局评审范围：继承根目录 Agent.md 的 review_scope    
@@ -101,7 +101,7 @@ Agent 不执行 Compiler 的 Inspect/Verify 命令，不重复做 CA-SL 静态�
 SkillCatalog 属于 Python Agent Core / Host，不属于 Plugin Manager。它是进程内不可变快照，包含：
 
 - Skill ID、包引用和发布 Artifact 引用；
-- 完整 SKILL.md 文本及由其生成的轻量候选元数据；
+- 完整 SKILL.md 文本及由其生成的轻量候选元数据；Resolver 只使用 Front Matter Header Projection（`name` / `description` / `metadata`）参与路由，完整正文 / preload 仅在 Skill 选中后加载到执行上下文；
 - 是否存在有效发布 Assurance Artifact；
 - 已反序列化的 when 程序、CEL Profile 和类型环境；
 - 发布 Artifact 声明的 Callable/Capability 依赖引用，以及其 dependency alias、stable package identity 和 export closure。注意：冻结 CA-SL v1alpha5 Artifact 的 dependencyClosure 不包含 dependency version / snapshotDigest；不能将其表述为逐 Skill 字节级依赖锁。
@@ -121,13 +121,13 @@ Agent 不实现文件监视器、自动下载、分布式缓存或通用 Plugin 
 3. 对新 Event 固定当前 Catalog generation。
 4. 对新 Event，按各已发布 Assurance Skill 声明的 `requestSchema` 验证规范化 payload。失败时记录关联 Skill 和失败原因的输入校验诊断，在两个候选集合之外处理该 Skill，跳过 CEL。通过或无需 Schema 校验的 Skill 若声明 `when`，使用 Artifact 中已检查的 CEL 程序求值。
 5. when=true 形成显式候选；when=false 排除；运行期求值错误 fail-closed 并排除该 Skill。
-6. 一个显式候选直接选择；多个显式候选只允许在精确候选集合内由 LLM 消歧，并校验返回的 Skill ID。
-7. 没有显式候选时，只对无 Assurance Skill Package 和通过前述 Schema 资格检查、未声明 when 的 Assurance Skill 做 SKILL.md 语义选择。
+6. 一个显式候选直接选择；多个显式候选只允许在精确候选集合内由 LLM 消歧，并校验返回的 Skill ID。Routing LLM 只接收候选 Skill 的 Front Matter Header Projection（`name` / `description` / `metadata`），不得读取候选完整 SKILL.md、preload、references 或 assets。
+7. 没有显式候选时，只对无 Assurance Skill Package 和通过前述 Schema 资格检查、未声明 when 的 Assurance Skill 做 Header-level 语义选择；只使用 Front Matter `name` / `description` / `metadata`，不把完整 SKILL.md 正文作为路由提示。
 8. when=false 或求值错误的 Skill 不得重新进入无条件语义候选集合。
 9. 无候选时澄清或拒绝；不得无 Skill 绑定地回退到 Generic Agent。
 10. 精确绑定 Skill 后，才选择 Deterministic 或 LLM-guided 模式。
 
-直接文本只对无 when 且无必需 Schema 的候选做语义选择。即使某个 when 仅引用 event.type 且该 Skill 无 requestSchema，也须在 CEL 求值前排除。禁止补造 event.type 或 typed input。空集进入澄清，CEL 与 Tool dispatch 均为零。
+直接文本只对无 when 且无必需 Schema 的候选做 Header-level 语义选择。对携带 Host-owned opaque Artifact 的 Event，Resolver 只使用规范化 Event metadata 与 Header Projection；不得读取 Artifact bytes、解码 UTF-8 或将原始用户文本交给 Routing LLM。即使某个 when 仅引用 event.type 且该 Skill 无 requestSchema，也须在 CEL 求值前排除。禁止补造 event.type 或 typed input。空集进入澄清，CEL 与 Tool dispatch 均为零。
 
 Continuation 仅用协议身份和 correlation 查原 Run。Skill、Artifact、generation、Node/Stage 位置均取自原 Run；消息夹带冲突身份、错 correlation 或已结束 Run 则拒绝，合法重复按原结果幂等应答，迟到消息隔离。以上路径均零重选、零 CEL 重算，拒绝或重放时新增 mutation 为零。
 
@@ -147,6 +147,14 @@ Continuation 仅用协议身份和 correlation 查原 Run。Skill、Artifact、g
 | continuation 指向现有 Run | 不重新求值 | 不重新求值 | 仅恢复绑定的 Skill + 固定 Catalog generation；缺失或过期则拒绝 |
 
 没有 typed input 的直接文本只能进入无 when 且无需 requestSchema 的集合；模型不能用文本/元数据授予 Callable Scope。所有选择动作记录 eventId、Catalog generation、最终 Skill ID、候选集合与拒绝原因（不持久化业务秘密），重复 Event/Continuation 不应增加 dispatch 次数。外部正式 1.6.0 when/Schema Descriptor 元数据缺失时，不得按“无 when”处理，而应作为无效 Assurance 包导入失败；无 Assurance Skill 声明 when 同样是无效 Package，必须由 SR-004 拒绝。
+
+### 6.2 Header-only Routing 与分层加载
+
+- Catalog 导入阶段可读取并缓存完整 SKILL.md，但 Resolver 的候选投影仅包含 Agent Skills Front Matter 的 `name`、`description` 和标准 `metadata`；不得把完整正文、preload、references、assets 或 Script 内容传入 Routing LLM。
+- 根 Intent Skill 选择只使用规范化 Event metadata 与 Header Projection。若 requestSchema / when 已形成唯一显式候选，直接绑定；多个显式候选时 Routing LLM 只能在精确候选集的 Header Projection 中消歧；无显式候选时只在合格的无 when 候选 Header Projection 中进行语义选择。
+- 对 AMF Intent Event，payload 可以是 Host-owned Artifact reference / opaque bytes。F02 Resolver 不读取或解码该 Artifact；Plugin 不解析业务文本。根 Intent Skill 选中并绑定后，Host 才加载完整 SKILL.md / preload，并在调用该 Skill 的 F04 Model Loop 前读取 Artifact、严格 UTF-8 解码。
+- 子 Skill Delegation 仍复用本 Resolver 与同一 Header Projection 规则。Host 将已校验的 ProducedGoal 和 parent Invocation identity 作为 SR-035 定义的 typed delegation selection input；Resolver 按 Goal 语义、候选 Skill Header / requestSchema / when 资格选择子 Skill。该输入不得伪装成新的外部 UE Event，也不得创建重复外部 Run / response obligation；具体内部 request type 与父子 Invocation 语义由 SR-035 冻结。
+- 只有 Skill 精确选中后才加载完整 SKILL.md / preload 进入其 Model Loop Context；references/ 与大型知识材料继续按需加载。选中后的完整 Skill 内容不得反向影响本次已经完成的 Header-level routing。
 
 ## 7. when 程序的发布与运行时接口
 
@@ -276,7 +284,6 @@ T2 的 Provider Codec Result 只在选定 Skill Procedure 的 READ 后可用，�
 | 2026-11-25 | 0.2.10 | Codex / GPT-6 | 正文 | §6、追踪 对齐语言发布与 Compiler/Bundle 职责 | 消除执行歧义并同步中央设计 | Issue #12 |
 | 2026-11-26 | 0.2.11 | GPT-6.2（ChatGPT） | §4、§9 | 明确冻结 v1alpha5 Artifact 不序列化 Skill Capability ID；Compiler Build-time 校验作者源 Capability，Runtime Scope 只从 operation/observation exports 建立 | 对齐 F03.05 与 Compiler v2.1.0 frozen artifact schema，避免实现者读取不存在字段 | IR-006 · SR-015 · Issue #12 |
 | 2026-11-27 | 0.3.1 | Codex / GPT-6 | §6 | 对齐 Event 身份冲突和直接文本选择规则 | 落实 PR #46 第二轮独立评审 | Issue #12，PR #46 |
-
 | 2026-11-26 | 0.2.12 | GPT-6.2（ChatGPT） | §1～5、§9～12、修订记录 | 区分 Importer candidate 与 SR-005 Catalog 激活；明确冻结 Artifact v1alpha5、Development v1alpha1、新 Runtime Artifact API 的消费矩阵；同步 CA-SL v1alpha5 固定 SHA、Compiler #61 / SR-013、SR-027 Bundle 和 Issue #40 v1alpha6 边界 | 防止把旧冻结 Artifact/Development Artifact 当作当前可运行 Bundle，避免在 Manifest/Bundle 契约未冻结时让 SR-004 或 Harness 猜测实现 | Issue #43；SR-004；SR-013；SR-027；Issue #40 |
 | 2026-11-26 | 0.2.13 | GPT-6.2（ChatGPT） | §9、修订记录 | 明确 F03.05 的 v1alpha5 依赖/Callable 语义是语言与构建语义，不代表冻结 Artifact API v1alpha5 可导入；新版 Runtime Artifact 的字段映射必须由 Compiler #61 正式冻结 | 避免把旧 Artifact 的 dependencyClosure 字段猜测为新 Runtime Artifact API 的字段 | Issue #43；SR-004；SR-013 |
 | 2026-11-26 | 0.2.14 | GPT-6.2（ChatGPT） | §2.1、§2.3、§9～10、修订记录 | 固定 SKILL.md Front Matter 使用 Agent Skills Specification（name/description 与可选字段）；明确它与 CA-SL v1alpha5 assurance/ 语法分离，allowed-tools 不授予运行权限 | 防止把 CA-SL Contract 误作 SKILL.md Front Matter，避免把实验性 allowed-tools 当作 Capability Grant | Issue #43；Agent Skills Specification；SR-004 |
@@ -295,9 +302,8 @@ T2 的 Provider Codec Result 只在选定 Skill Procedure 的 READ 后可用，�
 | 2026-11-27 | 0.3.9 | GPT-6.2（ChatGPT） | §2～§4、§8～§10 | 将 SKILL Front Matter 语言边界更新为 1.6.0；接入 F05 Host Resource Read；统一 LLM 对全部登记 Script 的调用能力；删除 Node/Wait 作者语义 | 保持 Agent Importer / Resolver 与无 Wait 的 CA-SL 1.6.0、共享 Package 资源模型一致 | Issue #49；IR-008；SR-032 |
 | 2026-11-27 | 0.4.0 | GPT-6.2（ChatGPT） | §2～§7、§11、§13 | 将 `when` 作者源位置统一为有 Assurance Skill 的 SKILL.md Front Matter；无 Assurance Skill 不声明 when，继续走 LLM-guided 语义选择 | 对齐用户确认的入口决策，避免无 Assurance 包携带未编译选择条件；历史错误入口判断，已由 0.4.2 撤销，不构成兼容方案| Issue #49；IR-008；SR-032；SR-004/013 |
 | 2026-11-27 | 0.4.1 | GPT-6.2（ChatGPT） | §2、§6～§7 | 将 Front Matter 字段表补齐 CA-Agent 扩展 when，并明确无 Assurance Skill 不声明；删除 F02 对 contract.yaml.when 的旧定义 | 修复入口说明中的残留旧口径，保证 Importer / Resolver 一致；历史错误入口判断，已由 0.4.2 撤销，不构成兼容方案| Issue #49；IR-008；SR-032；SR-004/013 |
-
 | 2026-11-27 | 0.4.2 | GPT-6.2（ChatGPT） | §2、§6～§7、修订记录 | 将 `when` 作者源恢复为 assurance/contract.yaml 顶层唯一入口；Front Matter 不声明 when；无 Assurance Skill 无 Contract | 修正与 CA-SL / EC02 Compiler 权威契约冲突的 Front Matter 入口 | Issue #49；IR-008；SR-032；F08/SR-004/013 |
-
 | 2026-11-27 | 0.4.3 | GPT-6.2（ChatGPT） | §4、修订记录 | 将 Script Registry 导入校验改为按 purpose 区分 outputSchema：transform 必需，predicate 禁止并使用固定 PredicateEvaluationResult；补充 predicate Evidence projection 输入契约 | 对齐 CA-SL 1.6.0 §8，避免 Importer 错误要求 predicate outputSchema 或漏检其固定输出契约 | Issue #49；IR-008；SR-004/007/032；PR #52 |
 | 2026-11-28 | 0.4.4 | GPT-6（ChatGPT） | §2、§9、§12、修订记录 | 将活动契约的 Compiler #61 改为 1.6.0-only #62，明确 1.6.0 languageTarget / Compiler Artifact /2 已中央冻结、Publisher 正式 Schema 与 Release 未完成 | 避免 SR-004/F02 与 F08/EC02 的设计入口和机器身份发生冲突 | Issue #50/#43；SR-004/013/029；PR #115 |
 | 2026-11-28 | 0.4.5 | DeepSeek Harness / deepseek-v4.1-flash-1017 | §2、修订记录 | 将活动契约中的 `languageTarget` 从“待冻结”改为 Next 中央已冻结 `connectionagent.io/v1.6.0`，Manifest 字段/结构仍待 Compiler Owner 冻结 | 完成 P1-ARCH 同源残项，避免新 Runtime 重新选择机器语言身份 | Issue #50；SR-013/029；PR #115 |
+| 2026-11-30 | 0.4.6 | GPT-6.2（ChatGPT） | §5～§6.2、修订记录 | 将 F02 Resolver 的路由输入限制为 Event metadata + Skill Front Matter Header Projection；选中后才加载完整 SKILL.md / preload；为 SR-035 子 Skill Delegation 预留同一 Resolver 的 typed selection input | 对齐 Header-first Skill routing，避免 opaque Artifact 在路由阶段被读取或让 Routing LLM 获得完整 Skill 上下文 | Issue #174；SR-034/035；F10；PR #170 |
