@@ -51,7 +51,6 @@
     "header": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Required when status is not INVALID; omitted only for INVALID inputs without a complete four-octet header.",
       "required": [
         "extendedProtocolDiscriminator",
         "pduSessionIdentity",
@@ -102,7 +101,7 @@
           "type": "boolean"
         },
         "rawPreserved": {
-          "type": "boolean"
+          "const": true
         },
         "structuralParse": {
           "type": "boolean"
@@ -141,6 +140,7 @@
     },
     "diagnostics": {
       "type": "array",
+      "minItems": 1,
       "items": {
         "type": "object",
         "additionalProperties": false,
@@ -154,7 +154,6 @@
             "enum": [
               "NAS_HEADER_INVALID",
               "NAS_LENGTH_INVALID",
-              "NAS_UNSUPPORTED_MESSAGE",
               "MESSAGE_TYPE_UNKNOWN",
               "MESSAGE_TYPE_OUT_OF_SCOPE",
               "NAS_UNKNOWN_IEI",
@@ -183,145 +182,64 @@
       }
     }
   },
+  "x-ca-normative-invariants": [
+    "totalBits == rawLength * 8",
+    "0 <= consumedBits <= totalBits",
+    "status in {SUCCESS, PARTIAL} and qualification.complete == true implies consumedBits == totalBits",
+    "status == INVALID implies consumedBits points at the first invalid or unconsumed bit position",
+    "diagnostics contains exactly one RAW_BYTES_PRESERVED for every result",
+    "SUCCESS diagnostics is exactly [RAW_BYTES_PRESERVED]",
+    "PARTIAL diagnostics is [RAW_BYTES_PRESERVED, NAS_IE_TODO]",
+    "UNSUPPORTED_MESSAGE diagnostics is [RAW_BYTES_PRESERVED, MESSAGE_TYPE_UNKNOWN] for an unknown message type, or [RAW_BYTES_PRESERVED, MESSAGE_TYPE_OUT_OF_SCOPE] for D4",
+    "UNSUPPORTED_IE diagnostics is [RAW_BYTES_PRESERVED, NAS_UNKNOWN_IEI]",
+    "DUPLICATE_IE diagnostics is [RAW_BYTES_PRESERVED, NAS_DUPLICATE_IEI]",
+    "INVALID diagnostics is [RAW_BYTES_PRESERVED, NAS_HEADER_INVALID] or [RAW_BYTES_PRESERVED, NAS_LENGTH_INVALID]",
+    "NOT_QUALIFIED diagnostics is [RAW_BYTES_PRESERVED, NAS_NOT_QUALIFIED] or [RAW_BYTES_PRESERVED, NAS_ROUND_TRIP_MISMATCH]",
+    "status == SUCCESS implies messageType == PDU_SESSION_RELEASE_REQUEST and messageTypeCode == 209",
+    "status == INVALID implies messageType == UNKNOWN and messageTypeCode == 0",
+    "status == INVALID implies no header and no message",
+    "status != INVALID implies a complete header",
+    "status == SUCCESS implies all qualification flags are true and ieToDo is empty",
+    "status != SUCCESS implies qualified == false",
+    "reencodeVerified == true implies reencodeEligible == true"
+  ],
   "allOf": [
     {
-      "if": {
-        "properties": {
-          "status": {
-            "const": "SUCCESS"
-          }
-        },
-        "required": [
-          "status"
-        ]
-      },
-      "then": {
-        "required": [
-          "header",
-          "message"
-        ],
-        "properties": {
-          "messageType": {
-            "const": "PDU_SESSION_RELEASE_REQUEST"
-          },
-          "messageTypeCode": {
-            "const": 209
-          },
-          "qualification": {
+      "properties": {
+        "diagnostics": {
+          "contains": {
             "properties": {
-              "complete": {
-                "const": true
-              },
-              "qualified": {
-                "const": true
-              },
-              "rawPreserved": {
-                "const": true
-              },
-              "structuralParse": {
-                "const": true
-              },
-              "projectionValid": {
-                "const": true
-              },
-              "reencodeEligible": {
-                "const": true
-              },
-              "reencodeVerified": {
-                "const": true
-              },
-              "ieToDo": {
-                "maxItems": 0
+              "code": {
+                "const": "RAW_BYTES_PRESERVED"
               }
-            }
-          }
-        }
-      }
-    },
-    {
-      "if": {
-        "properties": {
-          "status": {
-            "const": "PARTIAL"
-          }
-        },
-        "required": [
-          "status"
-        ]
-      },
-      "then": {
-        "required": [
-          "header",
-          "message"
-        ],
-        "properties": {
-          "messageType": {
-            "const": "PDU_SESSION_RELEASE_REQUEST"
-          },
-          "messageTypeCode": {
-            "const": 209
-          },
-          "qualification": {
-            "properties": {
-              "complete": {
-                "const": false
-              }
-            }
-          }
-        }
-      }
-    },
-    {
-      "if": {
-        "properties": {
-          "status": {
-            "const": "NOT_QUALIFIED"
-          }
-        },
-        "required": [
-          "status"
-        ]
-      },
-      "then": {
-        "required": [
-          "header",
-          "message"
-        ],
-        "properties": {
-          "messageType": {
-            "const": "PDU_SESSION_RELEASE_REQUEST"
-          },
-          "messageTypeCode": {
-            "const": 209
-          },
-          "qualification": {
-            "properties": {
-              "qualified": {
-                "const": false
-              }
-            }
-          }
-        }
-      }
-    },
-    {
-      "if": {
-        "properties": {
-          "status": {
-            "enum": [
-              "UNSUPPORTED_MESSAGE",
-              "UNSUPPORTED_IE",
-              "DUPLICATE_IE"
+            },
+            "required": [
+              "code"
             ]
+          },
+          "minContains": 1
+        }
+      }
+    },
+    {
+      "not": {
+        "properties": {
+          "diagnostics": {
+            "contains": {
+              "properties": {
+                "code": {
+                  "const": "RAW_BYTES_PRESERVED"
+                }
+              },
+              "required": [
+                "code"
+              ]
+            },
+            "minContains": 2
           }
         },
         "required": [
-          "status"
-        ]
-      },
-      "then": {
-        "required": [
-          "header"
+          "diagnostics"
         ]
       }
     },
@@ -359,14 +277,7 @@
       "if": {
         "properties": {
           "status": {
-            "enum": [
-              "PARTIAL",
-              "UNSUPPORTED_MESSAGE",
-              "UNSUPPORTED_IE",
-              "DUPLICATE_IE",
-              "INVALID",
-              "NOT_QUALIFIED"
-            ]
+            "const": "SUCCESS"
           }
         },
         "required": [
@@ -374,11 +285,354 @@
         ]
       },
       "then": {
+        "required": [
+          "header",
+          "message"
+        ],
         "properties": {
+          "messageType": {
+            "const": "PDU_SESSION_RELEASE_REQUEST"
+          },
+          "messageTypeCode": {
+            "const": 209
+          },
+          "qualification": {
+            "properties": {
+              "complete": {
+                "const": true
+              },
+              "qualified": {
+                "const": true
+              },
+              "structuralParse": {
+                "const": true
+              },
+              "projectionValid": {
+                "const": true
+              },
+              "reencodeEligible": {
+                "const": true
+              },
+              "reencodeVerified": {
+                "const": true
+              },
+              "ieToDo": {
+                "maxItems": 0
+              }
+            }
+          },
+          "diagnostics": {
+            "maxItems": 1,
+            "items": {
+              "properties": {
+                "code": {
+                  "const": "RAW_BYTES_PRESERVED"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "PARTIAL"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "required": [
+          "header",
+          "message"
+        ],
+        "properties": {
+          "messageType": {
+            "const": "PDU_SESSION_RELEASE_REQUEST"
+          },
+          "messageTypeCode": {
+            "const": 209
+          },
+          "qualification": {
+            "properties": {
+              "complete": {
+                "const": false
+              }
+            }
+          },
+          "diagnostics": {
+            "maxItems": 2,
+            "contains": {
+              "properties": {
+                "code": {
+                  "const": "NAS_IE_TODO"
+                }
+              },
+              "required": [
+                "code"
+              ]
+            },
+            "not": {
+              "contains": {
+                "properties": {
+                  "code": {
+                    "enum": [
+                      "NAS_HEADER_INVALID",
+                      "NAS_LENGTH_INVALID",
+                      "MESSAGE_TYPE_UNKNOWN",
+                      "MESSAGE_TYPE_OUT_OF_SCOPE",
+                      "NAS_UNKNOWN_IEI",
+                      "NAS_DUPLICATE_IEI",
+                      "NAS_NOT_QUALIFIED",
+                      "NAS_ROUND_TRIP_MISMATCH"
+                    ]
+                  }
+                },
+                "required": [
+                  "code"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "UNSUPPORTED_MESSAGE"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "required": [
+          "header"
+        ],
+        "properties": {
+          "message": false,
           "qualification": {
             "properties": {
               "qualified": {
                 "const": false
+              }
+            }
+          }
+        },
+        "oneOf": [
+          {
+            "properties": {
+              "messageType": {
+                "const": "UNKNOWN"
+              },
+              "messageTypeCode": {
+                "not": {
+                  "enum": [
+                    209,
+                    212
+                  ]
+                }
+              },
+              "diagnostics": {
+                "maxItems": 2,
+                "contains": {
+                  "properties": {
+                    "code": {
+                      "const": "MESSAGE_TYPE_UNKNOWN"
+                    }
+                  },
+                  "required": [
+                    "code"
+                  ]
+                },
+                "not": {
+                  "contains": {
+                    "properties": {
+                      "code": {
+                        "const": "MESSAGE_TYPE_OUT_OF_SCOPE"
+                      }
+                    },
+                    "required": [
+                      "code"
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          {
+            "properties": {
+              "messageType": {
+                "const": "PDU_SESSION_RELEASE_COMPLETE"
+              },
+              "messageTypeCode": {
+                "const": 212
+              },
+              "diagnostics": {
+                "maxItems": 2,
+                "contains": {
+                  "properties": {
+                    "code": {
+                      "const": "MESSAGE_TYPE_OUT_OF_SCOPE"
+                    }
+                  },
+                  "required": [
+                    "code"
+                  ]
+                },
+                "not": {
+                  "contains": {
+                    "properties": {
+                      "code": {
+                        "const": "MESSAGE_TYPE_UNKNOWN"
+                      }
+                    },
+                    "required": [
+                      "code"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "UNSUPPORTED_IE"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "required": [
+          "header"
+        ],
+        "properties": {
+          "message": false,
+          "messageType": {
+            "const": "PDU_SESSION_RELEASE_REQUEST"
+          },
+          "messageTypeCode": {
+            "const": 209
+          },
+          "qualification": {
+            "properties": {
+              "qualified": {
+                "const": false
+              }
+            }
+          },
+          "diagnostics": {
+            "maxItems": 2,
+            "contains": {
+              "properties": {
+                "code": {
+                  "const": "NAS_UNKNOWN_IEI"
+                }
+              },
+              "required": [
+                "code"
+              ]
+            },
+            "not": {
+              "contains": {
+                "properties": {
+                  "code": {
+                    "enum": [
+                      "NAS_HEADER_INVALID",
+                      "NAS_LENGTH_INVALID",
+                      "MESSAGE_TYPE_UNKNOWN",
+                      "MESSAGE_TYPE_OUT_OF_SCOPE",
+                      "NAS_DUPLICATE_IEI",
+                      "NAS_IE_TODO",
+                      "NAS_NOT_QUALIFIED",
+                      "NAS_ROUND_TRIP_MISMATCH"
+                    ]
+                  }
+                },
+                "required": [
+                  "code"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "DUPLICATE_IE"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "required": [
+          "header"
+        ],
+        "properties": {
+          "message": false,
+          "messageType": {
+            "const": "PDU_SESSION_RELEASE_REQUEST"
+          },
+          "messageTypeCode": {
+            "const": 209
+          },
+          "qualification": {
+            "properties": {
+              "qualified": {
+                "const": false
+              }
+            }
+          },
+          "diagnostics": {
+            "maxItems": 2,
+            "contains": {
+              "properties": {
+                "code": {
+                  "const": "NAS_DUPLICATE_IEI"
+                }
+              },
+              "required": [
+                "code"
+              ]
+            },
+            "not": {
+              "contains": {
+                "properties": {
+                  "code": {
+                    "enum": [
+                      "NAS_HEADER_INVALID",
+                      "NAS_LENGTH_INVALID",
+                      "MESSAGE_TYPE_UNKNOWN",
+                      "MESSAGE_TYPE_OUT_OF_SCOPE",
+                      "NAS_UNKNOWN_IEI",
+                      "NAS_IE_TODO",
+                      "NAS_NOT_QUALIFIED",
+                      "NAS_ROUND_TRIP_MISMATCH"
+                    ]
+                  }
+                },
+                "required": [
+                  "code"
+                ]
               }
             }
           }
@@ -398,9 +652,20 @@
       },
       "then": {
         "properties": {
+          "messageType": {
+            "const": "UNKNOWN"
+          },
+          "messageTypeCode": {
+            "const": 0
+          },
+          "header": false,
+          "message": false,
           "qualification": {
             "properties": {
               "complete": {
+                "const": false
+              },
+              "qualified": {
                 "const": false
               },
               "structuralParse": {
@@ -413,6 +678,175 @@
                 "const": false
               },
               "reencodeVerified": {
+                "const": false
+              }
+            }
+          },
+          "diagnostics": {
+            "maxItems": 2,
+            "oneOf": [
+              {
+                "contains": {
+                  "properties": {
+                    "code": {
+                      "const": "NAS_HEADER_INVALID"
+                    }
+                  },
+                  "required": [
+                    "code"
+                  ]
+                },
+                "not": {
+                  "contains": {
+                    "properties": {
+                      "code": {
+                        "const": "NAS_LENGTH_INVALID"
+                      }
+                    },
+                    "required": [
+                      "code"
+                    ]
+                  }
+                }
+              },
+              {
+                "contains": {
+                  "properties": {
+                    "code": {
+                      "const": "NAS_LENGTH_INVALID"
+                    }
+                  },
+                  "required": [
+                    "code"
+                  ]
+                },
+                "not": {
+                  "contains": {
+                    "properties": {
+                      "code": {
+                        "const": "NAS_HEADER_INVALID"
+                      }
+                    },
+                    "required": [
+                      "code"
+                    ]
+                  }
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "NOT_QUALIFIED"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "required": [
+          "header",
+          "message"
+        ],
+        "properties": {
+          "messageType": {
+            "const": "PDU_SESSION_RELEASE_REQUEST"
+          },
+          "messageTypeCode": {
+            "const": 209
+          },
+          "qualification": {
+            "properties": {
+              "qualified": {
+                "const": false
+              }
+            }
+          },
+          "diagnostics": {
+            "maxItems": 2,
+            "oneOf": [
+              {
+                "contains": {
+                  "properties": {
+                    "code": {
+                      "const": "NAS_NOT_QUALIFIED"
+                    }
+                  },
+                  "required": [
+                    "code"
+                  ]
+                },
+                "not": {
+                  "contains": {
+                    "properties": {
+                      "code": {
+                        "const": "NAS_ROUND_TRIP_MISMATCH"
+                      }
+                    },
+                    "required": [
+                      "code"
+                    ]
+                  }
+                }
+              },
+              {
+                "contains": {
+                  "properties": {
+                    "code": {
+                      "const": "NAS_ROUND_TRIP_MISMATCH"
+                    }
+                  },
+                  "required": [
+                    "code"
+                  ]
+                },
+                "not": {
+                  "contains": {
+                    "properties": {
+                      "code": {
+                        "const": "NAS_NOT_QUALIFIED"
+                      }
+                    },
+                    "required": [
+                      "code"
+                    ]
+                  }
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "enum": [
+              "PARTIAL",
+              "UNSUPPORTED_MESSAGE",
+              "UNSUPPORTED_IE",
+              "DUPLICATE_IE",
+              "INVALID",
+              "NOT_QUALIFIED"
+            ]
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "properties": {
+          "qualification": {
+            "properties": {
+              "qualified": {
                 "const": false
               }
             }

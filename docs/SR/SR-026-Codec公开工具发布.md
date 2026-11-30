@@ -88,9 +88,11 @@ Provider Interface Package 的公开闭包固定为 3 Capability / 3 Callable：
 
 - 新增 normative Schema：[nas-pdu-session-release-request-output.schema.json](../设计说明书/F03-Plugin平台/schemas/codec/nas-pdu-session-release-request-output.schema.json)，`$id=urn:wtlab:ca-client-tools:openamsm:codec-nas-pdu-session-release-request-output:v1`。
 - 冻结顶层/嵌套 `additionalProperties: false`、required、枚举、数值范围、null/省略语义；`message` 首批固定 `{}`。
-- 状态映射按 #171 Q3：错误 EPD/短 header/PSI/PTI 越界/截断或非法 IE length → `INVALID`；未知类型 → `UNSUPPORTED_MESSAGE` + `MESSAGE_TYPE_UNKNOWN`；D4 → `UNSUPPORTED_MESSAGE` + `MESSAGE_TYPE_OUT_OF_SCOPE`；不支持/重复 IE → `UNSUPPORTED_IE` / `DUPLICATE_IE`；上游 IEToDo → `PARTIAL`；结构可解析但资格不足 → `NOT_QUALIFIED`。
-- `totalBits = rawLength × 8`；`consumedBits` 为结构解析器已验证消费到的 bit cursor；`2e 05 01 d1` 为 32/32；`ieToDo` 空时 `[]`；`reencodeVerified=true` 蕴含 `reencodeEligible=true`。
+- 状态映射按 #171 Q3：错误 EPD/短 header/PSI/PTI 越界/截断或非法 IE length → `INVALID`（固定 `messageType=UNKNOWN`、`messageTypeCode=0`、**不输出 header/message**）；未知类型 → `UNSUPPORTED_MESSAGE` + `UNKNOWN`/原始字节值 + `MESSAGE_TYPE_UNKNOWN`；D4 → `UNSUPPORTED_MESSAGE` + `PDU_SESSION_RELEASE_COMPLETE`/212 + `MESSAGE_TYPE_OUT_OF_SCOPE`；不支持 IE → `UNSUPPORTED_IE` + D1/209 + `NAS_UNKNOWN_IEI`；重复 IE → `DUPLICATE_IE` + D1/209 + `NAS_DUPLICATE_IEI`；上游 IEToDo → `PARTIAL` + D1/209 + `NAS_IE_TODO`；结构可解析但资格不足 → `NOT_QUALIFIED` + D1/209 + `NAS_NOT_QUALIFIED` 或 `NAS_ROUND_TRIP_MISMATCH`。
+- `diagnostics` 每个结果恰好包含一次 `RAW_BYTES_PRESERVED`，其余 code 与 status 一一对应；不得为空、不得携带无关 code，不再使用无触发场景的 `NAS_UNSUPPORTED_MESSAGE`。
+- `consumedBits` 为结构解析器已验证消费到的 bit cursor；`2e 05 01 d1` 为 32/32；`ieToDo` 空时 `[]`；`reencodeVerified=true` 蕴含 `reencodeEligible=true`。
 - 有效 Observation 条件追加 `reencodeEligible=true`；`reencodeVerified` 不替代 `qualified`。
+- `totalBits = rawLength × 8`、`0 ≤ consumedBits ≤ totalBits`、完整 SUCCESS/PARTIAL 的 `consumedBits = totalBits` 是 Producer 规范性不变量，超出标准 JSON Schema 表达能力；Provider conformance tests 与 Runtime Result 校验必须执行 [conformance fixtures](../设计说明书/F03-Plugin平台/schemas/codec/nas-pdu-session-release-request-output.conformance.json)（参考 runner：`validate_codec_output_conformance.py`），不得以 `check_schema` 通过代替。
 
 ### 2.3.2 P1-02 — Artifact Channel 七字段对齐
 
@@ -102,13 +104,27 @@ Provider Interface Package 的公开闭包固定为 3 Capability / 3 Callable：
 ### 2.3.3 P1-03 — typed artifact input 与私有 Catalog v3
 
 - F03.05 新增 §6.7：Provider 2.0.0 的 typed artifact input 使用私有 Catalog identity `ca-client-tools.provider-bindings/v3`；现有 v2 不静默修改。
-- v3 binding 增加闭合 `artifactSlots`：`inputs`/`outputs` 数组，每项恰含 `slot`、`pointer`、`mediaType`、`required`；本 Codec 固定 `inputs=[{slot:n1Message,pointer:/n1_sm,mediaType:application/vnd.3gpp.5gnas,required:true}]`。
+- v3 binding 的 `artifactSlots` 对 typed artifact binding 必须存在；`inputs`/`outputs` 均为必需数组，每项恰含 `slot`（非空字符串）、`pointer`（`/` 开头）、`mediaType`（非空）、`required`（boolean），同方向 slot 唯一；本 Codec 固定 `inputs=[{slot:n1Message,pointer:/n1_sm,mediaType:application/vnd.3gpp.5gnas,required:true}]`，`outputs=[]`。
+- **Host 验证责任：** Host 不读取 Provider binary 内的 embedded Catalog，也不发现未声明 ID；但必须通过显式 `catalog` API 对 provider.yaml/Runtime Bindings 已声明 ID 的 descriptor 逐项比较 `backendOperationId`、`Effect`、`artifactSlots`（`inputs`/`outputs`、`slot`、`pointer`、`mediaType`、`required`）。任一差异、缺项、重复 slot 或不可解析描述符 → binding unavailable，禁止 invoke，零 Provider 业务调用。
 - `artifactSlots` 只进入私有 Catalog/Provider descriptor；公开 Input Schema 仍为空闭合对象，`n1_sm` 仍由 Runtime Bindings 以 `PRIVATE_MATERIAL` 注入；不改变 Compiler `/2` 公开 Schema closure。
 - Provider 2.0.0 `catalogVersion=3`；公开 Capability/Callable 仍严格 3/3。
 
 ### 2.3.4 P2-01 — 稳定 diagnostic code
 
-冻结最小集合：`NAS_HEADER_INVALID`、`NAS_LENGTH_INVALID`、`NAS_UNSUPPORTED_MESSAGE`、`MESSAGE_TYPE_UNKNOWN`、`MESSAGE_TYPE_OUT_OF_SCOPE`、`NAS_UNKNOWN_IEI`、`NAS_DUPLICATE_IEI`、`NAS_IE_TODO`、`NAS_NOT_QUALIFIED`、`NAS_ROUND_TRIP_MISMATCH`、`RAW_BYTES_PRESERVED`；`message` 为非规范性文本，消费端不得解析。
+冻结最小集合：`NAS_HEADER_INVALID`、`NAS_LENGTH_INVALID`、`MESSAGE_TYPE_UNKNOWN`、`MESSAGE_TYPE_OUT_OF_SCOPE`、`NAS_UNKNOWN_IEI`、`NAS_DUPLICATE_IEI`、`NAS_IE_TODO`、`NAS_NOT_QUALIFIED`、`NAS_ROUND_TRIP_MISMATCH`、`RAW_BYTES_PRESERVED`；移除无触发场景的 `NAS_UNSUPPORTED_MESSAGE`。
+
+| status | 必需 code（除每个结果恰好一次的 `RAW_BYTES_PRESERVED`） |
+|---|---|
+| SUCCESS | 无（即仅 `RAW_BYTES_PRESERVED`） |
+| PARTIAL | `NAS_IE_TODO` |
+| UNSUPPORTED_MESSAGE（未知类型） | `MESSAGE_TYPE_UNKNOWN` |
+| UNSUPPORTED_MESSAGE（D4） | `MESSAGE_TYPE_OUT_OF_SCOPE` |
+| UNSUPPORTED_IE | `NAS_UNKNOWN_IEI` |
+| DUPLICATE_IE | `NAS_DUPLICATE_IEI` |
+| INVALID | `NAS_HEADER_INVALID` 或 `NAS_LENGTH_INVALID`（二选一） |
+| NOT_QUALIFIED | `NAS_NOT_QUALIFIED` 或 `NAS_ROUND_TRIP_MISMATCH`（二选一） |
+
+`RAW_BYTES_PRESERVED` 是每个结果的固定诊断，不允许重复；其余 code 必须与 status 一一对应，不得为空或携带无关 code。`message` 为非规范性文本，消费端不得解析。
 
 ### 2.3.5 出口
 
@@ -181,4 +197,4 @@ Provider Interface Package 的公开闭包固定为 3 Capability / 3 Callable：
 | 2026-11-28 | 0.2.1 | GPT-6.2（ChatGPT） | §0、§2.2、§3、§4.1、修订记录 | 固定 Codec Capability/Callable、Interface Package 2.0.0、Provider/Bindings v2、Host Artifact Channel v2 与 0xD1 首批输出契约 | 将生产端接口从待外部命名收敛为中央唯一目标，且不复用含 SHA-256 的历史 v1 channel | Issue #113；F03.05；SR-010；SR-029；PR #115 |
 | 2026-11-28 | 0.2.2 | GPT-6（ChatGPT） | 文档头、设计依据、修订记录 | 同步 F05 v0.4.13 的二进制 staging/Ext1 与 T0/T2 职责边界；正式 Codec Provider / Tool 发布仍 NOT_RUN | 不将 T0 classifier 的窄库 API 与 T2 Agent Tool 混用，不把中央规范升级当作产品验收 | Issue #50/#116；PR #115 |
 | 2026-11-30 | 0.2.3 | GPT-6（ChatGPT） | 文档头、§0.A | 回填 ca-skills CA-SL 1.6.0 正式 Release 与 Codec Provider 2.0.0 尚缺的发行/资格化边界 | 避免将已解除的语言发布阻塞误作 Provider 3/3 / 0xD1 已发布，同时防止旧 T0/历史库冒充 Codec READ | Next #153/#113；SR-026；ca-skills #90 |
-| 2026-11-30 | 0.2.4 | ChatGPT / GPT-6.2（独立评审 #171 修订） | 文档头、§2.2、§2.3、设计依据、修订记录 | 按 #171 P1-01/02/03/P2-01 冻结 0xD1 Output Schema 规范性文件与状态/bit/诊断语义；对齐七字段 Artifact Channel；为 typed artifact input 引入私有 Catalog v3；保持 DRAFT 并等待针对性复评 | 将设计缺口在 Next 内闭合，避免 Host/Provider 契约留给实施者临时决定 | Issue #171/#113；F03.05 v0.4.13；F05；SR-010 |
+| 2026-11-30 | 0.2.4 | ChatGPT / GPT-6.2（独立评审 #171 修订，含第二轮定向复评整改） | 文档头、§2.2、§2.3、设计依据、修订记录 | 按 #171 P1-01/02/03/P2-01 冻结 0xD1 Output Schema 规范性文件与状态/bit/诊断语义；对齐七字段 Artifact Channel；为 typed artifact input 引入私有 Catalog v3；第二轮补状态-诊断码联合约束、INVALID 无 header、Host descriptor 验证责任与 conformance fixtures；保持 DRAFT 并等待定向复评 | 将设计缺口在 Next 内闭合，避免 Host/Provider 契约留给实施者临时决定 | Issue #171/#113；F03.05 v0.4.13；F05；SR-010 |
