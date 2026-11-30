@@ -1,7 +1,7 @@
 # SR 总索引
 
 > 文档类型：软件需求索引  
-> 文档版本：0.3.122
+> 文档版本：0.3.123
 > 状态：36 项 SR：4 VERIFIED（SR-001/002/003/024 限定模块）、2 IMPLEMENTED（SR-015 设计移交 / SR-028 uv 主干实现）、30 DRAFT、0 IN_PROGRESS。PR #115 已合入受保护 main（最终受审 Head `041e21ac8a4c99b509b09c809c156ed528455899`，merge `574ca51122b49e48be20fadedca225b5fad3137c`）；原作者/源 PR 的 CLOSED/superseded 不等于独立 MERGED。AC-028-01～10 原始证据见 Issue #96，合并后的 main SHA 产品独立复验仍待执行，不能升级 VERIFIED/RELEASED。 CI 和后续 PR 的最新状态必须按 GitHub 实时查询。
 > 修订日期：2026-11-30\
 > 权威规则：[SR 管理规范](../规范/SR%20管理规范.md)  
@@ -390,3 +390,4 @@
 | 2026-11-30 | 0.3.120 | GPT-6.2（ChatGPT） | §2 SR 清单、修订记录 | 同步 SR-033 的 UTF-8 自然语言 Payload Profile 与 F04 LLM 意图理解边界；Plugin 继续只做 opaque-byte ingress | 将首期文本与 LLM 决策纳入需求追踪，同时保持 Plugin / Host / Skill 职责分离 | IR-010；F10.02；SR-033；Issue #168；PR #170 |
 | 2026-11-30 | 0.3.121 | GPT-6.2（ChatGPT） | §2 SR 清单、统计、IR-010 专项、修订记录 | 将 IR-010 / F10 拆分为 SR-033～SR-037，明确各自目标仓、首期最小网络资源准备边界和所有 SR 均 DRAFT；更新 36 项 SR 统计 | 用户确认先拆分方案、逐项设计；防止将 Tool 参考、旧 Skill 或非本次生产能力混入范围 | IR-010；F10；Issue #168；PR #170 |
 | 2026-11-30 | 0.3.122 | GPT-6.2（ChatGPT） | SR-034 / SR-035 / IR-010 专项、修订记录 | 将 Intent LLM 改为普通 Intent Skill，并把 SR-035 调整为 Host-governed Skill Delegation；同步 SR 索引与责任边界 | 统一 Skill 抽象，保留 F02 唯一选择权威 | Issue #168/#174；F10；SR-034/035；PR #170 |
+| 2026-11-30 | 0.3.123 | GPT-6.2（ChatGPT） | SR-034 / SR-035 / IR-010 专项、修订记录 | 补充 F02 Header / Routing Metadata 先选 Skill、选中后再加载完整 Skill 内容的分层规则 | 对齐用户已确认的 Header-first Skill routing 与 preload 顺序 | Issue #174；F02；F10；SR-034/035；PR #170 |
