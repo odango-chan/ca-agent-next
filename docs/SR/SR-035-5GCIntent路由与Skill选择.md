@@ -23,7 +23,7 @@
 
 1. 复用 F02 唯一 SkillCatalog / Resolver。根 Intent Skill 与被委派的子 Skill 都必须来自当前活动 Catalog generation；不得创建第二套 Resolver / Registry。
 2. 首期相同的 AMF Intent Event 不依赖 Plugin 解码业务语义；根 Intent Skill 通过 F02 合格候选绑定。若首期入口只有一个 Intent Skill，应由唯一合格候选形成 catch-all root binding，而不是新增 Event→Skill 业务路由表。
-3. 根 Intent Skill 使用 F04 Model Loop 产生 ProducedGoal；它只能提出结构化 Skill Delegation 请求，不能直接指定任意 Skill ID、加载 Package、创建 Runtime 或调用目标 Skill。
+3. 根 Intent Skill 使用 F04 Model Loop 形成 ProducedGoal，并通过 Host-governed Delegation 请求交给 Host。SR-035 必须评估并冻结该请求的承载方式；优先评估复用现有 Action Boundary 的 Host-owned system Capability（候选名 `host.skill.delegate`），而不是新增 Model Loop 或第二套 Provider。该请求不得直接指定任意 Skill ID、加载 Package、创建 Runtime 或调用目标 Skill。
 4. Host 校验委派请求及 ProducedGoal 后，调用同一个 F02 Resolver 选择子 Skill。Resolver 仅根据 ProducedGoal 的规范化业务语义、当前 Catalog 资格与目标 Skill 契约形成候选；精确选择后由 Host 加载并核对 Artifact identity。
 5. 首期 ProducedGoal 应委派到 SR-036 的 5GC File Transfer Network Preparation Skill；wifi-file-transfer 不在本批范围。当前 ca-skills `skills/5gc-intent` 仅是路由策略参考，其现有 SKILL.md 明确声明不作为 Runtime 执行跳；不得在未重构前把它视为符合要求的 Intent Skill。
 6. 只有多个合格子 Skill 候选且现有确定性规则无法唯一选择时，才允许模型在 Host 提供的精确候选集合内消歧；候选唯一时不额外调用 Routing LLM。Intent Skill 的理解调用与 F02 候选消歧调用分开统计。
@@ -101,6 +101,7 @@ SR-035 需冻结与 F02 Host 选择契约一致的结果语义。当前业务语
 - Root Intent Skill 的 F02 catch-all binding 条件与证据；
 - ProducedGoal → child Skill eligibility / candidate mapping；
 - Host → F02 delegation request / response contract，含 parent/child Invocation、Goal reference、Catalog generation 与错误语义；
+- Delegation request 的承载方式评估与冻结：是否使用 Host-owned system Capability（候选 `host.skill.delegate`）并复用现有 ModelProposal / Runtime Action Boundary；明确它不是业务 Callable、不扩展 Skill Capability Scope，也不绕过 F02；
 - 精确 Artifact identity / load / injection 关系；
 - 调用深度 / 次数预算、循环检测、幂等、取消 / 失败传播和权限隔离；
 - Routing LLM 的调用条件、输入输出和因果证据；
