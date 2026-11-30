@@ -4,38 +4,42 @@
 > SR 版本：0.1.0  
 > 状态：DRAFT（待专项设计与独立评审；未授权实施）  
 > 上游需求：[IR-010](../IR/IR%20总登记册.md#ir-010)  
-> 功能归属：F10.03 5GC Intent 路由与 Skill 选择  
-> 设计中心 / 目标实施仓：odango-chan/ca-agent-next（复用 F02 Catalog / Resolver）  
-> 设计依据：[F10 UE 意图交互与处理设计说明书](../设计说明书/F10-UE意图交互/UE意图交互与处理设计说明书.md) §3、§7；F02 Skill 管理与选择设计说明书  
-> 关联 SR：SR-034（ProducedGoal）、SR-036（目标 Skill）、SR-037（未完成 / 不支持响应）  
+> 功能归属：F10.03 Intent Skill 委派与 5GC Skill 精确选择  
+> 设计中心 / 目标实施仓：odango-chan/ca-agent-next（Host-governed Skill Delegation；复用 F02 Catalog / Resolver）  
+> 设计依据：[F10 UE 意图交互与处理设计说明书](../设计说明书/F10-UE意图交互/UE意图交互与处理设计说明书.md) §3、§5、§7；F01 Agent Core / Host、F02 Skill 管理与选择  
+> 关联 SR：SR-034（Intent Skill / ProducedGoal）、SR-036（目标业务 Skill）、SR-037（委派失败与 UE 响应）  
 > 参考资料：ca-skills/skills/5gc-intent；ca-agent-demo#118（仅参考实现）  
 > 修订日期：2026-11-30  
 > 全局评审范围：继承根目录 Agent.md 的 review_scope。  
-> 本文局部非目标：第二套 Resolver、Runtime 路由 Skill、通用跨领域规划平台或 Wi-Fi 文件传输。
+> 本文局部非目标：第二套 Resolver / Catalog、Skill 自行加载或执行其他 Skill、通用跨领域规划平台或 Wi-Fi 文件传输。
 
 ## 1. 目标
 
-将 SR-034 产生的 ProducedGoal 路由到一个当前 Catalog 中已发布、已准入且精确可加载的 Root Skill Artifact。首期只覆盖 5GC 大文件传输网络资源准备，目标业务 Skill 为 SR-036 定义的 5GC File Transfer Network Preparation Skill。
+将 SR-034 的 Intent Skill 产生的 ProducedGoal，通过 Host 管理的 Skill Delegation 交给一个当前 Catalog 中已发布、已准入且精确可加载的子 Skill Artifact。首期入口为 UE Intent Event 对应的根 Intent Skill；该 Skill 完成意图理解后请求委派，目标业务 Skill 为 SR-036 定义的 5GC File Transfer Network Preparation Skill。
 
-本 SR 负责 Host / F02 的 Skill 候选资格、路由结果校验、精确 Artifact 选择与加载，不负责领域网络动作。
+本 SR 负责 F02 唯一 Catalog / Resolver 在根 Skill 绑定和子 Skill 委派中的使用方式、委派请求与结果契约、父子 Invocation 生命周期、精确 Artifact 选择 / 加载和权限隔离。不创建第二套 Resolver，也不允许 Skill 自行读取其他 Skill Package 或直接启动 Runtime。
 
 ## 2. 路由原则
 
-1. 复用现有 F02 Skill Catalog / Resolver，不创建第二套 Skill Resolver 或独立 Skill Registry。
-2. 路由只消费 ProducedGoal 的业务语义与 Host 当前已激活 Catalog 元数据；不读取完整 Skill 文件来构造重复 Catalog。
-3. 首期 5GC 文件传输意图路由到 SR-036 对应的唯一 Root Skill；wifi-file-transfer 不在本批范围。
-4. 现有 5gc-intent 内容可作为模型可见路由策略参考，但它不是一个先执行的 Runtime Skill，也不应形成“路由 Skill 执行 → 再执行目标 Skill”的伪执行链。
-5. 仅当多个已准入候选确实存在时才需要模型参与选择；候选唯一时不强制额外路由 LLM 调用。Intent LLM 与 Skill Routing LLM 分开统计。
-6. 模型只能从 Host 提供的精确候选集合中选择；不得创建 Skill、选择未准入 Skill、扩展 allowlist、发明 Variant 或绕过资格校验。
-7. Skill 选择是执行入口选择，不是 Tool / Callable 选择。Callable 的可用性和权限由被选 Skill、Interface Package 与 Runtime 决定。
+1. 复用 F02 唯一 SkillCatalog / Resolver。根 Intent Skill 与被委派的子 Skill 都必须来自当前活动 Catalog generation；不得创建第二套 Resolver / Registry。
+2. 首期相同的 AMF Intent Event 不依赖 Plugin 解码业务语义；根 Intent Skill 通过 F02 合格候选绑定。若首期入口只有一个 Intent Skill，应由唯一合格候选形成 catch-all root binding，而不是新增 Event→Skill 业务路由表。
+3. 根 Intent Skill 使用 F04 Model Loop 产生 ProducedGoal；它只能提出结构化 Skill Delegation 请求，不能直接指定任意 Skill ID、加载 Package、创建 Runtime 或调用目标 Skill。
+4. Host 校验委派请求及 ProducedGoal 后，调用同一个 F02 Resolver 选择子 Skill。Resolver 仅根据 ProducedGoal 的规范化业务语义、当前 Catalog 资格与目标 Skill 契约形成候选；精确选择后由 Host 加载并核对 Artifact identity。
+5. 首期 ProducedGoal 应委派到 SR-036 的 5GC File Transfer Network Preparation Skill；wifi-file-transfer 不在本批范围。当前 ca-skills `skills/5gc-intent` 仅是路由策略参考，其现有 SKILL.md 明确声明不作为 Runtime 执行跳；不得在未重构前把它视为符合要求的 Intent Skill。
+6. 只有多个合格子 Skill 候选且现有确定性规则无法唯一选择时，才允许模型在 Host 提供的精确候选集合内消歧；候选唯一时不额外调用 Routing LLM。Intent Skill 的理解调用与 F02 候选消歧调用分开统计。
+7. Skill Delegation 不授予子 Skill 超出自身已发布 Artifact / Capability Scope 的权限。父 Skill 的 Capability Scope 不传递给子 Skill，子 Skill 也不能读取父 Skill 的私有资源；仅通过显式 ProducedGoal / allowlisted handoff fields 传递数据。
+8. Host 必须记录 parent/child Skill identity、Invocation correlation、Catalog generation、ProducedGoal reference、选择候选集和结果；子 Skill 的结果按明确契约返回父 Skill / root Run，不创建重复外部 Event 或第二个 response obligation。
+9. 必须定义委派深度 / 次数预算、循环调用检测、重复请求幂等、父子取消 / 失败传播、超时与响应义务归属。默认禁止无限递归、隐式 retry 和模型自我扩权。
+10. Skill 选择是执行入口选择，不是 Tool / Callable 选择。Callable 的可用性和权限由被选 Skill、Interface Package 与 Runtime 决定。
 
 ## 3. 精确身份与 Artifact 加载
 
-- 路由结果必须指向一个精确的 Skill / Variant / Artifact identity（以 F02 当前正式契约为准）。
-- Host 必须重新校验该 identity 仍属于当前 Catalog、当前环境可用且符合准入条件。
-- Host 必须加载该精确 Artifact，并验证它与被选择身份一致；不得按名称重新模糊搜索或静默替换为“最新相似版本”。
-- 选择证据应关联候选集、候选资格、模型输入 / 输出（若有）、精确 identity 和实际注入的 Skill 内容 / Artifact。
+- 根 Intent Skill 和每个子 Skill 都必须绑定一个精确的 Skill / Variant / Artifact identity（以 F02 当前正式契约为准）。
+- Host 必须重新校验所选 identity 仍属于当前 Catalog generation、当前环境可用且符合准入条件。
+- Host 必须加载精确 Artifact，并验证它与被选择 identity 一致；不得按名称重新模糊搜索或静默替换为“最新相似版本”。
+- 选择证据应关联 parent/child Skill identity、候选集、候选资格、ProducedGoal reference、模型输入 / 输出（若有）、精确 identity 和实际注入的 Skill 内容 / Artifact。
 - 如果精确 Artifact 不存在、资格失效或加载校验失败，应明确失败，不得回退到旧 CA-SL 版本或未准入副本。
+- 子 Skill 的结果必须绑定发起委派的 parent Invocation / ProducedGoal；迟到、重复、跨 Run 或跨 generation 的结果不得唤醒其他父流程或重复业务 Mutation。
 
 ## 4. 路由结果
 
@@ -50,52 +54,58 @@ SR-035 需冻结与 F02 Host 选择契约一致的结果语义。当前业务语
 
 ## 5. 非目标
 
-- 不把 5gc-intent 当作一个需要 Runtime 执行的中间 Skill。
+- 不允许 Intent Skill 直接加载或执行目标 Skill；必须经 Host / F02 Delegation。
 - 不在路由阶段把用户可见名称转换成 IMSI；身份查询由 SR-036 所选 Skill 的业务规划阶段调用已准入 READ Capability。
 - 不推断当前网络状态、环境网络策略或 Provider Binding。
 - 不生成 Procedure / Callable invocation，不决定是否创建 PDU Session、Edge Cache 或 Virtual Group。
-- 不在本 SR 修改 ca-skills 的 5gc-intent 作者源；如果设计审查确认作者源必须改变，先形成明确影响分析，再决定是否新增 ca-skills 目标 SR。
+- 不修改 ca-skills 的 Intent Skill 作者源；如果设计审查确认现有 `5gc-intent` 必须从路由策略改为可执行 Runtime Skill，需明确关联 SR-034 / ca-skills 实施范围。
 - 不引入 Skill 市场、跨组织发现、服务发现或第二套授权系统。
 
 ## 6. 依赖分类
 
 ### 设计依赖
 
-- SR-034 的 ProducedGoal Schema。
-- F02 Catalog / Resolver / exact Artifact load 契约。
-- SR-036 的首期 Root Skill 身份与适用范围。
+- SR-034 的 Intent Skill / ProducedGoal Schema 与显式来源语义。
+- F01 的 Host / Agent Core Invocation 协调边界。
+- F02 Catalog / Resolver / exact Artifact load 契约，以及需要新增的 Host-governed child Skill delegation contract。
+- SR-036 的首期业务 Skill identity 与适用范围。
 - CA-SL 1.6.0 的 Skill Artifact / Assurance 契约；when 仅位于 assurance/contract.yaml。
 
 ### 实施依赖
 
-- ca-agent-next 当前 F02 Resolver / Catalog 可用于精确候选资格和加载。
-- SR-035 达到 READY 后才创建独立实施 Issue；不以 SR-036 所有网络 Callable 均已发布作为路由模块设计评审的默认阻塞。
+- ca-agent-next 当前 F02 Resolver / Catalog 是唯一候选资格与精确 Artifact 加载权威；需设计 Host-mediated child Invocation，而不是 Skill-to-Skill 直接加载。
+- SR-035 达到 READY 后才创建 ca-agent-next 实施 Issue；不以 SR-036 所有网络 Callable 均已发布作为机制设计评审的默认阻塞。
 
 ### 系统集成依赖
 
 - SR-034 的真实 ProducedGoal；
-- SR-036 的可加载 CA-SL 1.6.0 Root Skill Artifact；
-- F02 的精确选择和加载证据。
+- SR-036 的可加载 CA-SL 1.6.0 业务 Skill Artifact；
+- F02 对根 Intent Skill 和子业务 Skill 的精确选择、加载及委派证据。
 
 ## 7. 验收条件
 
 | AC | 验收内容 |
 |---|---|
-| AC-035-01 | 复用 F02 唯一 Catalog / Resolver，未新增第二套 Skill Resolver / Registry。 |
-| AC-035-02 | 首期 5GC 文件传输 ProducedGoal 只能选择 SR-036 的已准入 Root Skill；不路由到 Wi-Fi Skill。 |
-| AC-035-03 | 只有一个有效候选时不强制额外 Routing LLM；存在多个候选时模型只能选择 Host 提供的精确候选。 |
-| AC-035-04 | 未准入、过期、伪造、不可加载或不属于候选集的 Skill identity 均被拒绝。 |
-| AC-035-05 | 选择 identity 与实际加载 / 注入的 Artifact 精确一致，记录候选集和因果 provenance。 |
-| AC-035-06 | 5gc-intent 路由策略不被执行为 Runtime 中间 Skill，不发生二次伪造 Run。 |
-| AC-035-07 | NEEDS_CONTEXT / NEEDS_EXTENSION / REJECTED 进入 SR-037 对应响应语义；不因失败而调用任意 Tool 或未准入 Skill。 |
+| AC-035-01 | 根 Intent Skill 与子 Skill 均复用 F02 唯一 Catalog / Resolver；未新增第二套 Resolver / Registry。 |
+| AC-035-02 | 相同 AMF Intent Event 不依赖 Plugin 解码业务语义；首期通过唯一合格 Intent Skill 作为 catch-all root binding，不增加 Event→Skill 路由表。 |
+| AC-035-03 | Intent Skill 产生 ProducedGoal 后，Host 使用同一个 F02 Resolver 选择 SR-036 的已准入业务 Skill；不允许 Skill 自行加载或执行其他 Skill。 |
+| AC-035-04 | 子 Skill 选择只发生在 Host 提供的精确合格候选集内；候选唯一时不额外调用 Routing LLM，多候选时模型不得输出候选集外 identity。 |
+| AC-035-05 | 未准入、过期、伪造、不可加载、跨 generation 或不属于候选集的 Skill identity 均被拒绝。 |
+| AC-035-06 | Parent / child Invocation、ProducedGoal handoff、结果返回、调用预算、循环检测、重复委派和失败传播均有明确契约与测试。 |
+| AC-035-07 | 父子 Skill 权限隔离；Capability Scope 不继承，Package 私有资源不跨 Skill 暴露。 |
+| AC-035-08 | 选择 identity 与实际加载 / 注入的 Artifact 精确一致，记录候选集、generation 和因果 provenance。 |
+| AC-035-09 | NEEDS_CONTEXT / NEEDS_EXTENSION / REJECTED / delegation failure 进入 SR-037 对应响应语义；不因失败调用任意 Tool 或未准入 Skill。 |
 
 ## 8. 设计交付物
 
-- ProducedGoal → Skill eligibility / candidate mapping；
-- 与 F02 当前 Catalog / Resolver 的精确接口与 Artifact identity 关系；
-- 路由模型是否需要调用的条件、输入输出和证据；
-- 选择失败、过期身份和候选集变更的负例；
-- 首期 5GC File Transfer Root Skill 的精确发布身份依赖。
+- Root Intent Skill 的 F02 catch-all binding 条件与证据；
+- ProducedGoal → child Skill eligibility / candidate mapping；
+- Host → F02 delegation request / response contract，含 parent/child Invocation、Goal reference、Catalog generation 与错误语义；
+- 精确 Artifact identity / load / injection 关系；
+- 调用深度 / 次数预算、循环检测、幂等、取消 / 失败传播和权限隔离；
+- Routing LLM 的调用条件、输入输出和因果证据；
+- 选择失败、过期身份、候选集变化和迟到 / 重复 child result 负例；
+- 首期 5GC File Transfer child Skill 的精确发布身份依赖。
 
 ## 9. 实施与留痕门禁
 
@@ -106,3 +116,4 @@ SR-035 需冻结与 F02 Host 选择契约一致的结果语义。当前业务语
 | 日期 | 版本 | 修订内容 | 原因 | 关联 |
 |---|---|---|---|---|
 | 2026-11-30 | 0.1.0 | 从 IR-010 / F10 拆出 5GC Intent 路由与精确 Skill 选择 SR | 将 Goal 生成、Skill 路由和领域 Skill 执行拆分为独立责任 | IR-010；SR-034/036；PR #170 |
+| 2026-11-30 | 0.2.0 | 将 F10.03 调整为 Host-governed Skill Delegation；Intent Skill 通过 ProducedGoal 请求子 Skill，Host 使用唯一 F02 Resolver 完成选择与加载 | 统一 Skill 抽象并补齐原 F10 设计中禁止 Skill-to-Skill 的错误限制 | Issue #168/#174；SR-034；F01/F02；PR #170 |
