@@ -193,7 +193,7 @@ Provider Package Loader、Provider initialize/catalog 是 **安装级生命周�
 5. **校验静态映射与 Reconcile 关系。** 每个 Provider public mapping 必须与 Provider Interface Package 的 Callable ID、Effect 和 Schema 一致；每个 Owner Runtime Binding 的 ownerCallableId、runtimeOperationId、Effect、Schema 和 Capability membership 必须与部署选定的 Owner Contract 一致。publicCallableId、runtimeBindingId、runtimeOperationId 和 backendOperationId 在各自身份空间必须唯一。对每个 MUTATION 的 `commitProof.reconcile.bindingId`，必须在同一 sidecar 中解析到唯一 READ binding，并将被引用的 binding ID 汇总为 Next Runtime 的 internal-only Reconcile 集合。目标缺失、重复、Effect 非 READ 或引用不一致时 fail-closed。此阶段只验证 sidecar/Owner 静态映射，不读取或猜测 Provider 内部 Backend Catalog，也不要求当前 Skill Artifact 已存在。
 6. **选择固定发布物并启动 Provider。** 部署配置 pin 精确 Provider Release tag、平台归档和安装目录；Demo 不下载 dynamic latest，不校验 `SHA256SUMS`、package checksum 或 executable digest。使用固定可执行文件和 argv（当前命令为 `provider serve`），不经 Shell 字符串解释。该流程依赖受控 Demo 环境，不构成生产级供应链验证。
 7. **Provider initialize。** 发送 Host/Provider instance identity 与 frame、in-flight、call-duration limits；核对 Provider ID、版本、catalogVersion 和显式 catalog 查询所需的声明信息。`buildDigest`、`backendCatalogDigest` 若由上游返回，仅作诊断元数据，不由 Host 计算、比较或作为加载门禁。缺失 Provider identity/version、catalogVersion 或显式 catalog 不完整时 fail-closed。
-8. **显式 catalog 查询。** 仅在 initialize 成功后，向 Provider 请求 provider.yaml 公开 bindings 与 Runtime Bindings sidecar 的精确 backendOperationId 去重并集（当前预期 36 个 ID）；校验 supported/unsupported 分区、描述符、Effect、catalogVersion 和请求顺序。对每个已声明 ID，Host 还必须逐项比较 catalog descriptor 的 `backendOperationId`、`Effect` 和 `artifactSlots`（`inputs`/`outputs`、`slot`、`pointer`、`mediaType`、`required`）与 provider.yaml / Runtime Bindings 的声明；任一差异使该 binding unavailable，禁止 invoke，零 Provider 业务调用。backend ID 是否实际存在只在此步骤确认。无需新增 list-all 方法，也不得用 catalog 响应发现未声明的公开 Callable；Host 不读取 Provider binary 内的 embedded Catalog 文件。
+8. **显式 catalog 查询。** 仅在 initialize 成功后，向 Provider 请求 provider.yaml 公开 bindings 与 Runtime Bindings sidecar 的精确 backendOperationId 去重并集（v1.2.0 历史预期 36 个 ID；Provider 2.0.0 按公开 3/3 闭包预期 3 个公开 binding，若 Runtime Bindings 另声明内部 binding，以声明集合为准，不硬编码数量）；校验 supported/unsupported 分区、描述符、Effect、catalogVersion 和请求顺序。对每个已声明 ID，Host 还必须逐项比较 catalog descriptor 的 `backendOperationId`、`Effect` 和 `artifactSlots`（`inputs`/`outputs`、`slot`、`pointer`、`mediaType`、`required`）与 provider.yaml / Runtime Bindings 的声明；任一差异使该 binding unavailable，禁止 invoke，零 Provider 业务调用。backend ID 是否实际存在只在此步骤确认。无需新增 list-all 方法，也不得用 catalog 响应发现未声明的公开 Callable；Host 不读取 Provider binary 内的 embedded Catalog 文件。
 9. **发布可用 Extension。** 将明确可用的公开 Callable 绑定到该 Provider Extension。未配置或未实现的 binding 保留明确 unavailable 诊断，不得切换到其他 Provider、旧注册文件或默认业务 adapter。
 
 **按 Skill 解析依赖。** Provider Package Loader 在安装期独立校验包。Importer 在产生 candidate 前拒绝旧版 Artifact。Resolver 对正式 1.6.0 Artifact 按 capabilityBindings 和部署快照核对 Package 身份、双向唯一映射、kind、Effect 和 I/O Schema，再为该 Skill 派生精确 Scope。Schema-only 闭包只导入声明的 Schema，不增加 Callable。任何缺失、歧义或不符都在激活前拒绝。
@@ -297,7 +297,7 @@ MUTATION observation 的 WIRE_OK 指向 RECEIPT；ACL_DENIED 指向 DENIED；OWN
 
 ### 6.6 Provider Backend Binding Catalog v2
 
-Provider 内部基础 Catalog 的 identity 为 ca-client-tools.provider-bindings/v2 / ProviderBackendBindingCatalog。它从 provider-bindings.yaml 嵌入 Go binary，结构包含 metadata（providerId、catalogVersion、sources）和 spec（schemas、bindings）。每个 binding 包含 backendOperationId、effect、handler、serviceKey、source、request、response，以及 typed arguments 或 generic argumentSchema。
+以下 v2 描述是 v1.2.0 历史/基础实现；Provider 2.0.0 的 typed artifact binding 走 §6.7 的私有 v3。Provider 内部基础 Catalog 的 identity 为 ca-client-tools.provider-bindings/v2 / ProviderBackendBindingCatalog。它从 provider-bindings.yaml 嵌入 Go binary，结构包含 metadata（providerId、catalogVersion、sources）和 spec（schemas、bindings）。每个 binding 包含 backendOperationId、effect、handler、serviceKey、source、request、response，以及 typed arguments 或 generic argumentSchema。
 
 - backendOperationId 是稳定私有 ID，不是 public Callable ID。
 - serviceKey 只是可信部署配置查找键；Catalog 不携带 URL、origin 或凭据。
@@ -311,7 +311,7 @@ Provider 内部基础 Catalog 的 identity 为 ca-client-tools.provider-bindings
 
 Provider 2.0.0 为 typed artifact input 引入新的私有 Catalog identity `ca-client-tools.provider-bindings/v3` / `ProviderBackendBindingCatalogV3`。已冻结的 v2 身份不得静默修改；v2 继续作为历史/基础 typed READ Catalog，v3 仅增加 typed artifact binding 能力。
 
-- v3 的 `spec.bindings[*]` 增加 `artifactSlots` 对象；对 typed artifact binding 该对象**必须存在**，`inputs`/`outputs` 均为必需数组，每项恰含 `slot`（非空字符串）、`pointer`（以 `/` 开头的 JSON Pointer）、`mediaType`（非空 registered media type 字符串）、`required`（boolean），未知字段拒绝。同一方向内 `slot` 必须唯一。
+- v3 的 `spec.bindings[*]` 增加 `artifactSlots` 对象；对 typed artifact binding 该对象**必须存在**，`inputs`/`outputs` 均为必需数组，每项恰含 `slot`（非空字符串）、`pointer`（以 `/` 开头的 JSON Pointer）、`mediaType`（非空 registered media type 字符串）、`required`（boolean），未知字段拒绝。同一方向内 `slot` 必须唯一。规范性形状见 [artifact-slots.schema.json](schemas/catalog/artifact-slots.schema.json)（`$id=urn:wtlab:ca-client-tools:provider:artifact-slots:v1`）；同方向 slot 唯一性与 Codec 固定值由 `x-ca-normative-invariants` 声明，Host/Provider conformance 必须断言。
 - Codec binding 的唯一输入为 `inputs=[{slot:n1Message,pointer:/n1_sm,mediaType:application/vnd.3gpp.5gnas,required:true}]`，`outputs=[]`；`required` 必须为 true。
 - **Host 的验证责任（与 §6.2 第 8 步一致）：** Host 不读取 Provider binary 内的 embedded Catalog 文件，也不发现未声明的 backendOperationId；但 Host 必须在显式 `catalog` 响应中，对 provider.yaml / Runtime Bindings 已声明的 ID 逐项验证 descriptor，并比较：
 

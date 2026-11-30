@@ -104,7 +104,7 @@ Provider Interface Package 的公开闭包固定为 3 Capability / 3 Callable：
 ### 2.3.3 P1-03 — typed artifact input 与私有 Catalog v3
 
 - F03.05 新增 §6.7：Provider 2.0.0 的 typed artifact input 使用私有 Catalog identity `ca-client-tools.provider-bindings/v3`；现有 v2 不静默修改。
-- v3 binding 的 `artifactSlots` 对 typed artifact binding 必须存在；`inputs`/`outputs` 均为必需数组，每项恰含 `slot`（非空字符串）、`pointer`（`/` 开头）、`mediaType`（非空）、`required`（boolean），同方向 slot 唯一；本 Codec 固定 `inputs=[{slot:n1Message,pointer:/n1_sm,mediaType:application/vnd.3gpp.5gnas,required:true}]`，`outputs=[]`。
+- v3 binding 的 `artifactSlots` 对 typed artifact binding 必须存在；`inputs`/`outputs` 均为必需数组，每项恰含 `slot`（非空字符串）、`pointer`（`/` 开头）、`mediaType`（非空）、`required`（boolean），同方向 slot 唯一；规范性形状见 [artifact-slots.schema.json](../设计说明书/F03-Plugin平台/schemas/catalog/artifact-slots.schema.json)。本 Codec 固定 `inputs=[{slot:n1Message,pointer:/n1_sm,mediaType:application/vnd.3gpp.5gnas,required:true}]`，`outputs=[]`。
 - **Host 验证责任：** Host 不读取 Provider binary 内的 embedded Catalog，也不发现未声明 ID；但必须通过显式 `catalog` API 对 provider.yaml/Runtime Bindings 已声明 ID 的 descriptor 逐项比较 `backendOperationId`、`Effect`、`artifactSlots`（`inputs`/`outputs`、`slot`、`pointer`、`mediaType`、`required`）。任一差异、缺项、重复 slot 或不可解析描述符 → binding unavailable，禁止 invoke，零 Provider 业务调用。
 - `artifactSlots` 只进入私有 Catalog/Provider descriptor；公开 Input Schema 仍为空闭合对象，`n1_sm` 仍由 Runtime Bindings 以 `PRIVATE_MATERIAL` 注入；不改变 Compiler `/2` 公开 Schema closure。
 - Provider 2.0.0 `catalogVersion=3`；公开 Capability/Callable 仍严格 3/3。
