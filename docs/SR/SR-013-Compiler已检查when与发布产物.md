@@ -1,6 +1,6 @@
 # SR-013 Compiler 已检查 when 与发布产物
 
-> 文档版本：0.2.46\
+> 文档版本：0.2.47\
 > 状态：整项 DRAFT；阶段 READY（中央只读核验，仅 AC-013-01 历史隔离 PoC/归档完整性范围）；AC-013-01 固定归档完整性与历史 PoC 独立复验 PASS（Issue #102；PR #110 修复快照 `39ccb00be8d14f7f1be7b02061454e9b927471b8`）；`vet.log` NOT_ARCHIVED / NOT_INDEPENDENTLY_VERIFIABLE；AC-013-02～06 产品仍 NOT_RUN/BLOCKED；AC-013-07 BLOCKED / NOT_RUN；when 唯一来自 assurance/contract.yaml。
 > 下一步：按本 SR 已冻结的 CA-SL 1.6.0 / Compiler 3.0.0 / API /2 契约推进 AC-013-02～07 的正式输入与独立评审；AC-013-01 仅为历史隔离 PoC/归档完整性 PASS，不授权 Compiler 产品实现、发布或 Next Runtime 验收。
 > 阶段依据：[独立评审 #77](https://github.com/odango-chan/ca-agent-next/issues/77#issuecomment-7209276846)，评审 Head `42a7fe2ce7826b7cda74110e843f39401571299c`；本轮登记与实施入口见 [SR 总索引 §2.4](../治理/SR%20总索引.md)。  
@@ -10,7 +10,7 @@
 > 全局评审范围：继承根目录 Agent.md 的 review_scope  
 > 本文局部非目标：Next 消费端实现、生产准入、Owner Trust 治理、自动发布及真实 5GC/MAS 资格。
 
-上游 [IR-003](../IR/IR%20总登记册.md#ir-003)。功能归属：EC02 Compiler、F08 技能编译与发布；消费端关联 F02。设计依据：[EC02 Compiler 设计说明书](../设计说明书/EC02-Compiler/Compiler设计说明书.md) v0.2.22、[F08 技能编译与发布设计说明书](../设计说明书/F08-技能编译与发布/技能编译与发布设计说明书.md) v0.3.34、[F02 Skill 管理与选择设计说明书](../设计说明书/F02-Skill管理与选择/Skill管理与选择设计说明书.md) v0.4.4、[CA-SL 1.6.0 中央语言设计](../规范/CA-SL%201.6.0完整语言规范.md) v0.2.10、[SKILL 作者规范](../规范/SKILL作者规范.md) v0.2.4。
+上游 [IR-003](../IR/IR%20总登记册.md#ir-003)。功能归属：EC02 Compiler、F08 技能编译与发布；消费端关联 F02。设计依据：[EC02 Compiler 设计说明书](../设计说明书/EC02-Compiler/Compiler设计说明书.md) v0.2.22、[F08 技能编译与发布设计说明书](../设计说明书/F08-技能编译与发布/技能编译与发布设计说明书.md) v0.3.34、[F02 Skill 管理与选择设计说明书](../设计说明书/F02-Skill管理与选择/Skill管理与选择设计说明书.md) v0.4.4、[CA-SL 1.6.0 中央语言设计](../规范/CA-SL%201.6.0完整语言规范.md) v0.2.14（语言 Release 已发布，规范语义未变）、[SKILL 作者规范](../规范/SKILL作者规范.md) v0.2.5。
 
 目标仓：odango-chan/ca-skill-compiler。实施 Issue：[Compiler #62](https://github.com/odango-chan/ca-skill-compiler/issues/62)。文档刷新 Issue：[Next #14](https://github.com/odango-chan/ca-agent-next/issues/14)。目标代码基线：Compiler v2.1.0，commit 255ab85fa5abb4b0bf36656bf64250cafebf45cb。历史来源：[ca-skills #88](https://github.com/odango-chan/ca-skills/pull/88) 已合并，正式发布身份见 [ca-skills release record](https://github.com/odango-chan/ca-skills/blob/780497a2918ad3e7bdff554ab64b0ba627e867e0/docs/releases/ca-sl-v1alpha5.md)。
 
@@ -485,4 +485,5 @@ OpenAPI operation / multipart ingress 验证由 SR-010 负责；Compiler 负责 
 | 2026-11-28 | 0.2.43 | GPT-6.2（ChatGPT） | 文档头、§1、§3.2～§3.3、修订记录 | 同步 EC02/F08/CA-SL 当前版本；将修复后归档的唯一入口改为 PR #115 已纳入的完整 59 Blob 目录；区分 Python 18/18 复验与未重新运行的 Go 产品测试、未归档 vet.log | 消除旧 PR #18 修复前归档链接和“未复验”表述与 Issue #102 实际证据之间的矛盾 | Issue #102；PR #110/#115 |
 | 2026-11-28 | 0.2.44 | GPT-6（ChatGPT） | §0、§1 与修订记录 | 纠正旧“机器标识未冻结”口径；明确仅 Schema/Golden/Release 未发布，引用 F02 新基线 v0.4.4 | 与 CA-SL 1.6.0 / EC02/F08 的冻结机器身份保持一致 | Issue #50/#14；Compiler #62；PR #115 |
 | 2026-11-28 | 0.2.45 | GPT-6（ChatGPT） | §2、修订记录 | 明示 languageTarget 已由 Next 冻结、生产者 Schema/Golden/Release 仍未发布 | 消除表格中“精确机器标识待发布”对已冻结设计身份的误导；产品状态不变 | Issue #50；Compiler #62；PR #115 |
+| 2026-11-30 | 0.2.47 | GPT-6（ChatGPT） | 文档头、设计依据 | 将已发布语言的现行设计引用从 0.2.10 更新至 v0.2.14、SKILL 作者规范引用更新至 0.2.5；只修引用与发布事实 | 解除 CA-SL 当前权威版本与 Compiler SR 旧引用并存的 G0 追溯歧义，保持产品 Gate 不变 | Next #153/#159；ca-skills #91 |
 | 2026-11-30 | 0.2.46 | GPT-6（ChatGPT） | 文档头、§0.A | 记录正式 CA-SL 1.6.0 Publisher Release 和 G0-01～04 具备的机器输入、测试与剩余产品阻塞 | 解除已失效的语言发布前置，但不提前实施 Compiler 产品 AC 或宣称 CEL 语义 Golden PASS | Next #153；ca-skills #90/#91；Compiler #62 |
