@@ -1,7 +1,7 @@
 # 通用 Agent Core 与 Host 设计说明书
 
 > 文档类型：功能设计说明书  
-> 文档版本：0.3.14\
+> 文档版本：0.3.15\
 > 状态：Next 目标设计；本仓实现状态需独立验收，不以参考仓 PASS 代替  
 > 功能归属：F01 — 通用 Agent Core 与 Host  
 > 关联 SR：SR-002、SR-020、SR-021、SR-032  
@@ -87,7 +87,7 @@ Model Loop 不承担 Tool dispatch。每一轮模型输入由 Host 组装，至�
 - 已授权 Context / Observation；
 - 当前 Run 位置和剩余 response obligation。
 
-模型输出必须转换为结构化 Action Proposal。Host / Runtime 校验 Skill identity、Capability ID、参数 Schema、Artifact refs、Run state 和 invocation identity；业务 Capability 从已验证 Artifact 的唯一 capabilityBinding 解析内部 Callable，才允许调用 Plugin。Host 另提供只读 system Capability `host.skill-resource.read`，请求仅含当前 Package snapshot 内的相对 `path`，其响应与拒绝语义见 F05 §2.1。若 Action 为 Host Script Execution system Capability `host.skill-script.execute`，Runtime 则校验当前 Skill 的固定 Package snapshot、Script Registry ID 与输入/输出 Schema，再由 Host 内建 Tools Extension 调用精确 Script entrypoint；当前 Registry 中全部登记脚本（包括 transform / predicate）均可由 LLM 调用，LLM 与 Assurance 使用同一脚本集合，不设置逐脚本标记或额外 Host 开关。模型不得提交或替换 Callable ID、backendOperationId、URL、Provider selector、脚本路径、代码或命令；未知 Capability、绑定歧义、参数不完整或越权时停止，不自动猜测修复。
+模型要执行业务 Capability / Tool 时，其请求必须转换为结构化 Action Proposal。普通 Skill 正常完成返回的 Result 则沿原 Skill Invocation Request 回调用方，不是 Action Proposal（IR-010 见 §5.6/§5.7）。Host / Runtime 对真正的 Action 校验 Skill identity、Capability ID、参数 Schema、Artifact refs、Run state 和 invocation identity；业务 Capability 从已验证 Artifact 的唯一 capabilityBinding 解析内部 Callable，才允许调用 Plugin。Host 另提供只读 system Capability `host.skill-resource.read`，请求仅含当前 Package snapshot 内的相对 `path`，其响应与拒绝语义见 F05 §2.1。若 Action 为 Host Script Execution system Capability `host.skill-script.execute`，Runtime 则校验当前 Skill 的固定 Package snapshot、Script Registry ID 与输入/输出 Schema，再由 Host 内建 Tools Extension 调用精确 Script entrypoint；当前 Registry 中全部登记脚本（包括 transform / predicate）均可由 LLM 调用，LLM 与 Assurance 使用同一脚本集合，不设置逐脚本标记或额外 Host 开关。模型不得提交或替换 Callable ID、backendOperationId、URL、Provider selector、脚本路径、代码或命令；未知 Capability、绑定歧义、参数不完整或越权时停止，不自动猜测修复。
 
 Model Client 是可替换适配器；自动化测试必须支持 Fake Model Client。模型 Provider、Gateway URL、模型 ID 和凭据属于部署配置，不进入业务 Skill 契约。
 
@@ -357,3 +357,5 @@ SR-002 的独立模块验收为 AC-002-01～AC-002-08，详见《演示验收基
 | 2026-11-30 | 0.3.13 | GPT-6.2（ChatGPT） | Request / Result 约束、修订记录 | Skill Result 直接返回同一个 Skill Invocation Request；不新建独立通道、Action 或外部响应义务 | 对齐 IR-010 的直接返回方案，保留 SR-002 初始接口与实际验收边界 | IR-010；SR-034/035；F01/F04；PR #170 |
 
 | 2026-11-30 | 0.3.14 | GPT-6.2（ChatGPT） | §5.7、修订记录 | Host 内部 Child Skill Request/Result 复用普通 Invocation 控制面；固定父子关联、候选 scope、版本 pin、终结、重复和取消语义；不新增 host.skill.delegate Action | 原 SR-002 初始接口只有 Proposal，必须将目标契约与实际实现状态分开 | IR-010；F02/F04/F10；SR-034/035；PR #170 |
+
+| 2026-11-30 | 0.3.15 | GPT-6.2（ChatGPT） | Request/Result、when 与模型动作边界 | 清理新普通 Skill Request/Result 方案与旧 ModelProposal-only / 多候选 LLM 路由的规范冲突，固定 IR-010 唯一确定性 when | 保证 Skill 正常完成不是 Action，候选多 true 不会被模型猜选 | IR-010；F01/F02/F10；SR-034/035；PR #170 |
