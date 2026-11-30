@@ -1,18 +1,24 @@
 # SR-013 Compiler 已检查 when 与发布产物
 
-> 文档版本：0.2.45\
+> 文档版本：0.2.48\
 > 状态：整项 DRAFT；阶段 READY（中央只读核验，仅 AC-013-01 历史隔离 PoC/归档完整性范围）；AC-013-01 固定归档完整性与历史 PoC 独立复验 PASS（Issue #102；PR #110 修复快照 `39ccb00be8d14f7f1be7b02061454e9b927471b8`）；`vet.log` NOT_ARCHIVED / NOT_INDEPENDENTLY_VERIFIABLE；AC-013-02～06 产品仍 NOT_RUN/BLOCKED；AC-013-07 BLOCKED / NOT_RUN；when 唯一来自 assurance/contract.yaml。
 > 下一步：按本 SR 已冻结的 CA-SL 1.6.0 / Compiler 3.0.0 / API /2 契约推进 AC-013-02～07 的正式输入与独立评审；AC-013-01 仅为历史隔离 PoC/归档完整性 PASS，不授权 Compiler 产品实现、发布或 Next Runtime 验收。
 > 阶段依据：[独立评审 #77](https://github.com/odango-chan/ca-agent-next/issues/77#issuecomment-7209276846)，评审 Head `42a7fe2ce7826b7cda74110e843f39401571299c`；本轮登记与实施入口见 [SR 总索引 §2.4](../治理/SR%20总索引.md)。  
 > 工作项：[阶段工作项 #95](https://github.com/odango-chan/ca-agent-next/issues/95)。
 > 创建日期：2026-11-25  
-> 修订日期：2026-11-28\
+> 修订日期：2026-11-30\
 > 全局评审范围：继承根目录 Agent.md 的 review_scope  
 > 本文局部非目标：Next 消费端实现、生产准入、Owner Trust 治理、自动发布及真实 5GC/MAS 资格。
 
-上游 [IR-003](../IR/IR%20总登记册.md#ir-003)。功能归属：EC02 Compiler、F08 技能编译与发布；消费端关联 F02。设计依据：[EC02 Compiler 设计说明书](../设计说明书/EC02-Compiler/Compiler设计说明书.md) v0.2.22、[F08 技能编译与发布设计说明书](../设计说明书/F08-技能编译与发布/技能编译与发布设计说明书.md) v0.3.34、[F02 Skill 管理与选择设计说明书](../设计说明书/F02-Skill管理与选择/Skill管理与选择设计说明书.md) v0.4.4、[CA-SL 1.6.0 中央语言设计](../规范/CA-SL%201.6.0完整语言规范.md) v0.2.10、[SKILL 作者规范](../规范/SKILL作者规范.md) v0.2.4。
+上游 [IR-003](../IR/IR%20总登记册.md#ir-003)。功能归属：EC02 Compiler、F08 技能编译与发布；消费端关联 F02。设计依据：[EC02 Compiler 设计说明书](../设计说明书/EC02-Compiler/Compiler设计说明书.md) v0.2.22、[F08 技能编译与发布设计说明书](../设计说明书/F08-技能编译与发布/技能编译与发布设计说明书.md) v0.3.34、[F02 Skill 管理与选择设计说明书](../设计说明书/F02-Skill管理与选择/Skill管理与选择设计说明书.md) v0.4.4、[CA-SL 1.6.0 中央语言设计](../规范/CA-SL%201.6.0完整语言规范.md) v0.2.14（语言 Release 已发布，规范语义未变）、[SKILL 作者规范](../规范/SKILL作者规范.md) v0.2.5。
 
 目标仓：odango-chan/ca-skill-compiler。实施 Issue：[Compiler #62](https://github.com/odango-chan/ca-skill-compiler/issues/62)。文档刷新 Issue：[Next #14](https://github.com/odango-chan/ca-agent-next/issues/14)。目标代码基线：Compiler v2.1.0，commit 255ab85fa5abb4b0bf36656bf64250cafebf45cb。历史来源：[ca-skills #88](https://github.com/odango-chan/ca-skills/pull/88) 已合并，正式发布身份见 [ca-skills release record](https://github.com/odango-chan/ca-skills/blob/780497a2918ad3e7bdff554ab64b0ba627e867e0/docs/releases/ca-sl-v1alpha5.md)。
+
+## 0.A G0-01～04 Publisher 正式发布已满足（2026-11-30）
+
+正式上游语言输入已发布：[CA-SL 1.6.0 Release `ca-sl-1.6.0`](https://github.com/odango-chan/ca-skills/releases/tag/ca-sl-1.6.0)（ca-skills commit `ce6301fd83f7e214044c7c13c3dcc400a6ec0b95`、Next 设计 commit `9061fe45a5f36d529dc3060348355c6909ad98a7`）。Publisher 机器契约包含 `languageTarget=connectionagent.io/v1.6.0`、四份作者结构 Schema、CEL/G.4/OAS3 和 Event metadata Profile、21 项已执行作者结构正负例、24 项**声明式**语义 Golden 预期；后者尚未由 Compiler 3.0.0 实际执行，不能宣称 CEL/Resolver 产品符合性 PASS。
+
+按 [G0 #153](https://github.com/odango-chan/ca-agent-next/issues/153) 当前发布矩阵，**G0-01～04 PRESENT、G0-05/06/08 MISSING、G0-07 BLOCKED/PARTIAL**。Compiler 产品 AC-013-02～07 仍 NOT_RUN/BLOCKED，尚不可跳过 Owner/Provider 1:1/Codec 和 Compiler `/2` DTO/Manifest 固定源门禁；旧 v1alpha5/v2.1.0 不得作为新产品输入。需将当前正式 Release 的机器 Profile/Golden 精确 pin 到新 Compiler 的设计/验收基线，而不是继续依赖此前「语言未发布」的历史记录。
 
 ## 0. 本轮设计评审入口（2026-11-26）
 
@@ -21,17 +27,17 @@
 本 SR 纳入 [Issue #12](https://github.com/odango-chan/ca-agent-next/issues/12) 的中央设计评审批次。**SR 实施主状态依旧为 `DRAFT`；设计 `REVIEW_REQUESTED` 不等于独立 APPROVED、实施 READY 或产品 PASS。** 单版本决定见 [SR-029](SR-029-Capability-first-Skill作者接口与Callable一对一绑定.md) / [PR #45](https://github.com/odango-chan/ca-agent-next/pull/45)。
 
 - **本轮评审重点：**1.6.0 when、Request Schema、1:1 Capability Binding、Build/Verify、Runtime Artifact/Manifest 和 Golden 验收。
-- **阻塞/未验证：**旧 AC-013-01 PoC 不是新产品发布；`languageTarget=connectionagent.io/v1.6.0`、Compiler 3.0.0 与 API /2 机器身份已由 Next 冻结；正式 Schema / Golden / Manifest / Release 尚未发布，AC-013-02～06 NOT_RUN / BLOCKED（含 Schema-only Package 与零 Capability roots 规则）。
+- **阻塞/未验证：**旧 AC-013-01 PoC 不是新产品发布。CA-SL 1.6.0 语言 Schema/Profile/Golden 预期和 Release 已由 ca-skills 正式发布；Compiler 3.0.0 与 API `/2` 机器身份仅由 Next 设计冻结，**Compiler 正式 DTO/Manifest、产品语义 Golden 执行与 Release 尚未具备**。AC-013-02～06 继续 NOT_RUN / BLOCKED（含 Schema-only Package 与零 Capability roots 规则）。
 - **通用架构约束：**新 CA-SL 作者源、Compiler API/Build DTO、Runtime Artifact、Bundle、Studio 与 Agent Importer/Runtime **只支持 1.6.0**；Skill 只选择 Capability ID，公开 Capability↔Callable 双向一对一。languageTarget、Compiler 3.0.0 与 BuildRequest / DependencyInspection / BuildResult / Artifact /2 机器身份已由 Next 中央固定；生产者负责发布 Schema / Golden / Release。历史版本材料只读留档；不做别名、兼容、双轨、迁移或 fallback。不得推测尚未发布的实际资产。
 - **评审输出：**逐项核对范围、非目标、外部 Owner、错误/状态语义、Acceptance 与证据路径。设计无独立结论写 `PENDING_REVIEW`；未发布依赖写 `BLOCKED`；未运行测试写 `NOT_RUN`。当前不得派发 DeepSeek Harness 实施任务。
 
 ## 1. 目标、范围与契约边界
 
-为下一正式 **CA-SL 1.6.0** 的有 Assurance Skill 可选 `assurance/contract.yaml` 顶层 `when` 提供 Compiler 发布阶段静态检查、跨语言 CheckedExpr、Request Schema、Schema-only Interface Package 依赖和 SR-029 唯一 Capability→Callable Binding，构建全新的单版本 BuildRequest/BuildResult、Runtime Artifact、Check/Build/Verify 和正式发布证据。SKILL.md Front Matter 不声明 when；无 Assurance Skill 没有 Contract、不声明 when，不进入 Compiler 构建。历史 v1alpha5 PoC/发行物仅做审计，不能复用其 Build DTO 或计作新版产品验收。
+为已发布的 **CA-SL 1.6.0** 中有 Assurance Skill 可选 `assurance/contract.yaml` 顶层 `when` 提供新版 Compiler 发布阶段静态检查、跨语言 CheckedExpr、Request Schema、Schema-only Interface Package 依赖和 SR-029 唯一 Capability→Callable Binding，构建全新的单版本 BuildRequest/BuildResult、Runtime Artifact、Check/Build/Verify 和正式发布证据。SKILL.md Front Matter 不声明 when；无 Assurance Skill 没有 Contract、不声明 when，不进入 Compiler 构建。历史 v1alpha5 PoC/发行物仅做审计，不能复用其 Build DTO 或计作新版产品验收。
 
 必须保持：
 
-- **唯一新 CA-SL 语言目标为 1.6.0**；`languageTarget=connectionagent.io/v1.6.0` 已由 Next 中央设计冻结，ca-skills / Compiler Owner 负责按该值正式发布 Schema / Golden / Release；新版 Compiler/Agent 拒绝旧 v1alpha5 与未发布的候选语言。
+- **唯一新 CA-SL 语言目标为 1.6.0**；`languageTarget=connectionagent.io/v1.6.0` 已由 Next 冻结并由 ca-skills 通过 `ca-sl-1.6.0` 发布机器语言契约/Golden 预期。Compiler Owner 仍需按该值发布自身 `/2` DTO/Artifact/测试与 Release；新版 Compiler/Agent 拒绝旧 v1alpha5、伪造版本及不匹配的候选语言。
 - 已发布 Artifact v1alpha5 完全冻结。
 - Development Artifact v1alpha1 完全冻结并继续 NOT_ADMITTED。
 - 单一 Go Compiler Core；Native CLI 与 WASM Worker 共用。
@@ -44,13 +50,13 @@
 
 | 项目 | 固定值 / 状态 |
 |---|---|
-| CA-SL | **1.6.0 NOT_RELEASED**，Next 已冻结 `languageTarget=connectionagent.io/v1.6.0`；正式作者 Schema / Golden / Release 待 ca-skills 发布；v1alpha5 SHA 18d8184367982ccbc835756136c4a53f9096c3a0 仅历史审计 |
+| CA-SL | **1.6.0 LANGUAGE_RELEASED**：ca-skills `ca-sl-1.6.0` / `ce6301fd83f7e214044c7c13c3dcc400a6ec0b95`，含作者 Schema、Profile、21 项结构正负例与 24 项声明式语义 Golden；Compiler 语义消费测试仍 NOT_RUN；v1alpha5 SHA 18d8184367982ccbc835756136c4a53f9096c3a0 仅历史审计 |
 | Compiler | v2.1.0；PoC 源基线 255ab85fa5abb4b0bf36656bf64250cafebf45cb |
 | Go PoC 环境 | Go 1.26.6、cel-go 0.33.2、cel.dev/expr 0.25.1、Go protobuf 1.36.10 |
 | Python PoC 环境 | CPython 3.14.6、cel-expr-python 0.1.4、protobuf 7.36.2 |
 | 目标仓写入授权 | 产品实现前须再次确认；本轮文档 PR 不授予 Compiler 写入权限 |
 | 合并 / 发布 | 必须单独授权；本轮不包含 |
-| 规范门槛 | **未满足**；CA-SL 1.6.0 规范/机器标识/Capability Binding 尚未正式发布；历史 v1alpha5 不能替代 |
+| 规范门槛 | **部分满足**：CA-SL 1.6.0 语言/机器标识已正式发布；Owner/Provider 1:1 Binding、Codec READ、Compiler `/2` DTO/Manifest 与产品 Golden 仍缺，不得启动 G1 产品发布；历史 v1alpha5 不可替代 |
 | PoC | [修复后固定归档](../参考与审计/fixtures/ac-013-01/isolated-poc)；PR #110 合并至专用证据分支 `docs/ac-013-01-poc-evidence` @ `39ccb00be8d14f7f1be7b02061454e9b927471b8`；Issue #102 独立 detached checkout 复验 58/58、SHA256SUMS、audit_evidence.py、Python 18/18 PASS；`vet.log` NOT_ARCHIVED |
 | 产品实施 | AC-013-02/04 NOT_RUN；AC-013-03/05/06 BLOCKED（依赖正式 Schema / Package Schema / 发布授权） |
 
@@ -162,7 +168,7 @@ PoC 中复用 Development Schema/Lock fixture 只证明共享 Schema 解析机�
 | 同一个新 Skill 的错误 Capability 多成员/双重归属/Effect 不匹配 | 按 SR-029 fail-closed；不能因 when 通过而跳过 Capability Link |
 | 历史 v1alpha5 源/旧 BuildRequest 或未知语言 | 明确拒绝，不做翻译、alias 或兼容 |
 
-验收命令：在目标 `ca-skill-compiler` 已冻结的新 1.6.0 分支运行 `GOWORK=off go test ./internal/compiler -count=1` 与 `GOWORK=off go vet ./internal/compiler`，新 fixture 和实际测试名由实施 PR 固定，记录测试数、受测 SHA、预期/实测与 SourcePath。**在 ca-skills 1.6.0 正式规范/Schema 尚未发布前，算法可供设计评审但本 AC 不允许产品 PASS。**
+验收命令：在目标 `ca-skill-compiler` 已冻结的新 1.6.0 分支运行 `GOWORK=off go test ./internal/compiler -count=1` 与 `GOWORK=off go vet ./internal/compiler`，新 fixture 和实际测试名由实施 PR 固定，记录测试数、受测 SHA、预期/实测与 SourcePath。**ca-skills 1.6.0 规范/Schema 已正式发布，但 Compiler 产品语义 Golden 与该 AC 的真实运行仍未完成，因此本 AC 仍不允许报告产品 PASS。**
 
 ## 5. AC-013-03：新版 Runtime Artifact 契约
 
@@ -479,3 +485,6 @@ OpenAPI operation / multipart ingress 验证由 SR-010 负责；Compiler 负责 
 | 2026-11-28 | 0.2.43 | GPT-6.2（ChatGPT） | 文档头、§1、§3.2～§3.3、修订记录 | 同步 EC02/F08/CA-SL 当前版本；将修复后归档的唯一入口改为 PR #115 已纳入的完整 59 Blob 目录；区分 Python 18/18 复验与未重新运行的 Go 产品测试、未归档 vet.log | 消除旧 PR #18 修复前归档链接和“未复验”表述与 Issue #102 实际证据之间的矛盾 | Issue #102；PR #110/#115 |
 | 2026-11-28 | 0.2.44 | GPT-6（ChatGPT） | §0、§1 与修订记录 | 纠正旧“机器标识未冻结”口径；明确仅 Schema/Golden/Release 未发布，引用 F02 新基线 v0.4.4 | 与 CA-SL 1.6.0 / EC02/F08 的冻结机器身份保持一致 | Issue #50/#14；Compiler #62；PR #115 |
 | 2026-11-28 | 0.2.45 | GPT-6（ChatGPT） | §2、修订记录 | 明示 languageTarget 已由 Next 冻结、生产者 Schema/Golden/Release 仍未发布 | 消除表格中“精确机器标识待发布”对已冻结设计身份的误导；产品状态不变 | Issue #50；Compiler #62；PR #115 |
+| 2026-11-30 | 0.2.48 | GPT-6（ChatGPT） | §0、§1、§2、AC-013-02 | 修正当前正文和前置表中仍将已发布语言写成 NOT_RELEASED 的陈旧门禁；保留 Compiler 产品缺件 | 杜绝与 ca-skills 真实 Release / Next G0 #153 状态冲突，历史时间点账本不改 | Next #153/#159；ca-skills #91 |
+| 2026-11-30 | 0.2.47 | GPT-6（ChatGPT） | 文档头、设计依据 | 将已发布语言的现行设计引用从 0.2.10 更新至 v0.2.14、SKILL 作者规范引用更新至 0.2.5；只修引用与发布事实 | 解除 CA-SL 当前权威版本与 Compiler SR 旧引用并存的 G0 追溯歧义，保持产品 Gate 不变 | Next #153/#159；ca-skills #91 |
+| 2026-11-30 | 0.2.46 | GPT-6（ChatGPT） | 文档头、§0.A | 记录正式 CA-SL 1.6.0 Publisher Release 和 G0-01～04 具备的机器输入、测试与剩余产品阻塞 | 解除已失效的语言发布前置，但不提前实施 Compiler 产品 AC 或宣称 CEL 语义 Golden PASS | Next #153；ca-skills #90/#91；Compiler #62 |

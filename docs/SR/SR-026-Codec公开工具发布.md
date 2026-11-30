@@ -1,17 +1,23 @@
 # SR-026：Codec公开工具发布
 
 > 文档类型：软件需求（SR）  
-> SR 版本：0.2.2
+> SR 版本：0.2.3
 > 状态：整项 DRAFT；中央生产端契约已固定，DESIGN_REVIEW_REQUESTED；AC-026-01～03 按既有候选库/Provider 基线分别验收；AC-026-04～06 的产品执行仍 BLOCKED_EXTERNAL_INPUT / NOT_RUN，Provider 2.0.0 尚未发布。
 > 下一步：独立评审本轮固定的 Codec Capability/Callable、Package 2.0.0、Runtime Bindings v2、Artifact Channel v2 和 Output Schema；达到 SR-026 READY 且 SR-029 依赖 READY 后，再创建 ca-client-tools 实施 Issue。
 > 阶段依据：[独立评审 #87](https://github.com/odango-chan/ca-agent-next/issues/87#issuecomment-7209366603)，评审 Head `42a7fe2ce7826b7cda74110e843f39401571299c`；本轮登记与实施入口见 [SR 总索引 §2.4](../治理/SR%20总索引.md)。
 > 创建日期：2026-11-26  
-> 修订日期：2026-11-28\
+> 修订日期：2026-11-30\
 > 上游需求：IR-006  
 > 设计依据：F03.05 v0.4.12 §8.2.1 / §8.3、F05 v0.4.13、SR-010 v0.2.8 与 EC03 外部生产端复验。\
 > 关联 Issue：ca-agent-next#12（设计）  
 > 全局评审范围：继承根目录 Agent.md 的 review_scope
 > 本文局部非目标：见 §4；本批仅验收指定 NAS Decode。
+
+## 0.A 最新发布输入与剩余 Codec 资格化边界（2026-11-30）
+
+CA-SL 1.6.0 作者语言已由 ca-skills 正式发布：[Release `ca-sl-1.6.0`](https://github.com/odango-chan/ca-skills/releases/tag/ca-sl-1.6.0)（Tag commit `ce6301fd83f7e214044c7c13c3dcc400a6ec0b95`），其 `languageTarget=connectionagent.io/v1.6.0` 可作为新 Provider Package 的固定语言输入。**本项上游语言阻塞已解除，但本 SR 的产品阶段仍 DRAFT / BLOCKED_EXTERNAL_INPUT**。
+
+生产者仍应按 §2.2 固定的唯一目标实现 Provider **2.0.0、3/3 Capability↔Callable（2 个查询 READ + 1 个 Codec READ）、v2 no-hash Artifact Channel**。首批 `0xD1` NAS Release Request 只准在正式 Codec READ 机器 Schema、Slot、Result Profile、handler、正反 Golden 与测试/Release 均具备后计为 G0-07 可用；现有 `protocol/nas5gsm` 库、T0 预选择 discriminator 和历史 PR #39 不等同于 Agent Tool。0xC9 Modify、NGAP 需要各自独立资格化。缺少 Provider Publisher 正式发布物和 0xD1 Profile 证据时，AC-026-04～06 仍 NOT_RUN/BLOCKED，不因语言发布自动转为 PASS。
 
 ## 0. 本轮设计评审入口（2026-11-26）
 
@@ -131,3 +137,4 @@ Provider Interface Package 的公开闭包固定为 3 Capability / 3 Callable：
 | 2026-11-27 | 0.1.8 | Codex / GPT-6 | 文档头 | 登记BLOCKED_EXTERNAL_INPUT及 AC 范围 | 按单项独立评审推进 | Issue #12、#87；PR #46 |
 | 2026-11-28 | 0.2.1 | GPT-6.2（ChatGPT） | §0、§2.2、§3、§4.1、修订记录 | 固定 Codec Capability/Callable、Interface Package 2.0.0、Provider/Bindings v2、Host Artifact Channel v2 与 0xD1 首批输出契约 | 将生产端接口从待外部命名收敛为中央唯一目标，且不复用含 SHA-256 的历史 v1 channel | Issue #113；F03.05；SR-010；SR-029；PR #115 |
 | 2026-11-28 | 0.2.2 | GPT-6（ChatGPT） | 文档头、设计依据、修订记录 | 同步 F05 v0.4.13 的二进制 staging/Ext1 与 T0/T2 职责边界；正式 Codec Provider / Tool 发布仍 NOT_RUN | 不将 T0 classifier 的窄库 API 与 T2 Agent Tool 混用，不把中央规范升级当作产品验收 | Issue #50/#116；PR #115 |
+| 2026-11-30 | 0.2.3 | GPT-6（ChatGPT） | 文档头、§0.A | 回填 ca-skills CA-SL 1.6.0 正式 Release 与 Codec Provider 2.0.0 尚缺的发行/资格化边界 | 避免将已解除的语言发布阻塞误作 Provider 3/3 / 0xD1 已发布，同时防止旧 T0/历史库冒充 Codec READ | Next #153/#113；SR-026；ca-skills #90 |

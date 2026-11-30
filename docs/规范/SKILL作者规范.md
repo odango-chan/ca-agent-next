@@ -1,8 +1,8 @@
 # SKILL 作者规范（CA-SL 1.6.0）
 
 > 文档类型：Skill 作者规范（Next 中央规范性设计稿）  
-> 文档版本：0.2.4  
-> 状态：**DRAFT / REVIEW_REQUESTED**（作者规则待独立评审；CA-SL 1.6.0 尚未由 ca-skills 正式发布）  
+> 文档版本：0.2.5  
+> 状态：**DRAFT / REVIEW_REQUESTED**（作者指导和示例仍待专项独立设计评审；CA-SL 1.6.0 作者语言已由 ca-skills 正式发布，Compiler/Bundle/Runtime 产品仍另行验收）  
 > 语言目标：CA-SL 1.6.0 only；不兼容任何历史作者语法  
 > 功能归属：EC01 — Skill 作者规范与业务 Skill；消费端关联 F02 / F09  
 > 关联需求：IR-008；Issue #49；SR-032；SR-023；SR-029  
@@ -13,7 +13,7 @@
 
 本文规定 Skill 作者应如何组织业务语义、选择粒度、拆分 Procedure Node、表达数据依赖和编写注释。**本文不重新定义 CA-SL 语法**：字段、类型、允许值、静态语义以 [CA-SL 1.6.0 完整语言规范](CA-SL%201.6.0完整语言规范.md)及其后续正式 Schema / Golden 为准；本文与语言规范冲突时，语言规范优先。
 
-CA-SL 1.6.0 当前仍是中央设计稿，不是 ca-skills 的正式 Release。本文达到独立设计评审条件，不代表 1.6.0 已发布、Compiler 已实现或 Skill Bundle 已可交付。
+CA-SL 1.6.0 的规范性作者语言已由 ca-skills 在 `ca-sl-1.6.0` GitHub Release 正式发布；本指南仍为中央待独立评审的作者实践文档。该语言 Release 不代表 Compiler 3.0.0 已实现、Skill Bundle 已交付或 Runtime 已通过 E2E。
 
 ## 1. 适用范围与作者原则
 
@@ -633,4 +633,5 @@ Apply 前仍须由用户确认，并对同一候选源码与依赖锁执行正�
 | 2026-11-27 | 0.2.2 | GPT-6.2（ChatGPT） | §6.4、修订记录 | 明确禁止人为拆出的中间 Predicate-only Node，但允许最终 Goal Postcondition-only Node 仅含一个 Predicate | 消除“单 Predicate Node 禁止”与“最终 Postcondition-only Node 允许”之间的作者歧义 | Issue #49；IR-008；SR-032；PR #52 |
 
 | 2026-11-27 | 0.2.3 | GPT-6.2（ChatGPT） | §6.4、§6.7、修订记录 | 将 QoS 正向示例的请求校验 Predicate 合并到 `normalize-qos` Node 的 Precondition，删除孤立 `validate-request` Predicate-only Node；保留 PASS 自动进入 Operation 与 FAIL/UNKNOWN 路由 | 使完整示例遵守同一业务 Node 的阶段合并规则，不再与禁止中间 Predicate-only Node 的作者原则冲突 | Issue #49；IR-008；SR-032；PR #52 |
+| 2026-11-30 | 0.2.5 | GPT-6（ChatGPT） | 文档头、前言 | 回填 CA-SL 1.6.0 作者语言 GitHub Release 已发布的事实 | 消除已完成的语言发布仍显示 NOT_RELEASED 的矛盾；保留本指南 DRAFT 与产品验收独立门禁 | Next #153/#159；ca-skills #90/#91 |
 | 2026-11-27 | 0.2.4 | ChatGPT（GPT-6） | §10 作者检查清单、文档头与修订记录 | 将“没有单 Predicate Node”的绝对表述改为禁止人为拆分中间判断，并显式允许最终单 Predicate Postcondition-only Goal 验证 Node | 使检查清单与 §6.4 特殊 Node 合法例外、SR-032 AC-032-03 一致 | Issue #49；IR-008；SR-032；PR #52 |
