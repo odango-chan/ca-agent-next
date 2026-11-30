@@ -1,4 +1,4 @@
-# SR-035：5GC Intent 路由与精确 Skill 选择
+# SR-035：Intent Skill 委派与 5GC 业务 Skill 精确选择
 
 > 文档类型：软件需求（SR）  
 > SR 版本：0.2.0  
