@@ -1,7 +1,7 @@
 # SR-033：AMF 自定义 IntentHandler Ingress Plugin
 
 > 文档类型：软件需求（SR）  
-> SR 版本：0.1.0  
+> SR 版本：0.1.1
 > 状态：DRAFT（中央设计待独立评审；目标仓实施未授权、未开始）  
 > 上游需求：[IR-010](../IR/IR%20总登记册.md#ir-010)  
 > 功能归属：F10.01 UE 意图接入、F10.03 UE 响应交付  
@@ -15,7 +15,7 @@
 
 ## 1. 目标
 
-新增独立 Native Plugin \`ca-ngc-plugin\`，接收修改版 Open5GS AMF 主动调用的自定义 H2C SBI IntentHandler 请求，将 UE SUPI 与原始二进制 payload 交给 Agent Next Host；Host 负责选择并执行 Skill，Skill / Procedure 负责意图解释和后续业务处理；当业务需要 OpenAMSM 能力时，复用现有 Tool Interface / Provider / Owner Callable；最终将 Skill 产生的非空二进制响应经 Host Delivery 原样返回 AMF。
+新增独立 Native Plugin `ca-ngc-plugin`，接收修改版 Open5GS AMF 主动调用的自定义 H2C SBI IntentHandler 请求，将 UE SUPI 与原始 payload bytes 交给 Agent Next Host。首期业务 Payload Profile 在 F10 中固定为 UTF-8 自然语言文本，但 Plugin 仍只透传 opaque bytes，不做 UTF-8 解码或 LLM 调用；Agent Next 复用 F04 Host / Agent Model Loop 使用 LLM 理解文本并形成结构化 Intent / Goal，再由 Host / F02 Resolver 选择 Skill，Skill / Procedure 负责领域业务处理；当业务需要 OpenAMSM 能力时，复用现有 Tool Interface / Provider / Owner Callable；最终将 Skill 产生的非空二进制响应经 Host Delivery 原样返回 AMF。
 
 本 SR 只实现一个业务接口：
 
@@ -32,7 +32,7 @@
 | 协议 | HTTP/2 cleartext prior-knowledge（h2c），不是 HTTP/1.1 Upgrade |
 | 方法 / 路径 | POST \`/intent/supi/{supi}\` |
 | Content-Type | \`application/octet-stream\` |
-| 请求体 | UL AP Container entry 的 payload 原始字节，不含 entry header |
+| 请求体 | UL AP Container entry 的 payload 原始字节，不含 entry header；首期 UTF-8 自然语言文本 Profile 见 F10 §5.1 |
 | SUPI | 从 URL path 取得；AMF 当前为简单字符串替换 |
 | UL 分片 | AMF 已完成 UL 分片重组；一个 entry 对应一次 POST |
 | AMF 调用条件 | UL Container type 高字节为 \`0x01\` 时调用 IntentHandler |
@@ -41,7 +41,7 @@
 | 响应成功 | HTTP 2xx 且 body 非空；body 原样成为 DL AP Container payload |
 | 响应大小 | 必须小于 65536 字节；建议不超过 1500 字节以避免 AMF 自动 DL 分片 |
 
-AMF 不透传 \`type\`、\`pti\`、\`payload_id\`、\`flags\` 或 \`fragment_offset\`。Plugin 不得从 SUPI、payload 内容或 HTTP stream 推导这些字段。请求 body 允许为空；响应 body 不允许为空，204 也视为失败。
+AMF 不透传 `type`、`pti`、`payload_id`、`flags` 或 `fragment_offset`。Plugin 不得从 SUPI、payload 内容或 HTTP stream 推导这些字段。请求 body 允许为空；响应 body 不允许为空，204 也视为失败。首期业务 payload 的 UTF-8 自然语言语义属于 F10 Payload Profile；该约定不改变本 SR 的 opaque-byte HTTP 传输契约。
 
 AMF 当前默认超时约 11 秒（message duration 10 秒 + 1 秒）。该值作为外部客户端现状记录，不作为首期性能 SLA 或优先优化目标；首期实现正确的同步请求—响应、请求取消传播和有界等待即可，后续按真实联调测量再评估时延优化。不得因该值提前新增第二套 deadline manager 或 Runtime。
 
@@ -49,7 +49,7 @@ AMF 当前默认超时约 11 秒（message duration 10 秒 + 1 秒）。该值�
 
 1. 新建独立 Native Plugin（语言/进程实现细节按现有 Plugin 平台契约确定），由现有唯一 Plugin Manager 管理，使用现有 Plugin Package / IPC v1alpha1。
 2. 只提供 \`POST /intent/supi/{supi}\`；使用 h2c prior-knowledge，支持 HTTP/2 多路复用。
-3. 按原始字节读取 request body；不解析、不改写、不 Base64 化、不 UTF-8 转换，也不将 payload bytes 放入 NDJSON / IPC JSON。
+3. 按原始字节读取 request body；不解析、不改写、不 Base64 化、不 UTF-8 转换，也不将 payload bytes 放入 NDJSON / IPC JSON。首期 payload 虽然按 F10 约定为 UTF-8 文本，Plugin 仍不得检查编码或内容。
 4. SUPI 作为规范化 Event 字段；原始 payload 通过 F05 Host inbound staging / ArtifactStore 交接。
 5. 每个 HTTP/2 stream 使用独立 Plugin-local \`responseChannelId\`；通过现有 \`event.ingress\` 提交 Event，并等待对应 Host \`delivery.dispatch\`。
 6. Host 负责 Event 校验、Skill 选择、Run 生命周期和执行；Plugin 不选择 Skill、不创建 Run、不持有 Host Run 身份。
@@ -64,7 +64,7 @@ AMF 当前默认超时约 11 秒（message duration 10 秒 + 1 秒）。该值�
 - Event type：\`amf.intent-handler.request\`
 - 入站 slot：\`amf.intent.payload\`，media type \`application/octet-stream\`
 - 出站 slot：\`amf.intent.response\`，media type \`application/octet-stream\`
-- Event payload 携带 SUPI 及必要的非业务二进制元数据；原始 payload bytes 只经 Artifact staging 交接，不进入 IPC JSON。
+- Event payload 携带 SUPI 及必要的非业务元数据；原始 payload bytes 只经 Artifact staging 交接，不进入 IPC JSON。F10 的 UTF-8 Payload Profile 是上层业务语义，不授权 Plugin / Event ingress 对 bytes 做解码或重编码。
 
 每个 HTTP/2 stream 生成独立的 Plugin-local \`responseChannelId\`，仅作为本次 HTTP response waiter 的短期关联。Host 创建并拥有 \`responseObligationId\`、Run 和 Artifact identity。Plugin 不生成、持有、持久化或回传 Run ID、responseObligationId、artifactRef、deliveryId 或跨请求幂等身份；按现有 IPC 契约使用 Host 提供的 Delivery 身份完成当前交付。
 
@@ -73,9 +73,13 @@ AMF 不提供稳定外部 request ID/header。不得用 SUPI 或 HTTP/2 stream I
 ## 5. Skill 与下游业务边界
 
 - Host 通过既有 F02 Resolver 选择 Skill，通过 F04 Runtime 管理 Run；Plugin 不携带 Skill ID、不选择执行模式。
-- Skill / Procedure 负责意图解释与业务语义。AMF OpenAPI 只定义原始 bytes 传输，没有定义 payload 内部 Schema/编码；Skill 必须在自身契约中声明如何解释该 payload，不能假设任意 bytes 可直接交给 LLM。
+- **首期 payload 语义已固定为 UTF-8 自然语言文本**，定义见 F10 §5.1 的 `ue-intent/utf8-natural-language-v1`。HTTP 请求与 Artifact 仍保持 `application/octet-stream`，因为 AMF / Plugin 只处理原始 bytes；不增加 JSON、Protobuf 或自定义二进制 envelope。
+- Plugin 只负责原始字节交接。Host / Agent Model Loop 在读取 Artifact 后严格 UTF-8 解码；无效 UTF-8、空 body 或仅空白文本必须在调用 LLM 前拒绝，不得静默替换无效字符。
+- F10.02 的自然语言意图理解必须复用 F04 Host / Agent Model Loop 调用 LLM，输出结构化 Intent / Goal。结构化输出需经过 Schema / 语义校验，再由 Host / F02 Resolver 选择有效 Skill / Procedure；模型输出不是授权，也不能绕过当前 Skill 的 Capability Scope 和 F04 Runtime Action Boundary。
+- UE 文本作为不可信输入处理；提示注入或越权指令不得扩大 Skill / Callable 权限、改变系统策略、暴露其他 Skill 资源或放宽 Runtime Action Budget。SUPI 默认不进入 LLM 上下文，除非明确业务需要且经过数据最小化审查。
+- 对歧义、缺参、冲突或不支持的意图，不得猜测并执行高影响业务动作；F10.02 / F10.03 后续冻结澄清 / 拒绝及响应格式。
 - 需要 OpenAMSM 操作时，Skill 经现有 ca-client-tools Provider / Owner Callable 调用；不需要 OpenAMSM 的意图不强制依赖 OpenAMSM。
-- \`when\` 仍只位于 \`assurance/contract.yaml\`；Plugin 不实现 Skill 选择规则或业务 Predicate。
+- `when` 仍只位于 `assurance/contract.yaml`；Plugin 不实现 Skill 选择规则或业务 Predicate。
 - 复用 F05 Host-owned staging、ArtifactStore、response obligation 和 Delivery；不建立第二套 Runtime / Resolver / ArtifactStore。
 
 ## 6. 非目标
@@ -101,7 +105,7 @@ AMF 不提供稳定外部 request ID/header。不得用 SUPI 或 HTTP/2 stream I
 ### 实施依赖
 - Next 唯一 Plugin Manager 与 Host Event/Delivery 机制可供 Native Plugin 接入。
 - \`ca-ngc-plugin\` 目标仓在本 SR 设计达到 READY 后另行创建/确认；另建目标仓实施 Issue 后才开始代码实施。
-- 首个 UE Intent Skill 的 payload Schema / decoder / 业务行为需要有明确契约；这部分不由本 Plugin 推测或实现。
+- 首个 UE Intent Skill 的结构化 Intent / Goal Schema、领域语义、LLM 输出校验、Skill / Procedure 映射与响应行为需要有明确契约；UTF-8 文本解码与 LLM 意图理解归 F10.02 / F04，不由本 Plugin 推测或实现。
 - 若该 Skill 需要 OpenAMSM 操作，使用现有 Provider / Owner Callable；其产品依赖按 SR-010 / SR-011 各自门槛处理。
 
 ### 系统集成依赖
@@ -120,7 +124,7 @@ AMF 不提供稳定外部 request ID/header。不得用 SUPI 或 HTTP/2 stream I
 | AC-033-04 | 复用现有 Host response obligation 和 Delivery；输出 Artifact 原样返回；HTTP 2xx + 非空 body；响应内容不被 JSON 编码或重封装。 |
 | AC-033-05 | Host / Skill 成功、失败、无输出、空输出、Delivery unknown、客户端断连和 Host/Plugin 退出均有明确结果；不得 ACK 冒充业务响应，不得自动重试或重放。 |
 | AC-033-06 | 响应长度小于 65536 字节；覆盖 0 字节响应拒绝、65535/65536 边界及建议的 1500 字节边界；失败路径可诊断。 |
-| AC-033-07 | 真实修改版 Open5GS AMF → ca-ngc-plugin → Next Host → 代表性 Skill →（按业务需要）现有 OpenAMSM Callable → Delivery → AMF 的端到端联调；模块 AC、Skill AC 和系统 E2E 分开记录。 |
+| AC-033-07 | 真实修改版 Open5GS AMF → ca-ngc-plugin → Next Host / F04 LLM Model Loop → 代表性 Skill / Procedure →（按业务需要）现有 OpenAMSM Callable → Delivery → AMF 的端到端联调；模块 AC、LLM 意图理解 AC、Skill AC 和系统 E2E 分开记录。 |
 
 ## 9. 关键语义约束
 
@@ -130,7 +134,7 @@ AMF 不提供稳定外部 request ID/header。不得用 SUPI 或 HTTP/2 stream I
 - HTTP 2xx 仅代表 Handler 协议成功；必须由 Skill 产生合法非空响应 Artifact。没有业务响应时不得返回伪造成功 body。
 - AMF 当前约 11 秒超时仅作为外部行为记录；首期不设独立性能 SLA、不做专项时延优化，但必须正确处理请求取消/连接断开，不能立即 ACK。
 - AMF 只检查状态码与 body 是否非空，不解析错误响应 body。
-- 未定义的 UE Intent payload 内部格式必须保持不透明；在 Skill-specific Schema / decoder 冻结前，不得宣称意图解释或业务 E2E PASS。
+- 首期 UE Intent payload 的业务编码固定为 F10 §5.1 的 UTF-8 自然语言文本；Plugin / Artifact staging 仍必须保持原始 bytes 不透明且逐字节保真。Host / Agent Model Loop 严格解码并使用 LLM 生成结构化 Intent / Goal；在该输出 Schema、语义映射和代表性 Skill 契约冻结前，不得宣称意图理解或业务 E2E PASS。
 
 ## 10. 实施与留痕门禁
 
@@ -144,4 +148,5 @@ AMF 不提供稳定外部 request ID/header。不得用 SUPI 或 HTTP/2 stream I
 
 | 日期 | 版本 | 修订内容 | 原因 | 关联 |
 |---|---|---|---|---|
-| 2026-11-30 | 0.1.0 | 建立单一 AMF IntentHandler Ingress Plugin 需求；限定唯一 \`/intent/supi/{supi}\` 接口；映射 IR-010 / F10；复用现有 Event/Delivery、Host Artifact 和 Skill 执行链 | 新增 UE 意图交互功能，避免并入 OpenAMSM 3GPP SBI 的职责 | IR-010；F10；Next #168；SR-003/009/010/011/017 |
+| 2026-11-30 | 0.1.0 | 建立单一 AMF IntentHandler Ingress Plugin 需求；限定唯一 `/intent/supi/{supi}` 接口；映射 IR-010 / F10；复用现有 Event/Delivery、Host Artifact 和 Skill 执行链 | 新增 UE 意图交互功能，避免并入 OpenAMSM 3GPP SBI 的职责 | IR-010；F10；Next #168；SR-003/009/010/011/017 |
+| 2026-11-30 | 0.1.1 | 对齐 F10 首期 UTF-8 自然语言 Payload Profile；明确 Plugin 仍 opaque-byte 透传，F04 Host / Agent Model Loop 使用 LLM 生成结构化 Intent / Goal，Skill 执行受 Resolver / Runtime 约束 | 用户确认首期采用文本并要求后续 LLM 意图理解；保持 ingress Plugin 不承担解码或模型调用 | IR-010；F10.02；Next #168/#170 |
