@@ -1,9 +1,9 @@
 # IR 总登记册
 
 > 文档类型：需求项（IR）权威记录\
-> 文档版本：0.1.43\
-> 修订日期：2026-11-28
-> 状态：9 项 IR（含 IR-009 3GPP 公共 Schema）；IR-008 为 CA-SL 1.6.0 Capability-first 严格一对一且无旧版兼容；IR-006/008 含 SR-030 Host Context Schema-only Publisher；IR-009 的 SR-031 原版 OpenAPI Source Bundle 设计待独立评审，产品仍 NOT_RUN / BLOCKED。
+> 文档版本：0.1.44\
+> 修订日期：2026-11-30
+> 状态：10 项 IR（含 IR-009 3GPP 公共 Schema、IR-010 UE 意图交互与处理）；IR-008 为 CA-SL 1.6.0 Capability-first 严格一对一且无旧版兼容；IR-006/008 含 SR-030 Host Context Schema-only Publisher；IR-009 的 SR-031 原版 OpenAPI Source Bundle 设计待独立评审，产品仍 NOT_RUN / BLOCKED。
 > 全局评审范围：继承根目录 Agent.md 的 review_scope\
 > 本文局部非目标：生产级需求管理平台
 
@@ -128,6 +128,21 @@ Next 的 Python 项目需要统一依赖声明、版本锁定、解释器选择�
 - Skill 选择 T1 只能校验已到场 SBI / 归一化字段；NAS-only PDU Session Type / SSC mode 在已选 Procedure 的 Codec READ T2 才获得；0xD4 / N2 completion 只续跑原 Run，Codec Result 不能当 Owner Commit Proof。
 - 验收：Source Lock 固定 commit / 四文件 Git blob / operation identity / 选定 requestBody 与 Schema Component roots / 引用闭包；原版逐字节匹配，不增加额外 per-file digest / package hash；OAS3 direct component refs 保留 dialect semantics，未选定 refs 不 eager resolve；Content-ID 与 N1/N2/N2 Ext1 part 精确匹配；未引用 part 不得交给 Codec，额外 part 拒绝 / 忽略策略由 ingress profile 明确规定；未支持语义 fail-closed。正式 Source Bundle / Compiler Resolver / Codec / 1.6.0 Bundle 缺失时相应产品 AC 保持 BLOCKED / NOT_RUN，不将原版代发布算作全系统 READY / VERIFIED。
 
+## IR-010
+
+**UE 意图交互与处理**
+
+UE 需要能够将意图消息经 AMF 转交给 CA Agent。Agent 以 UE SUPI 和意图载荷为输入，由 Host 选择并执行对应 Skill / Procedure，完成意图解释与业务处理；当业务需要时，Skill 复用现有 OpenAMSM Callable / Provider 执行下游操作；处理结果经原请求响应路径返回 AMF，再由 AMF 封装为 DL Cooperation AP Container 返回 UE。
+
+- 协作设计 Issue：[Next #168](https://github.com/odango-chan/ca-agent-next/issues/168)（IR-010 / SR-033 中央设计追踪；不代表目标仓实施授权）。
+- 功能设计：[F10 UE 意图交互与处理设计说明书](../设计说明书/F10-UE意图交互/UE意图交互与处理设计说明书.md)。
+- 功能分解：F10.01 UE 意图接入、F10.02 UE 意图解释与业务处理、F10.03 UE 响应交付。
+- 实施分解：[SR-033](../SR/SR-033-AMF自定义IntentHandlerIngressPlugin.md)（唯一 AMF IntentHandler 入口、二进制 Event/Artifact 交接、Host Delivery 响应）。
+- 首期接口：仅 \`POST /intent/supi/{supi}\`，h2c prior-knowledge，application/octet-stream 原始 payload；不包含 DialogHandler、ServiceHandler 或 LogCollector。
+- 责任边界：AMF 只转发；ca-ngc-plugin 只接入与交付；Host 负责 Skill 选择和 Run；Skill 负责意图解释及业务逻辑；OpenAMSM 是按业务需要复用的下游能力，不是该入口的提供方。
+- 未冻结事项：AMF 契约没有定义意图 payload 内部编码和业务 Schema；首个 Skill 必须明确自身的 payload Schema / decoder，不得由 Plugin 猜测或把任意 bytes 直接当作 LLM 文本。
+- 完成依据：需至少一个代表性 UE Intent 从真实 AMF 进入 Host / Skill 并收到非空二进制响应；Plugin 模块 PASS 不等于 UE 意图功能整体完成。当前设计 DRAFT，目标仓未创建/实施，产品验收 NOT_RUN。
+
 ## 修订记录
 
 | 日期 | 版本 | 修订者/模型 | 章节 | 修改内容 | 原因 | 关联 |
@@ -183,3 +198,5 @@ Next 的 Python 项目需要统一依赖声明、版本锁定、解释器选择�
 | 2026-11-28 | 0.1.41 | GPT-6.2（ChatGPT） | IR-007、修订记录 | 将 IR-007 的 SR-028 状态更新为 IN_PROGRESS，绑定 Issue #96/#111/#50 和 PR #115 唯一集成候选，加入共享基线规范入口 | 消除 DRAFT/无实施 Issue 的过期记录，准确区分候选 IMPLEMENTED 与 mainline VERIFIED | Issue #50/#96/#111；SR-028；G02；PR #97/#99/#112/#115 |
 | 2026-11-28 | 0.1.42 | GPT-6.2（ChatGPT） | IR-007、修订记录 | 更新 G02 v0.2.12，并关联 #99 IMPLEMENTED 证据、#112 P2 独立复评、#97 READY 状态审计与 #115 双平台 271/271 重跑 | 将设计 READY、候选 IMPLEMENTED 与 mainline IN_PROGRESS 分层，避免回填状态代替实施证据 | Issue #50/#96/#111；IR-007；SR-028；G02；PR #97/#99/#112/#115 |
 | 2026-11-28 | 0.1.43 | GPT-6.2（ChatGPT） | IR-007、修订记录 | 将 IR-007 的 G02 版本指针更新至 v0.2.13，并与 SR-028 v0.2.15 当前状态保持一致 | 防止 IR 总登记册继续指向过期设计说明书版本 | Issue #50/#96/#111；IR-007；SR-028 v0.2.15；G02 v0.2.13 |
+
+| 2026-11-30 | 0.1.44 | GPT-6.2（ChatGPT） | IR-010、修订记录 | 新增 UE 意图交互与处理需求，建立 F10 功能树并关联 SR-033 / Next #168；明确 AMF 转发、Skill 处理、可选 OpenAMSM 下游和二进制响应闭环 | 将 UE 意图作为独立业务能力登记，而不是 OpenAMSM SBI 的子场景 | Issue #168；F10；SR-033 |
