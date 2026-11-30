@@ -1,7 +1,7 @@
 # 通用 Agent Core 与 Host 设计说明书
 
 > 文档类型：功能设计说明书  
-> 文档版本：0.3.12\
+> 文档版本：0.3.13\
 > 状态：Next 目标设计；本仓实现状态需独立验收，不以参考仓 PASS 代替  
 > 功能归属：F01 — 通用 Agent Core 与 Host  
 > 关联 SR：SR-002、SR-020、SR-021、SR-032  
@@ -243,6 +243,16 @@ python -m unittest discover -s tests -p "test_host.py" -v
 测试必须覆盖成功、输入拒绝及递归 JSONValue 边界、run_id 工厂调用/失败、空 Context、ModelClient 一次调用/异常/不重试、Proposal 类型/字段拒绝、CLI 缺参/未知参数、错误 JSON 与 stdout/stderr/退出码；发现 0 个测试不能算 PASS。Smoke 不访问网络、不读取 Provider 配置、不需要 API Key。
 
 
+### 5.6 普通 Skill Invocation Request/Result 返回语义（IR-010）
+
+Skill 的正常完成结果直接返回**调用该 Skill 的同一个 Skill Invocation Request**。不新建独立 Skill Result 通道、Event、队列或 response obligation。返回保留 Invocation identity、caller identity、parent/child correlation、完成状态和 Run 归属；一个完成或错误结果只对应一个 Request。
+
+- 根 Intent Understanding Skill 的调用者是 Host；其 Skill Result 内容是未经信任的 IntentDraft。Host 收到该 Request 的返回后校验 Schema、原文 byte-span、actor 来源，再构造 ProducedGoal 进入 F02 第二阶段选择。
+- File Transfer Business Skill / SR-036 的 Result 也只返回实际调用方；父 Skill 可以继续处理。根 Run 的 Host 根据 SR-037 / F05 完成原外部 Request 的一次最终响应。内部 Skill Result 不直接回复 UE，不另外创建 Delivery。
+- 普通 Skill Result 是完成数据，不是 Action Proposal，不经过 F04 Action Boundary，也不消耗 Runtime Action Budget。执行中的 Tool / Capability Action 仍全部经过 F04。
+- 取消、超时和失败沿同一 Request 的错误路径传播，保留原 response obligation，不凭空生成成功 Goal。
+- §5.1～§5.5 的 SR-002 初始 API（ModelClient.propose → ModelProposal、Host.handle_event → HostResult）保持历史冻结语义。它不代表完整 Skill Invocation Request/Result 路径已实现。IR-010 的实际接口适配、Result 承载和关联验证由实现与测试证明，不要求建设新的结果通道，也不借此修改 SR-002 初始接口。
+
 ## 6. Context 与 Artifact 协调
 
 Core 只协调 Context 需求，不拥有业务事实。Observation 必须经只读 Tool 能力获取；Owner Receipt/Commit Proof 由 Owner 发布并由 Runtime 解释。原始 N1/N2 等二进制由 Host ArtifactStore 管理，模型只看到明确允许的结构化投影和 Artifact metadata，不直接看到原始字节。
@@ -331,3 +341,5 @@ SR-002 的独立模块验收为 AC-002-01～AC-002-08，详见《演示验收基
 | 2026-11-27 | 0.3.11 | GPT-6.2（ChatGPT） | §3、§5、§8 | 将 Host Resource Read 的 system Action 纳入 Model Loop / Runtime 边界，引用 F05 的请求响应与路径限制；明确 LLM 可调用全部登记 Script | 使 Schema / Script 按需读取具备可实施接口，并保持 LLM 与 Assurance 的 Script 能力一致 | Issue #49；IR-008；SR-032 |
 
 | 2026-11-27 | 0.3.12 | GPT-6.2（ChatGPT） | §2 组件职责、修订记录 | 将 Runtime 的 Wait/Resume 表述改为异步 Operation Continuation / Reconcile，并明确不提供 Skill 层 Wait / Resume Node | 对齐 CA-SL 1.6.0 与 F04 的无 Skill Wait 设计，避免将协议异步恢复误读为作者级 Wait Node | Issue #49；IR-008；SR-032；PR #52 |
+
+| 2026-11-30 | 0.3.13 | GPT-6.2（ChatGPT） | Request / Result 约束、修订记录 | Skill Result 直接返回同一个 Skill Invocation Request；不新建独立通道、Action 或外部响应义务 | 对齐 IR-010 的直接返回方案，保留 SR-002 初始接口与实际验收边界 | IR-010；SR-034/035；F01/F04；PR #170 |
