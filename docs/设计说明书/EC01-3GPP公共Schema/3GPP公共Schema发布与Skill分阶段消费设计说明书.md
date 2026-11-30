@@ -1,7 +1,7 @@
 # 3GPP 公共 OpenAPI Source Bundle 引用与 Skill 分阶段消费设计说明书
 
 > 文档类型：功能设计说明书（EC01.3GPP；关联 EC03/F02/F06/F08/F09）
-> 文档版本：0.3.8
+> 文档版本：0.3.9
 > 修订日期：2026-11-30
 > 状态：DRAFT / REVIEW_REQUESTED；DS-3GPP-08 provenance / RATTYPE-001 来源异常、DS-3GPP-09 standard-only Publisher、DS-3GPP-10 anomaly consumer gate 均 NOT_RUN；Runtime parity 由 SR-010 AC-010-11 验收；Source Bundle、OAS3 Consumer、Compiler 外部引用与 Codec 产品均未完成产品验收
 > 全局评审范围：继承根目录 Agent.md 的 review_scope
