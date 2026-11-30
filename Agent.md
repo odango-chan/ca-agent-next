@@ -18,7 +18,7 @@
 
 不要要求每项任务阅读所有设计文档。跨功能任务才同时加载多个 Feature。
 
-DeepSeek Harness 默认使用 Goal 模式。按[SR 管理规范](docs/规范/SR%20管理规范.md#9-deepseek-harness-goal-与交付门禁)组批，并在文档门禁和所需审查通过后生成执行提示词。
+正式治理/多阶段任务如使用 DeepSeek Harness，按[SR 管理规范](docs/规范/SR%20管理规范.md#9-deepseek-harness-goal-与交付门禁)组批，并在文档门禁和所需审查通过后生成执行提示词。EC06/F09 快速通道中的小型单 PR 迭代可直接使用简短任务说明，不强制创建 Goal。
 
 ### 1.1 EC06 / F09 Skill Studio 快速迭代通道
 
@@ -97,9 +97,9 @@ Go Echo Plugin 前置：在 `examples/echo/plugin/` 下设置 `GOWORK=off` 后 `
 
 ## 5. 文档变更规则
 
-- 功能增强：更新对应 Feature 的原设计说明书和必要规范。
+- 功能增强：正式机制/契约增强更新对应 Feature 的原设计说明书和必要规范。Studio 快速通道内仅改变 UI/UX、编辑器交互或展示的代码改动，不要求同步刷新中央设计。
 - 新增独立功能：正式治理路径先登记 Feature/SR，再新增功能设计说明书。Studio 快速通道内的 UI/UX、编辑器交互和展示层增强不视为需要新建 SR 的独立架构功能；若形成长期设计决策或触及契约边界，再补充/更新中央设计。
-- 新需求：创建 SR；一个 SR 可对应多个 Issue，一个 Issue 可覆盖多个相关 SR，但必须逐项列明。
+- 新需求：正式治理路径创建 SR；一个 SR 可对应多个 Issue，一个 Issue 可覆盖多个相关 SR，但必须逐项列明。Studio 快速通道中的低风险页面、交互和展示增强不因属于新产品需求而自动创建 SR。
 - 不因每个 Issue 新建设计文档；SR 记录需求范围和验收，功能设计说明书记录完整机制设计。
 - 每份正式文档维护修订记录，记录日期、修订者/模型、章节、修改内容、原因和关联 Feature/SR/Issue/PR/Commit。历史未记录的信息不得猜测。
 - 项目群设计按功能集中到 Next；移交须核对发布版本、中央章节、历史和目标仓 SR。
@@ -227,4 +227,4 @@ review_scope:
 | 2026-11-28 | GPT-6.2（ChatGPT） | §2、修订记录 | 核对 #99 全部 13 路径、#112 两项 P2 独立复评、#97 READY 设计状态与 #115 最新双平台回归 | 以文件 Blob、Review 和固定 SHA 区分设计 READY、候选 IMPLEMENTED 与 mainline IN_PROGRESS；记录 Ubuntu 首次时序异常及同 SHA 重跑通过 | Issue #50/#96/#111；PR #97/#99/#112/#115；Review #6094704264/#6096938405/#6096959653 |
 | 2026-11-28 | GPT-6（ChatGPT） | §7、§8 | 将 PR #109 的证据默认归档规则选择性收编到唯一 mainline #115，保留现行 CA-SL/uv 规则 | 补齐第四批治理源独有实现；不原样覆盖更新的 Agent.md | Issue #50/#108；PR #109/#115 |
 | 2026-11-28 | DeepSeek Harness / deepseek-v4.1-flash-1017 | §3、修订记录 | 将 Next Host→Tool Artifact Channel 目标校正为 `ca-host.artifact-store/v2`（no-hash），v1 仅历史外部契约；明确 `languageTarget=connectionagent.io/v1.6.0`、Compiler 3.0.0 与 API `/2` 已由 Next 中央冻结，Publisher 只负责正式 Schema/Golden/Release 发布 | 消除最高层作者指引与 F05 v0.4.15、SR-010、SR-013、CA-SL 1.6.0 v0.2.11 的 v1↔v2 与“中央冻结↔发布者冻结”冲突 | F05、SR-010、SR-013、SR-029；Issue #50；PR #115；Review #6097880794 |
-| 2026-11-30 | GPT-6.2（ChatGPT） | §1、§2、§5 | 为 EC06/F09 Skill Studio 增加低风险快速迭代通道，明确 SR/Issue/独立评审/Goal 的豁免边界及正式升级条件 | 避免 UI/UX 小改动被核心架构治理流程拖慢，同时保留契约、数据完整性和主干保护门槛 | Issue #162 |
+| 2026-11-30 | GPT-6.2（ChatGPT） | §1、§2、§5 | 为 EC06/F09 Skill Studio 增加低风险快速迭代通道，明确 SR/Issue/独立评审/Goal 的豁免边界、功能增强/新需求例外及正式升级条件 | 避免 UI/UX 小改动被核心架构治理流程拖慢，同时保留契约、数据完整性和主干保护门槛 | Issue #162 |
