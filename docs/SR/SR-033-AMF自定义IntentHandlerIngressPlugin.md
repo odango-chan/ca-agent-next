@@ -47,7 +47,7 @@ AMF 当前默认超时约 11 秒（message duration 10 秒 + 1 秒）。该值�
 
 ## 3. 实施范围
 
-1. 新建独立 Go Native Plugin（最终语言/进程细节由设计评审确认），由现有唯一 Plugin Manager 管理，使用现有 Plugin Package / IPC v1alpha1。
+1. 新建独立 Native Plugin（语言/进程实现细节按现有 Plugin 平台契约确定），由现有唯一 Plugin Manager 管理，使用现有 Plugin Package / IPC v1alpha1。
 2. 只提供 \`POST /intent/supi/{supi}\`；使用 h2c prior-knowledge，支持 HTTP/2 多路复用。
 3. 按原始字节读取 request body；不解析、不改写、不 Base64 化、不 UTF-8 转换，也不将 payload bytes 放入 NDJSON / IPC JSON。
 4. SUPI 作为规范化 Event 字段；原始 payload 通过 F05 Host inbound staging / ArtifactStore 交接。
