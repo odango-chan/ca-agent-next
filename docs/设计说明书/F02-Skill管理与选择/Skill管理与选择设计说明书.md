@@ -2,7 +2,7 @@
 
 > 文档类型：机制设计说明书  
 > 状态：**设计待评审**（唯一新目标 CA-SL 1.6.0；全链路不兼容任何旧作者语法、Build DTO、Artifact、Bundle；1.6.0 产品未发布）
-> 文档版本：0.4.8
+> 文档版本：0.4.9
 > 功能归属：F02 — Skill 管理与选择  
 > 关联 SR：SR-004、SR-005、SR-006、SR-032    
 > 全局评审范围：继承根目录 Agent.md 的 review_scope    
@@ -167,6 +167,18 @@ IR-010 使用 F02 唯一 Resolver 的两次确定性选择，不创建 Intent Ro
 5. 若 Intent Skill 未产生有效 file_transfer + Operation，Host 不生成 ProducedGoal，不调用第二阶段 Resolver。不得创建 unknown Intent 或默认路由到业务 Skill。
 6. when 作者源唯一位于 assurance/contract.yaml；SKILL.md Front Matter 不声明 when。根 Skill 和业务 Skill 都是普通 Skill，遵守相同的导入、Catalog generation、精确身份和 Artifact 加载规则。
 
+## 6.4 IR-010 父子 Skill 选择与 Request/Result（SR-035）
+
+F02 只负责候选资格、唯一 Resolver、精确 Artifact identity 与加载，不创建独立的 Child Result 通道，也不将 Skill-to-Skill 调用包装为 `host.skill.delegate` system Capability。
+
+- 根 Intent Skill：以可信 `event.type` 的 `when` 选择，Host 发起普通 Skill Request；IntentDraft 作为该 Request 的 Result 返回 Host。
+- 根级业务 Skill：Host 校验 IntentDraft 生成 ProducedGoal 后，以 typed internal input 调用同一 Resolver，在**根级业务候选集**匹配 `input.intent / input.operation`；Result 返回本次业务 Skill Request 的调用方 Host。
+- 子 Skill（SR-036）：只有父 File Transfer Business Skill 经权威 READ Tool 验证前置条件并向 Host 请求普通 Child Skill Invocation，Host 才在该父 Skill 被授权的**精确 child candidate scope** 内再次使用同一 Resolver。根级候选集不能包含 SR-036。子 Skill 的 Result 返回原父 Request；每一阶段均是单次明确的 Request/Result 调用。
+- 每次选择 pin Catalog generation、精确 Skill/Variant/Artifact identity，复用 Host 的父子 Request/Invocation correlation。无候选、多 true、错误 when、代际漂移或候选越界均拒绝，不使用模型猜测替换子 Skill。
+- 选择不是执行：`when` 不调用 Tool、不解析用户别名或网站状态，不赋予业务授权；真正的 READ/Mutation Actions 仍由被选 Skill 的 Procedure 经 F04 Action Boundary 执行。
+
+本节定义设计目标，不证明 Next 当前 SR-002 Host 已经实现完整 Skill Invocation。实施与 AC 必须以真实代码、关联身份、错误传播和返回路径验证为证据。
+
 ## 7. when 程序的发布与运行时接口
 
 作者源中的 `when` 唯一位于有 Assurance Skill 的 `assurance/contract.yaml` 顶层，由 ca-skill-compiler 在发布前从 Contract 读取并完成解析、类型检查和 CA-SL G.4 静态校验，再将已检查程序及其类型环境放入发布运行时 Artifact。SKILL.md Front Matter 不声明 when；无 Assurance Skill 没有 Contract，不声明 when，也不调用 Compiler。
@@ -322,3 +334,5 @@ T2 的 Provider Codec Result 只在选定 Skill Procedure 的 READ 后可用，�
 | 2026-11-30 | 0.4.7 | GPT-6.2（ChatGPT） | §5～§6.3、修订记录 | 为 IR-010 固定根 Intent Skill 的 Event-type when 与 ProducedGoal 后业务 Skill 的 typed-input when 两阶段确定性选择；移除 额外预加载阶段 设计，完整 SKILL.md 仅在选中后加载 | 保证 LLM 理解前不使用尚不存在的 intent，理解后复用同一 F02 Resolver；业务实体查询留给 Skill Procedure 的 READ Tool | IR-010；F10；SR-033～SR-037；Issue #168/#174；PR #170 |
 
 | 2026-11-30 | 0.4.8 | GPT-6.2（ChatGPT） | §6.3、修订记录 | 明确 ProducedGoal 后的根级业务 Skill 选择候选范围排除 SR-036 等委派子 Skill；只有父 Skill 显式委派后，才在其 child candidate scope 中调用同一个 Resolver 选择 SR-036 | 避免 SR-036 的 when 与 File Transfer Business Skill 的 when 在根级选择时同时匹配造成歧义 | IR-010；F02；F10；SR-035/036；PR #170 |
+
+| 2026-11-30 | 0.4.9 | GPT-6.2（ChatGPT） | §6.4、修订记录 | 固定同一 F02 Resolver 用于根 Intent、根业务与委派子 Skill 的不同候选范围；子 Skill 通过正常 Host Request/Result 路径调用，不新增 system Action | 防止根级 when 多重命中并消除额外 Delegate Capability 的需求 | IR-010；F01/F04/F10；SR-034/035；PR #170 |
