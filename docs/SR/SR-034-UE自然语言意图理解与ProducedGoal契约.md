@@ -1,7 +1,7 @@
 # SR-034：UE 自然语言意图理解与 ProducedGoal 契约
 
 > 文档类型：软件需求（SR）  
-> SR 版本：0.8.3  
+> SR 版本：0.8.4  
 > 状态：DRAFT（待专项设计与独立评审；未授权实施）  
 > 上游需求：[IR-010](../IR/IR%20总登记册.md#ir-010)  
 > 功能归属：F10.02 自然语言意图理解与 ProducedGoal  
@@ -288,7 +288,7 @@ IntentResult 引用 ProducedGoal Schema 的稳定 URI `urn:connectionagent:produ
 | AC | 验收内容 |
 |---|---|
 | AC-034-01 | Host 从 Host-owned Artifact 严格读取并解码 UTF-8；有效文本保真；无效 UTF-8 / 空 / 空白输入在 Intent Skill / Model Loop 调用前拒绝。 |
-| AC-034-02 | 根 Intent Understanding Skill 是普通 Assurance Skill，由 F02 使用可信 Event type 的 when 确定性选择；when 不读取尚未产生的 input.intent；选中后加载完整 SKILL.md，references 按需读取，不存在 ；随后使用标准 F04 Model Loop。 |
+| AC-034-02 | 根 Intent Understanding Skill 是普通 Assurance Skill，由 F02 使用可信 Event type 的 when 确定性选择；when 不读取尚未产生的 input.intent；选中后加载完整 SKILL.md，references 按需读取；随后使用标准 F04 Model Loop。 |
 | AC-034-03 | 模型只返回未信任的 IntentDraft；Host 校验后构造唯一版本化 ProducedGoal。IntentDraft、ProducedGoal、IntentInterpretationResult 三者职责分明，只有 ProducedGoal 能交给 SR-035。 |
 | AC-034-04 | 三份 JSON Schema 均可机器校验；一个 file_transfer Intent 和五种 Operation 可被明确表达；ProducedGoal 可携带未解析实体 mention、用户参数、语义约束和来源；下游只复用 ProducedGoal。 |
 | AC-034-05 | actor 由 Host 注入逻辑引用；entity mention 原文与顺序严格保留并标记 UNRESOLVED；Host 不做目录查询、身份去重或业务状态检查；缺失 / 歧义由业务 Skill 调用 Tool 后澄清；Scenario 不得绑定或覆盖实体集合。 |
@@ -303,7 +303,7 @@ IntentResult 引用 ProducedGoal Schema 的稳定 URI `urn:connectionagent:produ
 | AC-034-14 | F01 / F04 明确终结 Skill Result 与 Action ModelProposal 的分离及 Host 校验入口；若该公共边界尚未冻结，SR-034 不得 READY。 |
 | AC-034-15 | 网站先计算文件大小，再启动分块上传；上传启动后网站通知接收方；接收方接受后网站可实时传输已可用数据块，并在普通传输期间询问加速；Agent 不承担网站上传、分块传输、文件大小 / 耗时计算或通知。 |
 | AC-034-16 | LLM 未理解时不产生业务 Intent / ProducedGoal；只有理解出 file_transfer 和一个明确 Operation 后才进入第二阶段 F02 选择；不得创建 unknown Intent。 |
-| AC-034-17 | Host 不调用业务 Tool；File Transfer Business Skill 通过 Procedure 显式调用已准入 READ Tool 解析“小王”等实体 mention、查询传输请求与参与者状态；多匹配 / 无匹配时澄清，Tool 结果不得回写不可变 ProducedGoal。 |
+| AC-034-17 | Host 不调用业务 Tool；缺少 recipient mention 不阻止 ProducedGoal 产生；File Transfer Business Skill 通过 Procedure 显式调用已准入 READ Tool 解析“小王”等实体 mention、查询传输请求与参与者状态；多匹配 / 无匹配 / 缺少必要 mention 时澄清，Tool 结果不得回写不可变 ProducedGoal。 |
 
 ## 8. 设计交付物
 
@@ -340,3 +340,5 @@ IntentResult 引用 ProducedGoal Schema 的稳定 URI `urn:connectionagent:produ
 | 2026-11-30 | 0.8.2 | GPT-6.2（ChatGPT） | §1、§3、§7、Schema / fixtures、修订记录 | 将三种 Intent 家族收敛为唯一 intent=file_transfer + 五种 operation；根 Intent Skill 由可信 Event type 的 when 选择；Host 只校验结构 / 证据 / 来源，保留未解析实体 mention；业务 Skill 通过 READ Tool 解析“小王”等外部实体 | 修正 Host 被要求查询外部业务事实的责任越界，避免把实体解析、参与者关系和网站状态错误塞入 ProducedGoal 发布门槛 | IR-010；F02；F10；SR-035/036/037；Issue #168/#174；PR #170 |
 
 | 2026-11-30 | 0.8.3 | GPT-6.2（ChatGPT） | §3 完整交互示例、修订记录 | 修正时序示例中 Host 直接校验请求引用和接收方身份的错误；改为业务 Skill 通过权威 READ Tool 查询请求、参与者关系和接受状态 | 保证人类可读示例与 Host / Skill 的真实职责边界一致 | IR-010；F02；F10；SR-035/036；PR #170 |
+
+| 2026-11-30 | 0.8.4 | GPT-6.2（ChatGPT） | AC-034-02、AC-034-17、修订记录 | 清理根 Skill 加载验收条件，并明确缺少 recipient mention 不阻止 ProducedGoal 产生；后续由业务 Skill 通过 READ Tool 澄清 | 让验收条件完整覆盖“意图已理解但业务实体尚未解析”的场景 | IR-010；F02；F10；SR-035；PR #170 |
