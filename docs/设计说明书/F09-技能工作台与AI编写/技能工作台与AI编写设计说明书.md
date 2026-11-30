@@ -1,7 +1,7 @@
 # 技能工作台与AI编写设计说明书
 
 > 文档类型：设计说明书  
-> 文档版本：0.3.43\
+> 文档版本：0.3.44\
 > 状态：**设计待评审**（CA-SL 1.6.0；有 Assurance Skill 才允许 assurance/contract.yaml 顶层 when；SKILL.md Front Matter 不声明 when；无 Assurance Skill 不声明 when；AI Authoring / Schema Explorer 实施与发布 NOT_RUN）
 > 修订日期：2026-11-30\
 > 全局评审范围：继承根目录 Agent.md 的 review_scope  
@@ -211,7 +211,7 @@ AI Authoring 的 Change Set 必须遵守中央 [SKILL 作者规范](../../规范
 
 - 工作台可导入并展示 SR-031 发布的 pinned OpenAMSM OAS3 Source Bundle，作为独立的只读 source dependency（不是 Interface Package，也不是 SR-030 Schema-only Package）；保留原始 bytes、文件名 / 路径 / 相对 `$ref`，不提供自动格式化、重写、修补或保存原件修改。首批 profile 选定 Create `PostSmContexts` → `SmContextCreateData`、Modify `UpdateSmContext` → `SmContextUpdateData`、Release `ReleaseSmContext` → `SmContextReleaseData` 三个 requestBody roots；闭包分别为 4/102、3/97，去重并集为四份 YAML / 119 个唯一 Schema Component，不要求导入全部 472 份 YAML。任何 AI Change Set 试图修改原始 OAS3 YAML 必须拒绝。
 - Schema Explorer / 现有 LSP 可沿已 pin Source Bundle 的精确 `components/schemas` 引用提供字段树、类型 / required / enum 提示、悬停、来源文件、JSON Pointer、OpenAMSM commit、标准版本和定义跳转；补全与诊断只依据当前 project lock 的三个 roots 与可达闭包，并保留 OAS3 `allOf` / `anyOf` / `oneOf` / `nullable` / `format` / `pattern` / `additionalProperties` / 数组约束语义，不按 G.4 规则擅自闭合或改写。Create / Modify 的 multipart slots 为 N1、N2、N2 Ext1；Release 只为 N2；Modify / Release 另有 application/json，Release requestBody optional。仅解析选定闭包可达 refs，不全局 eager resolve 未选定 operation / Response / Callback。Compiler 才是跨 dialect Schema Link / Build / Verify 权威。不得把 OAS3 Schema Object 重写为 G.4 Adapter，也不得另建 Language Server。Skill-owned `requestSchema` 入口有两种形式：本地 G.4 Schema 根按 G.4 闭合规则校验；纯单 `$ref` 根引用别名不套用 G.4 闭合规则，其目标和可达外部闭包按 OAS 3.0 dialect 原样验证。
-- Studio / Project Lock 必须记录正式 Source Bundle dependency identity、source commit / Git blob pins、三个 operation / requestBody / mediaType / Schema Component roots 与对应可达文件快照；正式 Lock wire 字段由 Publisher / Compiler Owner 冻结，不新增自定义 per-file digest / package hash。不解析动态 latest、不从任意 URL 下载，也不让无 3GPP 依赖的项目被强制导入该 Bundle。Source Bundle provenance 标识为 OpenAMSM archive snapshot；未验证 ETSI companion byte-equivalence 时不得显示为 ETSI byte-identical。
+- Studio / Project Lock 必须记录正式 Source Bundle dependency identity、source commit / Git blob pins、三个 operation / requestBody / mediaType / Schema Component roots 与对应可达文件快照；只导入 `standard/`，拒绝 `patched/` / `modified/`。正式 Lock wire 字段由 Publisher / Compiler Owner 冻结，不新增自定义 per-file digest / package hash。不解析动态 latest、不从任意 URL 下载，也不让无 3GPP 依赖的项目被强制导入该 Bundle。Source Bundle provenance 标识为 OpenAMSM archive snapshot；未验证 ETSI companion byte-equivalence 时不得显示为 ETSI byte-identical。
 - Procedure 可引用 ca-client-tools 正式 Codec READ Capability 与 Output Schema，但不能展示私有 Handler / Callable；当 T1 `when` 企图读取 T2 才解码的 NAS 字段，Compiler 应给稳定的 SourcePath / 可用性诊断，不能偷偷触发解码。
 - NAS / NGAP Output Schema 是 Provider 独立发布物，不从 SBI `format: binary` 推导。没有正式 Compiler OAS3 Resolver / Provider Golden 时，不生成假 Schema、不宣称产品 PASS；现行产品验收 NOT_RUN。
 
@@ -266,3 +266,4 @@ AI Authoring 的 Change Set 必须遵守中央 [SKILL 作者规范](../../规范
 | 2026-11-28 | 0.3.41 | GPT-6.2（ChatGPT） | §9.2、修订记录 | 补齐 SchemaReference 的上下文补全、悬停、定义跳转和静态诊断；关闭第四轮独立复评 R4-P2-04，区分 PackageSchemaPath 与 QualifiedSchemaId 并保持 OAS3/G.4 dialect 边界 | Issue #49；SR-032；PR #52/#115；Review #6089893779 |
 | 2026-11-28 | 0.3.42 | GPT-6.2（ChatGPT） | 文档头、设计依据、修订记录 | 同步 EC02 Compiler v0.2.22 与 SR-013 v0.2.43 当前版本 | 使 Studio 工作台权威设计的 Compiler / SR 引用与最新收编版本一致，不改变产品 NOT_RUN 状态 | Issue #50/#95/#106；PR #107/#115 |
 | 2026-11-30 | 0.3.43 | GPT-6.2（ChatGPT） | §10、文档头、修订记录 | 将 Studio OAS3 只读 Source Bundle 消费面扩展为 Create / Modify / Release 三个 requestBody roots；增加 OAS3 field-level LSP 与 4 文件 / 119 Component 锁定要求，并标明 OpenAMSM archive provenance | 使 Skill Studio 的只读浏览、补全和导航覆盖完整生命周期请求 Schema，且不误标 ETSI byte-equivalence | Issue #47；SR-031/010/013/016；EC01 |
+| 2026-11-30 | 0.3.44 | GPT-6.2（ChatGPT） | §10、修订记录 | 明确 Studio Source Bundle 只导入 OpenAMSM `standard/` 原始 OAS3，拒绝 `patched/` / `modified/` 代码生成产物 | 保证 Studio Schema Explorer / LSP 与 Compiler 使用同一原始 OAS3 语义 | Issue #47；SR-031/013/016；EC01 |
