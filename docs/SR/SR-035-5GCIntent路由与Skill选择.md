@@ -1,7 +1,7 @@
 # SR-035：Intent Skill 委派与 5GC 业务 Skill 精确选择
 
 > 文档类型：软件需求（SR）  
-> SR 版本：0.5.3  
+> SR 版本：0.5.4  
 > 状态：DRAFT（待专项设计与独立评审；未授权实施）  
 > 上游需求：[IR-010](../IR/IR%20总登记册.md#ir-010)  
 > 功能归属：F10.03 Intent Skill 委派与 5GC Skill 精确选择  
@@ -43,10 +43,10 @@
 1. 复用 F02 唯一 SkillCatalog / Resolver。根 Intent Skill 与被委派的子 Skill 都必须来自当前活动 Catalog generation；不得创建第二套 Resolver / Registry。
 2. 根 Intent Understanding Skill 是普通 Assurance Skill，作者源 when 唯一位于 assurance/contract.yaml。首期根入口条件固定为：event.type == "amf.intent-handler.request"。该条件只匹配 SR-033 的可信自然语言入口 Event；它不读取用户文本、不读取 input.intent，因为 Intent 此时尚未产生。首期根 Intent Skill 必须形成唯一 true 候选；多个 true 或无 true 均 fail closed，不调用 Routing LLM。
 3. 根 Intent Skill 使用 F04 Model Loop 返回未经信任的 IntentDraft。模型未理解时不产生 intent；Host 只做 Schema、原文 byte-span、Operation allowlist、actor 来源和字段边界校验，不查询用户目录、网站传输请求或参与者状态。只有 Host 生成的 canonical ProducedGoal 才能进入第二阶段选择。
-4. Host 将 ProducedGoal 作为 typed internal selection input 交给同一个 F02 Resolver；该输入不是外部 Event，不创建新 Run / response obligation。目标 File Transfer Business Skill 的 when 在其 assurance/contract.yaml 中读取 input.intent（以及需要区分目标时的 input.operation），例如 input.intent == "file_transfer"。Resolver 不要求 entities 中的 mention 已解析。
+4. Host 将 ProducedGoal 作为 typed internal selection input 交给同一个 F02 Resolver；该输入不是外部 Event，不创建新 Run / response obligation。此阶段只在根级业务 Skill 候选范围内选择 File Transfer Business Skill；SR-036 等委派子 Skill 不进入根级候选。目标 File Transfer Business Skill 的 when 在其 assurance/contract.yaml 中读取 input.intent（以及需要区分目标时的 input.operation），例如 input.intent == "file_transfer"。Resolver 不要求 entities 中的 mention 已解析。
 5. File Transfer Business Skill 的 Procedure 负责通过已准入 READ Tool 查询用户目录 / 网站传输请求和权威业务状态。唯一匹配继续；无匹配、多匹配、请求过期或参与者关系不成立时，由 Skill 返回澄清 / 拒绝，不得让 Host 猜测，也不得执行 Mutation。
 6. 只有 File Transfer Business Skill 已通过权威 Tool 结果确认当前操作人是目标接收方、传输已接受且 acceleration_accept 有效时，才由 Host 发起 SR-036 子 Skill Delegation。SR-036 的候选资格仍由同一个 F02 Resolver 和其自身 when 决定；其 Procedure 仍须验证执行所需的权威前置条件，when 本身不代表业务授权。
-7. SR-036 的业务选择条件为 input.intent == "file_transfer" && input.operation == "acceleration_accept"；Resolver 在父 Skill 声明的精确子 Skill 候选范围内求值，不把 File Transfer Business Skill 再次作为自身子候选。acceleration_reject、send、accept、reject 不触发 SR-036。
+7. SR-036 的业务选择条件为 input.intent == "file_transfer" && input.operation == "acceleration_accept"；只有 File Transfer Business Skill 已通过权威 READ Tool 验证业务前置条件并显式请求委派后，Resolver 才在该父 Skill 声明的精确 child candidate scope 内求值；SR-036 不属于根级候选，也不把 File Transfer Business Skill 再次作为自身子候选。acceleration_reject、send、accept、reject 不触发 SR-036。
 8. 当前 ca-skills skills/5gc-intent 仅是历史路由策略参考；其现有 SKILL.md 声明不作为 Runtime 执行跳，不得直接视为符合要求的 Intent Understanding Skill。
 9. Skill Delegation 不授予子 Skill 超出自身已发布 Artifact / Capability Scope 的权限。父 Skill 的 Capability Scope 不传递给子 Skill，子 Skill 也不能读取父 Skill 的私有资源；仅通过显式 ProducedGoal / allowlisted handoff fields 传递数据。实际 sender SUPI 留在 Host-owned Context，不属于 ProducedGoal；Host 只按子 Skill 所需的最小权限投影，不向 Intent Skill / Routing LLM 暴露。
 10. Host 必须记录 parent/child Skill identity、Invocation correlation、Catalog generation、ProducedGoal reference、选择候选集和结果；子 Skill 的结果按明确契约返回父 Skill / root Run，不创建重复外部 Event 或第二个 response obligation。
@@ -158,3 +158,5 @@ SR-035 需冻结与 F02 Host 选择契约一致的结果语义。当前业务语
 | 2026-11-30 | 0.5.2 | 将 SR-035 的子 Skill 交付身份统一命名为 File Transfer Acceleration Network Preparation；不再保留普通网络资源准备 Skill 的旧名称 | 对齐 SR-036 当前只负责明确同意后的可选加速网络准备 | Issue #174；SR-036；F10；PR #170 |
 
 | 2026-11-30 | 0.5.3 | GPT-6.2（ChatGPT） | §1～§8、修订记录 | 将 F02 路由改为根 Intent Skill 由可信 Event type 的 when 选择，ProducedGoal 后同一 Resolver 按 input.intent / input.operation 选择业务 Skill；明确实体解析和业务状态查询由业务 Skill 调用 READ Tool，Host 不查询外部业务事实 | 修复 Host 负责解析“小王”及验证网站状态的责任越界；保持 when 唯一、Resolver 唯一、Tool 查询归 Procedure | IR-010；F02；F10；SR-034/036/037；Issue #168/#174；PR #170 |
+
+| 2026-11-30 | 0.5.4 | GPT-6.2（ChatGPT） | §2、修订记录 | 明确根级业务 Skill 选择只匹配 File Transfer Business Skill；SR-036 仅在父 Skill 显式委派后、于其 child candidate scope 中由同一个 F02 Resolver 选择 | 防止 SR-036 的 when 在根级候选集中造成多重匹配 | IR-010；F02；F10；SR-036；PR #170 |
