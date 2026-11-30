@@ -1,10 +1,10 @@
 # SR-031：OpenAMSM 3GPP OpenAPI Source Bundle 发布
 
 > 文档类型：软件需求（SR）
-> SR 版本：0.3.4
+> SR 版本：0.3.5
 > 创建日期：2026-11-27
 > 修订日期：2026-11-30
-> 状态：DRAFT / REVIEW_REQUESTED；Publisher / Compiler / Plugin / Codec 产品均 NOT_RUN 或 BLOCKED_EXTERNAL_INPUT
+> 状态：DRAFT / REVIEW_REQUESTED；AC-031-08 provenance 与 AC-031-09 standard/modified Runtime parity 均 NOT_RUN；Publisher / Compiler / Plugin / Codec 产品仍 NOT_RUN 或 BLOCKED_EXTERNAL_INPUT
 > 全局评审范围：继承根目录 Agent.md 的 review_scope
 > 本文局部非目标：修改原版 YAML、改写 3GPP 标准、伪造 NAS/NGAP YAML、实现消费端、全量协议资格、旧版兼容
 > 上游：[IR-009](../IR/IR%20总登记册.md#ir-009)、[Issue #47](https://github.com/odango-chan/ca-agent-next/issues/47)
@@ -113,3 +113,4 @@ SR-031 主状态保持 DRAFT；本设计可独立评审，但 Publisher、Compil
 | 2026-11-27 | 0.3.1 | ChatGPT / GPT-6.2 | §1～4、AC-031-01～05 | 补齐 PostSmContexts requestBody 四文件 / 102 Component 闭包、选定面 lazy refs、Git blob + byte-compare Lock、RefToBinaryData Content-ID 对应 | 修复漏锁跨文件依赖、全文件 eager resolve 和 multipart part 错配风险 | Issue #47；SR-010/013/027；EC01/EC02 |
 | 2026-11-27 | 0.3.2 | ChatGPT / GPT-6.2 | §2～4 | 统一 Git blob 仅作来源定位、byte-for-byte 为唯一原件比较；未引用 multipart part 不交 Codec，拒绝策略归 ingress profile | 避免额外哈希机制和超出原版 Schema 的隐含拒绝 | Issue #47；SR-010/013；EC01/EC02 |
 | 2026-11-30 | 0.3.4 | GPT-6.2（ChatGPT） | §0～5、AC-031-01/03/05/08/09 | 选定 OpenAMSM R19 分 TS 版本矩阵作为首批完整生命周期候选；静态核算 Create / Modify / Release 三根与 4 文件 / 119 Component 并集；披露 OpenAMSM archive provenance，并登记 `standard` 与 Runtime `modified` codegen 语义边界 | 从单一 Create 根扩展到真实 5GC 生命周期，避免把 OpenAMSM archive snapshot 误标为 ETSI byte-identical，也避免将 C codegen 成功误报为原始 OAS3 语义一致 | Issue #47；IR-009；SR-010/013/016/027；EC01/F09 |
+| 2026-11-30 | 0.3.5 | GPT-6.2（ChatGPT） | §1、§3、AC-031-09、修订记录 | 明确 Publisher 仅发布 OpenAMSM `standard/`；记录 `patched/` / `modified/` C codegen 链及三个选定根的 25/22/8 Component block 差异，新增 Runtime parity gate | 防止把 C codegen 适配文件当作 Compiler / Studio Schema 权威，且不以生成成功代替原始 OAS3 语义一致性 | Issue #47；SR-010/013；EC01/F09/SR-016 |
