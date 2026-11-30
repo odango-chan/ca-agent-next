@@ -1,0 +1,377 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:connectionagent:produced-goal:v1",
+  "title": "ProducedGoal v1",
+  "description": "Canonical Host-validated business goal. Only this object is passed to a child Skill.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "goal_id",
+    "operation",
+    "subject_refs",
+    "business_parameters",
+    "semantic_constraints"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "produced-goal/v1"
+    },
+    "goal_id": {
+      "type": "string",
+      "pattern": "^goal_[0-9a-f]{32}$"
+    },
+    "operation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "provenance"
+      ],
+      "properties": {
+        "id": {
+          "const": "file_transfer.prepare"
+        },
+        "provenance": {
+          "$ref": "#/$defs/userProvenance"
+        }
+      }
+    },
+    "subject_refs": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 17,
+      "prefixItems": [
+        {
+          "$ref": "#/$defs/senderRef"
+        }
+      ],
+      "items": {
+        "$ref": "#/$defs/receiverRef"
+      }
+    },
+    "business_parameters": {
+      "type": "array",
+      "maxItems": 32,
+      "items": {
+        "$ref": "#/$defs/businessParameter"
+      }
+    },
+    "semantic_constraints": {
+      "type": "array",
+      "maxItems": 32,
+      "items": {
+        "$ref": "#/$defs/semanticConstraint"
+      }
+    }
+  },
+  "$defs": {
+    "evidenceSpan": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "start_byte",
+        "end_byte",
+        "quote"
+      ],
+      "properties": {
+        "start_byte": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "end_byte": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "quote": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024
+        }
+      }
+    },
+    "userProvenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "support",
+        "evidence"
+      ],
+      "properties": {
+        "kind": {
+          "const": "USER_TEXT"
+        },
+        "support": {
+          "enum": [
+            "EXPLICIT",
+            "INFERRED"
+          ]
+        },
+        "evidence": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "start_byte",
+              "end_byte",
+              "quote"
+            ],
+            "properties": {
+              "start_byte": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "end_byte": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "quote": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1024
+              }
+            }
+          }
+        }
+      }
+    },
+    "explicitUserProvenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "support",
+        "evidence"
+      ],
+      "properties": {
+        "kind": {
+          "const": "USER_TEXT"
+        },
+        "support": {
+          "const": "EXPLICIT"
+        },
+        "evidence": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "start_byte",
+              "end_byte",
+              "quote"
+            ],
+            "properties": {
+              "start_byte": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "end_byte": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "quote": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1024
+              }
+            }
+          }
+        }
+      }
+    },
+    "hostProvenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "context_key"
+      ],
+      "properties": {
+        "kind": {
+          "const": "HOST_CONTEXT"
+        },
+        "context_key": {
+          "const": "current_requesting_ue"
+        }
+      }
+    },
+    "gatewayProvenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "context_key"
+      ],
+      "properties": {
+        "kind": {
+          "const": "TRUSTED_GATEWAY_CONTEXT"
+        },
+        "context_key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-z][a-z0-9_.-]*$"
+        }
+      }
+    },
+    "senderRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "role",
+        "reference",
+        "provenance"
+      ],
+      "properties": {
+        "role": {
+          "const": "sender"
+        },
+        "reference": {
+          "const": "current_requesting_ue"
+        },
+        "provenance": {
+          "$ref": "#/$defs/hostProvenance"
+        }
+      }
+    },
+    "receiverRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "role",
+        "reference",
+        "provenance"
+      ],
+      "properties": {
+        "role": {
+          "const": "receiver"
+        },
+        "reference": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "provenance": {
+          "$ref": "#/$defs/explicitUserProvenance"
+        }
+      }
+    },
+    "jsonScalar": {
+      "oneOf": [
+        {
+          "type": "string",
+          "maxLength": 1024
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        }
+      ]
+    },
+    "businessParameter": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "value",
+        "provenance"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{0,63}$"
+        },
+        "value": {
+          "$ref": "#/$defs/jsonScalar"
+        },
+        "provenance": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/explicitUserProvenance"
+            },
+            {
+              "$ref": "#/$defs/gatewayProvenance"
+            }
+          ]
+        }
+      }
+    },
+    "subjectLocator": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "role",
+            "index"
+          ],
+          "properties": {
+            "role": {
+              "const": "sender"
+            },
+            "index": {
+              "const": 0
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "role",
+            "index"
+          ],
+          "properties": {
+            "role": {
+              "const": "receiver"
+            },
+            "index": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 15
+            }
+          }
+        }
+      ]
+    },
+    "semanticConstraint": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "text",
+        "applies_to",
+        "provenance"
+      ],
+      "properties": {
+        "kind": {
+          "const": "USER_STATED"
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024
+        },
+        "applies_to": {
+          "type": "array",
+          "maxItems": 16,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/subjectLocator"
+          }
+        },
+        "provenance": {
+          "$ref": "#/$defs/explicitUserProvenance"
+        }
+      }
+    }
+  }
+}
