@@ -1,7 +1,7 @@
 # SR-037：UE 响应语义与 Payload 契约
 
 > 文档类型：软件需求（SR）  
-> SR 版本：0.3.2  
+> SR 版本：0.3.3  
 > 状态：DRAFT（待专项设计与独立评审；未授权实施）  
 > 上游需求：[IR-010](../IR/IR%20总登记册.md#ir-010)  
 > 功能归属：F10.05 UE 响应语义与交付  
@@ -17,6 +17,12 @@
 定义 Agent Next 对唯一 Intent file_transfer 及五种 Operation（send、accept、reject、acceleration_accept、acceleration_reject）的业务结果语义、响应 Payload Schema / Profile 和 Artifact 交付约定。网站负责文件选择、大小 / 预计耗时计算、上传、接收方弹窗、接受后的普通分块传输和加速询问；Agent 响应只表达自己实际处理的 Operation 结果，以及接收方明确同意后的可选加速网络资源准备状态。
 
 **SR-037 不定义网站的文件上传 / 普通传输状态，也不定义基础网络准备结果。** 网络资源准备成功不得被表述为文件已上传、已下载、已传输完成或实际速率已经提升；Agent 只能报告权威证据能够证明的加速资源状态。
+
+### 1.1 Skill Result 与 UE 最终响应分离
+
+Skill Result 作为发起该 Skill Request 的正常调用返回值交给 Host / 父 Skill，不新建结果通道，不独立发起外部响应。Intent Skill 的 Result（未经信任的 IntentDraft）仅供 Host 校验并生成 ProducedGoal，不能原样作为 UE Payload。业务 Skill、SR-036 的 Result 逐级返回调用方；根 Host 根据本 SR 响应 Profile 形成最终非空 Response Artifact，沿原 Request 的 F05 response obligation / Delivery 交付**一次**。
+
+Skill Result 的直接返回不等于网络 Mutation COMMITTED。加速状态仍以权威 Observation / Receipt 为准；调用失败、取消、超时通过原 Request 的错误路径传播，最终由 Host 映射到外部响应。
 
 ## 2. 响应业务结果
 
@@ -126,3 +132,5 @@ SR-037 必须冻结一个独立于请求 Profile 的响应契约，至少明确�
 | 2026-11-30 | 0.3.1 | 明确 Agent 响应不表达网站上传 / 协同启动；仅覆盖 Agent 实际处理的 Intent 和加速网络结果 | 撤回网站上传启动属于 Agent transfer.start 的旧表达 | Issue #174；SR-034/035/036；F10；PR #170 |
 
 | 2026-11-30 | 0.3.2 | GPT-6.2（ChatGPT） | §1～§3、AC、修订记录 | 将响应语义从三种 Intent 家族改为唯一 file_transfer Intent 下的五种 Operation | 与 SR-034 / SR-035 的 Intent 归一化和 Operation 枚举保持一致 | IR-010；F10；SR-034/035/036；PR #170 |
+
+| 2026-11-30 | 0.3.3 | GPT-6.2（ChatGPT） | §1.1、修订记录 | 明确 Skill Result 直接回复原调用 Request；外部 UE Response 仍由 Host 依据 F05 一次履约，不将 IntentDraft 当成 UE Payload | 避免新增通道与重复 Delivery；结果返回不替代权威网络 Outcome | IR-010；F01/F04/F10；SR-034/035；PR #170 |
