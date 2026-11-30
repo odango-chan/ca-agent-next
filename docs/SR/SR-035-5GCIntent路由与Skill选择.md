@@ -1,7 +1,7 @@
 # SR-035：Intent Skill 委派与 5GC 业务 Skill 精确选择
 
 > 文档类型：软件需求（SR）  
-> SR 版本：0.5.6  
+> SR 版本：0.5.7  
 > 状态：DRAFT（待专项设计与独立评审；未授权实施）  
 > 上游需求：[IR-010](../IR/IR%20总登记册.md#ir-010)  
 > 功能归属：F10.03 Intent Skill 委派与 5GC Skill 精确选择  
@@ -156,6 +156,32 @@ SR-035 需冻结与 F02 Host 选择契约一致的结果语义。当前业务语
 | AC-035-13 | “小王”等实体 mention 由 File Transfer Business Skill 通过已准入 READ Tool 解析；Host 不调用业务 Tool、不把 mention 当作已解析用户 ID；无匹配 / 多匹配由 Skill 澄清。 |
 | AC-035-14 | 接受状态、请求参与者关系和网站传输状态由业务 Skill 通过权威 Tool 查询；Host 只校验 Goal 结构与可信来源，不凭上下文推断业务状态。 |
 | AC-035-15 | 根 Intent Skill 的 when 只使用可信 ingress Event type；业务 Skill 的 when 只使用 ProducedGoal 的 typed input.intent / input.operation；两阶段共用唯一 F02 Resolver，不引入第二套 Intent Router。 |
+| AC-035-16 | INV-01～INV-16 覆盖直接 Request/Result、唯一外部响应义务、parent/child correlation、generation pin、重复/迟到/取消/超时、F04 Action 预算与 Owner UNKNOWN；全部测试状态明确区分 Fake / 接口 / 真实 E2E，当前产品 NOT_RUN。 |
+
+### 7.1 Request / Result 接口验收矩阵（设计基线，产品 NOT_RUN）
+
+下表是未来正式 Host / F02 / F04 联合验收的固定场景，不是当前已跑过的测试。全部场景必须核对 Request/Invocation correlation、root Run、Catalog generation、候选范围、F04 Action 计数和外部 F05 Delivery 次数。
+
+| Case | 输入 / 触发 | 必须断言 |
+|---|---|---|
+| INV-01 | 根 Intent Skill 成功理解 `file_transfer/send` | IntentDraft 只作为原根 Skill Request 的 Result 交 Host；Host 校验产生唯一 ProducedGoal；不得把 Draft 当 UE Response |
+| INV-02 | Intent 未理解 / Operation 不明确 | 原根 Request 返回 NEEDS_CONTEXT / 明确失败；ProducedGoal=0，业务 Child Request=0，额外 external Event=0 |
+| INV-03 | 正常 `send` 且 recipient mention 为“小王” | Host 不调用目录 Tool；业务 Skill READ Tool 解析且 Result 回复其 Host Request；未解析 mention 不阻止 Goal |
+| INV-04 | `acceleration_accept` 且权威 READ 证实当前 actor 已接受 | 父 Skill 请求 Host 内部 Child Request；同一 F02 在精确 child scope 唯一选择 SR-036；子 Result 回父 Skill，最终外部 Response 恰好一次 |
+| INV-05 | `acceleration_reject` / `accept` / `reject` / `send` | 不建立 SR-036 Child Request；加速 Mutation=0 |
+| INV-06 | 父 Invocation 不存活 / 跨 root Run / 非法候选 / 任意 Skill ID | Host 在 Child Invocation 创建/派发前拒绝；Tool dispatch=0，不创建第二个 Run 或 external response obligation |
+| INV-07 | 多个 child when 为 true、无 true、when ERROR 或 Catalog generation 不匹配 | fail closed，禁止 LLM 猜选、旧 Artifact 回退或隐式扩大候选集 |
+| INV-08 | 重复 Child Request 使用相同幂等身份 | 只执行一次合法子调用；重复不造成额外 Tool Mutation / Result delivery |
+| INV-09 | 错 parent / request / invocation / generation 的 Child Result | 拒绝关联，父 Skill 不得被唤醒，不触发重复 Tool / Delivery |
+| INV-10 | Child Result 在父取消 / 超时后迟到 | 不把迟到成功升级为父成功，不重启已结束父 Invocation，不重复外部响应 |
+| INV-11 | Child Result 业务 Schema 无效，或没有终结状态 / status 冲突 | 同一个 Child Request 失败并传播安全错误，不将其视为正常 SUCCEEDED |
+| INV-12 | 父 Skill 执行中 READ / MUTATION，经 F04，之后返回 Skill Result | 真实 Action 按 F04 计预算并留 Trace；Skill Result 本身不计 Action、不 dispatch Tool |
+| INV-13 | 模型请求任意子 Skill ID 或试图调用 `host.skill.delegate` | 不存在此 system Capability 入口；Host 拒绝未经批准的内部 Child Request，F02 只选择允许候选 |
+| INV-14 | Child Tool 返回 UNKNOWN / 网络 Mutation 未得 COMMITTED 证明 | Result / HTTP 2xx 不提升为业务 COMMITTED；遵守 Owner Receipt / Reconcile 与外部响应 UNKNOWN 规则 |
+| INV-15 | Child Skill 失败，父 Skill 返回可解释失败 | 子结果回原 Request；父 Skill 直接完成原业务 Request，根 Host 按 SR-037/F05 一次回复；不额外开外部 Event |
+| INV-16 | F01 SR-002 现有 ModelProposal-only API 对照 | 必须证明完整 Skill Invocation 接口已扩展或适配并可真实返回结构化 Result；在无产品证据前标记 NOT_RUN，而不是用设计或 Fake 误报 E2E PASS |
+
+首期机制测试可以用 Fake Child Skill / Fake READ Provider 验证关联和零额外调用；真实模型理解、真实已发布 Artifact、业务 READ 契约和端到端 AMF/UE 返回分别验收，不能相互替代。
 
 ## 8. 设计交付物
 
@@ -197,3 +223,5 @@ SR-035 需冻结与 F02 Host 选择契约一致的结果语义。当前业务语
 | 2026-11-30 | 0.5.5 | GPT-6.2（ChatGPT） | Skill Request/Result 与外部响应边界、修订记录 | Skill Result 直接返回原 Invocation Request 调用方，不新建独立 Result 通道；内部 Result 与最终 UE Response 分离 | 按用户最新裁定简化返回路径，保持 F04 Action Boundary 和 F05 response obligation 单一权威 | IR-010；SR-034/035/037；F01/F04/F10；PR #170 |
 
 | 2026-11-30 | 0.5.6 | GPT-6.2（ChatGPT） | §2.3、AC-035-10、交付物、修订记录 | 冻结 Host 内部普通 Child Skill Request → Result 作为委派路径，取消额外 host.skill.delegate/ModelProposal 承载方案；明确子请求身份、候选范围、返回状态、幂等和取消/失败传播 | Skill 调用与返回使用同一 Request 路径；委派是 Host 控制面而非 Tool Action，同时保证 F02 和 F04 的既有职责边界 | IR-010；F01/F02/F04/F10；SR-034/036/037；PR #170 |
+
+| 2026-11-30 | 0.5.7 | GPT-6.2（ChatGPT） | §7.1、AC-035-16、修订记录 | 增加 INV-01～INV-16 可执行正反例矩阵，覆盖正常返回、错误传播、权限/代际/幂等、Action 计数与外部单次 Delivery | 将内部 Request/Result 决议转换为实施方可逐项验证的标准，保持真实产品结果 NOT_RUN | IR-010；F01/F02/F04/F05；SR-034～SR-037；PR #170 |
