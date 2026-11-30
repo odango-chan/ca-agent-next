@@ -206,9 +206,7 @@ UE 将 UTF-8 自然语言意图经修改版 Open5GS AMF 转交给 CA Agent。Hos
 | 2026-11-28 | 0.1.41 | GPT-6.2（ChatGPT） | IR-007、修订记录 | 将 IR-007 的 SR-028 状态更新为 IN_PROGRESS，绑定 Issue #96/#111/#50 和 PR #115 唯一集成候选，加入共享基线规范入口 | 消除 DRAFT/无实施 Issue 的过期记录，准确区分候选 IMPLEMENTED 与 mainline VERIFIED | Issue #50/#96/#111；SR-028；G02；PR #97/#99/#112/#115 |
 | 2026-11-28 | 0.1.42 | GPT-6.2（ChatGPT） | IR-007、修订记录 | 更新 G02 v0.2.12，并关联 #99 IMPLEMENTED 证据、#112 P2 独立复评、#97 READY 状态审计与 #115 双平台 271/271 重跑 | 将设计 READY、候选 IMPLEMENTED 与 mainline IN_PROGRESS 分层，避免回填状态代替实施证据 | Issue #50/#96/#111；IR-007；SR-028；G02；PR #97/#99/#112/#115 |
 | 2026-11-28 | 0.1.43 | GPT-6.2（ChatGPT） | IR-007、修订记录 | 将 IR-007 的 G02 版本指针更新至 v0.2.13，并与 SR-028 v0.2.15 当前状态保持一致 | 防止 IR 总登记册继续指向过期设计说明书版本 | Issue #50/#96/#111；IR-007；SR-028 v0.2.15；G02 v0.2.13 |
-
 | 2026-11-30 | 0.1.44 | GPT-6.2（ChatGPT） | IR-010、修订记录 | 新增 UE 意图交互与处理需求，建立 F10 功能树并关联 SR-033 / Next #168；明确 AMF 转发、Skill 处理、可选 OpenAMSM 下游和二进制响应闭环 | 将 UE 意图作为独立业务能力登记，而不是 OpenAMSM SBI 的子场景 | Issue #168；F10；SR-033 |
 | 2026-11-30 | 0.1.45 | GPT-6.2（ChatGPT） | IR-010 | 冻结首期 UTF-8 自然语言 Payload Profile，明确 F04 Host / Agent Model Loop 使用 LLM 形成结构化 Intent / Goal，AMF 与 Plugin 继续 opaque-byte 透传 | 将用户确认的文本输入和 LLM 意图理解要求纳入正式 IR 基线 | Issue #168；PR #170；F10.02；SR-033 |
-
 | 2026-11-30 | 0.1.46 | GPT-6.2（ChatGPT） | IR-010 | 将 F10 拆分为 SR-033～SR-037；冻结首期为 5GC 大文件传输最小网络资源准备，排除 UE Registration、QoS 加速和文件下载；明确各 SR 目标仓与设计 / 实施边界 | 用户确认先拆分方案、逐项开展设计；避免将早期 Tool 参考和旧 Skill 流程误作首期契约 | Issue #168；PR #170；SR-033～SR-037 |
 | 2026-11-30 | 0.1.47 | GPT-6.2（ChatGPT） | IR-010 | 将 Intent LLM 统一为普通 Intent Skill；ProducedGoal 由 Skill 输出，Host 复用唯一 F02 Resolver 委派子 Skill；更新 SR-034 / SR-035 责任与目标仓 | 用户明确 Intent LLM 本身是 Skill，Skill 可以引入另一个 Skill；纠正原来将 Intent LLM 独立于 Skill 的错误架构 | Issue #168/#174；F10；SR-034/035；PR #170 |
