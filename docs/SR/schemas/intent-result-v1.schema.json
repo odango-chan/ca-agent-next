@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:connectionagent:intent-result:v1",
   "title": "IntentInterpretationResult v1",
-  "description": "Host-owned interpretation outcome. A goal exists only when status is PRODUCED.",
+  "description": "Host-owned interpretation outcome. A goal exists only when status is PRODUCED. Business entity resolution and website state queries are business Skill results, not Intent interpretation results.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -39,13 +39,12 @@
         "properties": {
           "code": {
             "enum": [
-              "MISSING_RECEIVER",
-              "AMBIGUOUS_RECEIVER",
-              "DUPLICATE_RECEIVER",
-              "SENDER_CONFLICT",
+              "INTENT_NOT_UNDERSTOOD",
+              "AMBIGUOUS_OPERATION",
+              "UNSUPPORTED_INTENT",
+              "UNSUPPORTED_OPERATION",
               "CONFLICTING_CONSTRAINTS",
               "AMBIGUOUS_PARAMETER",
-              "UNSUPPORTED_OPERATION",
               "OUT_OF_SCOPE_REQUEST",
               "MISSING_REQUIRED_PARAMETER",
               "UNSUPPORTED_PARAMETER",
@@ -60,13 +59,13 @@
               "SOURCE_EVIDENCE_INVALID",
               "GOAL_SCHEMA_INVALID",
               "HOST_CONTEXT_UNAVAILABLE",
+              "TRUSTED_EVENT_INVALID",
               "INTERNAL_ERROR"
             ]
           },
           "field_path": {
             "type": "string",
-            "maxLength": 256,
-            "description": "JSON Pointer relative to IntentDraft or ProducedGoal."
+            "maxLength": 256
           },
           "message_key": {
             "type": "string",
