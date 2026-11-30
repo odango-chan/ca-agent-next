@@ -156,7 +156,7 @@ Tool 分类必须遵守现有 F03.05 边界：
 
 - 新版 5GC File Transfer Network Preparation Skill 的 SKILL.md / schemas / assurance / Procedure 设计；
 - 最小 Capability ↔ Callable 矩阵及每项的 Owner / Provider / Effect / Input / Output / Observation；
-- sender / receiver 身份映射与 Registration 外部前置条件；
+- 当前接收方身份映射与加速 Callable 条件性外部前置条件（只有正式契约要求时才读取 Registration Observation）；
 - 多 receiver 的 Goal 保留、receiver-local 状态和共享资源屏障规则；
 - 仅针对明确同意接收方的最小加速资源闭包；
 - 逐接收方授权门槛、加速资源生效 Observation、加速失败时网站普通分块传输继续的降级规则；
