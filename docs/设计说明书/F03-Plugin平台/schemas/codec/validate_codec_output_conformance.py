@@ -40,8 +40,46 @@ def invariant_errors(instance: dict) -> list[str]:
         errors.append(f"totalBits {total_bits} != rawLength*8 {raw_length * 8}")
     if not (0 <= consumed_bits <= total_bits):
         errors.append(f"consumedBits {consumed_bits} outside 0..{total_bits}")
-    if status in {"SUCCESS", "PARTIAL"} and q["complete"] and consumed_bits != total_bits:
-        errors.append(f"complete {status} consumedBits {consumed_bits} != totalBits {total_bits}")
+
+    if status == "INVALID":
+        if consumed_bits != 0:
+            errors.append(f"INVALID requires consumedBits=0, got {consumed_bits}")
+        if q["structuralParse"] or q["complete"]:
+            errors.append("INVALID requires structuralParse=false and complete=false")
+        if "header" in instance or "message" in instance:
+            errors.append("INVALID must omit header and message")
+        if instance["messageType"] != "UNKNOWN" or instance["messageTypeCode"] != 0:
+            errors.append("INVALID requires messageType=UNKNOWN and messageTypeCode=0")
+    elif status == "UNSUPPORTED_MESSAGE":
+        if consumed_bits != 32:
+            errors.append(f"UNSUPPORTED_MESSAGE requires consumedBits=32, got {consumed_bits}")
+        if not q["structuralParse"] or q["complete"]:
+            errors.append("UNSUPPORTED_MESSAGE requires structuralParse=true and complete=false")
+        if q["ieToDo"] != []:
+            errors.append("UNSUPPORTED_MESSAGE requires ieToDo == []")
+    elif status in {"UNSUPPORTED_IE", "DUPLICATE_IE"}:
+        if not (32 <= consumed_bits < total_bits):
+            errors.append(
+                f"{status} requires 32 <= consumedBits < totalBits, got {consumed_bits}/{total_bits}"
+            )
+        if not q["structuralParse"] or q["complete"]:
+            errors.append(f"{status} requires structuralParse=true and complete=false")
+        if q["ieToDo"] != []:
+            errors.append(f"{status} requires ieToDo == []")
+    elif status == "PARTIAL":
+        if consumed_bits != total_bits:
+            errors.append(f"PARTIAL requires consumedBits == totalBits, got {consumed_bits}/{total_bits}")
+        if not q["structuralParse"] or q["complete"]:
+            errors.append("PARTIAL requires structuralParse=true and complete=false")
+        if not q["ieToDo"]:
+            errors.append("PARTIAL requires non-empty ieToDo")
+    elif status in {"SUCCESS", "NOT_QUALIFIED"}:
+        if consumed_bits != total_bits:
+            errors.append(f"{status} requires consumedBits == totalBits, got {consumed_bits}/{total_bits}")
+        if not q["structuralParse"] or not q["complete"]:
+            errors.append(f"{status} requires structuralParse=true and complete=true")
+        if q["ieToDo"] != []:
+            errors.append(f"{status} requires ieToDo == []")
 
     raw_count = sum(1 for d in diagnostics if d["code"] == "RAW_BYTES_PRESERVED")
     if raw_count != 1:
@@ -67,11 +105,8 @@ def invariant_errors(instance: dict) -> list[str]:
     if q["reencodeVerified"] and not q["reencodeEligible"]:
         errors.append("reencodeVerified=true requires reencodeEligible=true")
 
-    if status == "INVALID":
-        if "header" in instance or "message" in instance:
-            errors.append("INVALID must omit header and message")
-        if instance["messageType"] != "UNKNOWN" or instance["messageTypeCode"] != 0:
-            errors.append("INVALID requires messageType=UNKNOWN and messageTypeCode=0")
+    if q["complete"] is True and status not in {"SUCCESS", "NOT_QUALIFIED"}:
+        errors.append(f"{status} must not be complete")
 
     return errors
 

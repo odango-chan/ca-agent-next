@@ -43,7 +43,8 @@
         "pointer": {
           "type": "string",
           "minLength": 2,
-          "pattern": "^/"
+          "pattern": "^(?:/(?:[^~/]|~[01])*)+$",
+          "description": "RFC 6901 JSON Pointer; only ~0/~1 escapes are valid."
         },
         "mediaType": {
           "type": "string",

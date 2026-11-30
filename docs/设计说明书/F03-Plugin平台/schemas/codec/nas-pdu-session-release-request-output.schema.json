@@ -184,9 +184,15 @@
   },
   "x-ca-normative-invariants": [
     "totalBits == rawLength * 8",
-    "0 <= consumedBits <= totalBits",
-    "status in {SUCCESS, PARTIAL} and qualification.complete == true implies consumedBits == totalBits",
-    "status == INVALID implies consumedBits points at the first invalid or unconsumed bit position",
+    "consumedBits == 0 if status == INVALID (no accepted structural header)",
+    "consumedBits == 32 for UNSUPPORTED_MESSAGE (valid header parsed, message out of scope)",
+    "32 <= consumedBits < totalBits for UNSUPPORTED_IE/DUPLICATE_IE; consumedBits is the bit offset of the offending IE header start",
+    "consumedBits == totalBits for SUCCESS, PARTIAL with framing complete, and structurally complete NOT_QUALIFIED",
+    "status == PARTIAL implies ieToDo is non-empty and contains the actual upstream IEIs still to do",
+    "status == SUCCESS or NOT_QUALIFIED implies ieToDo == []",
+    "status == UNSUPPORTED_MESSAGE/UNSUPPORTED_IE/DUPLICATE_IE/INVALID implies ieToDo == []",
+    "complete == true only for SUCCESS and structurally complete NOT_QUALIFIED; PARTIAL/UNSUPPORTED_*/INVALID are incomplete",
+    "structuralParse == true for SUCCESS/PARTIAL/UNSUPPORTED_MESSAGE/UNSUPPORTED_IE/DUPLICATE_IE/NOT_QUALIFIED; false for INVALID",
     "diagnostics contains exactly one RAW_BYTES_PRESERVED for every result",
     "SUCCESS diagnostics is exactly [RAW_BYTES_PRESERVED]",
     "PARTIAL diagnostics is [RAW_BYTES_PRESERVED, NAS_IE_TODO]",
@@ -318,6 +324,9 @@
               },
               "ieToDo": {
                 "maxItems": 0
+              },
+              "consumedBits": {
+                "minimum": 32
               }
             }
           },
@@ -361,6 +370,15 @@
             "properties": {
               "complete": {
                 "const": false
+              },
+              "structuralParse": {
+                "const": true
+              },
+              "consumedBits": {
+                "minimum": 32
+              },
+              "ieToDo": {
+                "minItems": 1
               }
             }
           },
@@ -420,8 +438,20 @@
           "message": false,
           "qualification": {
             "properties": {
+              "complete": {
+                "const": false
+              },
               "qualified": {
                 "const": false
+              },
+              "structuralParse": {
+                "const": true
+              },
+              "consumedBits": {
+                "minimum": 32
+              },
+              "ieToDo": {
+                "maxItems": 0
               }
             }
           }
@@ -532,6 +562,18 @@
             "properties": {
               "qualified": {
                 "const": false
+              },
+              "complete": {
+                "const": false
+              },
+              "structuralParse": {
+                "const": true
+              },
+              "consumedBits": {
+                "minimum": 32
+              },
+              "ieToDo": {
+                "maxItems": 0
               }
             }
           },
@@ -599,6 +641,18 @@
             "properties": {
               "qualified": {
                 "const": false
+              },
+              "complete": {
+                "const": false
+              },
+              "structuralParse": {
+                "const": true
+              },
+              "consumedBits": {
+                "minimum": 32
+              },
+              "ieToDo": {
+                "maxItems": 0
               }
             }
           },
@@ -679,6 +733,12 @@
               },
               "reencodeVerified": {
                 "const": false
+              },
+              "consumedBits": {
+                "const": 0
+              },
+              "ieToDo": {
+                "maxItems": 0
               }
             }
           },
@@ -765,6 +825,18 @@
             "properties": {
               "qualified": {
                 "const": false
+              },
+              "complete": {
+                "const": true
+              },
+              "structuralParse": {
+                "const": true
+              },
+              "consumedBits": {
+                "minimum": 32
+              },
+              "ieToDo": {
+                "maxItems": 0
               }
             }
           },

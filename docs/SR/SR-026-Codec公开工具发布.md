@@ -1,14 +1,14 @@
 # SR-026：Codec公开工具发布
 
 > 文档类型：软件需求（SR）  
-> SR 版本：0.2.4
+> SR 版本：0.2.5
 > 状态：整项 DRAFT；按独立设计复评 #171 完成 P1-01/02/03 设计修订，等待针对性复评；SR-029 仅 Provider 3/3 子集 READY_FOR_IMPLEMENTATION，SR-026 仍未 READY；Provider 2.0.0 正式 Package/Release 仍 BLOCKED_EXTERNAL_INPUT。
-> 下一步：对 v0.2.4 + F03.05 v0.4.13 修订快照做针对性独立复评；通过并合并后再创建 ca-client-tools 独立 T2 实施 Issue，不复用 #44/#45。
+> 下一步：对 v0.2.5 + F03.05 v0.4.14 修订快照做针对性独立复评；通过并合并后再创建 ca-client-tools 独立 T2 实施 Issue，不复用 #44/#45。
 > 阶段依据：[独立设计复评 #171](https://github.com/odango-chan/ca-agent-next/issues/171#issuecomment-7270489123)（Next main `a309537630c7c481208771147c3ea2a318144592`，SR-026 v0.2.3）；本轮修订见 §2.3。
 > 创建日期：2026-11-26  
 > 修订日期：2026-11-30\
 > 上游需求：IR-006  
-> 设计依据：F03.05 v0.4.13 §6.4/§6.7/§8.2.1、F05 v0.4.13、SR-010 v0.2.19 与 EC03 外部生产端复验。\
+> 设计依据：F03.05 v0.4.14 §6.4/§6.7/§8.2.1、F05 v0.4.13、SR-010 v0.2.19 与 EC03 外部生产端复验。\
 > 关联 Issue：ca-agent-next#12（设计）、ca-agent-next#171（独立设计复评）  
 > 全局评审范围：继承根目录 Agent.md 的 review_scope
 > 本文局部非目标：见 §4；本批仅验收指定 NAS Decode。
@@ -73,7 +73,7 @@ Provider Interface Package 的公开闭包固定为 3 Capability / 3 Callable：
 - `header` 在非 INVALID 时必填：`extendedProtocolDiscriminator=46`、`pduSessionIdentity=1～15`、`procedureTransactionIdentity=0～254`。
 - 首批 `2e 05 01 d1` 是 header-only，`message` 固定为 `{}`；不得合成 Cause5GSM、ePCO 等未资格化字段。
 - `qualification` 必含 complete、qualified、rawPreserved、structuralParse、projectionValid、reencodeEligible、reencodeVerified、consumedBits、totalBits、ieToDo；`ieToDo` 始终为数组，空为 `[]`；`reencodeVerified=true` 蕴含 `reencodeEligible=true`。
-- 状态与诊断映射、bit 语义、有效 Observation 条件按 F03.05 v0.4.13 §8.2.1 冻结；`consumedBits`/`totalBits` 对 `2e 05 01 d1` 分别为 32/32；错误 EPD 必须 `INVALID`。
+- 状态与诊断映射、bit 语义、有效 Observation 条件按 F03.05 v0.4.14 §8.2.1 冻结；`consumedBits`/`totalBits` 对 `2e 05 01 d1` 分别为 32/32；错误 EPD 必须 `INVALID`。
 - 原始 bytes 不返回、不 Base64 化，继续由 Host ArtifactStore 持有；只返回 `rawLength` 和保留/往返验证标志。
 
 **执行：**Provider 进程内直接调用 Go protocol/codec NAS Facade；不启动 Python Worker 子进程、不发远程 SBI、不修改 Owner 状态。首批正例 2e 05 01 d1；截断 2e 05 01 必须 INVALID；2e 05 07 d4 对该 Capability 必须 UNSUPPORTED_MESSAGE。其他 NAS / NGAP 消息不因底层库可解码而自动进入公开范围。
@@ -90,9 +90,11 @@ Provider Interface Package 的公开闭包固定为 3 Capability / 3 Callable：
 - 冻结顶层/嵌套 `additionalProperties: false`、required、枚举、数值范围、null/省略语义；`message` 首批固定 `{}`。
 - 状态映射按 #171 Q3：错误 EPD/短 header/PSI/PTI 越界/截断或非法 IE length → `INVALID`（固定 `messageType=UNKNOWN`、`messageTypeCode=0`、**不输出 header/message**）；未知类型 → `UNSUPPORTED_MESSAGE` + `UNKNOWN`/原始字节值 + `MESSAGE_TYPE_UNKNOWN`；D4 → `UNSUPPORTED_MESSAGE` + `PDU_SESSION_RELEASE_COMPLETE`/212 + `MESSAGE_TYPE_OUT_OF_SCOPE`；不支持 IE → `UNSUPPORTED_IE` + D1/209 + `NAS_UNKNOWN_IEI`；重复 IE → `DUPLICATE_IE` + D1/209 + `NAS_DUPLICATE_IEI`；上游 IEToDo → `PARTIAL` + D1/209 + `NAS_IE_TODO`；结构可解析但资格不足 → `NOT_QUALIFIED` + D1/209 + `NAS_NOT_QUALIFIED` 或 `NAS_ROUND_TRIP_MISMATCH`。
 - `diagnostics` 每个结果恰好包含一次 `RAW_BYTES_PRESERVED`，其余 code 与 status 一一对应；不得为空、不得携带无关 code，不再使用无触发场景的 `NAS_UNSUPPORTED_MESSAGE`。
-- `consumedBits` 为结构解析器已验证消费到的 bit cursor；`2e 05 01 d1` 为 32/32；`ieToDo` 空时 `[]`；`reencodeVerified=true` 蕴含 `reencodeEligible=true`。
+- `complete=true` 仅用于 SUCCESS 与结构性完整的 NOT_QUALIFIED；PARTIAL/UNSUPPORTED_MESSAGE/UNSUPPORTED_IE/DUPLICATE_IE/INVALID 均为 false。`structuralParse` 除 INVALID 外为 true。
+- `consumedBits` 冻结为：INVALID=0；UNSUPPORTED_MESSAGE=32（仅 header）；UNSUPPORTED_IE/DUPLICATE_IE 为 `32 ≤ consumedBits < totalBits` 且指向第一个问题 IE header；SUCCESS/PARTIAL/NOT_QUALIFIED=totalBits。`2e 05 01 d1` 为 32/32。
+- `ieToDo` 始终为数组：PARTIAL 必须非空并含实际待处理 IEI；其余状态必须为 `[]`。`reencodeVerified=true` 蕴含 `reencodeEligible=true`。
 - 有效 Observation 条件追加 `reencodeEligible=true`；`reencodeVerified` 不替代 `qualified`。
-- `totalBits = rawLength × 8`、`0 ≤ consumedBits ≤ totalBits`、完整 SUCCESS/PARTIAL 的 `consumedBits = totalBits` 是 Producer 规范性不变量，超出标准 JSON Schema 表达能力；Provider conformance tests 与 Runtime Result 校验必须执行 [conformance fixtures](../设计说明书/F03-Plugin平台/schemas/codec/nas-pdu-session-release-request-output.conformance.json)（参考 runner：`validate_codec_output_conformance.py`），不得以 `check_schema` 通过代替。
+- status→`consumedBits`/`ieToDo`/`complete` 矩阵属于 Producer 规范性不变量，超出标准 JSON Schema 表达能力；Provider conformance tests 与 Runtime Result 校验必须执行 [conformance fixtures](../设计说明书/F03-Plugin平台/schemas/codec/nas-pdu-session-release-request-output.conformance.json)（32 个 cases，参考 runner：`validate_codec_output_conformance.py`），不得以 `check_schema` 通过代替。
 
 ### 2.3.2 P1-02 — Artifact Channel 七字段对齐
 
@@ -104,7 +106,7 @@ Provider Interface Package 的公开闭包固定为 3 Capability / 3 Callable：
 ### 2.3.3 P1-03 — typed artifact input 与私有 Catalog v3
 
 - F03.05 新增 §6.7：Provider 2.0.0 的 typed artifact input 使用私有 Catalog identity `ca-client-tools.provider-bindings/v3`；现有 v2 不静默修改。
-- v3 binding 的 `artifactSlots` 对 typed artifact binding 必须存在；`inputs`/`outputs` 均为必需数组，每项恰含 `slot`（非空字符串）、`pointer`（`/` 开头）、`mediaType`（非空）、`required`（boolean），同方向 slot 唯一；规范性形状见 [artifact-slots.schema.json](../设计说明书/F03-Plugin平台/schemas/catalog/artifact-slots.schema.json)。本 Codec 固定 `inputs=[{slot:n1Message,pointer:/n1_sm,mediaType:application/vnd.3gpp.5gnas,required:true}]`，`outputs=[]`。
+- v3 binding 的 `artifactSlots` 对 typed artifact binding 必须存在；`inputs`/`outputs` 均为必需数组，每项恰含 `slot`（非空字符串）、`pointer`（RFC 6901 JSON Pointer，仅允许 `~0`/`~1`）、`mediaType`（非空）、`required`（boolean），同方向 slot 唯一；规范性形状与 15 个 conformance cases 见 [artifact-slots.schema.json](../设计说明书/F03-Plugin平台/schemas/catalog/artifact-slots.schema.json) 与 [artifact-slots.conformance.json](../设计说明书/F03-Plugin平台/schemas/catalog/artifact-slots.conformance.json)。本 Codec 固定 `inputs=[{slot:n1Message,pointer:/n1_sm,mediaType:application/vnd.3gpp.5gnas,required:true}]`，`outputs=[]`。
 - **Host 验证责任：** Host 不读取 Provider binary 内的 embedded Catalog，也不发现未声明 ID；但必须通过显式 `catalog` API 对 provider.yaml/Runtime Bindings 已声明 ID 的 descriptor 逐项比较 `backendOperationId`、`Effect`、`artifactSlots`（`inputs`/`outputs`、`slot`、`pointer`、`mediaType`、`required`）。任一差异、缺项、重复 slot 或不可解析描述符 → binding unavailable，禁止 invoke，零 Provider 业务调用。
 - `artifactSlots` 只进入私有 Catalog/Provider descriptor；公开 Input Schema 仍为空闭合对象，`n1_sm` 仍由 Runtime Bindings 以 `PRIVATE_MATERIAL` 注入；不改变 Compiler `/2` 公开 Schema closure。
 - Provider 2.0.0 `catalogVersion=3`；公开 Capability/Callable 仍严格 3/3。
@@ -198,3 +200,4 @@ Provider Interface Package 的公开闭包固定为 3 Capability / 3 Callable：
 | 2026-11-28 | 0.2.2 | GPT-6（ChatGPT） | 文档头、设计依据、修订记录 | 同步 F05 v0.4.13 的二进制 staging/Ext1 与 T0/T2 职责边界；正式 Codec Provider / Tool 发布仍 NOT_RUN | 不将 T0 classifier 的窄库 API 与 T2 Agent Tool 混用，不把中央规范升级当作产品验收 | Issue #50/#116；PR #115 |
 | 2026-11-30 | 0.2.3 | GPT-6（ChatGPT） | 文档头、§0.A | 回填 ca-skills CA-SL 1.6.0 正式 Release 与 Codec Provider 2.0.0 尚缺的发行/资格化边界 | 避免将已解除的语言发布阻塞误作 Provider 3/3 / 0xD1 已发布，同时防止旧 T0/历史库冒充 Codec READ | Next #153/#113；SR-026；ca-skills #90 |
 | 2026-11-30 | 0.2.4 | ChatGPT / GPT-6.2（独立评审 #171 修订，含第二轮定向复评整改） | 文档头、§2.2、§2.3、设计依据、修订记录 | 按 #171 P1-01/02/03/P2-01 冻结 0xD1 Output Schema 规范性文件与状态/bit/诊断语义；对齐七字段 Artifact Channel；为 typed artifact input 引入私有 Catalog v3；第二轮补状态-诊断码联合约束、INVALID 无 header、Host descriptor 验证责任与 conformance fixtures；保持 DRAFT 并等待定向复评 | 将设计缺口在 Next 内闭合，避免 Host/Provider 契约留给实施者临时决定 | Issue #171/#113；F03.05 v0.4.13；F05；SR-010 |
+| 2026-11-30 | 0.2.5 | ChatGPT / GPT-6.2（第三轮定向复评整改） | 文档头、§2.3、设计依据、修订记录 | 修复 PARTIAL ieToDo 非空、complete/structuralParse/consumedBits 状态矩阵；补 artifactSlots RFC 6901 pointer 与 15 个 conformance cases；设计依据升至 F03.05 v0.4.14；保持 DRAFT | 关闭第二轮复评的 P1-01 IE/cursor 语义缺口与 P2 收尾项 | Issue #171/#172；F03.05 v0.4.14；F05；SR-010 |
