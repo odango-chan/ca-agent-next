@@ -47,6 +47,8 @@ Source Bundle 不是 Interface Package，不导出 Capability / Callable，不�
 
 三个根的去重并集为 **4 份 YAML / 119 个唯一可达 Schema Component**。这是三个 request Schema roots 的 `$ref` 闭包，不包含 Response、Callback 或全部 472 份 YAML；后续若消费 Response / Callback，必须作为新选定根单独登记。
 
+**OpenAMSM Runtime codegen 边界：**OpenAMSM README 的实际流程是 `standard/` 原始来源 → `patched/`（手工代码生成补丁）→ `transform.py` → `modified/` → OpenAPI Generator C model。`transform.py` 为适配 C generator 会注释掉部分 `allOf` pattern / `oneOf` required 约束，并将可扩展 `anyOf` / `oneOf` 枚举压平为固定枚举。三个选定闭包中，`modified/` 相对 `standard/` 分别有 25 / 22 / 8 个 Schema Component block 存在文本差异；这不是运行时语义等价证明。**Source Bundle 只能发布 `standard/`，不得把 `patched/` 或 `modified/` 当作 Compiler / Studio Schema；OpenAMSM Runtime 对原始 OAS3 语义的兼容性另行验收。**
+
 NAS / NGAP 是 Codec 源证据，不是本 SR 的 OpenAPI 发布对象：NAS TS 24.501 R19.6.2 DOCX `upstream/openamsm/lib/nas/5gs/support/r19.6.2/24501-j62-ch8-ch9.docx`，blob `82dcc4c97436ec85c3da14bb35f022385c9484b6`；NGAP TS 38.413 R19.2.0 ASN.1 `upstream/openamsm/lib/asn1c/support/ngap-r19.2.0/38413-j20.asn`，blob `3fa6da460a85bb2054316afec3da37d2b7043fe0`。不得伪造 NAS / NGAP 官方 YAML。
 
 ## 2. Source Lock 与复制规则
@@ -87,6 +89,7 @@ Skill-owned `requestSchema` 根仍是本地 G.4。显式声明并 pin Source Bun
 | AC-031-06 | NAS / NGAP 不因 SBI binary parts 自动生成 Schema；DOCX / ASN.1 仅为 Codec 源证据 | Source inventory，NOT_RUN |
 | AC-031-07 | source snapshot 升级发布新不可变 Bundle；旧版不覆盖；混源 / latest / byte mismatch 失败 | Release identity，NOT_RUN |
 | AC-031-08 | 明确 Source Bundle 的 provenance 为 pinned OpenAMSM archive snapshot；ETSI companion byte-equivalence 未验证时禁止标注为 ETSI byte-identical；不得以此为由改写或规范化 OpenAMSM 原件 | Source provenance classification，NOT_RUN |
+| AC-031-09 | Publisher 仅从 `standard/` 发布原始 OAS3；核对 `patched/` / `modified/` 不进入 Bundle；登记 `transform.py` 对选定根的约束降级与枚举压平差异，未完成 conformance 前不得宣称 OpenAMSM Runtime 与原始 OAS3 语义等价 | Runtime parity boundary，NOT_RUN |
 
 Publisher CLI、Source Bundle identity 和正式 Golden 尚未由 ca-skills Owner 发布，不得由 Harness 猜测。实施 Issue 必须绑定本设计 SHA、OpenAMSM source SHA、授权目标仓、byte-compare 命令和远端发行证据。
 
@@ -109,4 +112,4 @@ SR-031 主状态保持 DRAFT；本设计可独立评审，但 Publisher、Compil
 | 2026-11-27 | 0.3.0 | ChatGPT / GPT-6.2 | 全文 | 撤销强制 Adapter 假设；改为原生 OAS3 消费和精确组件引用；补齐源文件 / blob / 标准版本、Source Lock、NAS/NGAP 原生源 | G.4 与 OAS3 是不同 dialect，不应复制一套标准 | Issue #47；SR-010/013/026/027 |
 | 2026-11-27 | 0.3.1 | ChatGPT / GPT-6.2 | §1～4、AC-031-01～05 | 补齐 PostSmContexts requestBody 四文件 / 102 Component 闭包、选定面 lazy refs、Git blob + byte-compare Lock、RefToBinaryData Content-ID 对应 | 修复漏锁跨文件依赖、全文件 eager resolve 和 multipart part 错配风险 | Issue #47；SR-010/013/027；EC01/EC02 |
 | 2026-11-27 | 0.3.2 | ChatGPT / GPT-6.2 | §2～4 | 统一 Git blob 仅作来源定位、byte-for-byte 为唯一原件比较；未引用 multipart part 不交 Codec，拒绝策略归 ingress profile | 避免额外哈希机制和超出原版 Schema 的隐含拒绝 | Issue #47；SR-010/013；EC01/EC02 |
-| 2026-11-30 | 0.3.4 | GPT-6.2（ChatGPT） | §0～5、AC-031-01/03/05/08 | 选定 OpenAMSM R19 分 TS 版本矩阵作为首批完整生命周期候选；静态核算 Create / Modify / Release 三根与 4 文件 / 119 Component 并集；明确 V19.7 partial lock 不足以替换完整 profile，并披露 OpenAMSM archive 与 ETSI companion byte provenance 的差异 | 从单一 Create 根扩展到真实 5GC 生命周期，同时避免把 OpenAMSM archive snapshot 误标为 ETSI byte-identical 或盲目追最新 | Issue #47；IR-009；SR-010/013/016/027；EC01/F09 |
+| 2026-11-30 | 0.3.4 | GPT-6.2（ChatGPT） | §0～5、AC-031-01/03/05/08/09 | 选定 OpenAMSM R19 分 TS 版本矩阵作为首批完整生命周期候选；静态核算 Create / Modify / Release 三根与 4 文件 / 119 Component 并集；披露 OpenAMSM archive provenance，并登记 `standard` 与 Runtime `modified` codegen 语义边界 | 从单一 Create 根扩展到真实 5GC 生命周期，避免把 OpenAMSM archive snapshot 误标为 ETSI byte-identical，也避免将 C codegen 成功误报为原始 OAS3 语义一致 | Issue #47；IR-009；SR-010/013/016/027；EC01/F09 |
