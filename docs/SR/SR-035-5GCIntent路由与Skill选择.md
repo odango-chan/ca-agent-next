@@ -1,7 +1,7 @@
 # SR-035：Intent Skill 委派与 5GC 业务 Skill 精确选择
 
 > 文档类型：软件需求（SR）  
-> SR 版本：0.5.7  
+> SR 版本：0.5.8  
 > 状态：DRAFT（待专项设计与独立评审；未授权实施）  
 > 上游需求：[IR-010](../IR/IR%20总登记册.md#ir-010)  
 > 功能归属：F10.03 Intent Skill 委派与 5GC Skill 精确选择  
@@ -144,14 +144,14 @@ SR-035 需冻结与 F02 Host 选择契约一致的结果语义。当前业务语
 | AC-035-01 | 根 Intent Skill 与子 Skill 均复用 F02 唯一 Catalog / Resolver；未新增第二套 Resolver / Registry。 |
 | AC-035-02 | 根 Intent Understanding Skill 由可信 Event type 的 when 确定性选择；不依赖 input.intent，不调用 Routing LLM，不读取原始 Artifact；无唯一 true 候选时 fail closed。 |
 | AC-035-03 | Host 只接受 SR-034 校验生成的 canonical ProducedGoal；同一个 F02 Resolver 使用 typed internal selection input 和 when 选择 File Transfer Business Skill；唯一 Intent + 五种 Operation 有明确映射；IntentDraft 不进入 F02。 |
-| AC-035-04 | 子 Skill 选择只发生在 Host 提供的精确合格候选集内；候选唯一时不额外调用 Routing LLM，多候选时模型不得输出候选集外 identity。 |
+| AC-035-04 | 子 Skill 仅在父 Skill 允许且由 Host 收窄的精确 child candidate scope 内使用同一 F02 Resolver；首期 IR-010 必须唯一 true，多个 true / 无 true / CEL ERROR 均 fail closed，不用 Routing LLM 消歧，不接受模型指定候选或 identity。 |
 | AC-035-05 | 未准入、过期、伪造、不可加载、跨 generation 或不属于候选集的 Skill identity 均被拒绝。 |
 | AC-035-06 | Parent / child Invocation、ProducedGoal handoff、同一 Request 的直接 Result / Error 返回、调用预算、循环检测、重复委派和失败传播均有明确契约与测试；子 Skill Result 返回原父调用方，外部 response obligation 始终唯一。 |
 | AC-035-07 | 父子 Skill 权限隔离；Capability Scope 不继承，Package 私有资源不跨 Skill 暴露。 |
 | AC-035-08 | 选择 identity 与实际加载 / 注入的 Artifact 精确一致，记录候选集、generation 和因果 provenance。 |
 | AC-035-09 | NEEDS_CONTEXT / NEEDS_EXTENSION / REJECTED / delegation failure 进入 SR-037 对应响应语义；不因失败调用任意 Tool 或未准入 Skill。 |
 | AC-035-10 | 委派复用 Host 管理的普通 Child Skill Request / Result，不新增 `host.skill.delegate` system Capability、Action Proposal 包装或 Result 通道；Host 校验父 Invocation、ProducedGoal、child candidate scope、generation、权限、deadline 和预算后调用同一 F02 Resolver，Result 返回原父 Request；无权限或错误必须 fail closed。 |
-| AC-035-11 | 不存在 Agent `transfer.start`；网站上传启动由网站负责；接收 / 加速决定按当前请求 UE 和网站传输请求引用逐一校验，重复 / 冲突决定有幂等和拒绝规则。 |
+| AC-035-11 | 不存在 Agent `transfer.start`；网站上传启动由网站负责；接收 / 加速决定的请求关系和当前 actor 由业务 Skill 通过权威 READ Tool 核验，Host 只检查证据交接与调用授权；重复 / 冲突决定有幂等和拒绝规则。 |
 | AC-035-12 | 网站先计算文件大小再启动上传，上传启动后弹窗通知；接收方接受后网站实时传输已可用数据块，并在普通传输期间询问加速；仅加速同意委派 SR-036；加速准备失败不影响普通传输。 |
 | AC-035-13 | “小王”等实体 mention 由 File Transfer Business Skill 通过已准入 READ Tool 解析；Host 不调用业务 Tool、不把 mention 当作已解析用户 ID；无匹配 / 多匹配由 Skill 澄清。 |
 | AC-035-14 | 接受状态、请求参与者关系和网站传输状态由业务 Skill 通过权威 Tool 查询；Host 只校验 Goal 结构与可信来源，不凭上下文推断业务状态。 |
@@ -192,7 +192,7 @@ SR-035 需冻结与 F02 Host 选择契约一致的结果语义。当前业务语
 - Host 内部 Child Skill Request / Result 的概念字段与终结语义、Caller / Parent / Root correlation、来源与精确候选权限；不使用新 system Capability、ModelProposal 或 Runtime Action Boundary 承载委派；
 - 精确 Artifact identity / load / injection 关系；
 - 调用深度 / 次数预算、循环检测、幂等、取消 / 失败传播和权限隔离；
-- Routing LLM 的调用条件、输入输出和因果证据；
+- IR-010 根 Intent、根业务及 child scope 的 when 唯一 true 证据；多 true / 无 true / CEL ERROR 拒绝和不调用 Routing LLM 的测试；
 - 选择失败、过期身份、候选集变化、跨 parent/generation、重复 Child Request/Result、迟到、超时、取消和父流程关闭负例；
 - 唯一 Intent + 五种 Operation 到 File Transfer Business Skill / SR-036 的路由矩阵；
 - 网站传输请求引用的可信来源、接收 / 加速决定的参与者校验、重复 / 冲突与幂等规则；
@@ -225,3 +225,5 @@ SR-035 需冻结与 F02 Host 选择契约一致的结果语义。当前业务语
 | 2026-11-30 | 0.5.6 | GPT-6.2（ChatGPT） | §2.3、AC-035-10、交付物、修订记录 | 冻结 Host 内部普通 Child Skill Request → Result 作为委派路径，取消额外 host.skill.delegate/ModelProposal 承载方案；明确子请求身份、候选范围、返回状态、幂等和取消/失败传播 | Skill 调用与返回使用同一 Request 路径；委派是 Host 控制面而非 Tool Action，同时保证 F02 和 F04 的既有职责边界 | IR-010；F01/F02/F04/F10；SR-034/036/037；PR #170 |
 
 | 2026-11-30 | 0.5.7 | GPT-6.2（ChatGPT） | §7.1、AC-035-16、修订记录 | 增加 INV-01～INV-16 可执行正反例矩阵，覆盖正常返回、错误传播、权限/代际/幂等、Action 计数与外部单次 Delivery | 将内部 Request/Result 决议转换为实施方可逐项验证的标准，保持真实产品结果 NOT_RUN | IR-010；F01/F02/F04/F05；SR-034～SR-037；PR #170 |
+
+| 2026-11-30 | 0.5.8 | GPT-6.2（ChatGPT） | Request/Result、when 与模型动作边界 | 清理新普通 Skill Request/Result 方案与旧 ModelProposal-only / 多候选 LLM 路由的规范冲突，固定 IR-010 唯一确定性 when | 保证 Skill 正常完成不是 Action，候选多 true 不会被模型猜选 | IR-010；F01/F02/F10；SR-034/035；PR #170 |
