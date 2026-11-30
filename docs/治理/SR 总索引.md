@@ -1,7 +1,7 @@
 # SR 总索引
 
 > 文档类型：软件需求索引  
-> 文档版本：0.3.138
+> 文档版本：0.3.139
 > 状态：36 项 SR：4 VERIFIED（SR-001/002/003/024 限定模块）、2 IMPLEMENTED（SR-015 设计移交 / SR-028 uv 主干实现）、30 DRAFT、0 IN_PROGRESS。PR #115 已合入受保护 main（最终受审 Head `041e21ac8a4c99b509b09c809c156ed528455899`，merge `574ca51122b49e48be20fadedca225b5fad3137c`）；原作者/源 PR 的 CLOSED/superseded 不等于独立 MERGED。AC-028-01～10 原始证据见 Issue #96，合并后的 main SHA 产品独立复验仍待执行，不能升级 VERIFIED/RELEASED。 CI 和后续 PR 的最新状态必须按 GitHub 实时查询。
 > 修订日期：2026-11-30\
 > 权威规则：[SR 管理规范](../规范/SR%20管理规范.md)  
@@ -55,10 +55,10 @@
 | [SR-031](../SR/SR-031-3GPP公共Schema-only-Publisher.md) | [IR-009](../IR/IR%20总登记册.md#ir-009) | OpenAMSM 3GPP OpenAPI 原版 Source Bundle 原样代发布（当前 PostSmContexts requestBody 选定闭包 4 文件 / 102 Schema Component） | **DRAFT（增量设计待评审、Publisher / Consumer 产品 NOT_RUN）** |
 | [SR-032](../SR/SR-032-SKILL作者规范与Node设计原则.md) | [IR-008](../IR/IR%20总登记册.md#ir-008) | CA-SL 1.6.0 SKILL 作者规范、Node 拆分与注释原则；共享 Package 资源、Script Registry 与 Host system Capability | **DRAFT（PR #115 集成独立终审已完成并合入 main；产品/发布验收仍 NOT_RUN）** |
 | [SR-033](../SR/SR-033-AMF自定义IntentHandlerIngressPlugin.md) | [IR-010](../IR/IR%20总登记册.md#ir-010) | AMF 自定义 IntentHandler Ingress Plugin（唯一 /intent/supi/{supi}；opaque-byte ingress / response transport；固定可信 Event type amf.intent-handler.request） | DRAFT（v0.2.1；中央设计待独立评审；ca-ngc-plugin 已创建但为空） |
-| [SR-034](../SR/SR-034-UE自然语言意图理解与ProducedGoal契约.md) | [IR-010](../IR/IR%20总登记册.md#ir-010) | 唯一 file_transfer Intent + 五种 Operation；IntentDraft 由 LLM 理解后产生，Host 仅校验结构 / 证据 / 来源；未解析实体 mention 交给业务 Skill 通过 READ Tool 解析 | DRAFT（v0.8.7；Skill Result 复用原 Request 直接返回，取消新通道 P1；真实 Invocation 接口验收待完成；ca-agent-next Host + ca-skills Intent Skill） |
-| [SR-035](../SR/SR-035-5GCIntent路由与Skill选择.md) | [IR-010](../IR/IR%20总登记册.md#ir-010) | 根 Intent Skill 与 ProducedGoal 后业务 Skill 均由同一个 F02 Resolver 的 when 确定性选择；业务 Skill 通过 READ Tool 解析实体 / 状态，满足加速条件后委派 SR-036 | DRAFT（v0.5.8；委派固定为 Host 普通 Child Skill Request/Result，INV-01～16 待验收；Next Resolver + ca-skills Business Skill） |
-| [SR-036](../SR/SR-036-5GC文件传输网络资源准备Skill.md) | [IR-010](../IR/IR%20总登记册.md#ir-010) | 仅为已接受且明确同意加速的接收方准备最小额外 5GC 加速网络资源；接收方 / 请求 / 已接受状态由 Skill 通过权威 READ Tool 验证，Host 不查询 | DRAFT（v0.3.3；Registration 仅在加速 Callable 契约要求时读取；最小加速 Capability / Owner / Callable / Observation 待设计；目标 ca-skills） |
-| [SR-037](../SR/SR-037-UE响应语义与Payload契约.md) | [IR-010](../IR/IR%20总登记册.md#ir-010) | 唯一 file_transfer Intent 下五种 Operation 的 Agent 处理结果、逐接收方加速决定和可选加速网络状态；不包含网站文件 / 普通传输状态 | DRAFT（v0.3.3；Skill Result / UE 最终 Response 区分，响应 Schema 待专项评审；目标 ca-agent-next） |
+| [SR-034](../SR/SR-034-UE自然语言意图理解与ProducedGoal契约.md) | [IR-010](../IR/IR%20总登记册.md#ir-010) | 唯一 file_transfer Intent + 五种 Operation；IntentDraft 作为原 Skill Request Result 返回 Host，Host 校验并生成 Goal；外部用户 mention 保持 UNRESOLVED | DRAFT（v0.8.8；不新增 Result 通道，CA-SL 1.6.0 无 nested Skill Call；真实 Invocation 接口 NOT_RUN；ca-agent-next Host + ca-skills Intent Skill） |
+| [SR-035](../SR/SR-035-5GCIntent路由与Skill选择.md) | [IR-010](../IR/IR%20总登记册.md#ir-010) | Business Skill 先通过正式业务 READ Tool 查询并正常 Result 返回 Host；Host 才按条件经同一个 F02 Resolver 选择 SR-036 后继 Skill Request，已结束前驱不恢复 | DRAFT（v0.5.9；INV-01～20 均 NOT_RUN；业务 Result projection 与内部 typed when input 两项 P1；网站/目录 READ Publisher 合同待核对） |
+| [SR-036](../SR/SR-036-5GC文件传输网络资源准备Skill.md) | [IR-010](../IR/IR%20总登记册.md#ir-010) | 只有已接受且明确同意加速、业务 Result 具可信 READ 来源时，Host 顺序发起独立 SR-036；SR-036 Procedure 在 Mutation 前再次按正式网站 READ 合同验证业务前置条件 | DRAFT（v0.3.4；网站业务 READ / 网络最小 Capability、Owner、Callable、Observation 正式合同待核对；目标 ca-skills） |
+| [SR-037](../SR/SR-037-UE响应语义与Payload契约.md) | [IR-010](../IR/IR%20总登记册.md#ir-010) | 唯一 file_transfer Intent 的五种 Operation；每个内部 Skill Result 都直接返回 Host，原 AMF/UE Request 只由 Host/F05 一次响应 | DRAFT（v0.3.4；UE Response Schema 待专项评审；目标 ca-agent-next） |
 
 
 **五项 SR 的阶段专项记录（以下为阶段 READY/REVIEW_REQUESTED，不提升整项主状态）：**
@@ -413,3 +413,5 @@
 | 2026-11-30 | 0.3.137 | GPT-6.2（ChatGPT） | IR-010 Request/Result 与 SR-035 版本同步 | 委派使用 Host 普通 Child Skill Request/Result；INV-01～16 仍待测试；不创建 Action 包装 | 明确设计契约不代表 Host Invocation 产品实现通过 | IR-010；F01/F02/F04/F10；SR-034/035；PR #170 |
 
 | 2026-11-30 | 0.3.138 | GPT-6.2（ChatGPT） | IR-010 / F10 SR-035 以及 F01/F02/F03.05/F04/UE 响应更新 | 以已发布 CA-SL 1.6.0 四阶段 / 不允许 nested Skill Call 为准，Host 顺序编排；两类网站/目录业务 READ 缺少正式发布引用；标明 Result projection 和 typed when input 两项 P1 | 将设计与 Publisher / Runtime 实现证据严格分离，产品测试 NOT_RUN | IR-010；F01/F02/F03.05/F04/F10；SR-034～SR-037；PR #170 |
+
+| 2026-11-30 | 0.3.139 | GPT-6.2（ChatGPT） | IR-010 权威索引行实值复核 | 同步 CA-SL 兼容的 Host 顺序编排和 SR-034～037 最新版本，业务/目录 READ 正式 Publisher 依赖和 P1 均保留；修正行值未随版本更新的问题 | 保证中央治理活动摘要与实际设计一致，产品 NOT_RUN | IR-010；F01/F02/F03.05/F04/F10；SR-034～037；PR #170 |
