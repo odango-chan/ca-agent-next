@@ -51,19 +51,19 @@
 - Skill 只接收与当前接收方加速网络资源准备有关的业务输入；不接收文件字节、文件大小、预计耗时、网站上传进度或普通传输状态。
 - 普通传输的基础速率、文件大小和预计周期由网站计算与管理，不属于 SR-036 的输入、计算或验收范围。
 
-## 4. UE Registration 外部前置条件
+## 4. 加速执行的身份与外部前置条件
 
-参考既有 UE-initiated Registration 业务边界（ca-agent-demo#38）：
+本 Skill 只在 Host 已验证当前接收方已接受传输、并明确同意加速后运行。UE Registration 不是本 Skill 的流程：
 
-- identity RESOLVED 且 Registration Observation PASS：可继续评估网络资源准备。
-- identity RESOLVED 且 Registration Observation FAIL：标记 WAITING_EXTERNAL_PREREQUISITE；不得调用 ue-registration，不得为该 receiver 产生 Mutation。
-- identity NOT_FOUND：标记未知身份，不得猜测 IMSI。
-- identity AMBIGUOUS：请求用户澄清，不得任选候选。
-- Registration Observation UNKNOWN / 不可用：保持未确定，不得按 PASS 继续，也不得把 UNKNOWN 当作 FAIL 后尝试注册。
+- 当前接收方身份只在加速 Callable / Owner 契约确实要求时才查询；优先复用 Host 已有的可信身份上下文或已准入 READ Callable。
+- 只有被选中的加速 Callable 明确要求 Registration 状态时，才读取对应权威 Observation；不因“文件传输”这个业务名称而默认增加 Registration 检查。
+- 如果确实需要的身份映射为 NOT_FOUND / AMBIGUOUS，或必需 Registration Observation 为 UNKNOWN / FAIL，则按该 Callable 的正式前置条件 fail closed，不执行加速 Mutation。
+- 任何情况下均不得调用 ue-registration，不得主动收敛 UE Registration；不得把未注册转化为本 Skill 自动注册的理由。
+- 不为网站普通传输创建 / 修改基础网络资源。
 
-对多接收方请求，保留 ProducedGoal 的完整 receiver 集合。默认不将整个 Goal 改写为可用子集，也不因一个 receiver 不可用而把其他 receiver 的独立、无冲突准备一律阻塞。每个 receiver 的状态独立表达；任何共享资源动作必须遵守其真实 Owner 前置条件。若共享资源要求完整 receiver set，则在所需集合满足条件前不得执行该共享动作。
+一次执行只处理一个接收方。其他接收方的接受、拒绝、加速或身份状态不改变当前接收方的授权。网站普通分块传输在加速准备期间持续；只有加速资源由权威 Observation 验证生效后，网站才将后续数据块应用到加速后的网络条件。加速准备失败 / UNKNOWN 不得取消普通传输，也不得声称网站传输失败。
 
-本 SR 不要求 Runtime 对所有 Procedure Node 并行调度；但业务语义必须允许文件上传 / 外部接收方交互并行，且接收方接受后普通速度传输不等待加速决定。加速准备可在普通传输已经进行时独立执行；不得将加速准备失败传播成普通传输失败。不得将顺序执行报告成并行 E2E。
+本 SR 不要求 Runtime 对所有 Procedure Node 并行调度；它只要求加速准备可以独立于网站普通分块传输进行，不得将顺序执行报告成并行 E2E。
 
 ## 5. 最小网络资源闭包与 Tool 盘点
 
