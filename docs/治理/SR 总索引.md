@@ -1,8 +1,8 @@
 # SR 总索引
 
 > 文档类型：软件需求索引  
-> 文档版本：0.3.118
-> 状态：31 项 SR：4 VERIFIED（SR-001/002/003/024 限定模块）、2 IMPLEMENTED（SR-015 设计移交 / SR-028 uv 主干实现）、25 DRAFT、0 IN_PROGRESS。PR #115 已合入受保护 main（最终受审 Head `041e21ac8a4c99b509b09c809c156ed528455899`，merge `574ca51122b49e48be20fadedca225b5fad3137c`）；原作者/源 PR 的 CLOSED/superseded 不等于独立 MERGED。AC-028-01～10 原始证据见 Issue #96，合并后的 main SHA 产品独立复验仍待执行，不能升级 VERIFIED/RELEASED。 CI 和后续 PR 的最新状态必须按 GitHub 实时查询。
+> 文档版本：0.3.119
+> 状态：32 项 SR：4 VERIFIED（SR-001/002/003/024 限定模块）、2 IMPLEMENTED（SR-015 设计移交 / SR-028 uv 主干实现）、26 DRAFT、0 IN_PROGRESS。PR #115 已合入受保护 main（最终受审 Head `041e21ac8a4c99b509b09c809c156ed528455899`，merge `574ca51122b49e48be20fadedca225b5fad3137c`）；原作者/源 PR 的 CLOSED/superseded 不等于独立 MERGED。AC-028-01～10 原始证据见 Issue #96，合并后的 main SHA 产品独立复验仍待执行，不能升级 VERIFIED/RELEASED。 CI 和后续 PR 的最新状态必须按 GitHub 实时查询。
 > 修订日期：2026-11-30\
 > 权威规则：[SR 管理规范](../规范/SR%20管理规范.md)  
 > 全局评审范围：继承根目录 Agent.md 的 review_scope
@@ -54,6 +54,7 @@
 | [SR-030](../SR/SR-030-Host%20Context%201.6.0%20Schema-only%20Interface%20Package%20Publisher.md) | [IR-006](../IR/IR%20总登记册.md#ir-006) | Host Context 1.6.0 Schema-only Interface Package Publisher | DRAFT |
 | [SR-031](../SR/SR-031-3GPP公共Schema-only-Publisher.md) | [IR-009](../IR/IR%20总登记册.md#ir-009) | OpenAMSM 3GPP OpenAPI 原版 Source Bundle 原样代发布（当前 PostSmContexts requestBody 选定闭包 4 文件 / 102 Schema Component） | **DRAFT（增量设计待评审、Publisher / Consumer 产品 NOT_RUN）** |
 | [SR-032](../SR/SR-032-SKILL作者规范与Node设计原则.md) | [IR-008](../IR/IR%20总登记册.md#ir-008) | CA-SL 1.6.0 SKILL 作者规范、Node 拆分与注释原则；共享 Package 资源、Script Registry 与 Host system Capability | **DRAFT（PR #115 集成独立终审已完成并合入 main；产品/发布验收仍 NOT_RUN）** |
+| [SR-033](../SR/SR-033-AMF自定义IntentHandlerIngressPlugin.md) | [IR-010](../IR/IR%20总登记册.md#ir-010) | AMF 自定义 IntentHandler Ingress Plugin（ca-ngc-plugin；仅 `/intent/supi/{supi}`） | DRAFT（中央设计待独立评审；目标仓未创建/实施） |
 
 
 **五项 SR 的阶段专项记录（以下为阶段 READY/REVIEW_REQUESTED，不提升整项主状态）：**
@@ -379,3 +380,5 @@
 | 2026-11-30 | 0.3.116 | DeepSeek Harness（lead） | §2 阶段专项、修订记录 | 回填 SR-017 AC-017-02 目标仓独立验收 PASS（模块/test-Host）、plugin main `fc0eacf` 与 Next Host 阻塞 | 关闭目标 AC，同时保持 Next/系统/生产/Package 未声明 | Issue #103；Comment 7260277702；plugin main fc0eacf |
 | 2026-11-30 | 0.3.117 | DeepSeek Harness（lead） | §2 阶段专项、§2.4、§3.1、修订记录 | 回填 SR-019 AC-019-02 模块 fixture PASS：PR #87 merge `0bc541e`、CI Run `46292253753`（verify/windows SUCCESS、17 packages ok）、Round 2 独立评审 0 P0/0 P1/0 open P2；后续 main `7fec434`（#88 竞态由 #89 修复）全绿；AC-019-03 保持 NOT_RUN | 关闭 AC-019-02 证据链，同时不把模块 PASS 提升为整项 VERIFIED 或真实 E2E | Issue #105；PR #87/#89；env-5gc-sim#73/#88 |
 | 2026-11-30 | 0.3.118 | DeepSeek Harness（lead） | §2 阶段专项、§2.4、§3.1、修订记录 | 回填 SR-019 AC-019-03 模块/进程 PASS（env-5gc-sim PR #91 merge `e3d1542`，CI `46339407315`/`46339605575`）与 peer ↔ Plugin Create 跨进程组合 PASS（plugin PR #6 merge `821e6fa`，CI `46340524001`/`46340838773`）；登记路径改写部署前提与正向 Update/continuation 的 `BLOCKED_EXTERNAL_INPUT` | 完成可执行的组合子集并精确记录不可执行部分，不提升真实 NF/系统 E2E | Issue #90；PR #91；ca-openamsm-plugin PR #6；SR-011 |
+
+| 2026-11-30 | 0.3.119 | GPT-6.2（ChatGPT） | §2 SR 清单、统计、修订记录 | 新增 SR-033，归属 IR-010 / F10，限定唯一 AMF IntentHandler 路由和现有 Host/Skill/Artifact/Delivery 复用 | 为 UE 意图交互建立独立、可验收的 Ingress Plugin 系统需求，避免并入 SR-009 | IR-010；F10；SR-033；Issue #168 |
