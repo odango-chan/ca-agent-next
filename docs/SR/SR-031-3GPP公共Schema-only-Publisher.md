@@ -1,7 +1,7 @@
 # SR-031：OpenAMSM 3GPP OpenAPI Source Bundle 发布
 
 > 文档类型：软件需求（SR）
-> SR 版本：0.3.6
+> SR 版本：0.3.7
 > 创建日期：2026-11-27
 > 修订日期：2026-11-30
 > 状态：DRAFT / REVIEW_REQUESTED；AC-031-08 provenance / RATTYPE-001 来源异常登记、AC-031-09 standard-only Publisher 与 AC-031-10 异常消费门禁均 NOT_RUN；Runtime parity 由 SR-010 AC-010-11 验收；Publisher / Compiler / Plugin / Codec 产品仍 NOT_RUN 或 BLOCKED_EXTERNAL_INPUT
