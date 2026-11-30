@@ -1,7 +1,7 @@
 # IR 总登记册
 
 > 文档类型：需求项（IR）权威记录\
-> 文档版本：0.1.58
+> 文档版本：0.1.59
 > 修订日期：2026-11-30
 > 状态：10 项 IR（含 IR-009 3GPP 公共 Schema、IR-010 UE 意图交互与处理）；IR-008 为 CA-SL 1.6.0 Capability-first 严格一对一且无旧版兼容；IR-006/008 含 SR-030 Host Context Schema-only Publisher；IR-009 的 SR-031 原版 OpenAPI Source Bundle 设计待独立评审，产品仍 NOT_RUN / BLOCKED。
 > 全局评审范围：继承根目录 Agent.md 的 review_scope\
@@ -151,7 +151,7 @@ UE 将 UTF-8 自然语言意图经修改版 Open5GS AMF 转交给 CA Agent。首
 - 参考资料：ca-agent-demo#38（UE-initiated Registration）、#39（多接收方渐进准备）、#118（精确 Skill 选择与执行 PoC）仅作为参考证据，不替代 Next 设计或产品验收。
 - 完成依据：唯一 file_transfer Intent 下五种 Operation 均有可验证的理解与处理结果；网站先计算大小再启动分块上传，上传启动后弹窗通知；接收方接受后网站普通分块传输与加速询问并行；仅明确同意且业务 Tool 验证通过的接收方进入 SR-036 可选加速网络准备；资源生效后网站将后续数据块应用到加速网络。文件数据面与通知由外部系统负责。Plugin 模块 PASS、Intent Skill Model PASS、Skill Delegation PASS、业务 Skill PASS 与系统 E2E PASS 分开记录。
 - 当前状态：SR-033～SR-037 均 DRAFT；本轮只完成中央 SR 拆分，不创建目标仓实施 Issue，不授权产品代码实施；产品验收 NOT_RUN。
-**IR-010 Skill Result 返回决议（2026-11-30）：**Skill 的正常结果通过发起该 Skill Invocation 的同一个 Request 直接返回调用方；根 Intent Skill 返回 IntentDraft 给 Host 校验后才形成 ProducedGoal，业务 Skill / SR-036 返回 Host 或父 Skill。最外层 AMF/UE Request 仍由 Host 通过 F05/SR-037 履行唯一 response obligation。Skill Result 不是 Action Proposal，也不新增独立结果通道；SR-002 早期 ModelProposal-only API 不代表完整调用返回已实施。原新增 Skill Result 通道的 P1 设计要求取消，但 Invocation 的真实接入与回归验收保持 NOT_RUN。SR-035 已将父子委派固定为 Host 普通 Child Skill Request/Result，经同一 F02 Resolver 于精确 child candidate scope 选择；不采用 host.skill.delegate system Capability、ModelProposal Action 包装或第二套 Router；INV-01～INV-16 为待执行验收矩阵。
+**IR-010 CA-SL 1.6.0 作者边界与业务 READ 依赖（2026-11-30）：**已发布的 CA-SL 1.6.0 §6 只允许 precondition / operation / observation / postcondition，Operation 仅可执行业务 Capability 或纯本地 Script，禁止嵌套 Procedure / Skill Call、wait/await 或随意 return Node。File Transfer Business Skill 通过已准入 READ Tool 查询“小王”与网站传输请求，正常 Skill Result 回复 Host；Host 验证业务 Result 的可信 Runtime 来源后，才使用同一个 F02 Resolver 在精确后继范围顺序启动 SR-036。业务 Skill 已终结，不待恢复。当前 F03.05 盘点的 SMF Context / NF Metrics READ 不能代替目录/文件网站的权威 READ；需要正式 Owner / Provider Schema、Capability↔Callable 严格一对一发布身份。业务 Skill 的 Result projection，以及 F02 内部 ProducedGoal typed input 和 CA-SL 1.6.0 §9 `input` 当前规范化 Event payload 的兼容性，是两项 P1 待核对；INV-01～20 均仅为设计验收矩阵，产品 NOT_RUN。\n\n**IR-010 Skill Result 返回决议（2026-11-30）：**Skill 的正常结果通过发起该 Skill Invocation 的同一个 Request 直接返回调用方；根 Intent Skill 返回 IntentDraft 给 Host 校验后才形成 ProducedGoal，业务 Skill / SR-036 返回 Host 或父 Skill。最外层 AMF/UE Request 仍由 Host 通过 F05/SR-037 履行唯一 response obligation。Skill Result 不是 Action Proposal，也不新增独立结果通道；SR-002 早期 ModelProposal-only API 不代表完整调用返回已实施。原新增 Skill Result 通道的 P1 设计要求取消，但 Invocation 的真实接入与回归验收保持 NOT_RUN。SR-035 已将父子委派固定为 Host 普通 Child Skill Request/Result，经同一 F02 Resolver 于精确 child candidate scope 选择；不采用 host.skill.delegate system Capability、ModelProposal Action 包装或第二套 Router；INV-01～INV-16 为待执行验收矩阵。
 
 ## 修订记录
 
@@ -226,3 +226,5 @@ UE 将 UTF-8 自然语言意图经修改版 Open5GS AMF 转交给 CA Agent。首
 | 2026-11-30 | 0.1.57 | GPT-6.2（ChatGPT） | IR-010 Skill Result 返回方案、版本索引与状态 | Skill Result 直接回复原 Skill Request，取消独立 Result 通道 P1；区分内部 IntentDraft、业务 Skill Result 和 UE 最终 Response，保留现有接口实测门槛 | 按最新用户裁定收敛设计，不虚报完整 Invocation 已实施或产品已验收 | IR-010；F01/F04/F10；SR-034/035/037；PR #170 |
 
 | 2026-11-30 | 0.1.58 | GPT-6.2（ChatGPT） | IR-010 Request/Result 与 SR-035 版本同步 | 委派使用 Host 普通 Child Skill Request/Result；INV-01～16 仍待测试；不创建 Action 包装 | 明确设计契约不代表 Host Invocation 产品实现通过 | IR-010；F01/F02/F04/F10；SR-034/035；PR #170 |
+
+| 2026-11-30 | 0.1.59 | GPT-6.2（ChatGPT） | IR-010 CA-SL 作者语法 / 网站 READ 业务依赖、修订记录 | 纠正旧子 Skill 嵌套调用假设：Host 在已结束业务 Skill 的 Result 后顺序启动 SR-036；用户目录/网站状态必须是已发布 READ Tool，不可由 Host 查询；列出两项 P1 和 INV-01～20 | 遵循已发布 CA-SL 1.6.0，无新 return/delegate/wait Node，产品验收未执行 | IR-010；F01/F02/F03.05/F10；SR-034～SR-037；PR #170 |
