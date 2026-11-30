@@ -33,7 +33,7 @@
 
 ## 1. 目标、范围与契约边界
 
-为下一正式 **CA-SL 1.6.0** 的有 Assurance Skill 可选 `assurance/contract.yaml` 顶层 `when` 提供 Compiler 发布阶段静态检查、跨语言 CheckedExpr、Request Schema、Schema-only Interface Package 依赖和 SR-029 唯一 Capability→Callable Binding，构建全新的单版本 BuildRequest/BuildResult、Runtime Artifact、Check/Build/Verify 和正式发布证据。SKILL.md Front Matter 不声明 when；无 Assurance Skill 没有 Contract、不声明 when，不进入 Compiler 构建。历史 v1alpha5 PoC/发行物仅做审计，不能复用其 Build DTO 或计作新版产品验收。
+为已发布的 **CA-SL 1.6.0** 中有 Assurance Skill 可选 `assurance/contract.yaml` 顶层 `when` 提供新版 Compiler 发布阶段静态检查、跨语言 CheckedExpr、Request Schema、Schema-only Interface Package 依赖和 SR-029 唯一 Capability→Callable Binding，构建全新的单版本 BuildRequest/BuildResult、Runtime Artifact、Check/Build/Verify 和正式发布证据。SKILL.md Front Matter 不声明 when；无 Assurance Skill 没有 Contract、不声明 when，不进入 Compiler 构建。历史 v1alpha5 PoC/发行物仅做审计，不能复用其 Build DTO 或计作新版产品验收。
 
 必须保持：
 
