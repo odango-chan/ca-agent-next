@@ -149,7 +149,7 @@ Tool 分类必须遵守现有 F03.05 边界：
 | AC-036-10 | 不新增 Tool Catalog / Provider 平台、生产 Generic SBI / Multipart、TLS / OAuth2 / 服务发现或 Owner Receipt / Commit Proof / Reconcile 子系统。 |
 | AC-036-11 | 对每个接收方分别处理基础网络与加速状态；加速决定 PENDING / DECLINED / EXPIRED 时不执行加速 Mutation；明确同意后才允许加速准备。 |
 | AC-036-12 | 普通传输可以在加速决定尚未到达或加速资源 PREPARING 时继续；加速准备失败 / UNKNOWN 不得取消或伪报普通传输失败。 |
-| AC-036-13 | 文件上传与接收方交互可以并行；预计耗时只使用可信文件大小和权威网络事实计算，记录来源 / 时间 / 假设，不将估算当 SLA。 |
+| AC-036-13 | 文件上传与接收方交互可以并行；若本 Skill 提供预计耗时或网络速率输入，必须使用可信文件大小和权威网络事实，记录来源 / 时间 / 假设，不将估算当 SLA；计算责任归属须在 F10 设计中明确。 |
 
 ## 10. 设计交付物
 
