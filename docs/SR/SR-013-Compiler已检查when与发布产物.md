@@ -1,6 +1,6 @@
 # SR-013 Compiler 已检查 when 与发布产物
 
-> 文档版本：0.2.51\
+> 文档版本：0.2.52\
 > 状态：整项 DRAFT；阶段 READY（中央只读核验，仅 AC-013-01 历史隔离 PoC/归档完整性范围）；AC-013-01 固定归档完整性与历史 PoC 独立复验 PASS（Issue #102；PR #110 修复快照 `39ccb00be8d14f7f1be7b02061454e9b927471b8`）；`vet.log` NOT_ARCHIVED / NOT_INDEPENDENTLY_VERIFIABLE；AC-013-02～06 产品仍 NOT_RUN/BLOCKED；AC-013-07 BLOCKED / NOT_RUN；when 唯一来自 assurance/contract.yaml。
 > 下一步：按本 SR 已冻结的 CA-SL 1.6.0 / Compiler 3.0.0 / API /2 契约推进 AC-013-02～07 的正式输入与独立评审；AC-013-01 仅为历史隔离 PoC/归档完整性 PASS，不授权 Compiler 产品实现、发布或 Next Runtime 验收。
 > 阶段依据：[独立评审 #77](https://github.com/odango-chan/ca-agent-next/issues/77#issuecomment-7209276846)，评审 Head `42a7fe2ce7826b7cda74110e843f39401571299c`；本轮登记与实施入口见 [SR 总索引 §2.4](../治理/SR%20总索引.md)。  
@@ -406,9 +406,9 @@ SR-013 只有 AC-013-01～06 均达到各自通过条件，Compiler Release 有�
 
 | 子例 | 固定输入 | 必须结果 |
 |---|---|---|
-| 07a Source Bundle pin | OpenAMSM commit `dc83ccbf5be54dcc7112dd43ba95ea6fa5975550` 的 `standard/` 四文件 Git blob；TS 29.502 V19.5.0、TS 29.571 / 29.510 / 29.518 V19.6.0；来源身份标记为 OpenAMSM archive snapshot | Lock 唯一不可变；仅锁 Git blob / byte length 与原始 bytes；只允许 `standard/`，拒绝 `patched/` / `modified/`；dynamic latest / 混源 / 缺文件拒绝，不新增 per-file digest / package hash；未验证 ETSI companion byte-equivalence 时不得宣称 ETSI byte-identical |
+| 07a Source Bundle pin | 仓库 `odango-chan/env-openamsm`、commit `dc83ccbf5be54dcc7112dd43ba95ea6fa5975550`、sourceRoot `upstream/openamsm/lib/sbi/support/r19-20260402-openapitools-7.20.0/standard/` 的四文件 Git blob；TS 29.502 V19.5.0、TS 29.571 / 29.510 / 29.518 V19.6.0；来源身份为 pinned env-openamsm archive snapshot（不是未经核验的上游 OpenAMSM commit） | Lock 唯一不可变，显式记录 repository / commit / sourceRoot / 每个原始相对路径 / Git blob / byte length；只允许 `standard/`，拒绝 `patched/` / `modified/`；dynamic latest / 混源 / 缺文件拒绝，不新增 per-file digest / package hash；未验证 ETSI companion byte-equivalence 时不得宣称 ETSI byte-identical；附带 RATTYPE-001 来源异常记录，不修补原件 |
 | 07b operation / schema ref | Create `PostSmContexts` → `SmContextCreateData`（102）；Modify `UpdateSmContext` → `SmContextUpdateData`（97）；Release `ReleaseSmContext` → `SmContextReleaseData`（49）；四文件 / 119 个去重可达 Schema Component 并集 | 原生 OAS3 解析；分别锁定三个 requestBody roots 与各自可达 refs；Response / Callback / 未选定 operation 不 eager resolve；选定闭包所有 refs 同一 snapshot，原件 byte 不变 |
-| 07c dialect boundary | `requestSchema` 为本地 G.4 根或纯 `$ref` OAS3 根别名；真实闭包含 `anyOf` / `oneOf` / `allOf` / `nullable` / `format` / `pattern` / `additionalProperties` | G.4 根闭合并声明 `additionalProperties: false`；纯引用别名仅含 `$ref`、不附加 G.4 siblings；外部按 `standard/` 原始 OAS3 Schema Object 验证，保留组合语义和默认值，不投影；不得消费 C codegen 的 `modified/` 作为 Schema 输入 |
+| 07c dialect boundary | `requestSchema` 为本地 G.4 根或纯 `$ref` OAS3 根别名；真实闭包含 `anyOf` / `oneOf` / `allOf` / `nullable` / `format` / `pattern` / `additionalProperties` | G.4 根闭合并声明 `additionalProperties: false`；纯引用别名仅含 `$ref`、不附加 G.4 siblings；外部按 `standard/` 原始 OAS3 Schema Object 验证，保留组合语义和默认值，不投影；不得消费 C codegen 的 `modified/` 作为 Schema 输入；RATTYPE-001 必须作为上游原文异常保留，Resolver 不得自行拆行、套用 `patched/` 或将其解释为已修正 |
 | 07d type inference | CEL 读取 OAS3 Schema Component 字段，含 union / intersection / optional / nullable / 不同分支类型 | `anyOf` / `oneOf` 只无条件暴露在每个可满足分支均声明、均 required 且同类型的字段；可选字段必须作为 optional 建模，并且只有在同一左到右 `&&` 表达式中由 `has(input.field)` 守卫后才允许读取；`allOf` 按交集组合；Null 与 Missing 分离；歧义字段静态拒绝 |
 | 07e stage availability | T1 when / Request；T2 已选 Procedure Codec READ Output / SourcePath | when 不读 T2 Result、不调用 Codec；T2 Result 只能由后继 Node 显式引用 |
 | 07f failure isolation | 缺 dependency、错误 alias/path/pointer、非法 pointer escape、规范化后逃出 Source Root、选定闭包 nested ref 缺失、unsupported OAS keyword、跨 source commit、dynamic latest、OAS3 alias 文件包含兄弟 Schema 关键字、OAS3 闭包反向引用 G.4 本地文件 | `SCHEMA_INVALID` / 稳定诊断，Build 无部分 Artifact；选定闭包外 refs 不阻塞当前消费；允许规范化后仍在 Source Root 内的 `../`；逃出 Source Root 拒绝；不回退 Adapter / projection |
@@ -416,10 +416,11 @@ SR-013 只有 AC-013-01～06 均达到各自通过条件，Compiler Release 有�
 | 07h 3GPP optional-field CEL Golden | 原版 `SmContextCreateData.requestType` optional string enum；同一 Schema / DescriptorSet | `has(input.requestType) && input.requestType == "INITIAL_REQUEST"` 通过；无 `has` 守卫的直接读取为 `CEL_INVALID`；整数比较为类型错误 |
 | 07i OAS3 omitted additionalProperties | pin 后原版 OAS3 Schema Object 未声明 `additionalProperties` | 按 OAS 3.0 默认语义允许额外属性；Resolver / Validator 不得补写 `false` 或按 G.4 闭合规则拒绝 |
 | 07j Artifact dialect closure | 同一 Request Schema 分别使用本地 G.4 根和纯 `$ref` OAS3 根别名；OAS3 闭包跨 TS 29.502 / 29.571 等 Source Bundle 文件 | G.4 根与本地闭包规范化为 Artifact 文件；OAS3 根 / 每项可达资源在 Manifest 中记录精确 Source Bundle dependency pin、source file、JSON Pointer 和 OAS3 dialect；原版 YAML bytes 在 Bundle 中保留一次，不复制、不投影、不列入 compiledFiles/outputFiles；Host 离线读取同一锁定快照 |
+| 07k known upstream anomaly | OAS3 可达闭包包含 `#/components/schemas/RatType`，固定 `TS29571_CommonData.yaml` 原文与 ETSI TS 129 571 V19.6.0 Annex A.2 p.204 一致，但与同规范 Table 5.4.3.2 p.53 的 `HSPA_EVOLUTION` 枚举描述存在歧义（RATTYPE-001） | 原始 bytes / pointer / source repository / commit 不变；禁止用 `patched/` / `modified/` 修补；依赖 RatType enum / open-string 语义的 Build / Verify Golden 必须 BLOCKED，直至 3GPP / ETSI 更正或 Owner 签认明确处理策略；其他无关 Schema Component 不被连带判为不可用 |
 
 OpenAPI operation / multipart ingress 验证由 SR-010 负责；Compiler 负责三个 Request Schema roots 的跨 dialect 引用和类型检查，不解析 operation response / callback。Artifact / Manifest 必须区分“编译生成的本地 G.4 文件”与“外部 OAS3 Source Bundle 引用”：后者的每项资源以 Source Bundle dependency identity + 原始文件路径 + JSON Pointer + OAS3 dialect 标识，原始 YAML bytes 只在 Source Bundle 中出现一次，且不得计入 Compiler outputFiles。Build / Verify 与 Host 均只使用锁定 Bundle snapshot，离线完成解析。NAS / NGAP Output Schema 由 SR-026 Provider 发布，不能用 SBI binary slot 代替。一个 Codec Capability 是否可用单一封闭 Output Schema + 固定 enum selector 表达多 Profile，必须以 Provider Golden 证明；否则另提设计，不能静默增加 Callable 或放宽 1:1。
 
-**产品门槛**：正式 Source Bundle dependency kind、URI / JSON Pointer wire 表示、Resolver / Validator 版本、Build DTO / Lock 字段和 Golden 未冻结前，`AC-013-07=BLOCKED/NOT_RUN`。SR-031 byte-compare 可独立验收，不得升级 Compiler AC。
+**产品门槛**：正式 Source Bundle dependency kind、URI / JSON Pointer wire 表示、Resolver / Validator 版本、Build DTO / Lock 字段和 Golden 未冻结前，`AC-013-07=BLOCKED/NOT_RUN`。SR-031 byte-compare 可独立验收，不得升级 Compiler AC。RATTYPE-001 的原始语义不由 Compiler 修补；任何依赖其 enum / open-string 语义的 Skill Build / Verify 保持 BLOCKED，直至上游更正或 Owner 对明确处理策略签认。
 
 ## 修订记录
 
@@ -493,3 +494,4 @@ OpenAPI operation / multipart ingress 验证由 SR-010 负责；Compiler 负责�
 | 2026-11-30 | 0.2.46 | GPT-6（ChatGPT） | 文档头、§0.A | 记录正式 CA-SL 1.6.0 Publisher Release 和 G0-01～04 具备的机器输入、测试与剩余产品阻塞 | 解除已失效的语言发布前置，但不提前实施 Compiler 产品 AC 或宣称 CEL 语义 Golden PASS | Next #153；ca-skills #90/#91；Compiler #62 |
 | 2026-11-30 | 0.2.50 | GPT-6.2（ChatGPT） | §13 AC-013-07 | 将外部 OAS3 Source Bundle 选定面扩展为 Create / Modify / Release 三个 requestBody roots，并锁定 4 文件 / 119 Component 去重并集；加入 OpenAMSM archive provenance 分类 | 确保 Compiler Link / Verify 覆盖完整 5GC 生命周期请求 Schema，而非仅 Create 单根 | Issue #47；SR-031；EC01；SR-010 |
 | 2026-11-30 | 0.2.51 | GPT-6.2（ChatGPT） | §13 AC-013-07a/07c | 明确 Compiler OAS3 Resolver 只消费 OpenAMSM `standard/` 原始文件，不得使用 `patched/` / `modified/` 代码生成产物；补充原始 OAS3 语义保留约束 | 避免 Compiler 将 C codegen 的约束降级误当作标准 Schema，保持 Compiler / Studio 的同源契约 | Issue #47；SR-031；EC01；SR-010 |
+| 2026-11-30 | 0.2.52 | GPT-6.2（ChatGPT） | §13 AC-013-07a/07c/07k、修订记录 | 精确标识 Source Bundle 仓库为 `odango-chan/env-openamsm`，锁定 repository / commit / sourceRoot / Git blobs；登记 ETSI TS 29.571 V19.6.0 `RatType` 上游 OAS3 来源异常 RATTYPE-001，禁止 Compiler 使用 `patched/` / `modified/` 自行修补 | 防止将 env-openamsm commit 误称为上游 OpenAMSM commit，并避免 Compiler 把规范原件中的已知语义歧义静默改写为自己的解释 | Issue #47；PR #175；SR-010/031；EC01/F09/SR-016 |
