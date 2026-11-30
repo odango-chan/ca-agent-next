@@ -1,10 +1,10 @@
 # SR-031：OpenAMSM 3GPP OpenAPI Source Bundle 发布
 
 > 文档类型：软件需求（SR）
-> SR 版本：0.3.5
+> SR 版本：0.3.6
 > 创建日期：2026-11-27
 > 修订日期：2026-11-30
-> 状态：DRAFT / REVIEW_REQUESTED；AC-031-08 provenance 与 AC-031-09 standard/modified Runtime parity 均 NOT_RUN；Publisher / Compiler / Plugin / Codec 产品仍 NOT_RUN 或 BLOCKED_EXTERNAL_INPUT
+> 状态：DRAFT / REVIEW_REQUESTED；AC-031-08 provenance / RATTYPE-001 来源异常登记、AC-031-09 standard-only Publisher 与 AC-031-10 异常消费门禁均 NOT_RUN；Runtime parity 由 SR-010 AC-010-11 验收；Publisher / Compiler / Plugin / Codec 产品仍 NOT_RUN 或 BLOCKED_EXTERNAL_INPUT
 > 全局评审范围：继承根目录 Agent.md 的 review_scope
 > 本文局部非目标：修改原版 YAML、改写 3GPP 标准、伪造 NAS/NGAP YAML、实现消费端、全量协议资格、旧版兼容
 > 上游：[IR-009](../IR/IR%20总登记册.md#ir-009)、[Issue #47](https://github.com/odango-chan/ca-agent-next/issues/47)
@@ -24,7 +24,7 @@ Source Bundle 不是 Interface Package，不导出 Capability / Callable，不�
 
 ## 1. 已核实的 OpenAMSM 来源样本
 
-截至 2026-11-30，`env-openamsm/main` = `989e064cc02d4851d1e334a226bbcfd37524d5a3`；既有固定源 commit `dc83ccbf5be54dcc7112dd43ba95ea6fa5975550` 的四个选定 YAML Git blob 与当前 main 完全一致，故继续保留原固定 source pin。该快照是已观察来源，不替代 OpenAMSM Owner 对正式构建基线的签认。
+截至 2026-11-30，来源仓库为 `odango-chan/env-openamsm`；其 `main` = `989e064cc02d4851d1e334a226bbcfd37524d5a3`。既有固定来源提交为 `odango-chan/env-openamsm@dc83ccbf5be54dcc7112dd43ba95ea6fa5975550`，四个选定 YAML Git blob 与当前 main 完全一致，故继续保留原固定 source pin。该 SHA 是 env-openamsm 仓库提交，不是未经核验的上游 OpenAMSM commit；来源仍是已固定用户归档快照，不替代 Owner 对正式构建基线的签认。
 
 | 文件 | 3GPP 标准版本 | OpenAPI / 源版本 | Git blob |
 |---|---|---|---|
@@ -47,7 +47,9 @@ Source Bundle 不是 Interface Package，不导出 Capability / Callable，不�
 
 三个根的去重并集为 **4 份 YAML / 119 个唯一可达 Schema Component**。这是三个 request Schema roots 的 `$ref` 闭包，不包含 Response、Callback 或全部 472 份 YAML；后续若消费 Response / Callback，必须作为新选定根单独登记。
 
-**OpenAMSM Runtime codegen 边界：**OpenAMSM README 的实际流程是 `standard/` 原始来源 → `patched/`（手工代码生成补丁）→ `transform.py` → `modified/` → OpenAPI Generator C model。`transform.py` 为适配 C generator 会注释掉部分 `allOf` pattern / `oneOf` required 约束，并将可扩展 `anyOf` / `oneOf` 枚举压平为固定枚举。三个选定闭包中，`modified/` 相对 `standard/` 分别有 25 / 22 / 8 个 Schema Component block 存在文本差异；这不是运行时语义等价证明。**Source Bundle 只能发布 `standard/`，不得把 `patched/` 或 `modified/` 当作 Compiler / Studio Schema；OpenAMSM Runtime 对原始 OAS3 语义的兼容性另行验收。**
+**OpenAMSM Runtime codegen 边界：**OpenAMSM README 的实际流程是 `standard/` 原始来源 → `patched/`（手工代码生成补丁）→ `transform.py` → `modified/` → OpenAPI Generator C model。`transform.py` 为适配 C generator 会注释掉部分 `allOf` pattern / `oneOf` required 约束，并将可扩展 `anyOf` / `oneOf` 枚举压平为固定枚举。三个选定闭包中，`modified/` 相对 `standard/` 分别有 25 / 22 / 8 个 Schema Component block 存在文本差异；这不是运行时语义等价证明。**Source Bundle 只能发布 `standard/`，不得把 `patched/` 或 `modified/` 当作 Compiler / Studio Schema。Publisher 只负责原始源选择与不可变发布；OpenAMSM Runtime 与原始 OAS3 的语义 parity 由 SR-010 AC-010-11 负责验收，不由 Publisher 自证。**
+
+**已知上游 OAS3 来源异常（RATTYPE-001）：**固定 `standard/TS29571_CommonData.yaml` 的 `RatType.anyOf` enum 末尾原文为 `- HSPA_EVOLUTION        - type: string`，在 YAML 文本中合并为同一 sequence item。ETSI 官方 TS 129 571 V19.6.0 PDF [Annex A.2 第 204 页](https://www.etsi.org/deliver/etsi_ts/129500_129599/129571/19.06.00_60/ts_129571v190600p.pdf) 同样呈现该行；同一规范第 53 页 Table 5.4.3.2 又把 `HSPA_EVOLUTION` 列为 RatType 枚举值。故该不一致属于上游规范原文，不是 OpenAMSM archive 单方面偏离。`patched/` 拆分该行、`modified/` 注释该行，均不是标准修订来源，禁止替代或合入 Source Bundle。Publisher / Source Lock 必须登记 anomaly ID、源文件、`#/components/schemas/RatType` pointer、ETSI 页码、原文与影响；不得改写原件。依赖 RatType 枚举 / 开放字符串语义的 Consumer Golden 与运行资格保持 BLOCKED，直至 3GPP / ETSI 更正或 Owner 签认明确处理策略；不将该单一异常扩大为其余闭包组件全部不可用。
 
 NAS / NGAP 是 Codec 源证据，不是本 SR 的 OpenAPI 发布对象：NAS TS 24.501 R19.6.2 DOCX `upstream/openamsm/lib/nas/5gs/support/r19.6.2/24501-j62-ch8-ch9.docx`，blob `82dcc4c97436ec85c3da14bb35f022385c9484b6`；NGAP TS 38.413 R19.2.0 ASN.1 `upstream/openamsm/lib/asn1c/support/ngap-r19.2.0/38413-j20.asn`，blob `3fa6da460a85bb2054316afec3da37d2b7043fe0`。不得伪造 NAS / NGAP 官方 YAML。
 
@@ -88,8 +90,9 @@ Skill-owned `requestSchema` 根仍是本地 G.4。显式声明并 pin Source Bun
 | AC-031-05 | 向 SR-010 / SR-013 提供三 operation 的原始 OAS3 requestBody、JSON roots、media type、四文件 / 119 Component 并集及 Create/Modify/Release 各自 Content-ID slot fixtures；不声称 Publisher 已完成消费端解析 | Consumer handoff，NOT_RUN |
 | AC-031-06 | NAS / NGAP 不因 SBI binary parts 自动生成 Schema；DOCX / ASN.1 仅为 Codec 源证据 | Source inventory，NOT_RUN |
 | AC-031-07 | source snapshot 升级发布新不可变 Bundle；旧版不覆盖；混源 / latest / byte mismatch 失败 | Release identity，NOT_RUN |
-| AC-031-08 | 明确 Source Bundle 的 provenance 为 pinned OpenAMSM archive snapshot；ETSI companion byte-equivalence 未验证时禁止标注为 ETSI byte-identical；不得以此为由改写或规范化 OpenAMSM 原件 | Source provenance classification，NOT_RUN |
-| AC-031-09 | Publisher 仅从 `standard/` 发布原始 OAS3；核对 `patched/` / `modified/` 不进入 Bundle；登记 `transform.py` 对选定根的约束降级与枚举压平差异，未完成 conformance 前不得宣称 OpenAMSM Runtime 与原始 OAS3 语义等价 | Runtime parity boundary，NOT_RUN |
+| AC-031-08 | 明确 Source Bundle provenance 为 `odango-chan/env-openamsm@dc83ccbf5be54dcc7112dd43ba95ea6fa5975550` 的 pinned archive snapshot；未核实上游 archive commit / ETSI companion byte-equivalence 时不得宣称 ETSI byte-identical；登记 RATTYPE-001 的官方 ETSI 来源页码与影响；不得改写或规范化原件 | Source provenance / anomaly inventory，NOT_RUN |
+| AC-031-09 | Publisher 仅从固定 `standard/` 目录发布原始 OAS3 bytes；逐文件 byte-compare；验证 `patched/` / `modified/` 不进入 Source Bundle，不执行格式化、load/dump 或修补 | Publisher source-selection / immutability，NOT_RUN |
+| AC-031-10 | Source Lock / Publisher evidence 必须机器可读或可审计地登记 RATTYPE-001（源仓/commit、文件、`#/components/schemas/RatType`、原文、ETSI TS 29.571 V19.6.0 Annex A.2 p.204 与 Table 5.4.3.2 p.53、影响与 disposition）；Consumer 对依赖该 enum/open-string 语义的 Schema 使用不得静默通过，须 BLOCKED / 明确 Owner 签认；不得用 `patched/` / `modified/` 替代 | Known upstream anomaly disclosure / use gate，NOT_RUN |
 
 Publisher CLI、Source Bundle identity 和正式 Golden 尚未由 ca-skills Owner 发布，不得由 Harness 猜测。实施 Issue 必须绑定本设计 SHA、OpenAMSM source SHA、授权目标仓、byte-compare 命令和远端发行证据。
 
@@ -114,3 +117,4 @@ SR-031 主状态保持 DRAFT；本设计可独立评审，但 Publisher、Compil
 | 2026-11-27 | 0.3.2 | ChatGPT / GPT-6.2 | §2～4 | 统一 Git blob 仅作来源定位、byte-for-byte 为唯一原件比较；未引用 multipart part 不交 Codec，拒绝策略归 ingress profile | 避免额外哈希机制和超出原版 Schema 的隐含拒绝 | Issue #47；SR-010/013；EC01/EC02 |
 | 2026-11-30 | 0.3.4 | GPT-6.2（ChatGPT） | §0～5、AC-031-01/03/05/08/09 | 选定 OpenAMSM R19 分 TS 版本矩阵作为首批完整生命周期候选；静态核算 Create / Modify / Release 三根与 4 文件 / 119 Component 并集；披露 OpenAMSM archive provenance，并登记 `standard` 与 Runtime `modified` codegen 语义边界 | 从单一 Create 根扩展到真实 5GC 生命周期，避免把 OpenAMSM archive snapshot 误标为 ETSI byte-identical，也避免将 C codegen 成功误报为原始 OAS3 语义一致 | Issue #47；IR-009；SR-010/013/016/027；EC01/F09 |
 | 2026-11-30 | 0.3.5 | GPT-6.2（ChatGPT） | §1、§3、AC-031-09、修订记录 | 明确 Publisher 仅发布 OpenAMSM `standard/`；记录 `patched/` / `modified/` C codegen 链及三个选定根的 25/22/8 Component block 差异，新增 Runtime parity gate | 防止把 C codegen 适配文件当作 Compiler / Studio Schema 权威，且不以生成成功代替原始 OAS3 语义一致性 | Issue #47；SR-010/013；EC01/F09/SR-016 |
+| 2026-11-30 | 0.3.6 | GPT-6.2（ChatGPT） | §1、AC-031-08/09/10、修订记录 | 精确标识来源仓库为 `odango-chan/env-openamsm`；将 Publisher 责任收敛为 `standard/` source selection / byte immutability；把 Runtime parity 归 SR-010 AC-010-11；登记 ETSI TS 29.571 V19.6.0 `RatType` 上游 OAS3 原文异常 RATTYPE-001 及 Consumer use gate | 防止把仓库提交误称上游 OpenAMSM commit、避免 Publisher 与 Runtime 重复验收，并保证不修补/替换官方 OAS3 原件 | Issue #47；PR #175；SR-010/013/016/027；EC01/F09 |
