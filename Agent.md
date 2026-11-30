@@ -6,19 +6,40 @@
 
 ## 1. 任务开始流程
 
-0. 创建或引用覆盖本批变更的 Issue，并按[治理规范](docs/规范/文档编写与治理规范.md#14-分支命名与生命周期)命名新分支。
-0.1 对多步骤、多 SR、多仓库或预计跨上下文的长时间运行 Goal，必须在实质性工作前按[SR 管理规范 §9.1](docs/规范/SR%20管理规范.md#91-长时间运行-goal-的启动检查点与进度持久化)建立 GitHub 检查点，记录任务范围、基线、工作清单、状态和唯一 Next Action，并重新读取核验；失败时停止并报告 `CHECKPOINT_NOT_ESTABLISHED`。
-0.2 执行期间每完成一个独立工作项即更新并核验检查点。Goal 中断时先从 GitHub 恢复进度：原 Goal 可恢复则继续原 Goal；不可恢复则创建关联原 Goal/Issue 的续跑 Goal，只处理未完成项，不重启整批、不重复已完成项。规则见[SR 管理规范 §9.2](docs/规范/SR%20管理规范.md#92-goal-中断后的恢复与续跑)。
-1. 阅读 README.md、本文和 docs/治理/功能树与需求追踪基线.md。涉及 mainline 同步/收敛时，还必须阅读 [主干同步与收敛规范](docs/规范/主干同步与收敛规范.md) 和 [主干收敛计划](docs/治理/主干收敛计划.md)。
-2. 根据用户任务、Issue 或 PR 变更识别仓库、Feature / IR / SR。
-3. 检查 SR 状态、依赖类型（设计/实施/模块验收/系统集成）和本次要执行的阶段/Acceptance；只检查本阶段直接消费的依赖。DRAFT / BLOCKED 不得直接实施；READY 仍须通过当前阶段实施门禁。不得把功能阶段顺序、文档引用或系统级 EX 推断成未登记的前置依赖。
-4. 只读取对应功能设计说明书、相关规范、外部 EC 权威文档和验收要求。
-5. 实施前核对仓库、分支、HEAD、工作区和外部依赖当前状态；评审任务按[SR 管理规范 §9.3](docs/规范/SR%20管理规范.md#93-批量评审的快照与逐项推进)固定本轮最新 Review Snapshot，PR 正常前进不要求漂移快照。
-6. 实施后回填 SR、Issue、PR、Commit、Test 和验收证据。涉及 mainline 收敛时按主干同步规范执行；未获用户明确授权，不得合并 PR 或更新 main。最终合入 main 后按规范检查 OPEN PR / 下游依赖并清理已收编临时分支；evidence/review/verify 分支默认保留。
+0. 先按本节 §1.1 判定是否适用 EC06/F09 Skill Studio 快速迭代通道。正式治理任务创建或引用覆盖本批变更的 Issue，并按[治理规范](docs/规范/文档编写与治理规范.md#14-分支命名与生命周期)命名新分支；快速通道中的小型单 PR 变更由 PR 直接追踪，Issue 可选。
+0.1 对多步骤、多 SR、多仓库或预计跨上下文的长时间运行 Goal，必须在实质性工作前按[SR 管理规范 §9.1](docs/规范/SR%20管理规范.md#91-长时间运行-goal-的启动检查点与进度持久化)建立 GitHub 检查点，记录任务范围、基线、工作清单、状态和唯一 Next Action，并重新读取核验；失败时停止并报告 `CHECKPOINT_NOT_ESTABLISHED`。Studio 快速通道中的小型单 PR、单上下文任务不因属于 Studio 而要求 Goal 检查点；达到长时间运行 Goal 条件时仍执行本条。
+0.2 对已建立检查点的 Goal，执行期间每完成一个独立工作项即更新并核验检查点。Goal 中断时先从 GitHub 恢复进度：原 Goal 可恢复则继续原 Goal；不可恢复则创建关联原 Goal/Issue 的续跑 Goal，只处理未完成项，不重启整批、不重复已完成项。规则见[SR 管理规范 §9.2](docs/规范/SR%20管理规范.md#92-goal-中断后的恢复与续跑)。Studio 快速通道未建立 Goal 检查点的小型单 PR 任务不适用。
+1. 正式治理任务阅读 README.md、本文和 docs/治理/功能树与需求追踪基线.md。EC06/F09 快速通道的小型单 PR 任务只需阅读本文 §1.1、F09 直接相关设计章节和目标仓开发说明，不要求通读 SR 总索引、实施状态总览或完整架构文档。涉及 mainline 同步/收敛时，仍须阅读 [主干同步与收敛规范](docs/规范/主干同步与收敛规范.md) 和 [主干收敛计划](docs/治理/主干收敛计划.md)。
+2. 识别仓库与 Feature，并先判定风险路径。正式治理任务再识别 IR / SR；EC06/F09 快速通道无需为每个小任务创建 IR / SR。
+3. 正式治理任务检查 SR 状态、依赖类型（设计/实施/模块验收/系统集成）和本次要执行的阶段/Acceptance；只检查本阶段直接消费的依赖。DRAFT / BLOCKED 不得直接实施；READY 仍须通过当前阶段实施门禁。不得把功能阶段顺序、文档引用或系统级 EX 推断成未登记的前置依赖。Studio 快速通道不以 SR READY 作为低风险 UI/UX 迭代门槛；触及 §1.1 所列升级条件时，必须切换正式路径。
+4. 正式治理任务读取对应功能设计说明书、相关规范、外部 EC 权威文档和验收要求。Studio 快速通道只读取与本次 UI/UX、编辑器交互或展示变更直接相关的 F09 章节及目标仓说明；若触及 §1.1 升级条件，再补齐正式设计、契约和验收依据。
+5. 实施前核对仓库、分支、HEAD、工作区和本次直接依赖当前状态；正式独立评审按[SR 管理规范 §9.3](docs/规范/SR%20管理规范.md#93-批量评审的快照与逐项推进)固定本轮最新 Review Snapshot，PR 正常前进不要求漂移快照。Studio 快速通道的常规代码评审按目标仓 PR 流程执行，不要求正式 Review Snapshot。
+6. 正式治理任务实施后回填 SR、Issue、PR、Commit、Test 和验收证据。Studio 快速通道在 PR 中记录影响范围、Commit、相关测试及结果，不要求为每次低风险迭代刷新 SR/IR/Acceptance、实施状态或总索引。涉及 mainline 收敛时按主干同步规范执行；未获用户明确授权，不得合并 PR 或更新 main。最终合入 main 后按规范检查 OPEN PR / 下游依赖并清理已收编临时分支；evidence/review/verify 分支默认保留。
 
 不要要求每项任务阅读所有设计文档。跨功能任务才同时加载多个 Feature。
 
-DeepSeek Harness 默认使用 Goal 模式。按[SR 管理规范](docs/规范/SR%20管理规范.md#9-deepseek-harness-goal-与交付门禁)组批，并在文档门禁和所需审查通过后生成执行提示词。
+正式治理/多阶段任务如使用 DeepSeek Harness，按[SR 管理规范](docs/规范/SR%20管理规范.md#9-deepseek-harness-goal-与交付门禁)组批，并在文档门禁和所需审查通过后生成执行提示词。EC06/F09 快速通道中的小型单 PR 迭代可直接使用简短任务说明，不强制创建 Goal。
+
+### 1.1 EC06 / F09 Skill Studio 快速迭代通道
+
+`ca-skill-studio-demo` 是仍在快速迭代的作者工具，低风险产品改动默认走轻量通道，不套用核心架构项目的完整 SR/Goal/独立设计评审流程。
+
+**默认适用范围：**
+- UI/UX、布局、导航、面板、主题和文案；
+- 编辑器交互、快捷键、源码定位、语法高亮与现有诊断的展示；
+- 预览、图形布局、Package Explorer 的展示行为；
+- 示例、样式、局部重构和不改变外部行为的普通缺陷修复。
+
+**轻量通道要求：**
+1. 不要求每个小任务新增 IR/SR，不要求 SR-016 达到 READY；SR-016 继续负责正式 CA-SL 1.6.0 / Compiler / Publisher 集成及其 AC，不是日常 Studio UI 迭代的开工门槛。
+2. 小型单 PR 可直接作为追踪单元；Issue 可选，不拆分设计 Issue 与实施 Issue。多步骤或跨上下文任务可使用一个简短 Issue。
+3. 不要求正式独立模型设计评审、完整全局 Review Scope 审计报告或专门 Goal 检查点；若任务本身达到长时间运行条件，仍按 SR 管理规范 §9.1 执行。
+4. 保留目标仓已有的 PR、常规代码评审、相关自动化测试、必需 CI 和主干保护；不得直接推送受保护主干或绕过必需检查。
+5. PR 说明变更目的、影响范围、关键实现和实际测试结果。仅代码迭代不要求同步刷新 Next 的 SR/IR/Acceptance、实施状态和治理索引。
+
+**必须升级正式治理的情形：**改变 CA-SL 1.6.0 语法/语义或作者契约；改变 `assurance/contract.yaml`、Compiler API/Build DTO/Artifact/Verify 语义；改变 Capability↔Callable、Owner/Provider/Plugin/Runtime 或其他公开接口/Schema；改变 Skill Package、ZIP、Import/Export、持久化工作区格式或迁移；改变源码 Patch/保存/撤销语义并影响用户源文件完整性；涉及权限、安全、外部文件访问、跨仓契约、正式 Publisher/Release、破坏性兼容或主干治理。升级后复用或创建覆盖范围的 SR，并执行正式设计、实施和验收门禁。
+
+快速通道只减免流程，不改变中央设计权威、CA-SL 1.6.0-only、`when` 唯一位于 `assurance/contract.yaml`、Capability↔Callable 双向一对一及其他既定架构约束。
 
 ## 2. 仓库与语言边界
 
@@ -28,7 +49,7 @@ DeepSeek Harness 默认使用 Goal 模式。按[SR 管理规范](docs/规范/SR%
 - ca-agent-demo 是既有 Python 实现和测试证据来源，只能逐文件选择性复用，不得整体复制。
 - ca-skills、ca-skill-compiler、ca-client-tools、ca-openamsm-plugin、env-openamsm、env-5gc-sim、ca-skill-studio-demo 等保有独立实现和发布职责；ca-runtime 与 ca-agent 是参考/目标仓，不是 Next 运行时依赖。
 - 项目群所有仓的架构设计、功能设计、协议规范和 ADR 统一集中在 ca-agent-next；其他实现仓保留源码、测试、发布、部署、运行和故障排查文档，并链接回本仓对应 Feature/设计章节。迁移原文必须保留源仓、源路径、固定 SHA 和原始状态，不能把历史提案改写成当前规范。
-- 所有项目群任务从本仓进入。修改协作仓须获得当前任务的授权，并在本仓登记覆盖目标仓、变更范围和验收的 SR。SR 达到 READY 且当前实施阶段的实施依赖满足后方可实施，再回填目标仓 PR、Commit 和验收证据。设计/治理 Issue 与代码实施 Issue 分开；实施 Issue 必须在代码开始前创建。READY 仅表示具备实施条件，不授予写入权限。每批实现必须 Commit、Push 并核对远端 SHA；合并 PR 和发布 Release 需要单独授权。
+- 项目群架构、设计、规范和正式跨仓需求从本仓进入。除 EC06/F09 Skill Studio 快速迭代通道外，修改协作仓须获得当前任务授权，并在本仓登记或复用覆盖目标仓、变更范围和验收的 SR；SR 达到 READY 且当前实施阶段的实施依赖满足后方可实施，再回填目标仓 PR、Commit 和验收证据。Studio 低风险变更按 §1.1 执行，无需逐项创建 SR 或拆分设计/实施 Issue；其契约与架构升级项仍须走正式路径。READY 仅表示具备实施条件，不授予写入权限。每批实现必须 Commit、Push 并核对远端 SHA；合并 PR 和发布 Release 需要单独授权。
 
 - 规范或设计尚在评审时，负责人可按 [SR 管理规范 §8.2](docs/规范/SR%20管理规范.md#82-使用评审中的固定提交开展受限实施)批准固定 PR SHA，供 READY 阶段实施和验收。按 SR 记录范围、授权和证据。正式发布、集成和主分支可达性按各阶段要求核对。
 
@@ -76,14 +97,14 @@ Go Echo Plugin 前置：在 `examples/echo/plugin/` 下设置 `GOWORK=off` 后 `
 
 ## 5. 文档变更规则
 
-- 功能增强：更新对应 Feature 的原设计说明书和必要规范。
-- 新增独立功能：先登记 Feature/SR，再新增功能设计说明书。
-- 新需求：创建 SR；一个 SR 可对应多个 Issue，一个 Issue 可覆盖多个相关 SR，但必须逐项列明。
+- 功能增强：正式机制/契约增强更新对应 Feature 的原设计说明书和必要规范。Studio 快速通道内仅改变 UI/UX、编辑器交互或展示的代码改动，不要求同步刷新中央设计。
+- 新增独立功能：正式治理路径先登记 Feature/SR，再新增功能设计说明书。Studio 快速通道内的 UI/UX、编辑器交互和展示层增强不视为需要新建 SR 的独立架构功能；若形成长期设计决策或触及契约边界，再补充/更新中央设计。
+- 新需求：正式治理路径创建 SR；一个 SR 可对应多个 Issue，一个 Issue 可覆盖多个相关 SR，但必须逐项列明。Studio 快速通道中的低风险页面、交互和展示增强不因属于新产品需求而自动创建 SR。
 - 不因每个 Issue 新建设计文档；SR 记录需求范围和验收，功能设计说明书记录完整机制设计。
 - 每份正式文档维护修订记录，记录日期、修订者/模型、章节、修改内容、原因和关联 Feature/SR/Issue/PR/Commit。历史未记录的信息不得猜测。
 - 项目群设计按功能集中到 Next；移交须核对发布版本、中央章节、历史和目标仓 SR。
 - 外部仓的架构、设计、规范、ADR 迁入 Next 后，外部仓只保留实现/测试/发布/运行资料及指向 Next 的链接；不得在兄弟仓维护第二份权威设计副本。迁移原文应放入参考/归档目录，附 source repository、source path、fixed SHA、source status；Next 目标设计必须从未实现视角独立写全，并另行核对当前代码/测试/PR/运行证据。
-- 任何文档刷新都同步更新功能树、文档总索引、SR 总索引、实施状态和跨仓迁移审计；静态链接通过不代表设计 READY，设计 READY 不代表代码 PASS。
+- 正式架构/设计/规范刷新按实际影响同步更新功能树、文档总索引、SR 总索引、实施状态和跨仓迁移审计；静态链接通过不代表设计 READY，设计 READY 不代表代码 PASS。Studio 仅有代码变更、没有中央设计语义变化时，不触发上述文档与索引同步。
 
 ## 6. 全局评审范围（机器可读）
 
@@ -206,3 +227,4 @@ review_scope:
 | 2026-11-28 | GPT-6.2（ChatGPT） | §2、修订记录 | 核对 #99 全部 13 路径、#112 两项 P2 独立复评、#97 READY 设计状态与 #115 最新双平台回归 | 以文件 Blob、Review 和固定 SHA 区分设计 READY、候选 IMPLEMENTED 与 mainline IN_PROGRESS；记录 Ubuntu 首次时序异常及同 SHA 重跑通过 | Issue #50/#96/#111；PR #97/#99/#112/#115；Review #6094704264/#6096938405/#6096959653 |
 | 2026-11-28 | GPT-6（ChatGPT） | §7、§8 | 将 PR #109 的证据默认归档规则选择性收编到唯一 mainline #115，保留现行 CA-SL/uv 规则 | 补齐第四批治理源独有实现；不原样覆盖更新的 Agent.md | Issue #50/#108；PR #109/#115 |
 | 2026-11-28 | DeepSeek Harness / deepseek-v4.1-flash-1017 | §3、修订记录 | 将 Next Host→Tool Artifact Channel 目标校正为 `ca-host.artifact-store/v2`（no-hash），v1 仅历史外部契约；明确 `languageTarget=connectionagent.io/v1.6.0`、Compiler 3.0.0 与 API `/2` 已由 Next 中央冻结，Publisher 只负责正式 Schema/Golden/Release 发布 | 消除最高层作者指引与 F05 v0.4.15、SR-010、SR-013、CA-SL 1.6.0 v0.2.11 的 v1↔v2 与“中央冻结↔发布者冻结”冲突 | F05、SR-010、SR-013、SR-029；Issue #50；PR #115；Review #6097880794 |
+| 2026-11-30 | GPT-6.2（ChatGPT） | §1、§2、§5 | 为 EC06/F09 Skill Studio 增加低风险快速迭代通道，明确 SR/Issue/独立评审/Goal、文档阅读和 Review Snapshot 的豁免边界，以及功能增强/新需求例外和正式升级条件 | 避免 UI/UX 小改动被核心架构治理流程拖慢，同时保留契约、数据完整性和主干保护门槛 | Issue #162；PR #163（superseded）；PR #165 |
