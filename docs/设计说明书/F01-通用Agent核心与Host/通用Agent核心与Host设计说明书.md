@@ -1,7 +1,7 @@
 # 通用 Agent Core 与 Host 设计说明书
 
 > 文档类型：功能设计说明书  
-> 文档版本：0.3.15\
+> 文档版本：0.3.16\
 > 状态：Next 目标设计；本仓实现状态需独立验收，不以参考仓 PASS 代替  
 > 功能归属：F01 — 通用 Agent Core 与 Host  
 > 关联 SR：SR-002、SR-020、SR-021、SR-032  
@@ -253,17 +253,22 @@ Skill 的正常完成结果直接返回**调用该 Skill 的同一个 Skill Invo
 - 取消、超时和失败沿同一 Request 的错误路径传播，保留原 response obligation，不凭空生成成功 Goal。
 - §5.1～§5.5 的 SR-002 初始 API（ModelClient.propose → ModelProposal、Host.handle_event → HostResult）保持历史冻结语义。它不代表完整 Skill Invocation Request/Result 路径已实现。IR-010 的实际接口适配、Result 承载和关联验证由实现与测试证明，不要求建设新的结果通道，也不借此修改 SR-002 初始接口。
 
-### 5.7 Host 管理的内部 Child Skill Request（IR-010 / SR-035）
+### 5.7 CA-SL 1.6.0 下的 Host 顺序 Skill Invocation（IR-010 / SR-035）
 
-普通 Skill Invocation 的内部父子调用属于 Host 控制面，不作为 `ModelProposal`、F04 `Action Request` 或新 system Capability。对父 Skill 的委派意图，Host 校验 parent Invocation 仍活跃、来源是被选中 Skill 的合法 Procedure/受控请求、canonical ProducedGoal 已验证、精确允许的 child candidate scope、Catalog generation、deadline / budget、同一 root Run 的权限投影；随后调用原 F02 Resolver 选择并绑定唯一子 Skill。
+**CA-SL 语言约束：**1.6.0 Procedure §6 只提供四阶段节点，Operation 只能引用公开 Capability 或纯本地 Script，不能嵌套调用另一 Procedure/Skill；没有作者级 wait/await/call/return Node。Host 不得为了方便，把子 Skill 调用伪装成 `operation.capability` 的业务 Callable，也不能增设 `host.skill.delegate` system Capability。
 
-**内部请求 / 返回与实现边界：**
+**首期 Host orchestration** 保留一个 root Run / 一个 F05 response obligation，顺序执行：
 
-1. 内部 Child Request 由 Host 生成唯一关联身份，保留 root Run、parent Invocation、request correlation、canonical Goal ref、被约束的候选集、Catalog generation、允许的 Context 投影、剩余预算和 deadline。此处为抽象字段，不额外发布与现有 Host 不一致的第二套 wire DTO。
-2. Child Skill Result 只沿该 Request 返回原父调用方。Host 校验 child Request/Invocation、parent/root、Catalog generation、返回结果 Schema 和终结状态后，父 Skill 才能继续；每个 Request 至多接受一个终结结果。重复或迟到结果不得重复唤醒父 Skill。
-3. `SUCCEEDED`、`FAILED`、`CANCELLED`、`TIMED_OUT` 是调用层互斥的**设计级终结分类**，不是新外部响应码；最终错误字段复用现有 F01/F05 契约。父取消 / 超时向活动子调用传播，预算不能因子调用放宽。
-4. 业务事实必须由被选 Skill 通过 F04 授权 Tool 获取，Host 不替 Skill 查询小王、网站传输请求或接受状态；Host 只校验父 Skill 呈交的授权证据引用 / 交接投影是否合法。模型和父 Skill 不能伪造 Tool Observation，也不能选择任意 child Skill ID。
-5. 完整 Invocation Request/Result 调用链目前**未证明在产品 Host 实现**。SR-002 现有 `Host.handle_event(Event) -> HostResult(run, proposal)` 与 `ModelClient.propose() -> ModelProposal` 保持不变，不能通过改文档把它视为已实现。SR-035 需在实施阶段进行接口适配和负例验收；实现完成前不得声称 E2E PASS。
+1. Host 根据可信入口 `event.type` 的 when 选择 Intent Understanding Skill，发起 Request；IntentDraft Result 正常回 Host，Host 结构/来源校验后生成 ProducedGoal。
+2. Host 以已校验 Goal 作为 typed internal invocation input，调用原 F02 Resolver 选择 File Transfer Business Skill，并发起第二个普通 Request；业务 Skill 经正式 READ Capability 查询用户目录/网站传输事实，正常完成返回业务 Result。Host 不亲自发起外部业务 READ。
+3. 对 `acceleration_accept`，Host 根据**业务 Skill 已完成 Result 的 Runtime 权威 READ 证据投影**和预先登记的允许后继候选规则判断资格；有且仅有全部前置为真时，在同 root Run 中调用原 F02 Resolver 选择 SR-036，发起第三个独立 Request；该 Result 再返回 Host，最终由 Host 按 SR-037/F05 回复外部 UE。
+4. Business Skill 不是挂起等待子 Skill 的活跃父 Invocation；前驱业务 Invocation 已完成。Host 保存 `precedingInvocationId` 仅用于因果关联，不允许重启或恢复前驱 Procedure，也不允许向已结束前驱派发 SR-036 Result。
+5. 每个 Skill Request 都只完成一次，Result 含自身 Request/Invocation identity、Skill/Artifact identity、同 root Run、Catalog generation、终态和经过正式 Schema 验证的输出。Host 继承/收紧 deadline、Invocation 次数及 Action Budget，拒绝跨 Run / 代际 / 过期 / 重复的后继结果，根 Response 只交付一次。
+6. 后继 SR-036 幂等键和身份由 Host 控制；异常、取消/超时或已完成外部响应后不允许开启新的后继调用。真正 Tool/Capability Action 仍经过 F04 Action Boundary，不把 Skill Result 当成 Action。
+
+**重要的实现门槛：**SR-002 现有公开代码仅具 `ModelClient.propose() -> ModelProposal` / `Host.handle_event() -> HostResult(run,proposal)`，尚未证明完整普通 Skill Request/Result、可信业务 Result projection、顺序编排和 F02 typed internal input 已实现。这些必须由 SR-035 联合 F01/F02/F04 实施和测试，不能凭设计文字报告 PASS。新方案不要求修改已发布 CA-SL 1.6.0 作者语法。
+
+
 
 ## 6. Context 与 Artifact 协调
 
@@ -359,3 +364,5 @@ SR-002 的独立模块验收为 AC-002-01～AC-002-08，详见《演示验收基
 | 2026-11-30 | 0.3.14 | GPT-6.2（ChatGPT） | §5.7、修订记录 | Host 内部 Child Skill Request/Result 复用普通 Invocation 控制面；固定父子关联、候选 scope、版本 pin、终结、重复和取消语义；不新增 host.skill.delegate Action | 原 SR-002 初始接口只有 Proposal，必须将目标契约与实际实现状态分开 | IR-010；F02/F04/F10；SR-034/035；PR #170 |
 
 | 2026-11-30 | 0.3.15 | GPT-6.2（ChatGPT） | Request/Result、when 与模型动作边界 | 清理新普通 Skill Request/Result 方案与旧 ModelProposal-only / 多候选 LLM 路由的规范冲突，固定 IR-010 唯一确定性 when | 保证 Skill 正常完成不是 Action，候选多 true 不会被模型猜选 | IR-010；F01/F02/F10；SR-034/035；PR #170 |
+
+| 2026-11-30 | 0.3.16 | GPT-6.2（ChatGPT） | §5.7、修订记录 | 依据已发布 CA-SL 1.6.0 无嵌套 Skill/Procedure Call 的限制，改为 Host 串行普通 Skill Request（Intent → Business → 可选 SR-036）；前驱已终结不恢复，Result 均回 Host | 避免不受支持的 Procedure 调用语法与额外 system Action，保留唯一 root Run/F05 obligation | IR-010；F02/F04/F10；SR-034～SR-037；PR #170 |
