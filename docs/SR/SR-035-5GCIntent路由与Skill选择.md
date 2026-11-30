@@ -1,7 +1,7 @@
 # SR-035：5GC Intent 路由与精确 Skill 选择
 
 > 文档类型：软件需求（SR）  
-> SR 版本：0.1.0  
+> SR 版本：0.2.0  
 > 状态：DRAFT（待专项设计与独立评审；未授权实施）  
 > 上游需求：[IR-010](../IR/IR%20总登记册.md#ir-010)  
 > 功能归属：F10.03 Intent Skill 委派与 5GC Skill 精确选择  
@@ -95,6 +95,7 @@ SR-035 需冻结与 F02 Host 选择契约一致的结果语义。当前业务语
 | AC-035-07 | 父子 Skill 权限隔离；Capability Scope 不继承，Package 私有资源不跨 Skill 暴露。 |
 | AC-035-08 | 选择 identity 与实际加载 / 注入的 Artifact 精确一致，记录候选集、generation 和因果 provenance。 |
 | AC-035-09 | NEEDS_CONTEXT / NEEDS_EXTENSION / REJECTED / delegation failure 进入 SR-037 对应响应语义；不因失败调用任意 Tool 或未准入 Skill。 |
+| AC-035-10 | Delegation request 的精确承载类型 / Schema 已冻结；若采用 `host.skill.delegate` 等 Host system Capability，必须经现有 Action Boundary 校验、不得成为业务 Callable grant、不得接受模型指定任意目标 Skill ID，最终选择仍由 F02 Resolver 完成。 |
 
 ## 8. 设计交付物
 
