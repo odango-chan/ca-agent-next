@@ -168,10 +168,55 @@ Owner 1.6.0 是本轮唯一可用于「真实 Package 消费」的正式输入�
 
 ## 6. 复核请求（独立 reviewer）
 
-请 ChatGPT/GPT-6 仅复评以下三点，不必重新设计：
+请 ChatGPT/GPT-6 仅复评以下四点，不必重新设计：
 
 1. §2.1 的 AC 级实施门禁修订是否构成对 SR-013 的「最小范围」修订；是否遗漏任何应保持 BLOCKED 的 AC。
 2. §4.1 两处 Golden 执行主体歧义的处理建议是否与 F02/SR-004/005/006 的既有设计一致。
 3. 是否同意：AC-013-03 的 `contracts/2` 在复评通过前只能称「冻结候选」，不得作为 Provider 2.0.0 的正式消费契约。
+4. §7.2 的 nullable 物理编码是否需在 EC02 冻结为规范条款，或可由「AC-013-01 已验证算法 + Compiler 确定性落地」覆盖。
 
-在上述三点获得独立结论前，本文与后续 Compiler 分支均保持 `PENDING_REVIEW`，不声称 SR-013 READY、不声称 Compiler 3.0.0 可发布。
+在上述四点获得独立结论前，本文与后续 Compiler 分支均保持 `PENDING_REVIEW`，不声称 SR-013 READY、不声称 Compiler 3.0.0 可发布。
+
+## 7. 第二轮实施回填（2026-11-30，对应 Compiler PR #63）
+
+本节是**实施回填**，不改变 SR-013 / SR-029 状态，不构成 APPROVE。
+
+### 7.1 已实际执行的证据
+
+| 项目 | 状态 | 证据 |
+|---|---|---|
+| Compiler 实施 Head | `bc120520cf156c97de9ef25e1112da139b5093fc`（代码；其后为文档增量） | Compiler PR #63（Draft），Issue #62 |
+| 官方输入门禁 CI | **success** | Compiler run [46372365733](https://github.com/odango-chan/ca-skill-compiler/actions/runs/46372365733)：官方 `ca-sl-1.6.0-language.zip`（sha256 `282c0884…`）解包、24 项 Golden 实际执行、提交报告逐字节一致 |
+| 集成门禁 CI | **success** | Compiler run [46372365749](https://github.com/odango-chan/ca-skill-compiler/actions/runs/46372365749)：全量 Go 测试、vet、Native/WASM、CLI E2E、v1alpha5 + API2 真实 Chromium Worker parity |
+| Go→Python CheckedExpr | **CI PASS** | 同一 run 步骤 10；CPython 3.14.6 / protobuf 7.36.2 / cel-expr-python 0.1.4 |
+| Go→Python nullable 三态 | **CI PASS** | 3 个程序 × 3 状态 = 9 次求值一致；Python 侧从 DescriptorSet 发现 wrapper |
+| 24 项 Golden 归属 | 12 Compiler 执行 PASS + 5 NOT_APPLICABLE_HOST + 7 BLOCKED_SR031 | `tests/golden/report-20261130.json`（G0-013 已由 PASS_WITH_LIMITATION 升为 PASS） |
+| Owner 1.6.0 真实包消费 | 本地 PASS；**CI NOT_RUN** | `env-openamsm` 为私有仓库，`OWNER_RELEASE_TOKEN` 未配置；工作流发布显式 NOT_RUN notice，不写 PASS |
+| Provider 2.0.0 | **BLOCKED** | G0-06 仍 MISSING；未使用任何合成 Fixture 冒充正式 Package |
+
+据此，§3 矩阵中 AC-013-02（语言本地范围）与 AC-013-04（非 OAS3 / 非 Provider 范围）可记 **PASS（限定范围）**；AC-013-05/07、AC-029-05 仍 **BLOCKED**；AC-013-06 仍 PARTIAL。§3 表格是首轮结论，本轮以上表为准。
+
+### 7.2 nullable `[T, "null"]` 物理编码（实现已落地，待复评是否升为规范条款）
+
+EC02 §3.5 已冻结三态语义与「wrapper message 的 oneof 包含 value 与 is_null」；SR-013 §4.2 第 4 条要求「使用经 AC-013-01 隔离验证的 oneof wrapper **算法**重新按 1.6.0 类型 Schema 落地」。Compiler 据此实现，未自创语义：
+
+1. wrapper 为 proto2 message：`oneof state { T value = 1; bool is_null = 2; }`，与 AC-013-01 归档 `EVIDENCE.md` 记录的 `{ T value = 1; bool is_null = 2; }` 一致。
+2. nullable object 的 value 为嵌套 message；nullable array 的 value 为携带 `repeated T items` 的 message（EC02 未描述 array 形态，此处为 Compiler 落地选择）。
+3. 作者语法不变：`has(input.x)`（presence）、`input.x == null` → `has(input.x.is_null)`、`input.x != null` → `has(input.x.value)`、值读取 → `input.x.value` 且必须已证明 present + non-null。
+4. 事实只从可成立分支推导；`x == null` 成立只证明 present，`x != null` / 值比较成立证明 present + non-null；false 分支不推导存在性。
+5. `has()` 在未设置 message 上为 false 而非错误，因此 presence 测试不要求祖先守卫；值读取要求每个 optional 祖先 present、每个 nullable 祖先 non-null（EC02 §3.6）。
+
+需复评的三点：
+
+- wrapper message 命名（当前 `<Input_N>` 计数式；确定性、不含字段名，Python 侧按 DescriptorSet 动态发现）；
+- nullable array 的 `{ repeated T items }` 包装是否写入 EC02；
+- input descriptor 使用 proto2 presence 作为 `has()` 基础是否需在 EC02 明示。
+
+### 7.3 仍未满足的发布门槛
+
+- Provider 2.0.0 正式 Package 消费与最终互操作：**BLOCKED**（G0-06 MISSING）。
+- 0xD1 Codec READ Profile 资格化：**BLOCKED/PARTIAL**（G0-07）。
+- Owner 真实包的 CI 证据：**NOT_RUN**（私有仓库凭据未配置）。
+- AC-013-07 / SR-031 Source Bundle：**BLOCKED/NOT_RUN**。
+- `/2` DTO/Manifest 正式冻结：仍为**冻结候选**，待本文件 §6 第 3 点复评。
+- Compiler 3.0.0 正式 Release：**未启动**（等待上述门槛 + 发布授权）。
