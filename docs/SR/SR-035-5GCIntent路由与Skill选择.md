@@ -1,7 +1,7 @@
 # SR-035：Intent Skill 委派与 5GC 业务 Skill 精确选择
 
 > 文档类型：软件需求（SR）  
-> SR 版本：0.3.0  
+> SR 版本：0.3.1  
 > 状态：DRAFT（待专项设计与独立评审；未授权实施）  
 > 上游需求：[IR-010](../IR/IR%20总登记册.md#ir-010)  
 > 功能归属：F10.03 Intent Skill 委派与 5GC Skill 精确选择  
@@ -27,7 +27,7 @@
 4. Host 校验委派请求及 ProducedGoal 后，调用同一个 F02 Resolver 选择子 Skill。Resolver 仅根据 ProducedGoal 的规范化业务语义、已发布 Skill Header / Routing Metadata、当前 Catalog 资格与目标 Skill 契约形成候选；精确选择后由 Host 加载完整子 Skill `SKILL.md` / preload，并核对 Artifact identity。
 5. 首期 ProducedGoal 应委派到 SR-036 的 5GC File Transfer Network Preparation Skill；wifi-file-transfer 不在本批范围。当前 ca-skills `skills/5gc-intent` 仅是路由策略参考，其现有 SKILL.md 明确声明不作为 Runtime 执行跳；不得在未重构前把它视为符合要求的 Intent Skill。
 6. 只有多个合格子 Skill 候选且现有确定性规则无法唯一选择时，才允许模型在 Host 提供的精确候选集合内消歧；候选唯一时不额外调用 Routing LLM。Intent Skill 的理解调用与 F02 候选消歧调用分开统计。
-7. Skill Delegation 不授予子 Skill 超出自身已发布 Artifact / Capability Scope 的权限。父 Skill 的 Capability Scope 不传递给子 Skill，子 Skill 也不能读取父 Skill 的私有资源；仅通过显式 ProducedGoal / allowlisted handoff fields 传递数据。
+7. Skill Delegation 不授予子 Skill 超出自身已发布 Artifact / Capability Scope 的权限。父 Skill 的 Capability Scope 不传递给子 Skill，子 Skill 也不能读取父 Skill 的私有资源；仅通过显式 ProducedGoal / allowlisted handoff fields 传递数据。实际 sender SUPI 留在 Host-owned Context，不属于 ProducedGoal；Host 只按子 Skill 所需的最小权限投影，不向 Intent Skill / Routing LLM 暴露。
 8. Host 必须记录 parent/child Skill identity、Invocation correlation、Catalog generation、ProducedGoal reference、选择候选集和结果；子 Skill 的结果按明确契约返回父 Skill / root Run，不创建重复外部 Event 或第二个 response obligation。
 9. 必须定义委派深度 / 次数预算、循环调用检测、重复请求幂等、父子取消 / 失败传播、超时与响应义务归属。默认禁止无限递归、隐式 retry 和模型自我扩权。
 10. Skill 选择是执行入口选择，不是 Tool / Callable 选择。Callable 的可用性和权限由被选 Skill、Interface Package 与 Runtime 决定。
@@ -121,3 +121,4 @@ SR-035 需冻结与 F02 Host 选择契约一致的结果语义。当前业务语
 | 2026-11-30 | 0.1.0 | 从 IR-010 / F10 拆出 5GC Intent 路由与精确 Skill 选择 SR | 将 Goal 生成、Skill 路由和领域 Skill 执行拆分为独立责任 | IR-010；SR-034/036；PR #170 |
 | 2026-11-30 | 0.2.0 | 将 F10.03 调整为 Host-governed Skill Delegation；Intent Skill 通过 ProducedGoal 请求子 Skill，Host 使用唯一 F02 Resolver 完成选择与加载 | 统一 Skill 抽象并补齐原 F10 设计中禁止 Skill-to-Skill 的错误限制 | Issue #168/#174；SR-034；F01/F02；PR #170 |
 | 2026-11-30 | 0.3.0 | 明确 F02 对根 / 子 Skill 均先使用 Event / ProducedGoal 与已发布 Skill Header / Routing Metadata 形成候选；选中后才加载完整 SKILL.md / preload | 对齐分层 Skill 加载约定，并解决 opaque Event 下的根 Skill 选择信息不足问题 | Issue #174；F02；SR-034；F10；PR #170 |
+| 2026-11-30 | 0.3.1 | 明确实际 sender SUPI 不属于 ProducedGoal，留在 Host-owned Context，并通过子 Skill allowlisted context 最小授权传递 | 防止敏感身份标识混入业务 Goal、模型输入或父子 Skill 全量上下文 | Issue #174；SR-034；F05；F10；PR #170 |
