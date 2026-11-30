@@ -1,14 +1,14 @@
 # SR-027：技能Bundle构建与发布
 
 > 文档类型：软件需求（SR）  
-> SR 版本：0.3.2\
+> SR 版本：0.3.6\
 > 状态：整项 DRAFT；中央作者源与 Bundle 构建机器契约已固定，DESIGN_REVIEW_REQUESTED；产品 AC 仍 NOT_RUN，ca-skills 1.6.0 作者 Schema/Golden、Compiler 3.0.0 Release 与五根作者源尚未发布。
 > 下一步：独立评审本轮五根作者源、Compiler pin、release/bundle-inputs.yaml、Bundle 目录与原子 ZIP 契约；达到 SR-027 READY 后再创建 ca-skills 实施 Issue。
 > 阶段依据：[独立评审 #89](https://github.com/odango-chan/ca-agent-next/issues/89#issuecomment-7209388846)，评审 Head `42a7fe2ce7826b7cda74110e843f39401571299c`；本轮登记与实施入口见 [SR 总索引 §2.4](../治理/SR%20总索引.md)。
 > 创建日期：2026-11-26  
 > 修订日期：2026-11-30\
 > 上游需求：IR-006  
-> 设计依据：F08 v0.3.34 §4、§6.1；EC02 v0.2.22；SR-013 v0.2.50；CA-SL 1.6.0 规范 v0.2.10；SR-029。\
+> 设计依据：F08 v0.3.34 §4、§6.1；EC02 v0.2.22；SR-013 v0.2.52；CA-SL 1.6.0 规范 v0.2.10；SR-029。\
 > 关联 Issue：ca-agent-next#12（设计）  
 > 全局评审范围：继承根目录 Agent.md 的 review_scope
 > 本文局部非目标：见 §4；本批限外部构建与发布。
@@ -40,21 +40,21 @@ CI 对同一批次一次解析并固定 Compiler 发行版，逐包构建与验�
 |---|---|
 | `echo-guide` | 仅 SKILL.md，无 Capability、外部依赖及 Artifact。同一 echo.request 文本 hello 经 Delivery 回传。 |
 | `echo-assured` | 示例设计要求一个 Echo READ 及唯一公开绑定，输入/输出均为含 text 的闭合对象。SR-003 的 Plugin 使用 `urn:example:echo:interface`、实际 Callable 为 `echo.read`；发布包须显式导出示例 Capability（建议 `echo.read`，同名也必须有正式 Binding），不得从 Callable 名反推。 |
-| `establish-pdu-session-mas` | Owner + Host Context Schema-only。沿固定源的 13 项 grants，将事件项替换为 `mas.se.establishment-event.record`；Grant 与实际 Procedure、Owner 输出逐项核对。 |
-| `modify-pdu-session-mas` | Owner + Host Context Schema-only，`mas.ssm.n1.modify.parse`、`mas.upn.up.qos.delta`；QoS 来源保持可追溯。 |
-| `release-pdu-session-mas` | Owner + Host Context Schema-only。沿固定源的 8 项 grants，把事件项替换为 `mas.se.release-event-marker.write`，两路 confirm 保持独立。 |
+| `establish-pdu-session-mas` | Owner 1.6.0 Package（22/22）+ Host Context Schema-only + 正式 Codec READ。沿固定源的 13 项 Owner grants，将事件项替换为 `mas.se.establishment-event.record`；Grant 与实际 Procedure、Owner 输出逐项核对。T1 不读取 NAS-only 字段；T2 只使用已资格化 Create Codec Profile 与 Output Schema。Profile / Package / Procedure 未匹配时该根 BLOCKED / NOT_RUN。 |
+| `modify-pdu-session-mas` | Owner 1.6.0 Package（22/22）+ Host Context Schema-only + 正式 Codec READ。历史 `mas.ssm.n1.modify.parse` 已从 1.6.0 Skill-facing Package 移除，不得作为新 Grant 或 Codec fallback；`mas.upn.up.qos.delta` 的 QoS 来源保持可追溯。T2 使用独立资格化 Modify Profile（含 0xC9 适用范围）与 Output Schema；缺正式 Profile / Schema 时 BLOCKED / NOT_RUN。 |
+| `release-pdu-session-mas` | Owner 1.6.0 Package（22/22）+ Host Context Schema-only + 正式 Codec READ。沿固定源的 8 项 grants，把事件项替换为 `mas.se.release-event-marker.write`，两路 confirm 保持独立。历史 `mas.ssm.n1.release.parse` 已从 1.6.0 Skill-facing Package 移除，不得作为新 Grant 或第二解码器；T2 使用独立资格化 Release / N2 Profile 与 Output Schema，缺正式输入时 BLOCKED / NOT_RUN。 |
 
 每个根输出至 `published-skills/<skill-id>/`，根名等于 SKILL.md 的 name。原样包含一份 SKILL.md、按相对路径列明的资源；四个 Assurance 根另含同一次 Build/Verify 给出的完整 Runtime Artifact 文件集合，保留 Compiler 的相对布局，拒绝路径碰撞、遗漏、额外 Artifact 或作者 assurance/ 源混入。记录每包源路径、同批 revision、依赖版本、Capability 清单、实际输出相对路径和 Verify 日志。候选只上传一次；五包中任一失败则发布数为零。
 
-**目标仓测试入口（待实现）**为 `python -m unittest discover -s tests -p test_bundle_160.py -v`。最少 10 个必需用例：五包各一项成功、旧 languageTarget、缺依赖、歧义 Binding、缺 Artifact 文件、Verify 失败时全批零上传。必需失败/跳过均为零，记录实际发现数。正式 Compiler 可执行、Check/Build/Verify 的完整 argv 与 tag、Echo Interface 导出和新作者 SHA 由相应生产者登记；缺任一项则停止 AC-027-01/02，不能把本文候选名称、历史 CLI 或 mock 输出作为发布证据。
+**目标仓测试入口（待实现）**为 `python -m unittest discover -s tests -p test_bundle_160.py -v`。最少 13 个必需用例：五包各一项成功、旧 languageTarget、缺依赖、缺正式 Codec Package、Codec Profile / Output Schema 与当前 Skill 锁不一致、历史 Owner N1 Parser 作为 Codec fallback、歧义 Binding、缺 Artifact 文件、Verify 失败时全批零上传。必需失败/跳过均为零，记录实际发现数。正式 Compiler 可执行、Check/Build/Verify 的完整 argv 与 tag、Echo Interface 导出和新作者 SHA 由相应生产者登记；缺任一项则停止 AC-027-01/02，不能把本文候选名称、历史 CLI 或 mock 输出作为发布证据。
 
 ## 2.2 中央固定的作者源与 Bundle 构建契约
 
-**语言与编译器版本：**唯一 languageTarget=connectionagent.io/v1.6.0；Compiler 目标 Release=3.0.0；BuildRequest=connectionagent.io/compiler-build-request/2；DependencyInspection=connectionagent.io/compiler-dependency-inspection/2；BuildResult=connectionagent.io/compiler-build-result/2；Runtime Artifact=connectionagent.io/compiler-artifact/2。这些是 Next 中央设计值，尚未发布。release/bundle-inputs.yaml 必须固定上述版本、Compiler commit SHA / Release asset，以及 Echo / Owner / Host Context Package 的准确 ID / SemVer；禁止运行时解析浮动 latest。
+**语言与编译器版本：**唯一 languageTarget=connectionagent.io/v1.6.0；Compiler 目标 Release=3.0.0；BuildRequest=connectionagent.io/compiler-build-request/2；DependencyInspection=connectionagent.io/compiler-dependency-inspection/2；BuildResult=connectionagent.io/compiler-build-result/2；Runtime Artifact=connectionagent.io/compiler-artifact/2。这些是 Next 中央设计值，尚未发布。release/bundle-inputs.yaml 必须固定上述版本、Compiler commit SHA / Release asset，以及 Echo / Owner / Host Context / SR-026 Codec Provider Interface Package 的准确 ID / SemVer、Codec 公开 Capability ↔ 唯一 Callable 绑定、已资格化消息 Profile 与 Output Schema；适用时还须显式 pin SR-031 OpenAPI Source Bundle identity、source repository / commit、sourceRoot 和选定闭包。三项 MAS 根只引入 Procedure 实际声明的精确依赖，不得运行时动态发现 Provider 或解析浮动 latest。
 
 **作者源与构建矩阵：**五个 Skill 根来自同一个 ca-skills commit。echo-guide 是 SKILL.md-only，不调用 Compiler；其余四个 Assurance 根分别使用同一 Compiler 3.0.0 执行 Check、DependencyInspection、Build、Verify。when 只允许写在 assurance/contract.yaml 顶层，不得写入 SKILL.md Front Matter。assurance/ 源文件不得进入发布包。
 
-**归属边界：**ca-skills 只负责作者源、CI 调度、Bundle 组装和发布；Compiler 负责单个 Assurance Skill 的 Runtime Artifact，不组装 Bundle；Next 负责 Runtime 导入与选择，不调用 Compiler。Echo Interface Package 由 Next / SR-008 产生；MAS Owner Capability 和 Host Context Schema-only Package 分别由 SR-025 / SR-030 产生。SR-026 的协议级 Codec Capability 不替代 MAS Owner 的 mas.ssm.n1.modify.parse / mas.ssm.n1.release.parse。
+**归属边界：**ca-skills 只负责作者源、CI 调度、Bundle 组装和发布；Compiler 负责单个 Assurance Skill 的 Runtime Artifact，不组装 Bundle；Next 负责 Runtime 导入与选择，不调用 Compiler。Echo Interface Package 由 Next / SR-008 产生；MAS Owner Capability 和 Host Context Schema-only Package 分别由 SR-025 / SR-030 产生。SR-026 正式 Codec READ 是 CA-SL 1.6.0 Skill 在 T2 的唯一 NAS / NGAP 协议解码路径；Owner 不得对原始 N1 / N2 bytes 二次解码，也不得回退旧 Parser。Owner `owner-mas-1.6.0` 已正式发布 22 Capability / 22 Callable；两项历史 `mas.ssm.n1.modify.parse` / `mas.ssm.n1.release.parse` 已按 Owner #30 决定从 Skill-facing 1.6.0 Package 移除，不能列入新 Bundle Grant。Owner 业务校验只能消费已验证的 Codec Result，若未来新增业务 READ，须由 Owner 单独发布新 ID / Schema / Evidence，不得复用旧 Parser 名称或输入原始 NAS bytes。Create、Modify（包括 0xC9）与 Release（包括 0xD1）各 Profile 独立资格化；Codec Capability ↔ Callable 仍严格双向一对一。
 
 **单个 Skill 发布目录：**
 
@@ -105,6 +105,9 @@ ZIP 复用仓库既有确定性归档规则：路径排序、统一 /、固定�
 |---|---|---|
 | ca-skills 语言与 Skill 作者 | 1.6.0 作者 Schema / Golden / languageTarget；包含 echo-guide、echo-assured 与三份 MAS 新作者源的**同一固定提交** | AC-027-01 真实作者正例 |
 | Echo Interface Package Owner | 正式 Echo READ Capability/唯一 Callable/Schema、Package ID/SemVer/导出与源 SHA | echo-assured 的唯一 Binding 正例 |
+| MAS Owner / SR-025 | `owner-mas-1.6.0` 正式 Package、22/22 Capability↔Callable、两个历史 N1 Parser 已移除的 Owner #30 决策与 Package 资产 | 三项 MAS 根不得引用旧 Parser；业务 READ 只能消费验证后 Codec Result | 
+| Codec Provider Owner / SR-026 | 正式 Provider Interface Package ID/SemVer、Codec Capability/唯一 Callable、Runtime Bindings、封闭 Input/Output Schema、Artifact slot、Create/Modify/Release 已资格化 Profile 和正反向向量 | T2 合法解码、精确 pin 与缺 Codec / 错 Profile / 旧 Parser fallback 负例 |
+| OpenAPI Source Bundle / SR-031 Owner | 四文件原版 OAS3 Source Lock、source repo/commit/sourceRoot/Git blobs、RATTYPE-001 异常登记及其处理签认 | Compiler / Studio 按原始 bytes 消费，不把 `patched/` / `modified/` 当标准源 |
 | Compiler / SR-013 Owner | 正式 1.6.0 Compiler tag、可执行文件、完整 Check/Build/Verify argv、Runtime Artifact Schema/Manifest、Package Schema 与 Golden | AC-027-01/02 真实 Build/Verify、缺件和失败原子性 |
 | ca-skills 发布者 | 五包来源清单、各包准确 Artifact 相对文件列表、发布资产及授权、下载 URL 与 Verify 证据 | 先 AC-027-01/02 后授权上传；AC-027-03 是发布后的消费者联验 |
 
@@ -114,13 +117,14 @@ ZIP 复用仓库既有确定性归档规则：路径排序、统一 /、固定�
 
 ca-skills / SR-031 原样发布 OpenAMSM `standard/` 目录中的 OpenAPI 3.0 Source Bundle；只允许原始 `standard/` YAML bytes、相对路径和 `$ref`，不得纳入 `patched/` / `modified/` C codegen 输入或产物。Source Bundle 是不可变标准来源快照，不是 Schema-only Interface Package，不导出 Capability / Callable，也不需要 Adapter。
 
-- 新 CA-SL 1.6.0 Skill 的 Request 根始终自有、遵循 G.4，并且只描述 T1 已可用的 SBI / 归一化字段。若字段类型需要复用原版 3GPP 类型，Skill 显式声明并 pin Source Bundle dependency，Compiler 直接解析精确 `components/schemas`；外部目标使用 OAS 3.0 dialect，不做投影。
+- 新 CA-SL 1.6.0 Skill 的 `requestSchema` 入口路径始终属于当前 Skill Package（`schemas/*.schema.yaml`），只描述 T1 已可用的 SBI / 归一化字段；入口文件可采用本地 G.4 闭合对象根，也可采用恰好只有一个 `$ref` 的 OAS3 根引用别名，精确引用已 pin Source Bundle 的原版 OAS 3.0 `components/schemas`。纯 `$ref` 别名不得添加 G.4 兄弟字段或强制 `additionalProperties: false`；只有本地 G.4 根 / 节点按 G.4 校验，外部目标及其可达闭包按原始 OAS3 dialect 校验，不改写、不投影。
 - Bundle / Compiler Lock 必须固定 OpenAMSM source commit、Source Bundle identity、每个文件的原始相对路径 / Git blob ID / byte length、选定 operation surface、完整可达 `$ref` 闭包和标准版本取证；Publisher 直接 byte-compare 原件，不新增 per-file SHA-256 / digest 或 package hash。Build / Verify 不得动态下载 latest 或跨 commit 混源。
 - 当前完整生命周期 Source Bundle 选定 Create `PostSmContexts` → `SmContextCreateData`（102 Components）、Modify `UpdateSmContext` → `SmContextUpdateData`（97）、Release `ReleaseSmContext` → `SmContextReleaseData`（49）；去重并集为四份 OpenAMSM YAML / 119 个唯一可达 Schema Component。只锁三个 requestBody roots，不要求复制 472 份 standard YAML，也不解析 Response / Callback / 未选定 operation refs。
+- **已知上游 OAS3 来源异常（RATTYPE-001）：**固定 `standard/TS29571_CommonData.yaml` 的 `RatType` 在 `anyOf` enum 末尾出现 `- HSPA_EVOLUTION        - type: string` 合并行；ETSI TS 129 571 V19.6.0 官方 PDF Annex A.2 第 204 页呈现相同原文，而同一规范第 53 页 Table 5.4.3.2 又列出 `HSPA_EVOLUTION` 枚举值。该差异属于上游规范文本本身，不是 OpenAMSM archive 偏离。`patched/` 拆行、`modified/` 注释行均不得替代原件。Source Lock / Publisher evidence 必须登记异常 ID、文件 / Component pointer、官方来源页码和影响；不得修补或宣称该 Component 已完成语义资格。依赖 `RatType` 枚举 / 开放字符串语义的 Skill、Golden 和运行验收保持 BLOCKED，直到 3GPP / ETSI 更正或 Owner 签认明确处理策略；不因此把其余 119 个 Component 全部判为不可用。
 - Provider Codec Output Schema 与 OpenAPI Source Bundle 是不同依赖。NAS / NGAP 结果由 ca-client-tools SR-026 发布，必须固定 OpenAMSM 协议源版本和已资格化 Profile；0xD1 首批不能证明 Create / Modify / N2 支持。
 - Host Context SR-030 的 0/0 Schema-only Package 仍只经 `Contract.contexts` 使用；不得把 Source Bundle 当 Host Context 或 Capability Package。
 - 无 3GPP 依赖的 Echo 不强制下载 Source Bundle / Codec。Publisher CI 验证真实 Link / Build / Verify 与完整快照；缺正式 OAS3 Resolver / Source Lock / Provider Output Schema 时相应子项 BLOCKED / NOT_RUN。
-- 新增 **AC-027-05**：Source Bundle 原件 byte-compare、OAS3 引用闭包、Compiler Build / Verify snapshot、Request / Codec Result 阶段可用性及版本隔离均有正反向证据；Source Bundle-only PASS 不能升级为 Codec / MAS Bundle / 系统 E2E PASS。原 AC-027-01～04 不因新增跨包类型要求扩大范围。
+- 新增 **AC-027-05**：Source Bundle 原件 byte-compare、OAS3 引用闭包、Compiler Build / Verify snapshot、Request / Codec Result 阶段可用性及版本隔离均有正反向证据；必须携带 RATTYPE-001 已知来源异常记录，不得使用 `patched/` / `modified/` 作为修补替代；任何依赖该异常 Component 语义的消费保持 BLOCKED，直至获得上游更正或 Owner 签认。Source Bundle-only PASS 不能升级为 Codec / MAS Bundle / 系统 E2E PASS。原 AC-027-01～04 不因新增跨包类型要求扩大范围。
 
 [权威公共设计](../设计说明书/EC01-3GPP公共Schema/3GPP公共Schema发布与Skill分阶段消费设计说明书.md)。
 
@@ -148,3 +152,4 @@ ca-skills / SR-031 原样发布 OpenAMSM `standard/` 目录中的 OpenAPI 3.0 So
 | 2026-11-28 | 0.3.0 | GPT-6.2（ChatGPT） | §0、§2.2、§3～6、修订记录 | 固定 CA-SL 1.6.0 languageTarget、Compiler 3.0.0 / API /2、五根作者源、Bundle 输入锁与原子 ZIP 契约 | 把生产端设计从等待外部命名推进为中央可评审的唯一目标，同时保留产品未发布状态 | Issue #113；F08；EC02；SR-013/027/029/030；PR #115 |
 | 2026-11-30 | 0.3.1 | GPT-6.2（ChatGPT） | §5.1、§6、修订记录 | 将 Source Bundle 输入从单一 Create 扩展为 Create / Modify / Release 三个 requestBody roots，并固定 4 文件 / 119 Component 去重闭包及 OpenAMSM source provenance 限制 | 确保 1.6.0 Bundle 的 Schema 依赖锁覆盖完整生命周期请求面，不把单根 Create 验收当作全生命周期闭环 | Issue #47；SR-031/013；EC01；SR-010 |
 | 2026-11-30 | 0.3.2 | GPT-6.2（ChatGPT） | §6、修订记录 | 将 1.6.0 Skill Bundle 的 Source Bundle 输入限定为 OpenAMSM `standard/` 原始 OAS3，排除 `patched/` / `modified/` | 防止 C codegen 语义变换污染 Compiler / Runtime Artifact 的外部 Schema 依赖 | Issue #47；SR-031/013；EC01/F09 |
+| 2026-11-30 | 0.3.6 | GPT-6.2（ChatGPT） | §2.1、§2.2、§5.1、§6、AC-027-05 | 将三项 MAS 根统一为正式 Codec READ T2 路径，按 Owner 已发布 22/22 Package 移除历史 N1 Parser Grant；固定 Codec Profile / Output Schema 与 Source Bundle pin；对齐 CA-SL 1.6.0 的双 requestSchema 根；登记 ETSI TS 29.571 V19.6.0 `RatType` 上游 OAS3 来源异常 RATTYPE-001，并要求依赖该语义的消费阻断至上游更正 / Owner 签认 | 关闭旧 Parser 与 G.4-only 设计冲突，同时保持 3GPP 原始 bytes 不可改写，不把 C codegen patch 伪装为标准源 | Issue #47；PR #125（语义收敛，未合并）；SR-010/013/025/026/029/031；EC01/F09 |
