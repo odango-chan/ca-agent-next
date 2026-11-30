@@ -1,7 +1,7 @@
 # SR-035：Intent Skill 委派与 5GC 业务 Skill 精确选择
 
 > 文档类型：软件需求（SR）  
-> SR 版本：0.5.9  
+> SR 版本：0.5.10  
 > 状态：DRAFT（待专项设计与独立评审；未授权实施）  
 > 上游需求：[IR-010](../IR/IR%20总登记册.md#ir-010)  
 > 功能归属：F10.03 Intent Skill 委派与 5GC Skill 精确选择  
@@ -98,6 +98,18 @@
 1. CA-SL 1.6.0 的成功终态由最终 Postcondition PASS 证明，**现有语言没有通用的 `return` 节点、Skill 调用节点或跨 Skill 传值语法**。因此业务结果中的可信 transfer ref / eligibility 如何由已验证 Procedure 输出形成 Host 可校验的 Skill Result projection，需要 F01/F04 Runtime 既有 Invocation Result / Artifact Output Contract 对应的正式 Schema 或实施映射；不能把模型任意 JSON 当作 Owner Evidence。
 2. CA-SL 1.6.0 §9 写明 `input` 是“当前规范化 Event payload”，而当前 F02 的 ProducedGoal 后选择使用 **typed internal invocation input**。必须独立证明该内部 input 的 requestSchema / CheckedExpr 求值符合已发布语言契约（或由语言 Publisher 正式澄清），并保留原受信 event.type；**不得静默伪造第二个外部 Event 或把尚未发布的语义冒充 CA-SL 1.6.0 已支持**。
 3. 前述两项列为 SR-035 **设计 / 接口 P1 待核对**，不影响本节 Host 顺序编排的方向，但在证据闭合前不得将 SR-035 判为实施 READY 或产品 E2E PASS。
+
+### 2.3.1 已发布 CA-SL 1.6.0 Publisher 机器证据（固定来源）
+
+本轮不仅核对 Next 中央规范，还直接读取 ca-skills **已发布 tag `ca-sl-1.6.0`** 的机器文件：
+
+| 固定发布源 | Git Blob SHA / 已核对字段 | 对 IR-010 的结论 |
+|---|---|---|
+| [author-profile.json](https://github.com/odango-chan/ca-skills/blob/ca-sl-1.6.0/contracts/ca-sl-1.6.0/author-profile.json) | `afd74807c6bcfc9d0f51c9522e6798f9aef02c98`；`when.bindings.event.type.origin=host-validated-normalized-plugin-event`；`when.bindings.input.typeFrom=contract.requestSchema` | Profile 明确 input 静态类型来源，但**没有明确 internal ProducedGoal Skill Request 如何成为当前 when.input 的运行时值**；不可仅凭类型正确证明第二阶段可执行 |
+| [procedure.schema.json](https://github.com/odango-chan/ca-skills/blob/ca-sl-1.6.0/contracts/ca-sl-1.6.0/schemas/procedure.schema.json) | `37ffdaf1e200c5e761cf989a140b62ea28326712`；`$defs.node.properties` 只有 precondition / operation / observation / postcondition，`additionalProperties=false` | `delegate`、`callSkill`、`return`、`wait` 等作者 Node 非法；本 PR 的 Host 后继编排不改变该发布语言 |
+| [Golden cases](https://github.com/odango-chan/ca-skills/blob/ca-sl-1.6.0/tests/golden/ca-sl-1.6.0/golden-cases.json) | 发布的 G0-009～G0-014 检查 when 输入需 requestSchema 与可选字段守卫；未见内部 ProducedGoal 候选输入互操作用例 | 现有发布 Golden 不能替代内部 Skill Invocation 选择输入的真实 Compiler / Host 资格化测试 |
+
+**确定的 P1 边界：**F02 消费方必须与 CA-SL Publisher / Compiler Owner 明确“内部 Host Skill Invocation 的 typed request payload 是否作为 `when.input`，其 `event.type` 来源和 requestSchema 校验如何绑定”，并补充正/负向互操作验收。**不能修改 tag、不能暗自把外部 Plugin Event 改写成新 Event、不能声称当前机器 Profile 已冻结此语义。**
 
 ### 2.4 File Transfer Business READ Tool 的最小契约缺口
 
@@ -261,3 +273,5 @@ SR-035 需冻结与 F02 Host 选择契约一致的结果语义。当前业务语
 | 2026-11-30 | 0.5.8 | GPT-6.2（ChatGPT） | Request/Result、when 与模型动作边界 | 清理新普通 Skill Request/Result 方案与旧 ModelProposal-only / 多候选 LLM 路由的规范冲突，固定 IR-010 唯一确定性 when | 保证 Skill 正常完成不是 Action，候选多 true 不会被模型猜选 | IR-010；F01/F02/F10；SR-034/035；PR #170 |
 
 | 2026-11-30 | 0.5.9 | GPT-6.2（ChatGPT） | §2～§8、AC 与 INV 矩阵 | 基于 CA-SL 1.6.0 正式语法改为 Host 在业务 Skill 正常结束后的顺序后继编排；业务 READ Tool 缺口明确为网站/目录 Publisher 责任；补上 Result projection 与 typed when input 两项 P1 核对 | 消除不存在的嵌套 Procedure/Skill 调用假设，严格遵循 Result 返回原 Request 且不新增 Result 通道 / Action / Router | IR-010；F01/F02/F04/F10；SR-034/036/037；PR #170 |
+
+| 2026-11-30 | 0.5.10 | GPT-6.2（ChatGPT） | §2.3.1、修订记录 | 直接核对 ca-skills 已发布 ca-sl-1.6.0 的 author-profile / procedure.schema / Golden 固定 Blob：Node 只有四阶段，when.input 类型来自 requestSchema 但未定义 ProducedGoal 内部值来源 | 将两个 P1 中的 Publisher 语义缺口从推测升级为固定发布机器证据，保留缺口未关闭，不更改已发布语言 | IR-010；F02；F10；SR-034/036；PR #170 |
