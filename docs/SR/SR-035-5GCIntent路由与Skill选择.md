@@ -1,7 +1,7 @@
 # SR-035：Intent Skill 委派与 5GC 业务 Skill 精确选择
 
 > 文档类型：软件需求（SR）  
-> SR 版本：0.5.4  
+> SR 版本：0.5.5  
 > 状态：DRAFT（待专项设计与独立评审；未授权实施）  
 > 上游需求：[IR-010](../IR/IR%20总登记册.md#ir-010)  
 > 功能归属：F10.03 Intent Skill 委派与 5GC Skill 精确选择  
@@ -49,9 +49,15 @@
 7. SR-036 的业务选择条件为 input.intent == "file_transfer" && input.operation == "acceleration_accept"；只有 File Transfer Business Skill 已通过权威 READ Tool 验证业务前置条件并显式请求委派后，Resolver 才在该父 Skill 声明的精确 child candidate scope 内求值；SR-036 不属于根级候选，也不把 File Transfer Business Skill 再次作为自身子候选。acceleration_reject、send、accept、reject 不触发 SR-036。
 8. 当前 ca-skills skills/5gc-intent 仅是历史路由策略参考；其现有 SKILL.md 声明不作为 Runtime 执行跳，不得直接视为符合要求的 Intent Understanding Skill。
 9. Skill Delegation 不授予子 Skill 超出自身已发布 Artifact / Capability Scope 的权限。父 Skill 的 Capability Scope 不传递给子 Skill，子 Skill 也不能读取父 Skill 的私有资源；仅通过显式 ProducedGoal / allowlisted handoff fields 传递数据。实际 sender SUPI 留在 Host-owned Context，不属于 ProducedGoal；Host 只按子 Skill 所需的最小权限投影，不向 Intent Skill / Routing LLM 暴露。
-10. Host 必须记录 parent/child Skill identity、Invocation correlation、Catalog generation、ProducedGoal reference、选择候选集和结果；子 Skill 的结果按明确契约返回父 Skill / root Run，不创建重复外部 Event 或第二个 response obligation。
+10. Host 必须记录 parent/child Skill identity、Invocation correlation、Catalog generation、ProducedGoal reference、选择候选集和结果。**每个子 Skill Result 直接返回发起它的同一 Skill Invocation Request**（父 Skill 或 Host），父 Skill 接收后可以继续执行；不得创建独立结果通道、重复外部 Event 或第二个 response obligation。根 Host 最终组装唯一外部 Request 响应。
 11. 必须定义委派深度 / 次数预算、循环调用检测、重复请求幂等、父子取消 / 失败传播、超时与响应义务归属。默认禁止无限递归、隐式 retry 和模型自我扩权。
 12. Skill 选择是执行入口选择，不是 Tool / Callable 选择。Callable 的可用性和权限由被选 Skill、Interface Package 与 Runtime 决定。
+
+### 2.2 调用级结果返回
+
+SR-034 的根 Intent Understanding Skill 返回未经信任的 IntentDraft 作为其原 Skill Request 的正常 Result；调用方 Host 校验后才构造 ProducedGoal。SR-035 的业务 Skill Request 以 Host 为调用方，其结果返回 Host；SR-036 的子 Skill Request 以委派它的父 Invocation / Host 为调用方，其 Result 先返回父调用方，不直接完成 UE 外部 Request。
+
+普通返回不经过 Runtime Action Boundary，不计 Action Budget；调用期间的真实 READ / MUTATION Action 仍经过 F04。失败、超时和取消按原 Request 与 parent/child Invocation 关联传播。Skill Result、ProducedGoal handoff、外部 Delivery 是不同对象，不为 Result 引入第二条通道。
 
 ## 3. 精确身份与 Artifact 加载
 
@@ -113,7 +119,7 @@ SR-035 需冻结与 F02 Host 选择契约一致的结果语义。当前业务语
 | AC-035-03 | Host 只接受 SR-034 校验生成的 canonical ProducedGoal；同一个 F02 Resolver 使用 typed internal selection input 和 when 选择 File Transfer Business Skill；唯一 Intent + 五种 Operation 有明确映射；IntentDraft 不进入 F02。 |
 | AC-035-04 | 子 Skill 选择只发生在 Host 提供的精确合格候选集内；候选唯一时不额外调用 Routing LLM，多候选时模型不得输出候选集外 identity。 |
 | AC-035-05 | 未准入、过期、伪造、不可加载、跨 generation 或不属于候选集的 Skill identity 均被拒绝。 |
-| AC-035-06 | Parent / child Invocation、ProducedGoal handoff、结果返回、调用预算、循环检测、重复委派和失败传播均有明确契约与测试。 |
+| AC-035-06 | Parent / child Invocation、ProducedGoal handoff、同一 Request 的直接 Result / Error 返回、调用预算、循环检测、重复委派和失败传播均有明确契约与测试；子 Skill Result 返回原父调用方，外部 response obligation 始终唯一。 |
 | AC-035-07 | 父子 Skill 权限隔离；Capability Scope 不继承，Package 私有资源不跨 Skill 暴露。 |
 | AC-035-08 | 选择 identity 与实际加载 / 注入的 Artifact 精确一致，记录候选集、generation 和因果 provenance。 |
 | AC-035-09 | NEEDS_CONTEXT / NEEDS_EXTENSION / REJECTED / delegation failure 进入 SR-037 对应响应语义；不因失败调用任意 Tool 或未准入 Skill。 |
@@ -160,3 +166,5 @@ SR-035 需冻结与 F02 Host 选择契约一致的结果语义。当前业务语
 | 2026-11-30 | 0.5.3 | GPT-6.2（ChatGPT） | §1～§8、修订记录 | 将 F02 路由改为根 Intent Skill 由可信 Event type 的 when 选择，ProducedGoal 后同一 Resolver 按 input.intent / input.operation 选择业务 Skill；明确实体解析和业务状态查询由业务 Skill 调用 READ Tool，Host 不查询外部业务事实 | 修复 Host 负责解析“小王”及验证网站状态的责任越界；保持 when 唯一、Resolver 唯一、Tool 查询归 Procedure | IR-010；F02；F10；SR-034/036/037；Issue #168/#174；PR #170 |
 
 | 2026-11-30 | 0.5.4 | GPT-6.2（ChatGPT） | §2、修订记录 | 明确根级业务 Skill 选择只匹配 File Transfer Business Skill；SR-036 仅在父 Skill 显式委派后、于其 child candidate scope 中由同一个 F02 Resolver 选择 | 防止 SR-036 的 when 在根级候选集中造成多重匹配 | IR-010；F02；F10；SR-036；PR #170 |
+
+| 2026-11-30 | 0.5.5 | GPT-6.2（ChatGPT） | Skill Request/Result 与外部响应边界、修订记录 | Skill Result 直接返回原 Invocation Request 调用方，不新建独立 Result 通道；内部 Result 与最终 UE Response 分离 | 按用户最新裁定简化返回路径，保持 F04 Action Boundary 和 F05 response obligation 单一权威 | IR-010；SR-034/035/037；F01/F04/F10；PR #170 |
