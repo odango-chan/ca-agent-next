@@ -62,6 +62,66 @@ ProducedGoal 不得包含模型臆造的下列事实：
 - 对别名、歧义、缺少主体或相互冲突的约束，必须保留可诊断结果供后续澄清；不得猜测。
 - 不把“网络资源准备完成”转换成“文件已发送 / 下载完成”。
 
+### 3.3 首期字段模型（设计基线）
+
+ProducedGoal 的业务字段统一为以下四组，不再为 Intent、Goal、Planning 各自复制不同含义的 DTO：
+
+| 字段 | 含义 | 来源与约束 |
+|---|---|---|
+| `operation` | 业务目标操作，例如 `file_transfer.prepare` | Intent Skill 根据用户意图规范化；必须有可追溯的用户语义依据，不得从网络状态反推 |
+| `subject_refs` | 有序主体引用集合，至少区分 sender / receiver | Receiver 原始引用来自用户文本并保留顺序；当前请求的 sender SUPI 由 Host 从可信 AMF / Event 上下文补入，不由模型生成，也不默认暴露给模型 |
+| `business_parameters` | 用户或可信上游明确提供的业务参数 | 用户文本或 Gateway/Host 可信上下文；如 `transferId` 只有在 Gateway 已提供时才保留，不得由模型合成；Environment-owned networkPolicy 不属于 ProducedGoal |
+| `semantic_constraints` | 用户明确表达的业务语义约束、优先级和时间要求 | 保留原意和显式性；例如“不要影响 UE-B 正在观看的视频”必须作为约束保留，不能擅自转换成 QoS / Session / 网络资源事实 |
+
+每个字段及其元素必须携带 Host 可验证的来源 / 显式性元数据，语义至少区分：
+
+- `USER_INTENT`：可追溯到原始 UTF-8 用户文本；
+- `TRUSTED_AMF_HOST_CONTEXT`：Host 从当前 AMF Event / 身份上下文注入，例如当前请求 sender SUPI；
+- `TRUSTED_GATEWAY_CONTEXT`：由可信 Gateway / 上游明确提供的业务参数；
+- 未提供字段直接省略，不以 null、默认值或模型推断补齐。
+
+**来源标记不得由 LLM 自我声明为可信。** Intent Skill 可以输出用户语义值及其文本证据；Host 负责验证证据与原始输入的一致性，并负责注入 AMF / Gateway 可信上下文及对应 provenance。模型输出中的 SUPI / IMSI 字符串不能因此成为 canonical identity。
+
+首期身份边界：
+
+1. sender 是当前 AMF 请求对应的 UE；其 SUPI 来自可信 Host 上下文，模型不得创造、替换或覆盖。
+2. receiver 是用户自然语言中给出的有序引用；ProducedGoal 保留用户原始名称 / 别名 / 引用，不预先解析为 IMSI。
+3. receiver 的名称 / 别名到当前 IMSI 的映射由后续业务 Skill 使用已准入的只读身份 Capability 获取；不得使用 Scenario roster、历史 IMSI 或模型记忆。
+4. 如果用户显式指定的 sender 与当前 AMF 请求身份冲突，必须澄清或拒绝；不得让模型覆盖可信 sender。
+5. ProducedGoal 不承载 PDU Session、UE IP、DNN / S-NSSAI、QoS 当前值、注册状态、Provider Binding、Observation 或其他动态网络事实。
+
+候选结构示意（字段名与语义用于设计对齐，最终 JSON Schema / required / enum 仍须在本 SR 评审冻结）：
+
+```yaml
+schema_version: "produced-goal/v1"
+operation:
+  value: "file_transfer.prepare"
+  provenance: USER_INTENT
+  explicit: true
+subject_refs:
+  - role: sender
+    reference: current_requesting_ue
+    identity:
+      scheme: SUPI
+      value: "<Host-injected; never model-generated>"
+    provenance: TRUSTED_AMF_HOST_CONTEXT
+    explicit: false
+  - role: receiver
+    reference: "UE-B"
+    original_text: "UE-B"
+    provenance: USER_INTENT
+    explicit: true
+business_parameters: []
+semantic_constraints:
+  - type: avoid_service_impact
+    subject_ref: "UE-B"
+    target: ongoing_video
+    provenance: USER_INTENT
+    explicit: true
+```
+
+该示意不授权模型输出 SUPI，也不表示 `schema_version` 的最终字面值已经冻结。Host 在模型结果校验后补入 sender identity；原始 Artifact 与模型输入输出证据仍按 F05 / SR-034 的数据最小化规则管理。
+
 ## 4. LLM 调用边界
 
 - Intent Understanding 由普通 Skill 承担，不是独立 Host 阶段或独立 LLM 服务。Host 通过 F02 选择并加载 Intent Skill，Skill 使用标准 F04 Model Loop / 已注入 ModelClient 执行模型理解；不在 Plugin 内调用模型，不创建第二套 ModelClient / Provider Registry / Model Loop。
