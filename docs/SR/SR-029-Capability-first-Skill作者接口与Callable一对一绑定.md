@@ -1,7 +1,7 @@
 # SR-029：Capability-first Skill 作者接口与 Callable 一对一绑定
 
 > 文档类型：软件需求（SR）  
-> SR 版本：0.2.12  
+> SR 版本：0.2.13  
 > 状态：待评审 / DESIGN_READY_FOR_REVIEW；非实施 READY；CA-SL 1.6.0 作者语言已正式发布，Owner/Provider/Compiler/Bundle 产品未发布
 > 创建日期：2026-11-26  
 > 修订日期：2026-11-30\
@@ -111,11 +111,11 @@ MAS.RECONCILE 是 Runtime Coordinator 的 internal-only target，不是 Skill-fa
 
 MAS.RECEIPT_QUERY 继续是受 Capability / Scope 约束的普通 READ Callable，不适用 Reconcile 排除规则。
 
-## 5. CA-SL 1.6.0 作者语法草案（待正式规范冻结）
+## 5. CA-SL 1.6.0 已发布作者语言示例（绑定/产品资格仍待验收）
 
 CA-SL v1alpha5 已正式发布并冻结：其 operation.tool / observation.tool 继续表示 Alias::Callable，不做重解释或自动迁移。
 
-Capability-first 直接使用 CA-SL 1.6.0 下一正式版本目标（尚未发布）。准确 `languageTarget=connectionagent.io/v1.6.0` 已由 Next 中央设计冻结（CA-SL 1.6.0 v0.2.10、Compiler v0.2.22 §5.1.1）；ca-skills / Compiler 正式 Schema、Golden、Release **尚未发布**，不得将该目标值冒充已发行产品，也不得实施时发明第二个机器标识。**可选 `when` 的唯一作者位置仍为 `skills/<skill-id>/assurance/contract.yaml` 的顶层字段**；SKILL.md Front Matter 不声明 when，`predicates.yaml` 只承载执行期 Predicate。1.6.0 的 CEL/G.4 语法、类型与诊断由 ca-skills 正式规范冻结；不得默认为 v1alpha5 自动兼容。下列 Contract 是示例候选而非已冻结语法：
+Capability-first 使用已发布的 CA-SL 1.6.0 作者语言：`languageTarget=connectionagent.io/v1.6.0`，权威定义见 CA-SL 1.6.0 v0.2.14（规范性冻结正文为 Release 对应的 v0.2.13），机器 Schema/Profile/Golden 期望见 ca-skills 正式 `ca-sl-1.6.0`。**语言 Release 不等于 Compiler 3.0.0 的 `/2` DTO/Manifest、Owner/Provider 1:1 Package 或语义 Golden 产品验收已发布**，不得实施时发明第二个机器标识。**可选 `when` 的唯一作者位置是 `skills/<skill-id>/assurance/contract.yaml` 的顶层字段**；SKILL.md Front Matter 不声明 when，`predicates.yaml` 只承载执行期 Predicate。1.6.0 的 CEL/G.4 语法、类型与诊断以正式语言机器契约为准，不兼容 v1alpha5。下列 Contract 是作者示意，不替代已发布 Schema/Compiler 的实际静态验证：
 
 ~~~yaml
 dependencies:
@@ -328,4 +328,5 @@ Owner 待决事项在 Next [Issue #40](https://github.com/odango-chan/ca-agent-n
 | 2026-11-28 | 0.2.10 | GPT-6（ChatGPT） | §3、§6、§10～13、修订记录 | #46 与 #45 三方整合：保存三份 MAS Procedure 13/2/8 独立复评依据与 #45 Owner Parser 待签认、Codec 3/3/T1-T2 资格化门槛；保持 1.6.0-only、原历史分支修订账本可追溯 | 防止 24/24 固定口径回退和历史批准冒充已发布产品 | Issue #12；#40；#113；PR #45；#46 |
 | 2026-11-28 | 0.2.10-integration-fix | GPT-6（ChatGPT） | 文档头与修订记录 | 修正整合期间版本/验收时点一致性，不改变产品状态 | 保持历史证据与新 1.6.0 设计边界 | Issue #12；PR #45；#46 |
 | 2026-11-28 | 0.2.11 | GPT-6（ChatGPT） | §1、§5、§7、修订记录 | 与中央 CA-SL 1.6.0 v0.2.10、Compiler v0.2.22 §5.1.1 核对：唯一 languageTarget 已固定为 connectionagent.io/v1.6.0；正式作者/Compiler Schema、Golden、Publisher Release 与外部 API 仍未发布，Capability Binding 与实施资格不自动满足 | 关闭“languageTarget 尚待猜测/冻结”的现行设计歧义，避免重新开放已定版本决策或把设计冻结当作生产发布 | Issue #40/#50；PR #115 |
+| 2026-11-30 | 0.2.13 | GPT-6（ChatGPT） | §5、文档头 | 移除当前作者语法正文中“下一正式版本尚未发布”“Schema/Golden 尚未发布”的旧时点断言，明确 Release 已冻结且 Compiler 产品另验 | 消除与已回填的 §0.A、ca-skills 发布身份和 G0 #153 的自相矛盾 | Next #153/#159；ca-skills #91 |
 | 2026-11-30 | 0.2.12 | GPT-6（ChatGPT） | 文档头、§0.A | 回填 CA-SL 1.6.0 GitHub Release 与 Owner 双移除待签认 22/22 候选；保留 Provider 3/3 未发布 | 防止已发布语言继续误报 NOT_RELEASED，同时避免把 Owner 推导成员数冒充正式 Package | Next #153/#113；ca-skills #90；SR-025/026 |
