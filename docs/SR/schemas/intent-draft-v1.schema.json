@@ -192,7 +192,7 @@
         "additionalProperties": false,
         "required": [
           "text",
-          "applies_to_receiver_indexes",
+          "applies_to",
           "evidence"
         ],
         "properties": {
@@ -200,16 +200,6 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 1024
-          },
-          "applies_to_receiver_indexes": {
-            "type": "array",
-            "maxItems": 16,
-            "uniqueItems": true,
-            "items": {
-              "type": "integer",
-              "minimum": 0,
-              "maximum": 15
-            }
           },
           "evidence": {
             "type": "array",
@@ -238,6 +228,14 @@
                   "maxLength": 1024
                 }
               }
+            }
+          },
+          "applies_to": {
+            "type": "array",
+            "maxItems": 16,
+            "uniqueItems": true,
+            "items": {
+              "$ref": "#/$defs/subjectLocator"
             }
           }
         }
@@ -372,5 +370,45 @@
         }
       }
     }
-  ]
+  ],
+  "$defs": {
+    "subjectLocator": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "role",
+            "index"
+          ],
+          "properties": {
+            "role": {
+              "const": "sender"
+            },
+            "index": {
+              "const": 0
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "role",
+            "index"
+          ],
+          "properties": {
+            "role": {
+              "const": "receiver"
+            },
+            "index": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 15
+            }
+          }
+        }
+      ]
+    }
+  }
 }
