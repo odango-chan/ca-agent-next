@@ -1,7 +1,7 @@
 # Tool Interface 与 Provider 集成设计说明书
 
 > 文档类型：功能子模块设计说明书
-> 文档版本：0.4.12
+> 文档版本：0.4.13
 > 状态：**设计待评审**（CA-SL 1.6.0 Capability-first 增量设计；实施及外部发布仍 NOT_RUN）
 > 功能归属：F03.05 — Tool Plugin 集成
 > 交叉功能：F03.01～F03.04、F04.01、F04.05、F05.02、F06
@@ -151,6 +151,20 @@
 
 **历史 Compiler v2.1.0 的** Development package version 必须为 exact SemVer，旧 wrapper 的 1.0.0 只供源审计；**新 1.6.0 Publisher 不得默认使用该版本或旧 package.json Schema**。Owner source version v1alpha4 不能冒充新语言或新 Package identity。必须保留 Owner source stable Package ID、ToolCatalog contract IDs、Owner outcomes、Receipt / Commit Proof / Reconcile 语义或冻结 v1alpha5 Runtime Owner linking。
 
+
+### 4.5 IR-010 文件传输业务 READ Contract 缺口（消费者声明）
+
+IR-010 的 File Transfer Business Skill 需要解析“小王”等业务实体并查询权威网站传输请求；这些查询**不由 Host 自己执行**，也不能从目前审计的 ca-client-tools v1.2.0 SMF Context / NF Metrics READ 或 env-openamsm MAS Owner Contract 推导为已发布的目录 / 网站查询。现有 F03.05 清单只证明其各自原有的 5GC 查询覆盖范围，不能反向证明某个文件网站没有其他未检索到的接口。
+
+正式消费前必须取得目录 / 网站业务 Owner 发布者的精确证据：
+
+1. **Recipient resolution READ**：授权 actor / 租户作用域、用户明确提及的原始 mention、查询结果为零/唯一/多匹配、稳定但最小暴露的身份引用、可信 provenance；无/多匹配须澄清，不能由 LLM 生成 SUPI 或用户 ID。
+2. **Transfer request and state READ**：可信网站 transfer ref（若存在）或 actor-scoped 待处理请求筛选、发送者 / 接收者参与关系、接受与加速同意状态、请求有效性 / 新鲜度及可信来源；多待处理请求或 UNKNOWN / EXPIRED 禁止加速 Mutation。
+3. 这些逻辑 READ 必须通过 Publisher 的正式 Interface / Owner Package 提供公开 Capability↔Callable 一对一映射、kind / Effect=READ、Input / Output Schema、认证/Scope、Provider Runtime Binding 与实际可执行 Tool；按既有唯一 Plugin Manager/Runtime Action Boundary 接入，不另建 Tool Manager、私有 Host 查询旁路或通用任意 Backend 选择器。
+4. 若网站本身是权威 Owner，但其 Interface Package 尚未发布，则标记 **MISSING_PUBLISHED_READ_CONTRACT**（仅设计缺口标签，不是已存在 Runtime Error Code）。不得让 File Transfer Business Skill 假装从 5GC NF Metrics 得到网站传输状态；也不得把网站的 UI / 查询 API 直接视为已准入 Tool。
+5. 业务 Skill 使用这些 READ 产生的权威信息只能进入执行期 Result projection 或 successor input 的最小权限交接，不改写不可变 ProducedGoal；SR-036 进入 Mutation 前仍必须独立确认其必需业务前置条件。
+
+本节仅记录 Next 消费侧的**发布依赖**，不代表已创建网站 Tool 发布仓、代码或正式 ID。参见 IR-010 / SR-035 §2.4 的精确范围与验收。
 
 ## 5. 组件职责
 
@@ -695,3 +709,5 @@ Runtime Action 以 Capability ID 为 Skill / Procedure 作者侧入口。Runtime
 | 2026-11-28 | 0.4.8 | GPT-6（ChatGPT） | §4.4、§8.3、§12.2、§12.8、修订记录 | 将 Owner Parser 数量从固定 24/24 改为逐项签认矩阵，补齐混合裁决与未签认阻断 | 避免合法 Owner Package 因固定成员数被误拒，并确保 Compiler 只接受 Owner 冻结的实际 1:1 成员 | Issue #12；SR-025；PR #46；Review #6095143611 |
 | 2026-11-28 | 0.4.9 | GLM-5.3（DeepSeek Harness） | 修订记录 | 合并被空行拆断的孤儿修订表段为单一连续表格，不改变任何历史行内容 | 修复 R8-09 同类 Markdown 渲染断裂，保证修订数据完整可见 | Issue #12；PR #46；Review #6095143611 |
 | 2026-11-28 | 0.4.12 | GPT-6.2（ChatGPT） | §8.1～8.3、修订记录 | 收编 SR-026 Codec 公开 READ 的固定 Capability/Callable/Package 2.0.0 契约，并改用 no-hash Artifact Channel v2 | 将 Codec 生产接口从候选转为中央固定设计，同时消除 v1 SHA-256 与 Demo 限制冲突 | Issue #113；SR-026；SR-010；F05；SR-029；PR #115 |
+
+| 2026-11-30 | 0.4.13 | GPT-6.2（ChatGPT） | §4.5、修订记录 | 记录 IR-010 用户目录与网站传输状态两类 READ 的正式 Publisher 依赖；OpenAMSM SMF/NF READ 不能代替文件网站业务事实 | 保障 Host 不直接查询、业务 Skill 必须使用已准入 READ Tool，避免凭空声明 Capability / Provider 已发布 | IR-010；F02/F10；SR-034～SR-036；PR #170 |
