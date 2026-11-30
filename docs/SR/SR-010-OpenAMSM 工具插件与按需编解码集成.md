@@ -1,7 +1,7 @@
 # SR-010：OpenAMSM 工具插件与按需编解码集成
 
 > 文档类型：软件需求（SR）  
-> SR 版本：0.2.22
+> SR 版本：0.2.23
 > 状态：整项 DRAFT；AC-010-01～05 Host 模块已合入 main（PR #126 merge `f23c7e7`），并完成合并后复核 P1-01/P2 整改（PR #131 merge `131290b`；4 轮独立评审，最终 Round 4 APPROVE_FOR_READY，0 P0/0 P1），AC-010-01/02/04（限定触发项）/05 与 AC-010-03 边界恢复 PASS；正式 Provider 2.0.0 互操作、AC-010-06a/06b/07/08/09/10/11 与系统 E2E 仍 NOT_RUN/BLOCKED。
 > 下一步：按依赖推进 AC-010-06a/06b/07/08/09/10/11 与正式 Provider 2.0.0 互操作（ca-client-tools SR-026）；AC-010-03 的 deadline 语义（含 finish/fsync，超时 400 且 Provider 应重试）已记录；整项在全部 AC/系统验收前保持 DRAFT。
 > 阶段依据：[独立评审 #74](https://github.com/odango-chan/ca-agent-next/issues/74#issuecomment-7210244694)，评审 Head `ee73ad48f9cf4132561f7a72065086ef00bb3606`；本轮登记与实施入口见 [SR 总索引 §2.4](../治理/SR%20总索引.md)。  
