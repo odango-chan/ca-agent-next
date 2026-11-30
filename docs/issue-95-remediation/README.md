@@ -21,7 +21,7 @@
 | SR-013 / AC-013-01 | **PASS（归档完整性/历史 PoC 独立复验）**；`vet.log` 仍 NOT_ARCHIVED | PR #110 修复的完整 59 Blob 归档树（58 个清单覆盖文件 + SHA256SUMS）已在专用证据分支独立 detached checkout 复验：58/58、SHA256SUMS、audit_evidence.py、Python 18/18；不代表 Compiler 产品验收 | [#102](https://github.com/odango-chan/ca-agent-next/issues/102)；[PR #110](https://github.com/odango-chan/ca-agent-next/pull/110) |
 | SR-017 / AC-017-02 | **FAIL**（候选设计/契约缺项） | 补 payload.request、operationId、Update 可选 n2.request、三类 N2 continuation、同请求双路、冲突/未知/Content-ID/n2SmInfoExt1 负例；清除 ack 暴露 Host Run/responseObligation/artifactRef 的旧句 | [#103](https://github.com/odango-chan/ca-agent-next/issues/103) |
 | SR-018 / AC-018-01/02 | **FAIL**（固定 Owner source/step、Evidence、Schema、exact-original Reconcile） | 校准 source/step；修复 Evidence 参数引用；所有 resolved decision 满足 Schema；Reconcile 必须以原 Receipt/Invocation 身份重新绑定 generation/epoch/correlation/SEID/releaseTxn/UPF，不得按当前 SUPI/PSI Session 解除旧 UNKNOWN | [#104](https://github.com/odango-chan/ca-agent-next/issues/104) |
-| SR-019 / AC-019-02 | **FAIL**（联合 fixture 缺项） | 补同请求 N1+N2 双路、X-CA-Request-Id 重试、旧 generation 迟到 0xD4、冲突 discriminator/n2SmInfoExt1 和 Owner outcome 联合证据；Mock 不拥有 Host Run/Owner 状态 | [#105](https://github.com/odango-chan/ca-agent-next/issues/105) |
+| SR-019 / AC-019-02 | **PASS（模块/fixture，PR #87 MERGED）**；原固定源审计 FAIL 保留为历史时点 | 已补齐同请求 N1+N2 双路、X-CA-Request-Id retry/new/conflict 矩阵、旧 generation 迟到 0xD4 fence、冲突 discriminator/n2SmInfoExt1 与 Owner outcome 引用边界；Mock 仍不拥有 Host Run/Owner 状态。证据见 SR-019 §9（受审 Head `5202638`、merge `0bc541e`、CI `46292253753`） | [#105](https://github.com/odango-chan/ca-agent-next/issues/105)；[PR #87](https://github.com/odango-chan/env-5gc-sim/pull/87) |
 | SR-016 / AC-016-01 | **NOT_RUN**（Issue #95 固定源缺独立定义；现行 SR-016 v0.3.41 已补正式 AC） | 保留历史缺项记录；现行 AC-016-01 与 MIG-016-01 已分离，验收尚未执行，不能沿用 MIG 的静态 PASS | [#106](https://github.com/odango-chan/ca-agent-next/issues/106) |
 | SR-016 / AC-016-02～08/10 | **BLOCKED / NOT_RUN** | 等正式 1.6.0 Package、Compiler、Provider/Owner 输入和同一发布批次六宿主证据；#272 合并不等于新版产品 PASS | [#106](https://github.com/odango-chan/ca-agent-next/issues/106) |
 | SR-030 / AC-030-02/03/05 | **BLOCKED** | 等正式 Package Schema、languageTarget、Compiler 验证入口和 Golden；不猜测机器契约 | [#106](https://github.com/odango-chan/ca-agent-next/issues/106) |
@@ -35,7 +35,7 @@
 | [SR-016 #78](https://github.com/odango-chan/ca-agent-next/issues/78) | 设计 APPROVE_FOR_READY（限定） | 固定源时 AC-016-01 定义/编号映射冲突；现行正式 AC 已独立定义但仍 NOT_RUN，六宿主仍 NOT_RUN | #106 |
 | [SR-017 #79](https://github.com/odango-chan/ca-agent-next/issues/79) | 静态设计 APPROVE_FOR_READY（限定） | 固定候选缺现行 F06 payload/continuation/负例，AC-017-02 FAIL | #103 |
 | [SR-018 #80](https://github.com/odango-chan/ca-agent-next/issues/80) | 历史 Owner 静态移交 APPROVE_FOR_READY（限定） | 固定源码发现 source/step、Evidence、Reconcile 缺陷，AC-018-01/02 FAIL | #104 |
-| [SR-019 #81](https://github.com/odango-chan/ca-agent-next/issues/81) | Mock peer 静态设计 APPROVE_FOR_READY（限定） | 联合 fixture 不完整，AC-019-02 FAIL；AC-019-03 NOT_RUN | #105 |
+| [SR-019 #81](https://github.com/odango-chan/ca-agent-next/issues/81) | Mock peer 静态设计 APPROVE_FOR_READY（限定） | 原固定源审计缺联合 fixture，AC-019-02 FAIL；PR #87 已补齐并合入 main，AC-019-02 模块 PASS；AC-019-03 仍 NOT_RUN | #105；PR #87/#89 |
 | [SR-030 #91](https://github.com/odango-chan/ca-agent-next/issues/91) | Schema-only 设计 APPROVE_FOR_READY（限定） | AC-030-01/06/07 静态 PASS；02/03/05 BLOCKED；04 NOT_RUN | #106 |
 
 这些不是互相覆盖的评审：设计结论保持其原始快照含义；后续固定源审计新增的是实现/归档/fixture 层证据。两者均保留。
@@ -47,7 +47,7 @@
 - SR-016 AC-016-01：现行正式 AC 已定义并与历史 MIG-016-01 分离，但新 AC **NOT_RUN**、不能判 PASS；Issue #95 固定源的定义缺失结论保留为历史时点；六宿主全部 NOT_RUN。
 - SR-017 AC-017-02：FAIL；运行验收 NOT_RUN。
 - SR-018 AC-018-01/02：固定 main FAIL；AC-018-03 BLOCKED；AC-018-04 静态 PASS；历史 Owner / 隔离 UE-requested Release E2E 限定 PASS；当前候选 Reconcile、Network-requested ReleaseSMContext、Next E2E 均 NOT_RUN。
-- SR-019 AC-019-02：FAIL；AC-019-03 NOT_RUN。
+- SR-019 AC-019-02：**PASS（模块/fixture）**，PR #87 merge `0bc541e`、CI Run `46292253753` 全绿、Round 2 独立评审 0 P0/0 P1/0 open P2；AC-019-03 组合执行 **NOT_RUN**；真实 NF/Next E2E 未验收。post-merge `main` 的测试竞态已由 Issue #88 / PR #89 修复，main `7fec434` 全绿。
 - SR-030 AC-030-02/03/05：BLOCKED；AC-030-04 NOT_RUN；静态 PASS 只限 AC-030-01/06/07。
 
 ## 5. 执行顺序
@@ -56,7 +56,7 @@
 2. #106：修复中央 SR/AC 编号、固定路径、职责和确定性验收判据。
 3. #104：优先修复 Owner exact-original Reconcile 与 Evidence 闭包，避免跨代错误解除 UNKNOWN。
 4. #103：按固定 F06/3GPP OpenAPI 补齐 Plugin Event payload 与 continuation 契约。
-5. #105：补齐 Mock AMF 联合 fixture；与 #103 使用同一 F06 语义，不让 Mock 自行定义 Host/Owner 身份。
+5. #105：Mock AMF 联合 fixture 已随 env-5gc-sim PR #87 合入 main，AC-019-02 模块 PASS；后续 AC-019-03 组合执行（Mock AMF ↔ OpenAMSM Plugin / Host 模块子集）另列，真实 NF/Next E2E 仍 NOT_RUN。
 
 上述顺序不代表可绕过目标仓授权或外部正式契约；所有实施任务须先核对其固定源和当前 Head。
 
@@ -74,3 +74,4 @@
 | 2026-11-28 | GPT-6.2（ChatGPT） | §2、§4～§6 | 回填 PR #110 后续归档独立复验 PASS、SR-018 历史 UE-requested Release 限定 PASS，并同步 SR-016 当前 AC-016-01 正式定义版本；保留 vet.log 未归档及产品 NOT_RUN 边界 | Issue #102/#104/#106；PR #107/#110/#114/#115 |
 | 2026-11-28 | GPT-6.2（ChatGPT） | §2、§4～§6 | 补记 PR #115 已按固定 Blob SHA 纳入完整 59 Blob 归档树（58 个清单覆盖文件 + SHA256SUMS），不再将五份修复元数据误写为完整归档 | Issue #102；PR #110；PR #115 |
 | 2026-11-28 | GPT-6.2（ChatGPT） | §2、修订记录 | 同步 SR-016 当前版本 v0.3.41；维持 AC-016-01 新定义 NOT_RUN 与历史固定源缺项结论的时点隔离 | Issue #106；PR #107/#115 |
+| 2026-11-30 | DeepSeek Harness（lead） | §2～§5、修订记录 | 回填 SR-019 AC-019-02 模块 fixture PASS（PR #87 merge `0bc541e`、CI `46292253753`、Round 2 独立评审 0 P0/0 P1/0 open P2）；保留 Issue #95 原始 FAIL 为历史时点；AC-019-03 仍 NOT_RUN | 整改追踪反映当前证据，同时不覆盖不可变审计记录 | Issue #105；PR #87/#89；env-5gc-sim#73/#88 |
