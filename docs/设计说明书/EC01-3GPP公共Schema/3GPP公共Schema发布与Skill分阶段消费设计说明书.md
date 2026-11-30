@@ -1,9 +1,9 @@
 # 3GPP 公共 OpenAPI Source Bundle 引用与 Skill 分阶段消费设计说明书
 
 > 文档类型：功能设计说明书（EC01.3GPP；关联 EC03/F02/F06/F08/F09）
-> 文档版本：0.3.7
+> 文档版本：0.3.8
 > 修订日期：2026-11-30
-> 状态：DRAFT / REVIEW_REQUESTED；DS-3GPP-08 provenance 与 DS-3GPP-09 OpenAMSM Runtime codegen parity 均 NOT_RUN；Source Bundle、OAS3 Consumer、Compiler 外部引用与 Codec 产品均未完成产品验收
+> 状态：DRAFT / REVIEW_REQUESTED；DS-3GPP-08 provenance / RATTYPE-001 来源异常、DS-3GPP-09 standard-only Publisher、DS-3GPP-10 anomaly consumer gate 均 NOT_RUN；Runtime parity 由 SR-010 AC-010-11 验收；Source Bundle、OAS3 Consumer、Compiler 外部引用与 Codec 产品均未完成产品验收
 > 全局评审范围：继承根目录 Agent.md 的 review_scope
 > 本文局部非目标：生产级资格、全量 NAS/NGAP、修改上游 YAML、重定义 3GPP 标准、旧 CA-SL 兼容
 > 上游：[IR-009](../../IR/IR%20总登记册.md#ir-009)、[Issue #47](https://github.com/odango-chan/ca-agent-next/issues/47)
@@ -22,7 +22,7 @@
 
 ## 2. 已核实的 OpenAMSM 源快照
 
-截至 2026-11-27，`env-openamsm/main` = `dc83ccbf5be54dcc7112dd43ba95ea6fa5975550`。这是已观察快照，正式发行仍需 OpenAMSM Owner 签认。
+截至 2026-11-30，来源仓库为 `odango-chan/env-openamsm`，`main` = `989e064cc02d4851d1e334a226bbcfd37524d5a3`；本设计固定使用 `odango-chan/env-openamsm@dc83ccbf5be54dcc7112dd43ba95ea6fa5975550` 的归档快照。该 SHA 是 env-openamsm 仓库提交，不是未经核验的上游 OpenAMSM commit；正式发行仍需 OpenAMSM Owner 签认。
 
 | 用途 | 原始路径 | 3GPP 标准版本 | OpenAPI / 源版本与 blob |
 |---|---|---|---|
@@ -34,9 +34,11 @@
 | NGAP ASN.1 | `upstream/openamsm/lib/asn1c/support/ngap-r19.2.0/38413-j20.asn` | TS 38.413 R19.2.0 | `3fa6da460a85bb2054316afec3da37d2b7043fe0` |
 
 OpenAPI `info.version` 是 API 文档版本，不是 3GPP TS 版本。首批完整生命周期 Source Bundle 采用 OpenAMSM R19 分 TS 版本矩阵：TS 29.502 V19.5.0、TS 29.571 V19.6.0、TS 29.510 V19.6.0、TS 29.518 V19.6.0；版本选择以当前 OpenAMSM R19 source directory 与 Create / Modify / Release 三个真实 requestBody roots 的完整闭包为准，不追求所有 TS 的小版本号一致。ca-skills 已有的 TS 29.502 / 29.571 V19.7.0 官方来源锁仅覆盖 `UpdateSmContext` mapped request/response fields，`admissionAllowed=false`，不能代表完整生命周期 profile；V19.8.0 当前没有对应 OpenAMSM R19 source directory 和三根完整闭包证据，暂不采用。
-当前 OpenAMSM `standard/TS29502_Nsmf_PDUSession.yaml` 与 ca-skills ETSI V19.5.0 官方 companion lock 的 extracted YAML 字节长度不同（203,425 vs 209,138）；OpenAMSM 源文件来自已固定的用户归档快照，ZIP 注释 commit 尚未独立验证。因此本 Source Bundle 的来源身份是 pinned OpenAMSM archive snapshot，不得宣称 ETSI companion byte-identical。发布时原样保留 OpenAMSM bytes；若未来要求 ETSI exact-source，须另做来源核验和 OpenAMSM 运行兼容验证。
+当前 OpenAMSM `standard/TS29502_Nsmf_PDUSession.yaml` 与 ca-skills ETSI V19.5.0 官方 companion lock 的 extracted YAML 字节长度不同（203,425 vs 209,138）；OpenAMSM 源文件来自已固定的用户归档快照，ZIP 注释 commit 尚未独立验证。因此本 Source Bundle 的来源身份是 `odango-chan/env-openamsm@dc83ccbf5be54dcc7112dd43ba95ea6fa5975550` pinned archive snapshot，不得宣称 ETSI companion byte-identical，也不得把该仓库 commit 称为已验证的上游 OpenAMSM commit。发布时原样保留 bytes；若未来要求 ETSI exact-source，须另做来源核验。
 
-OpenAMSM Runtime 的代码生成链另有语义边界：README 以 `patched/` 作为 `transform.py` 输入，再由 `generator.sh` 消费 `modified/`；`transform.py` 会注释部分 `allOf` pattern / `oneOf` required 约束，并压平可扩展 `anyOf` / `oneOf` 枚举。三个选定闭包中，`modified/` 相对 `standard/` 分别有 25 / 22 / 8 个 Schema Component block 文本不同。故 Compiler / Studio Source Bundle 只消费 `standard/`；`patched/` / `modified/` 不得进入 Bundle，也不得作为 OAS3 Schema 权威。Runtime generated C model 与原始 OAS3 的语义一致性另设验收，不因 generator 成功而默认 PASS。
+OpenAMSM Runtime 的代码生成链另有语义边界：README 以 `patched/` 作为 `transform.py` 输入，再由 `generator.sh` 消费 `modified/`；`transform.py` 会注释部分 `allOf` pattern / `oneOf` required 约束，并压平可扩展 `anyOf` / `oneOf` 枚举。三个选定闭包中，`modified/` 相对 `standard/` 分别有 25 / 22 / 8 个 Schema Component block 文本不同。故 Compiler / Studio Source Bundle 只消费 `standard/`；`patched/` / `modified/` 不得进入 Bundle，也不得作为 OAS3 Schema 权威。Publisher 只验收原始源选择与不可变发布；Runtime generated C model 与原始 OAS3 的语义一致性由 SR-010 AC-010-11 另行验收，不因 generator 成功而默认 PASS。
+
+**已知上游 OAS3 来源异常（RATTYPE-001）：**固定 `standard/TS29571_CommonData.yaml` 的 `RatType.anyOf` enum 末尾原文为 `- HSPA_EVOLUTION        - type: string`，该行在 YAML 文本中把 enum 值与第二个 string branch 合并。ETSI 官方 TS 129 571 V19.6.0 PDF [Annex A.2 第 204 页](https://www.etsi.org/deliver/etsi_ts/129500_129599/129571/19.06.00_60/ts_129571v190600p.pdf) 呈现同一原文；同一规范第 53 页 Table 5.4.3.2 又列出 `HSPA_EVOLUTION` 枚举值。该差异属于上游规范文本本身，不是 OpenAMSM archive 单方面偏离。`patched/` 拆行、`modified/` 注释行均不是标准修订，禁止替代或合入 Source Bundle。Source Lock / Consumer diagnostics 必须登记 anomaly ID、仓库 / commit、文件、`#/components/schemas/RatType` pointer、官方页码与影响；不得改写原件。依赖该枚举 / 开放字符串语义的 Skill、Golden 和运行资格保持 BLOCKED，直至 3GPP / ETSI 更正或 Owner 签认明确处理策略；该单一异常不连带否定其余 Schema Components。
 
 三个选定 requestBody roots 的静态递归 `$ref` 闭包如下（仅 Schema Component，不含 Response / Callback）：
 
@@ -68,9 +70,9 @@ Create / Modify 的 multipart slots 为 `binaryDataN1SmMessage`（`application/v
 
 Plugin 按 OAS3 原件解析三个选定 operation 的 requestBody / content / multipart encoding / part Schema / media type / Content-ID，不能把 binary part 当作已解码字段。Response、Callback 和其他 operation 不属于当前选定闭包；Plugin / Compiler 必须 selection-scoped lazy resolve，不得因未选定 refs 不在 Bundle 中而失败。相对 `$ref` 以引用文件为基准；`../` 只有在规范化后仍位于锁定 Source Root 内才允许，逃出 Source Root 必须拒绝。
 
-3GPP CommonData 的 `RefToBinaryData.contentId` 表示被引用 binary body part 的 `Content-ID` header 值。Create / Modify 必须分别关联 `n1SmMsg.contentId` ↔ `binaryDataN1SmMessage`、`n2SmInfo.contentId` ↔ `binaryDataN2SmInformation`、`n2SmInfoExt1.contentId` ↔ `binaryDataN2SmInformationExt1`；Release 只关联 `n2SmInfo.contentId` ↔ `binaryDataN2SmInformation`。每个已声明引用必须且只能命中当前 operation 声明的 slot；Content-ID 在 parts 间唯一；引用目标缺失、重复 ID、错槽或媒体类型不符均 fail-closed。application/json 请求若声明 Content-ID 引用却没有 multipart part，必须拒绝。未被 JSON 引用的 part 不得交给 Codec；额外或未引用 part 的拒绝 / 忽略由选定 ingress profile 明确规定，不能由 Schema 隐含推断。Header 名按 MIME 规则识别，Content-ID 值按标准 MIME 解析结果精确比较，不做自定义大小写转换或字符串裁剪。
+3GPP TS 29.502 §6.1.2.4（[ETSI TS 129 502 V19.5.0](https://www.etsi.org/deliver/etsi_ts/129500_129599/129502/19.05.00_60/ts_129502v190500p.pdf)）明确规定 multipart 必须包含一个 JSON body part 和一至两个 binary body parts；JSON part 是 multipart 的 root，必须作为第一个 body part，multipart `type` 参数指定 `application/json`，无需 `Start` 参数。故尽管 OAS3 inline multipart `properties` 没有 `required: [jsonData]`，只要选择 `multipart/related`，`jsonData` 就是规范要求的必需 root part。Create 的整个 requestBody required 且仅 multipart；Modify 的 body required、可选 JSON-only 或 multipart；Release 的整个 body optional，body 缺省为正例，但若选择 multipart，仍必须含 JSON root 和 binary part。Create / Modify multipart 必须含一个 JSON root 与一至两个当前 operation 允许的 binary parts；Release 只有 N2 slot，因此 multipart 必须含一个 JSON root 与一个 N2 part。JSON root 第一 part、Content-Type 为 `application/json`、`type` 参数正确；每个 binary part 都有唯一 Content-ID，JSON 中相应 `RefToBinaryData.contentId` 精确引用它；缺 JSON root、缺引用、重复 ID、错槽、错媒体类型、超过两个 binary parts 或未引用 part 均 fail-closed。JSON-only 请求不得出现 binary part 或悬空 Content-ID。`SmContextCreateData` 的 required 字段使空 `{}` 在 Schema 层拒绝；`SmContextUpdateData` / `SmContextReleaseData` 没有 required 属性，空 `{}` 可在 Schema 层通过，后续业务有效性由 Procedure / Owner 校验，不得在 Ingress 臆造非空约束。
 
-Skill-owned `requestSchema` 根仍是本地 G.4 闭合对象。它可以在显式 pin Source Bundle dependency 后直接引用原版 OAS3 `components/schemas`，并保留 `nullable`、`oneOf`、`anyOf`、`allOf`、`pattern`、`additionalProperties`、`format` 等 OAS3 语义；不做 Adapter / Projection。只允许 pin 后的 Schema Component，不允许任意 URL、dynamic latest、Path Item / Operation / RequestBody / Response 或 Bundle 外文件。Compiler / Host 不支持可达语义时必须 fail-closed，不得静默忽略或产生部分 Artifact。
+Skill-owned `requestSchema` 入口路径始终属于当前 Skill Package（`schemas/*.schema.yaml`），可采用本地 G.4 闭合对象根，也可采用恰好只有一个 `$ref` 的 OAS3 根引用别名，精确指向已 pin Source Bundle 的原版 `components/schemas`。纯 `$ref` 别名不得添加 G.4 兄弟字段或强制 `additionalProperties: false`；只有本地 G.4 根 / 节点按 G.4 校验，外部目标及可达闭包按 OAS 3.0 dialect 保留 `nullable`、`oneOf`、`anyOf`、`allOf`、`pattern`、`additionalProperties`、`format` 等语义，不做 Adapter / Projection。只允许 pin 后的 Schema Component，不允许任意 URL、dynamic latest、Path Item / Operation / RequestBody / Response 或 Bundle 外文件。Compiler / Host 不支持可达语义时必须 fail-closed，不得静默忽略或产生部分 Artifact。
 
 CEL 类型推导对 `anyOf` / `oneOf` 只无条件暴露在每个可满足分支中均声明、均列入 `required` 且类型一致的字段；其他字段仅在 CEL 类型系统显式支持 optional 时按 optional 暴露，否则不得无条件访问。`allOf` 按交集合并约束并合并 required 集合；nullable 的 Null 与 Missing 区分。dependency alias、relative path、JSON Pointer、Source Bundle identity 和 Lock wire 字段必须由 ca-skills / Compiler Owner 在正式 1.6.0 Schema / Golden 冻结；本设计不预造机器字段名。
 
@@ -110,8 +112,9 @@ ca-client-tools PR #39 的 Go 内部解码向量 / 方法不等于公开 Provide
 | DS-3GPP-05 | Create T1 不要求 NAS-only 字段；T2 Codec Result 显式 SourcePath；SBI/N1 冲突在 mutation 前失败 | 作者源 / Provider Create Profile 未发布，BLOCKED |
 | DS-3GPP-06 | 0xD1 / 0xC1 / 0xC9 / N2 独立资格化；截断 / 错 Profile / 0xD4 误作新候选失败 | Provider 未发布，BLOCKED |
 | DS-3GPP-07 | 0xD4 / N2 completion 只续跑原 Run；原 bytes 保留；Codec Result 不作 Commit Proof | 联合实测 NOT_RUN |
-| DS-3GPP-08 | Source Bundle provenance 明确标识为 pinned OpenAMSM archive snapshot；未完成 ETSI companion byte-equivalence 时不得宣称 ETSI byte-identical | 来源分类 / Owner 签认 NOT_RUN |
-| DS-3GPP-09 | Source Bundle 仅使用 `standard/` 原始 OAS3；不得混入 `patched/` / `modified/`；对 Create / Modify / Release 三根核验 `transform.py` 代码生成差异，Runtime 语义一致性未有正反 Golden 时保持 NOT_RUN | OpenAMSM Runtime parity NOT_RUN |
+| DS-3GPP-08 | Source Bundle provenance 明确标识为 `odango-chan/env-openamsm@dc83ccbf5be54dcc7112dd43ba95ea6fa5975550` pinned archive snapshot；未验证 ETSI companion byte-equivalence 时不得宣称 ETSI byte-identical；同时登记 RATTYPE-001 的 ETSI 官方来源页码与影响 | 来源分类 / anomaly inventory / Owner 签认 NOT_RUN |
+| DS-3GPP-09 | Publisher 仅发布 `standard/` 原始 OAS3 bytes；`patched/` / `modified/` 不进入 Bundle；Publisher 只负责 source selection / byte immutability，Runtime parity 由 SR-010 AC-010-11 负责 | Publisher source selection NOT_RUN |
+| DS-3GPP-10 | Source Lock / Consumer diagnostics 必须登记 RATTYPE-001（`TS29571_CommonData.yaml#/components/schemas/RatType`、ETSI TS 29.571 V19.6.0 Annex A.2 p.204 / Table 5.4.3.2 p.53）；依赖该 enum / open-string 语义的消费保持 BLOCKED，直至 3GPP / ETSI 更正或 Owner 签认明确策略；不得使用 `patched/` / `modified/` 替代 | Known source anomaly / consumer use gate NOT_RUN |
 
 SR-031、SR-010、SR-013、SR-026、SR-027 各自独立验收；任何一层 PASS 不自动升级下一层或系统 E2E。无 Codec 的 Skill 不因 Source Bundle / Codec 缺失被阻塞。
 
@@ -128,3 +131,4 @@ SR-031、SR-010、SR-013、SR-026、SR-027 各自独立验收；任何一层 PAS
 | 2026-11-27 | 0.3.4 | ChatGPT / GPT-6.2 | §2、§4 | 将 SBI Ingress Consumer 摘要补齐 N2 Ext1 原始 bytes staging，与三组 Content-ID 映射对齐 | 避免汇总表遗漏第三个二进制槽 | Issue #47；SR-010/031；F03.05/F06 |
 | 2026-11-30 | 0.3.6 | GPT-6.2（ChatGPT） | §2、§4、§7 | 将首批 profile 扩展为 Create / Modify / Release 三个 requestBody roots，静态锁定 4 文件 / 119 Component 并集；明确 V19.7 partial lock、OpenAMSM archive provenance 与 standard/modified codegen 边界 | 让 Source Bundle 覆盖完整 5GC 生命周期请求面，并避免误把最新标准、OpenAMSM archive 或 C codegen 产物误标为 ETSI exact source / 原始 Schema 语义 | Issue #47；SR-031；SR-010/013/016/027；F09 |
 | 2026-11-30 | 0.3.7 | GPT-6.2（ChatGPT） | §2、§4、DS-3GPP-09、修订记录 | 明确 `standard/` 是 Compiler / Studio Source Bundle 唯一输入；记录 `patched/` / `modified/` 代码生成语义变换及 25/22/8 Component block 差异，新增 Runtime parity 验收 | 分离原始 OAS3 契约与 OpenAMSM C codegen 适配，避免错误宣称运行时完整语义一致 | Issue #47；SR-031；SR-010/013/016；F09 |
+| 2026-11-30 | 0.3.8 | GPT-6.2（ChatGPT） | §2、§4、DS-3GPP-08/09/10、修订记录 | 明确 env-openamsm 仓库身份与当前 main；依据 TS 29.502 §6.1.2.4 固定 multipart JSON root / Content-ID 规范；统一 requestSchema 双根 dialect；登记 ETSI TS 29.571 V19.6.0 `RatType` 上游来源异常 RATTYPE-001，并将 Runtime parity 责任归 SR-010 | 消除 source pin 命名歧义、multipart jsonData 必需性与 G.4-only 入口冲突，同时保持原始 3GPP bytes 不可修补 | Issue #47；PR #175；SR-010/013/016/027/031；F09 |
