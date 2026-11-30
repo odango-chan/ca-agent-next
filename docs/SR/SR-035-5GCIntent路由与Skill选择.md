@@ -101,7 +101,7 @@ SR-035 需冻结与 F02 Host 选择契约一致的结果语义。当前业务语
 ### 系统集成依赖
 
 - SR-034 的真实 ProducedGoal；
-- SR-036 的可加载 CA-SL 1.6.0 业务 Skill Artifact；
+- SR-036 的可加载 CA-SL 1.6.0 可选加速网络资源准备 Skill Artifact；
 - F02 对根 Intent Skill 和子业务 Skill 的精确选择、加载及委派证据。
 
 ## 7. 验收条件
