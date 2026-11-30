@@ -14,7 +14,7 @@
 
 ## 1. 功能目标
 
-支持 UE 将 UTF-8 自然语言意图经修改版 Open5GS AMF 转交给 CA Agent。Agent 使用既有 F04 Host / Agent Model Loop 调用 LLM 理解用户意图并形成结构化 ProducedGoal；既有 F02 Resolver / Skill Catalog 负责选择一个已准入的精确 Skill Artifact；首期由 CA-SL 1.6.0 的 5GC File Transfer Network Preparation Skill 确定性地准备大文件传输所需的最小 5GC 网络资源；Host 将业务结果转换为 UE 可理解的响应，并经原请求响应路径返回 AMF 和 UE。
+支持 UE 将 UTF-8 自然语言意图经修改版 Open5GS AMF 转交给 CA Agent。F02 首先绑定一个普通、受治理的根 Intent Skill；该 Skill 使用既有 F04 Model Loop / ModelClient 理解用户意图并形成结构化 ProducedGoal。随后 Host 通过同一个 F02 Resolver 委派并选择已准入的精确子 Skill；首期由 CA-SL 1.6.0 的 5GC File Transfer Network Preparation Skill 确定性地准备大文件传输所需的最小 5GC 网络资源；Host 将业务结果转换为 UE 可理解的响应，并经原请求响应路径返回 AMF 和 UE。
 
 **首期 E2E 的业务完成点是“网络资源准备结果已返回 UE”，不是文件已上传、下载或传输完成。** Gateway / 文件应用生命周期不属于本批范围。
 
@@ -44,8 +44,8 @@ SR-033 的目标仓为 ca-ngc-plugin；SR-034 的 Intent Skill 作者源在 ca-s
 2. 修改版 Open5GS AMF 完成 UL 分片重组，并在约定的 Intent Container 条件满足时调用唯一 IntentHandler。
 3. AMF 通过 HTTP/2 cleartext prior-knowledge（h2c）向 POST /intent/supi/{supi} 发送原始 payload bytes；HTTP Content-Type 保持 application/octet-stream。
 4. ca-ngc-plugin 只负责 h2c 入口、原始 bytes staging、Event / Artifact 交接和本次响应交付；不解码文本、不调用 LLM、不选择 Skill、不直接调用 NF / OpenAMSM。
-5. F04 Host 从 Host-owned Artifact 读取请求并严格 UTF-8 解码；F02 使用同一 Catalog / Resolver 将该 Intent Event 绑定到受治理的根 Intent Skill。Plugin 不需要读取或解释 opaque payload，也不提供业务意图 discriminator。
-6. 根 Intent Skill 使用标准 F04 Model Loop / 已注入 ModelClient 理解自然语言，生成经过 Schema / 语义校验的 ProducedGoal。Intent LLM 是该 Skill 内部使用的模型能力，不是独立于 Skill 的 Host 前置阶段。
+5. Host 校验 Event 并由 F02 使用当前 Catalog / Resolver 绑定根 Intent Skill。首期同一 AMF Intent Event 不依赖 Plugin 解码业务语义；根 Skill 的唯一合格候选必须由 F02 现有资格 / 候选规则证明。Plugin 不读取或解释 opaque payload，也不提供业务意图 discriminator。
+6. 根 Intent Skill 绑定后，Host 从 Host-owned Artifact 严格 UTF-8 解码文本并交给该 Skill 的标准 F04 Model Loop / 已注入 ModelClient。Intent Skill 理解自然语言并生成经过 Schema / 语义校验的 ProducedGoal。Intent LLM 是该 Skill 内部使用的模型能力，不是独立于 Skill 的 Host 前置阶段。
 7. Intent Skill 将 ProducedGoal 作为结构化 Skill 结果交给 Host，并请求委派给目标业务 Skill。Host 校验委派请求，使用同一个 F02 Resolver 根据 ProducedGoal 和当前 Catalog 资格选择、加载并精确绑定子 Skill；不得新增第二套 Resolver，也不允许父 Skill 自行加载子 Skill。
 8. 首期目标子 Skill 为 CA-SL 1.6.0 5GC File Transfer Network Preparation Skill。该 Skill 在自身业务上下文中使用已准入的只读能力解析 UE 身份及当前网络事实，再通过 CA-SL 1.6.0 Procedure 使用所需的最小 Callable 集合准备网络资源。
 9. Skill / Runtime 返回网络资源准备结果。Mutation 的执行结果不能被模型或 Host 凭空推断；状态验证只使用所选 Capability / Owner 已有的权威 Observation / Predicate 契约。
@@ -120,7 +120,7 @@ Intent Skill 的 ProducedGoal handoff、子 Skill delegation、父子 Invocation
 ## 7. Skill 选择与执行边界
 
 - F02 Skill Catalog / Resolver 是根 Intent Skill 与后续业务 Skill 的唯一选择权威；不新增 Resolver、Registry 或 Event→Skill 业务路由表。
-- 首期 AMF Intent Event 使用同一个 eventType，Plugin 保持 payload opaque；根 Intent Skill 必须通过 F02 当前 Catalog 的唯一合格候选形成 catch-all root binding，不能要求 Plugin 或 Host 在 Skill 运行前解读自然语言来区分多个业务 Skill。
+- 首期 AMF Intent Event 使用同一个 eventType，Plugin 保持 payload opaque；根 Intent Skill 必须是该 Event 在当前 F02 Catalog 中唯一合格的根候选。唯一性必须通过 F02 现有 requestSchema / when / SKILL.md 候选规则证明，不新增 Event→Skill 业务路由表。若出现多个合格根候选，必须由 SR-035 定义基于 Host 可见元数据的受约束消歧；不得要求 Plugin 或 F02 在根 Skill 运行前解析原始 Artifact 自然语言。
 - Intent Skill 产生 ProducedGoal 后，Host 才进入 Skill Delegation：验证 ProducedGoal 与父 Invocation 身份，再调用同一个 F02 Resolver 根据 Goal 语义、目标 Skill requestSchema / when 和当前 Catalog generation 形成子 Skill 候选。
 - 首期子 Skill 为 5GC File Transfer Network Preparation；wifi-file-transfer 不在本批范围。
 - 当前 ca-skills 的 `skills/5gc-intent` 只是一份模型可见路由策略参考，其现有 SKILL.md 明确声明它不是 Runtime 执行跳；不得将其现状直接视为符合要求的 Intent Skill。若复用该 Skill ID，必须在 SR-034 / ca-skills 实施中重构为真正可由 F02 绑定和执行的 Intent Skill。
@@ -156,8 +156,7 @@ Intent Skill 的 ProducedGoal handoff、子 Skill delegation、父子 Invocation
 
 - F03 / SR-033：Plugin IPC、Event、Artifact staging 和 Delivery 现有契约。
 - F01 / F04：Host / Agent Core Skill Invocation 协调、被选 Skill 内的 Model Loop / ModelClient 注入与 Run 生命周期。
-- F02：根 Intent Skill binding、ProducedGoal 驱动的子 Skill Delegation 与精确 Artifact 选择。
-- F02：Catalog、Resolver、精确 Skill Artifact 与 assurance/contract.yaml 选择规则。
+- F02：Catalog、Resolver、根 Intent Skill binding、ProducedGoal 驱动的子 Skill Delegation 与精确 Artifact 选择；`when` 仅位于 `assurance/contract.yaml`。
 - F05：Host-owned ArtifactStore、response obligation 和 Delivery。
 - CA-SL 1.6.0 / SR-029 / SR-032：Capability-first、Node、Procedure、Predicate 和公开 Callable 绑定规则。
 - F03.05 / SR-015：现有 Tool Interface / Provider 边界。
@@ -175,14 +174,14 @@ Intent Skill 的 ProducedGoal handoff、子 Skill delegation、父子 Invocation
 - 修改版 Open5GS AMF 能真实调用 IntentHandler。
 - 至少一个 CA-SL 1.6.0 File Transfer Network Preparation Skill 能在受控 5GC 环境中执行最小网络资源准备。
 - 已选 Callable 对应的 Provider / Owner / Observation 可用。
-- 模块 AC、LLM 意图理解、Skill AC 与真实 UE/AMF 系统 E2E 分开报告；缺少真实 AMF 不阻塞无关模块 AC，但不能宣称 UE-to-Agent E2E 完成。
+- 模块 AC、Intent Skill Model PASS、Skill Delegation PASS、业务 Skill AC 与真实 UE/AMF 系统 E2E 分开报告；缺少真实 AMF 不阻塞无关模块 AC，但不能宣称 UE-to-Agent E2E 完成。
 
 ## 11. 系统级验收场景
 
 | EX | 场景 | 关键断言 |
 |---|---|---|
-| EX-F10-01 | 单接收方大文件传输网络准备 | 从真实 UTF-8 Intent 经 LLM / ProducedGoal / F02 选择 / CA-SL 1.6.0 Skill / 最小网络资源准备，到 UE 收到非空结果；不声称文件已传输 |
-| EX-F10-02 | 无效 UTF-8 / 空白意图 | 在调用 Intent LLM 前拒绝；不执行 Skill 或网络 Mutation |
+| EX-F10-01 | 单接收方大文件传输网络准备 | 从真实 UTF-8 Intent 经 F02 根 Intent Skill / F04 Model Loop / ProducedGoal / Host-governed F02 子 Skill delegation / CA-SL 1.6.0 Skill / 最小网络资源准备，到 UE 收到非空结果；不声称文件已传输 |
+| EX-F10-02 | 无效 UTF-8 / 空白意图 | 在调用 Intent Skill 的 Model Loop 前拒绝；不触发子 Skill 或网络 Mutation |
 | EX-F10-03 | 已知但未注册的 UE | 不触发 UE Registration；按外部前置条件等待，未授权 Mutation 为 0 |
 | EX-F10-04 | 多接收方与部分不可用 | 接收方集合完全来自用户意图；保留完整 Goal；不可用分支不被静默删除；共享资源动作遵循真实 Owner 前置条件 |
 | EX-F10-05 | 不支持意图 / 业务失败 / 状态未确定 | 产生 SR-037 定义的准确业务响应，不将 HTTP 成功等同业务成功 |
