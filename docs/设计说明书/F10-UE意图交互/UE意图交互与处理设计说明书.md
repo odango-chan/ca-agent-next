@@ -1,7 +1,7 @@
 # UE 意图交互与处理设计说明书
 
 > 文档类型：业务功能设计说明书  
-> 文档版本：0.4.5  
+> 文档版本：0.4.6  
 > 状态：DRAFT（IR-010 / F10 五项 SR 已拆分；各 SR 待独立设计评审；目标仓实施未授权、未开始）  
 > 功能归属：F10 — UE 意图交互与处理  
 > 上游需求：[IR-010](../../IR/IR%20总登记册.md#ir-010)  
@@ -185,10 +185,14 @@ sequenceDiagram
 - ProducedGoal 中的 actor 仅以 current_requesting_ue 逻辑引用表示；实际 sender SUPI 留在 Host-owned Context，不进入模型输入或 ProducedGoal。用户说出的收件人名称 / 别名作为 UNRESOLVED entity mention 保留；File Transfer Business Skill 通过 READ Tool 解析，不由 Host 查询。测试 Scenario 不得替用户指定实体集合。
 - 模型不得创造当前 IMSI、SUPI、UE IP、PDU Session、QoS、注册状态、虚拟组状态、Provider Binding 或其他动态网络事实。收件人名称 / 别名、当前参与者关系、传输是否已接受等外部业务事实由业务 Skill 通过已准入 READ Tool 查询，不使用 Scenario roster 或历史 IMSI。
 - Intent Skill 不得直接加载、启动或执行目标 Skill。Host 只接受已校验的 ProducedGoal，再使用同一个 F02 Resolver 选择并加载子 Skill；具体委派请求契约由 SR-035 冻结。
-- Intent Skill 内部模型调用、F02 when 确定性选择和后续业务 Skill Planning 调用是不同责任与可观测阶段，必须分别计数、分别记录。首期 Intent Skill 的模型理解必需；IR-010 根 Skill 与 ProducedGoal 后的业务 Skill 均由 when 确定性选择，不为 Intent 路由调用 Routing LLM；Planning LLM 不默认调用。
+- Intent Skill 内部模型调用、F02 when 确定性选择和后续业务 Skill Planning 调用是不同责任与可观测阶段，必须分别计数、分别记录。首期 Intent Skill 的模型理解必需；IR-010 根 Skill 与 ProducedGoal 后的业务 Skill 均由 when 确定性选择，不为 Intent 路由调用 Routing LLM；Planning LLM 不默认调用。普通 Skill Result 只是调用完成数据，不作为 Action 计数；Skill 内真实 Tool / Capability Action 仍由 F04 管控。
 - 无效 UTF-8、空白文本、模型不可用、IntentDraft 无效或 Host 校验失败时，不得静默回退为固定 Goal 或跳过 Intent Skill；未产生 canonical ProducedGoal 时不得触发第二阶段 F02 业务 Skill 选择。
-- F01 / F04 当前只明确 ModelProposal Action Proposal；IntentDraft 需要一个不触发 Action Boundary 的终结 Skill Result 返回通道。该接口尚待 SR-034 / F01 / F04 设计冻结，不得假定已经存在。
+- 根 Intent Skill 的结构化 Result（IntentDraft）直接返回给发起该 Skill Invocation Request 的 Host；Host 从原 Request 返回路径读取并校验 IntentDraft，再生成 ProducedGoal。业务 Skill、SR-036 也把 Result 返回实际调用方（Host / 父 Skill）；最外层 UE Request 仍由 Host 经 SR-037 / F05 组装一次响应，不把内部 IntentDraft 直接返回 UE。无需新增独立 Skill Result 通道。SR-002 初始 ModelProposal-only API 不等于完整 Invocation 返回路径已实现；实际 Request/Result 适配仍需实施验收。
 - Intent Skill 和业务 Skill 的 Capability Scope 相互隔离；不得通过 ProducedGoal / delegation handoff 传递 callable 权限、Provider Binding、私有 Context 或任意 Artifact 引用。
+
+### 5.1 Skill Result 与外部响应的关系
+
+对每个 Skill Request，Skill Result 都按正常调用返回到发起该 Request 的 Host / 父 Skill，不新建结果通道或外部 Event。根 Intent Skill 的 Result 含未受信任的 IntentDraft；Host 验证后形成 ProducedGoal，继续选择业务 Skill。业务 Skill / SR-036 的 Result 逐级返回，只有根 Host 最终通过 SR-037 / F05 满足原 AMF/UE 外部 Request 的一次 response obligation。不能把 Result 返回误认为 Network Mutation COMMITTED，也不能把模型草稿直接序列化为 UE 响应。
 
 ## 6. 首期业务范围：接收方同意后的可选 5GC 加速网络资源准备
 
@@ -330,3 +334,5 @@ SR-036 的具体最小加速 Capability / Callable 闭包、网站传输请求�
 | 2026-11-30 | 0.4.4 | GPT-6.2（ChatGPT） | §3.1～§3.3、§8～§9、修订记录 | 修正 E2E 时序中根 Skill 的 Header routing 与 Host 查询接收方 / 网站状态的旧描述；明确根 when、ProducedGoal 后同一 F02 Resolver 和业务 Skill READ Tool 职责 | 让端到端时序、组件职责与 SR-034 / SR-035 / F02 的最新架构一致 | IR-010；F02；SR-033～SR-037；Issue #168；PR #170 |
 
 | 2026-11-30 | 0.4.5 | GPT-6.2（ChatGPT） | §6.1、修订记录 | 修正 SR-036 输入边界：ProducedGoal 只提供 intent / operation / actor 与同意证据；传输请求、接收方关系、请求有效性和接受状态由 SR-036 Skill 的权威 READ Tool 查询 | 避免将外部业务状态误写成 Host 已提供的可信上下文 | IR-010；SR-034/035/036；PR #170 |
+
+| 2026-11-30 | 0.4.6 | GPT-6.2（ChatGPT） | Skill Request/Result 与外部响应边界、修订记录 | Skill Result 直接返回原 Invocation Request 调用方，不新建独立 Result 通道；内部 Result 与最终 UE Response 分离 | 按用户最新裁定简化返回路径，保持 F04 Action Boundary 和 F05 response obligation 单一权威 | IR-010；SR-034/035/037；F01/F04/F10；PR #170 |
