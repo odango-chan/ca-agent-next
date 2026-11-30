@@ -1,7 +1,7 @@
 # SR-034：UE 自然语言意图理解与 ProducedGoal 契约
 
 > 文档类型：软件需求（SR）  
-> SR 版本：0.8.6  
+> SR 版本：0.8.7  
 > 状态：DRAFT（待专项设计与独立评审；未授权实施）  
 > 上游需求：[IR-010](../IR/IR%20总登记册.md#ir-010)  
 > 功能归属：F10.02 自然语言意图理解与 ProducedGoal  
@@ -254,7 +254,7 @@ IntentResult 引用 ProducedGoal Schema 的稳定 URI `urn:connectionagent:produ
 - ProducedGoal 通过 Host 受控的普通 Child Skill Request 作为业务 Skill 选择输入；SR-035 已冻结不另建 `host.skill.delegate` system Capability，也不将内部调用伪装成 ModelProposal / Runtime Action。模型不得指定任意目标 Skill ID、候选范围或 Provider。
 - 模型 Provider / 版本由部署配置，不在本 SR 固定。
 - 模型不可用、超时、拒绝、输出不完整或非法时，不得静默回退到固定模板、Scenario fixture 或 deterministic stub。
-- Intent Skill 模型调用、F02 多候选消歧调用和后续业务 Skill Planning 调用分别计数、记录因果关系。记录 Skill / Artifact identity、Model 配置引用、调用次数、任务关联和安全的输入输出摘要；普通日志不得记录完整用户文本、SUPI、凭据或原始 Artifact。
+- Intent Skill 模型理解调用与后续业务 Skill Planning 调用分别计数、记录因果关系；IR-010 的 F02 根 / 根业务 / 子 Skill when 选择均必须确定性唯一 true，不调用 Routing LLM。记录 Skill / Artifact identity、Model 配置引用、调用次数、关联与安全的输入输出摘要；普通日志不得记录完整用户文本、SUPI、凭据或原始 Artifact。
 ### 4.1 Request / Result 返回示意
 
 ```text
@@ -366,3 +366,5 @@ Host → SR-037 / F05 → External Request 的一次最终响应
 | 2026-11-30 | 0.8.5 | GPT-6.2（ChatGPT） | §4、§6、AC-034-14、交付物 | 按用户裁定将 Skill Result 定义为原 Skill Request 的直接完成返回，不增设结果通道；IntentDraft 返回 Host 校验，外部 Request 仍由 Host 统一履约；移除新增通道 P1，保留实际 Request/Result 接入验收 | 简化调用模型、避免把返回值伪装为 Action 或第二次外部响应 | IR-010；F01/F04/F10；SR-035/037；PR #170 |
 
 | 2026-11-30 | 0.8.6 | GPT-6.2（ChatGPT） | §4、交付物、修订记录 | 将 ProducedGoal handoff 明确为 Host 控制面的普通 Child Skill Request，移除 host.skill.delegate 候选方案；Result 返回同一 Request | 防止将正常 Skill-to-Skill 调用错误转成系统 Action / ModelProposal | IR-010；F01/F04/F10；SR-035；PR #170 |
+
+| 2026-11-30 | 0.8.7 | GPT-6.2（ChatGPT） | Request/Result、when 与模型动作边界 | 清理新普通 Skill Request/Result 方案与旧 ModelProposal-only / 多候选 LLM 路由的规范冲突，固定 IR-010 唯一确定性 when | 保证 Skill 正常完成不是 Action，候选多 true 不会被模型猜选 | IR-010；F01/F02/F10；SR-034/035；PR #170 |
