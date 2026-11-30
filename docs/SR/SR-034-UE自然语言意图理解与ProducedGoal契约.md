@@ -1,7 +1,7 @@
 # SR-034：UE 自然语言意图理解与 ProducedGoal 契约
 
 > 文档类型：软件需求（SR）  
-> SR 版本：0.7.0  
+> SR 版本：0.8.0  
 > 状态：DRAFT（待专项设计与独立评审；未授权实施）  
 > 上游需求：[IR-010](../IR/IR%20总登记册.md#ir-010)  
 > 功能归属：F10.02 自然语言意图理解与 ProducedGoal  
@@ -285,7 +285,7 @@ IntentResult 引用 ProducedGoal Schema 的稳定 URI `urn:connectionagent:produ
 | AC-034-10 | ProducedGoal 的 sender 仅为 Host 注入的 `current_requesting_ue` 逻辑引用；实际 SUPI 留在 Host-owned Context、不得进入模型输入或 ProducedGoal，并仅按最小授权传给业务 Skill；receiver 只保留用户原始引用，后续身份解析由业务 Skill 通过授权 READ 完成；不使用静态 roster。 |
 | AC-034-11 | 所有用户来源字段均携带可验证的 UTF-8 byte span；Host 验证 quote 与原始请求字节完全一致，模型不得自我声明可信 provenance。 |
 | AC-034-12 | Host 只在所有结构、证据、操作、主体、参数和约束检查通过后生成不可变 ProducedGoal；任何非 PRODUCED 结果均无 Goal、无子 Skill 委派。 |
-| AC-034-13 | 三种 Intent 家族及其操作均有明确允许集合；`transfer.start` 仅启动协同流程；接收决定与加速决定分离；文件字节和实际传输仍由外部系统负责。 |
+| AC-034-13 | 三种 Intent 家族及其操作均有明确允许集合；不存在 Agent `transfer.start`；接收决定与加速决定分离；网站文件流程不进入 Agent Goal。 |
 | AC-034-14 | F01 / F04 明确终结 Skill Result 与 Action ModelProposal 的分离及 Host 校验入口；若该公共边界尚未冻结，SR-034 不得 READY。 |
 | AC-034-15 | 网站先计算文件大小，再启动分块上传；上传启动后网站通知接收方；接收方接受后网站可实时传输已可用数据块，并在普通传输期间询问加速；Agent 不承担网站上传、分块传输、文件大小 / 耗时计算或通知。 |
 
