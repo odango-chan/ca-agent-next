@@ -1,7 +1,7 @@
 # SR-035：Intent Skill 委派与 5GC 业务 Skill 精确选择
 
 > 文档类型：软件需求（SR）  
-> SR 版本：0.5.5  
+> SR 版本：0.5.6  
 > 状态：DRAFT（待专项设计与独立评审；未授权实施）  
 > 上游需求：[IR-010](../IR/IR%20总登记册.md#ir-010)  
 > 功能归属：F10.03 Intent Skill 委派与 5GC Skill 精确选择  
@@ -58,6 +58,33 @@
 SR-034 的根 Intent Understanding Skill 返回未经信任的 IntentDraft 作为其原 Skill Request 的正常 Result；调用方 Host 校验后才构造 ProducedGoal。SR-035 的业务 Skill Request 以 Host 为调用方，其结果返回 Host；SR-036 的子 Skill Request 以委派它的父 Invocation / Host 为调用方，其 Result 先返回父调用方，不直接完成 UE 外部 Request。
 
 普通返回不经过 Runtime Action Boundary，不计 Action Budget；调用期间的真实 READ / MUTATION Action 仍经过 F04。失败、超时和取消按原 Request 与 parent/child Invocation 关联传播。Skill Result、ProducedGoal handoff、外部 Delivery 是不同对象，不为 Result 引入第二条通道。
+
+### 2.3 子 Skill 采用普通 Host Invocation，而非额外 Action
+
+**决议：**父 Skill 请求执行另一个 Skill 时，调用 Host 管理的内部 Child Skill Request；Host 在创建子 Invocation 前校验权限、父 Invocation 和 Goal，再使用 **F02 既有 Resolver** 在精确 child candidate scope 内执行 when 选择、绑定和加载。子 Skill 的最终 Result / Error 通过同一 Child Skill Request 的返回路径交回调用方。调用方可以继续执行原 Procedure；不创建额外 Event、Run、response obligation 或独立 Result 通道。
+
+- 本 SR **不新增 `host.skill.delegate` system Capability**，不把 Child Skill Request 包装成 `ModelProposal` / `Runtime Action Request`，不让其进入 F04 Action Boundary。父 Skill 发起内部调用仍是受 Host 审批的控制面操作，而非任意模型直接加载 Skill 或扩大 Capability Scope。
+- 业务模型输出对委派的建议永远是不可信输入；模型无法指定任意 Skill ID、Artifact、Resolver、Provider、Callable 或 candidate scope。只有父 Skill 公开契约允许的子候选、Host 校验通过的业务 Goal 和已确认的业务前置事实，才能由 Host 转换为可执行的 Child Skill Request。
+- 对首期 `acceleration_accept`，父业务 Skill 必须通过已准入 READ Tool 获得目标传输请求存在、当前 actor 是接收方、已接受且授权有效的权威事实。Host **只校验这份有来源的执行结果/允许的交接投影的结构与调用权限，不自己查询网站事实**；随后才准入子调用。SR-036 仍在 Mutation 前按自己的 Procedure 复查必要前置条件。
+- `when` 是候选资格而非业务授权；根业务 Skill 候选范围与父 Skill 显式声明的 child candidate scope 必须隔离，子 Skill 不能在根级选择阶段被命中。
+
+**概念性内部调用契约（设计级字段含义，不是已发布 wire DTO）：**
+
+| 对象 | 必需语义 | 来源 / 权限 |
+|---|---|---|
+| ChildSkillRequest | root Run 引用、parent Invocation 引用、Host 生成的 child Request/Invocation correlation、canonical ProducedGoal 引用、当前 Catalog generation、精确 child candidate scope、允许交接字段引用、剩余 deadline/调用预算、idempotency identity | Host 依据存活父 Invocation 和冻结 Artifact 契约生成；父 Skill 不得自行填写任意 Skill / Callable 身份 |
+| F02 Selection | 同一 Resolver、typed intent+operation input、精确候选、唯一有效命中、已发布 Artifact identity | F02 / Host；无候选、多 true、CEL 错误或代际不匹配均 fail closed |
+| ChildSkillResult | child Request/Invocation correlation、terminal status、业务结果或安全错误（互斥）、来源与已审查的执行摘要 | 子 Skill 执行结束后沿原 Child Request 返回；不得跨父 Invocation 重新绑定 |
+| Parent completion | 父 Skill 处理子 Result 后直接结束并返回本身 Result；根 Host 最终映射 SR-037/F05 响应 | 只有根 Run 拥有原外部 response obligation |
+
+**终结与幂等规则：**
+
+1. 每个 Child Request 最多接受一次有效终结：`SUCCEEDED`、`FAILED`、`CANCELLED`、`TIMED_OUT` 四类相互排斥；状态码属于设计级枚举，最终错误 wire code 仍需对齐 F01/F05。
+2. Result 的 request / invocation / parent / root Run / Catalog generation 任一身份不匹配，或业务 Result Schema 不符合当前 Child Skill 的契约时，拒绝交付父 Skill，不执行额外 Tool Action。
+3. 同一幂等身份重复调用不得重复产生子 Mutation；同一 Child Request 重复或迟到的 Result 不得二次唤醒父流程。已超时或取消的父 Invocation 不得接收过期成功结果作为新的业务成功。
+4. deadline 和预算只可由 Host 继承并收紧；父级取消/超时向活动子 Invocation 传播；子失败由父 Skill 的明确错误处理决定传播或返回业务失败，不允许隐式无限 retry。
+5. 无法选择或加载 Child Skill、授权失败、业务事实不足、返回 Schema 无效或父 Invocation 已关闭时 fail closed；不得将缺失结果推断为成功、COMMITTED 或 Delivery 已完成。已执行 Mutation 的 UNKNOWN 只按 Owner 既有 Receipt/Reconcile 机制处理，不因重试 Child Request 再次发起 Mutation。
+6. 同一次外部请求仅保留一个 root Run / F05 response obligation；内部 Request/Result 不额外调用 Plugin delivery。
 
 ## 3. 精确身份与 Artifact 加载
 
@@ -123,7 +150,7 @@ SR-035 需冻结与 F02 Host 选择契约一致的结果语义。当前业务语
 | AC-035-07 | 父子 Skill 权限隔离；Capability Scope 不继承，Package 私有资源不跨 Skill 暴露。 |
 | AC-035-08 | 选择 identity 与实际加载 / 注入的 Artifact 精确一致，记录候选集、generation 和因果 provenance。 |
 | AC-035-09 | NEEDS_CONTEXT / NEEDS_EXTENSION / REJECTED / delegation failure 进入 SR-037 对应响应语义；不因失败调用任意 Tool 或未准入 Skill。 |
-| AC-035-10 | Delegation request 的精确承载类型 / Schema 已冻结；若采用 `host.skill.delegate` 等 Host system Capability，必须经现有 Action Boundary 校验、不得成为业务 Callable grant、不得接受模型指定任意目标 Skill ID，最终选择仍由 F02 Resolver 完成。 |
+| AC-035-10 | 委派复用 Host 管理的普通 Child Skill Request / Result，不新增 `host.skill.delegate` system Capability、Action Proposal 包装或 Result 通道；Host 校验父 Invocation、ProducedGoal、child candidate scope、generation、权限、deadline 和预算后调用同一 F02 Resolver，Result 返回原父 Request；无权限或错误必须 fail closed。 |
 | AC-035-11 | 不存在 Agent `transfer.start`；网站上传启动由网站负责；接收 / 加速决定按当前请求 UE 和网站传输请求引用逐一校验，重复 / 冲突决定有幂等和拒绝规则。 |
 | AC-035-12 | 网站先计算文件大小再启动上传，上传启动后弹窗通知；接收方接受后网站实时传输已可用数据块，并在普通传输期间询问加速；仅加速同意委派 SR-036；加速准备失败不影响普通传输。 |
 | AC-035-13 | “小王”等实体 mention 由 File Transfer Business Skill 通过已准入 READ Tool 解析；Host 不调用业务 Tool、不把 mention 当作已解析用户 ID；无匹配 / 多匹配由 Skill 澄清。 |
@@ -133,14 +160,14 @@ SR-035 需冻结与 F02 Host 选择契约一致的结果语义。当前业务语
 ## 8. 设计交付物
 
 - Root Intent Skill 的 when 入口条件与证据；覆盖唯一 true 候选、无候选和多 true fail-closed；
-- 选中前只加载 Header / Routing Metadata、选中后才加载完整 `SKILL.md` /  的分层加载证据；
+- 选中前仅使用已发布的选择投影与已检查的 when，选中后才绑定完整 `SKILL.md`、references 按需加载的证据；
 - Host-validated canonical ProducedGoal → File Transfer Business Skill eligibility / candidate mapping；IntentDraft 不进入 F02；
 - Host → F02 delegation request / response contract，含 parent/child Invocation、Goal reference、Catalog generation 与错误语义；
-- Delegation request 的承载方式评估与冻结：是否使用 Host-owned system Capability（候选 `host.skill.delegate`）并复用现有 ModelProposal / Runtime Action Boundary；明确它不是业务 Callable、不扩展 Skill Capability Scope，也不绕过 F02；
+- Host 内部 Child Skill Request / Result 的概念字段与终结语义、Caller / Parent / Root correlation、来源与精确候选权限；不使用新 system Capability、ModelProposal 或 Runtime Action Boundary 承载委派；
 - 精确 Artifact identity / load / injection 关系；
 - 调用深度 / 次数预算、循环检测、幂等、取消 / 失败传播和权限隔离；
 - Routing LLM 的调用条件、输入输出和因果证据；
-- 选择失败、过期身份、候选集变化和迟到 / 重复 child result 负例；
+- 选择失败、过期身份、候选集变化、跨 parent/generation、重复 Child Request/Result、迟到、超时、取消和父流程关闭负例；
 - 唯一 Intent + 五种 Operation 到 File Transfer Business Skill / SR-036 的路由矩阵；
 - 网站传输请求引用的可信来源、接收 / 加速决定的参与者校验、重复 / 冲突与幂等规则；
 - File Transfer Business Skill 的精确发布身份、用户目录 / 网站传输状态 READ Tool 依赖，以及 SR-036 child Skill 的精确发布身份。
@@ -168,3 +195,5 @@ SR-035 需冻结与 F02 Host 选择契约一致的结果语义。当前业务语
 | 2026-11-30 | 0.5.4 | GPT-6.2（ChatGPT） | §2、修订记录 | 明确根级业务 Skill 选择只匹配 File Transfer Business Skill；SR-036 仅在父 Skill 显式委派后、于其 child candidate scope 中由同一个 F02 Resolver 选择 | 防止 SR-036 的 when 在根级候选集中造成多重匹配 | IR-010；F02；F10；SR-036；PR #170 |
 
 | 2026-11-30 | 0.5.5 | GPT-6.2（ChatGPT） | Skill Request/Result 与外部响应边界、修订记录 | Skill Result 直接返回原 Invocation Request 调用方，不新建独立 Result 通道；内部 Result 与最终 UE Response 分离 | 按用户最新裁定简化返回路径，保持 F04 Action Boundary 和 F05 response obligation 单一权威 | IR-010；SR-034/035/037；F01/F04/F10；PR #170 |
+
+| 2026-11-30 | 0.5.6 | GPT-6.2（ChatGPT） | §2.3、AC-035-10、交付物、修订记录 | 冻结 Host 内部普通 Child Skill Request → Result 作为委派路径，取消额外 host.skill.delegate/ModelProposal 承载方案；明确子请求身份、候选范围、返回状态、幂等和取消/失败传播 | Skill 调用与返回使用同一 Request 路径；委派是 Host 控制面而非 Tool Action，同时保证 F02 和 F04 的既有职责边界 | IR-010；F01/F02/F04/F10；SR-034/036/037；PR #170 |
