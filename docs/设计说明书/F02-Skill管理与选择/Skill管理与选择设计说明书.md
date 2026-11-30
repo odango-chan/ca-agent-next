@@ -2,7 +2,7 @@
 
 > 文档类型：机制设计说明书  
 > 状态：**设计待评审**（唯一新目标 CA-SL 1.6.0；全链路不兼容任何旧作者语法、Build DTO、Artifact、Bundle；1.6.0 产品未发布）
-> 文档版本：0.4.9
+> 文档版本：0.4.10
 > 功能归属：F02 — Skill 管理与选择  
 > 关联 SR：SR-004、SR-005、SR-006、SR-032    
 > 全局评审范围：继承根目录 Agent.md 的 review_scope    
@@ -167,17 +167,19 @@ IR-010 使用 F02 唯一 Resolver 的两次确定性选择，不创建 Intent Ro
 5. 若 Intent Skill 未产生有效 file_transfer + Operation，Host 不生成 ProducedGoal，不调用第二阶段 Resolver。不得创建 unknown Intent 或默认路由到业务 Skill。
 6. when 作者源唯一位于 assurance/contract.yaml；SKILL.md Front Matter 不声明 when。根 Skill 和业务 Skill 都是普通 Skill，遵守相同的导入、Catalog generation、精确身份和 Artifact 加载规则。
 
-## 6.4 IR-010 父子 Skill 选择与 Request/Result（SR-035）
+## 6.4 IR-010 顺序 Skill 调用的同一个 Resolver
 
-F02 只负责候选资格、唯一 Resolver、精确 Artifact identity 与加载，不创建独立的 Child Result 通道，也不将 Skill-to-Skill 调用包装为 `host.skill.delegate` system Capability。
+F02 仅决定选择资格和精确 Artifact identity；不执行 Procedure / Tool、不实现 Skill Result 返回、不持有已结束的父 Skill 等待栈。CA-SL 1.6.0 不支持作者级 Skill 调用 Node；因此 File Transfer Business Skill **正常终结并返回 Host** 后，Host 才决定是否使用同一个 F02 Resolver 选择下一次 SR-036 Skill Invocation。
 
-- 根 Intent Skill：以可信 `event.type` 的 `when` 选择，Host 发起普通 Skill Request；IntentDraft 作为该 Request 的 Result 返回 Host。
-- 根级业务 Skill：Host 校验 IntentDraft 生成 ProducedGoal 后，以 typed internal input 调用同一 Resolver，在**根级业务候选集**匹配 `input.intent / input.operation`；Result 返回本次业务 Skill Request 的调用方 Host。
-- 子 Skill（SR-036）：只有父 File Transfer Business Skill 经权威 READ Tool 验证前置条件并向 Host 请求普通 Child Skill Invocation，Host 才在该父 Skill 被授权的**精确 child candidate scope** 内再次使用同一 Resolver。根级候选集不能包含 SR-036。子 Skill 的 Result 返回原父 Request；每一阶段均是单次明确的 Request/Result 调用。
-- 每次选择 pin Catalog generation、精确 Skill/Variant/Artifact identity，复用 Host 的父子 Request/Invocation correlation。无候选、多 true、错误 when、代际漂移或候选越界均拒绝，不使用模型猜测替换子 Skill。
-- 选择不是执行：`when` 不调用 Tool、不解析用户别名或网站状态，不赋予业务授权；真正的 READ/Mutation Actions 仍由被选 Skill 的 Procedure 经 F04 Action Boundary 执行。
+1. **根 Intent Skill：**对可信 `event.type=amf.intent-handler.request` 求值 when，唯一 true 后加载普通 Intent Skill；其 Request Result 返回 Host。
+2. **根业务 Skill：**Host 对 IntentDraft 校验生成 canonical ProducedGoal，构造第二次 Invocation 的内部 typed selection input，在根业务候选范围调用**同一个** F02 Resolver，以 `input.intent / input.operation` 选择 File Transfer Business Skill。
+3. **后继 SR-036：**当 Business Skill 已通过正式 READ Tool 验证网站业务资格，且正常 Skill Result 携带可验证的权威数据来源，Host 在预先登记的后继候选范围调用同一个 Resolver。SR-036 不在根业务候选，不能被模型任意指定；它的 Result 只回复 Host，原 Business Skill 不恢复。
+4. 每次选择必须携带并验证 `root Run`、Catalog generation、独立 Invocation identity、确定的候选范围和 exact Artifact identity；无 true、多 true、CEL error 或 generation drift 一律 fail closed。不为 IR-010 启用 Routing LLM；不用“最新相似 Skill”替代。
+5. `when` 仍是选择资格，不查询网站传输记录或用户身份。业务 READ/MUTATION 由被选 Skill 的 CA-SL Procedure 经 F04 执行；Host 仅检查 Result 来源、Schema 与后继资格，不自己 dispatch Tool。
 
-本节定义设计目标，不证明 Next 当前 SR-002 Host 已经实现完整 Skill Invocation。实施与 AC 必须以真实代码、关联身份、错误传播和返回路径验证为证据。
+**规范一致性 P1：**CA-SL 1.6.0 §9 当前将 `input` 定义为“当前规范化 Event payload”，而这里的业务 / 后继选择需要读取 **Host 内部 Skill Invocation 的 typed ProducedGoal input**。这是内部消费语义，不是创建新的外部 AMF Event，也不应靠修改 Producer 发布的 1.6.0 语言偷偷补丁。必须核对 Publisher 已发布 Schema / CheckedExpr / Compiler golden 是否允许该内部 input source（并保留原可信 `event.type`）；若没有正式消费解释，需先通过中央语言设计 / Publisher 的明确契约闭合后再实施。当前无法声称 IR-010 第二阶段 when 已完成 Compiler + Runtime 互操作验收。
+
+
 
 ## 7. when 程序的发布与运行时接口
 
@@ -336,3 +338,5 @@ T2 的 Provider Codec Result 只在选定 Skill Procedure 的 READ 后可用，�
 | 2026-11-30 | 0.4.8 | GPT-6.2（ChatGPT） | §6.3、修订记录 | 明确 ProducedGoal 后的根级业务 Skill 选择候选范围排除 SR-036 等委派子 Skill；只有父 Skill 显式委派后，才在其 child candidate scope 中调用同一个 Resolver 选择 SR-036 | 避免 SR-036 的 when 与 File Transfer Business Skill 的 when 在根级选择时同时匹配造成歧义 | IR-010；F02；F10；SR-035/036；PR #170 |
 
 | 2026-11-30 | 0.4.9 | GPT-6.2（ChatGPT） | §6.4、修订记录 | 固定同一 F02 Resolver 用于根 Intent、根业务与委派子 Skill 的不同候选范围；子 Skill 通过正常 Host Request/Result 路径调用，不新增 system Action | 防止根级 when 多重命中并消除额外 Delegate Capability 的需求 | IR-010；F01/F04/F10；SR-034/035；PR #170 |
+
+| 2026-11-30 | 0.4.10 | GPT-6.2（ChatGPT） | §6.4、修订记录 | IR-010 改为 Host 在业务 Skill 正常 Result 后依序选择 SR-036；明确 CA-SL 1.6.0 input 当前 Event payload 与内部 ProducedGoal typed input 的 P1 语义核对 | 不依赖 CA-SL 不支持的嵌套 Procedure/Skill Call，避免在未核验 Publisher 的情况下虚报 when 兼容 | IR-010；F01/F04/F10；SR-034/035/036；PR #170 |
