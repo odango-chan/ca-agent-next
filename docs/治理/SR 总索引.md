@@ -1,7 +1,7 @@
 # SR 总索引
 
 > 文档类型：软件需求索引  
-> 文档版本：0.3.125
+> 文档版本：0.3.126
 > 状态：36 项 SR：4 VERIFIED（SR-001/002/003/024 限定模块）、2 IMPLEMENTED（SR-015 设计移交 / SR-028 uv 主干实现）、30 DRAFT、0 IN_PROGRESS。PR #115 已合入受保护 main（最终受审 Head `041e21ac8a4c99b509b09c809c156ed528455899`，merge `574ca51122b49e48be20fadedca225b5fad3137c`）；原作者/源 PR 的 CLOSED/superseded 不等于独立 MERGED。AC-028-01～10 原始证据见 Issue #96，合并后的 main SHA 产品独立复验仍待执行，不能升级 VERIFIED/RELEASED。 CI 和后续 PR 的最新状态必须按 GitHub 实时查询。
 > 修订日期：2026-11-30\
 > 权威规则：[SR 管理规范](../规范/SR%20管理规范.md)  
@@ -55,7 +55,7 @@
 | [SR-031](../SR/SR-031-3GPP公共Schema-only-Publisher.md) | [IR-009](../IR/IR%20总登记册.md#ir-009) | OpenAMSM 3GPP OpenAPI 原版 Source Bundle 原样代发布（当前 PostSmContexts requestBody 选定闭包 4 文件 / 102 Schema Component） | **DRAFT（增量设计待评审、Publisher / Consumer 产品 NOT_RUN）** |
 | [SR-032](../SR/SR-032-SKILL作者规范与Node设计原则.md) | [IR-008](../IR/IR%20总登记册.md#ir-008) | CA-SL 1.6.0 SKILL 作者规范、Node 拆分与注释原则；共享 Package 资源、Script Registry 与 Host system Capability | **DRAFT（PR #115 集成独立终审已完成并合入 main；产品/发布验收仍 NOT_RUN）** |
 | [SR-033](../SR/SR-033-AMF自定义IntentHandlerIngressPlugin.md) | [IR-010](../IR/IR%20总登记册.md#ir-010) | AMF 自定义 IntentHandler Ingress Plugin（唯一 /intent/supi/{supi}；opaque-byte ingress / response transport） | DRAFT（中央设计待独立评审；ca-ngc-plugin 已创建但为空） |
-| [SR-034](../SR/SR-034-UE自然语言意图理解与ProducedGoal契约.md) | [IR-010](../IR/IR%20总登记册.md#ir-010) | IntentDraft → Host 校验 → canonical ProducedGoal；严格 UTF-8、原文 byte-span 证据、IntentResult 与正反例 | DRAFT（v0.6.1；F01/F04 终结 Skill Result 通道仍是 P1 待冻结；ca-agent-next Host + ca-skills Intent Skill） |
+| [SR-034](../SR/SR-034-UE自然语言意图理解与ProducedGoal契约.md) | [IR-010](../IR/IR%20总登记册.md#ir-010) | IntentDraft → Host 校验 → canonical ProducedGoal；严格 UTF-8、原文 byte-span 证据、IntentResult、统一 subject locator 和参数状态映射与正反例 | DRAFT（v0.6.2；F01/F04 终结 Skill Result 通道仍是 P1 待冻结；ca-agent-next Host + ca-skills Intent Skill） |
 | [SR-035](../SR/SR-035-5GCIntent路由与Skill选择.md) | [IR-010](../IR/IR%20总登记册.md#ir-010) | Host 只接受 canonical ProducedGoal；复用 F02 精确选择子 Skill，IntentDraft 不进入 F02 | DRAFT（v0.3.2；委派载体 / 父子 Invocation 仍待专项设计；目标 ca-agent-next） |
 | [SR-036](../SR/SR-036-5GC文件传输网络资源准备Skill.md) | [IR-010](../IR/IR%20总登记册.md#ir-010) | 5GC 文件传输最小网络资源准备 Skill（CA-SL 1.6.0；不含 UE Registration / QoS 加速 / 文件下载） | DRAFT（最小 Capability 闭包与身份来源待设计；目标 ca-skills） |
 | [SR-037](../SR/SR-037-UE响应语义与Payload契约.md) | [IR-010](../IR/IR%20总登记册.md#ir-010) | UE 响应语义与 Payload 契约（Host business result → UE response） | DRAFT（中央设计待独立评审；目标 ca-agent-next） |
@@ -393,3 +393,4 @@
 | 2026-11-30 | 0.3.123 | GPT-6.2（ChatGPT） | SR-034 / SR-035 / IR-010 专项、修订记录 | 补充 F02 Header / Routing Metadata 先选 Skill、选中后再加载完整 Skill 内容的分层规则 | 对齐用户已确认的 Header-first Skill routing 与 preload 顺序 | Issue #174；F02；F10；SR-034/035；PR #170 |
 | 2026-11-30 | 0.3.124 | 同步 SR-034 v0.6.0 / SR-035 v0.3.2：IntentDraft 由 Host 校验并构造 canonical ProducedGoal，F02 不接受 IntentDraft；记录 F01/F04 Skill Result 返回通道仍待冻结 | 使 SR 索引反映本轮 ProducedGoal 契约和真实 P1 依赖 | Issue #174；F01/F04；F02；F10；SR-034/035；PR #170 |
 | 2026-11-30 | 0.3.125 | 同步 SR-034 v0.6.1 / F10 v0.2.9 的责任边界：Intent Skill 返回 IntentDraft，Host 构造 canonical ProducedGoal 并发起 Delegation | 保证治理索引与 SR / F10 的 Host-owned Goal 发布权一致 | Issue #174；F01/F04；F10；SR-034/035；PR #170 |
+| 2026-11-30 | 0.3.126 | 同步 SR-034 v0.6.2：IntentDraft / ProducedGoal 统一 subject locator，补充必需参数缺失与不支持参数的结果映射 | 让 SR 索引反映最新机器契约和状态处理规则 | Issue #174；SR-034/035/036/037；PR #170 |
