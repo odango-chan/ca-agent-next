@@ -1,7 +1,7 @@
 # SR-034：UE 自然语言意图理解与 ProducedGoal 契约
 
 > 文档类型：软件需求（SR）  
-> SR 版本：0.8.1  
+> SR 版本：0.8.2  
 > 状态：DRAFT（待专项设计与独立评审；未授权实施）  
 > 上游需求：[IR-010](../IR/IR%20总登记册.md#ir-010)  
 > 功能归属：F10.02 自然语言意图理解与 ProducedGoal  
@@ -15,11 +15,13 @@
 
 ## 1. 目标
 
-将 SR-033 交接的首期 UTF-8 自然语言请求严格解码，并交给一个普通、受 F02 管理的 Intent Understanding Skill。该 Skill 使用既有 F04 Model Loop / ModelClient 配置理解用户意图，产生未经信任的 IntentDraft；Host 完成结构、原文证据和语义校验后，才生成唯一的 ProducedGoal，作为后续 Skill Delegation 和 SR-036 领域处理的业务意图输入。
+将 SR-033 交接的首期 UTF-8 自然语言请求严格解码，并交给一个普通、受 F02 管理的 Intent Understanding Skill。该 Skill 使用既有 F04 Model Loop / ModelClient 理解用户意图并返回未经信任的 IntentDraft；只有模型明确识别唯一业务 Intent 和一个明确 Operation，且 Host 完成结构、原文证据与 actor 来源校验后，Host 才生成唯一 ProducedGoal。
 
-Intent LLM 不是 Host 中独立于 Skill 的前置组件；它是 Intent Skill 内部使用的模型能力。Intent Skill 与其他 Skill 一样由 F02 Catalog / Resolver 选择、加载和绑定，并遵守相同的 Skill Package、Model Loop、Context 与 Runtime 边界。根 Intent Skill 的首轮选择只使用规范化 Event metadata 与已发布 Skill Header / Routing Metadata；选中后才加载该 Skill 的完整 `SKILL.md` 和 preload，再进入 Skill-qualified Intent Understanding。不得在 Header 路由前把所有完整 Skill 内容注入模型。
+首期只有一个业务 Intent：file_transfer。LLM 在理解后才在 IntentDraft 中给出该 Intent；未理解时不得输出 unknown Intent，Host 也不得注入 intent、生成 ProducedGoal 或启动第二阶段 F02 选择。一个 Intent 下通过五种 Operation 区分用户交互：send、accept、reject、acceleration_accept、acceleration_reject。
 
-本 SR 负责 Intent Skill 的业务语义契约、ProducedGoal 输出契约及 Host 对该输出的校验。Intent Skill 可请求 Host 将 ProducedGoal 委派给另一个 Skill；委派请求、子 Skill 选择和父子 Invocation 生命周期由 SR-035 设计。Intent Skill 不直接加载 Skill 文件、不自行选择未准入 Skill，也不直接决定 Callable 或网络状态。
+Intent LLM 不是 Host 中独立于 Skill 的前置组件；它是 Intent Skill 内部使用的模型能力。Intent Skill 与其他 Skill 一样由 F02 Catalog / Resolver 选择、加载和绑定。根 Intent Skill 由可信入口 Event type 的 when 确定性选择，不能使用尚未产生的 input.intent；选中后只加载该 Skill 的完整 SKILL.md，references 等资源按需读取，不存在  设计。
+
+本 SR 负责 Intent Skill 的语义输出、IntentDraft / ProducedGoal 契约及 Host 对输出结构、证据和来源的校验。Host 不解析外部业务实体、不查询用户目录或网站状态。ProducedGoal 中的“小王”等名称只是未解析的业务实体 mention；被选中的 File Transfer Business Skill 必须通过 Procedure 调用已准入 READ Tool 完成实体解析和业务状态查询。委派请求、子 Skill 选择和父子 Invocation 生命周期由 SR-035 设计。
 
 ## 2. 首期输入契约
 
@@ -62,17 +64,27 @@ ProducedGoal 不得包含模型臆造的下列事实：
 - 对别名、歧义、缺少主体或相互冲突的约束，必须保留可诊断结果供后续澄清；不得猜测。
 - 不把“网络资源准备完成”转换成“文件已发送 / 下载完成”。
 
-### 3.3 首期三种 Intent 家族与操作
+### 3.3 唯一 Intent 与五种 Operation
 
-首期保留三种业务 Intent 家族。它们由同一个普通 Intent Skill 理解，不是三个独立 LLM，也不是三个必须串行执行的 Agent 阶段。**网站负责文件业务流程；Agent 不负责启动上传或普通文件传输。**
+首期只有一个业务 Intent：file_transfer。三种用户交互不再建模为三个 Intent 家族；它们统一进入同一个 Intent Understanding Skill，由 operation 区分五种明确操作。
 
-| Intent 家族 | 用户通常怎么说 | 业务操作 | 谁发起 | Agent / 网站边界 |
-|---|---|---|---|---|
-| **我要传（FILE_TRANSFER）** | “我要把文件发给 UE-B 和 UE-C” | `file_transfer.request` | 发起者 | 表达发送意图；网站负责选文件、计算大小、启动分块上传和后续网站流程。不存在 Agent 的 `transfer.start` 操作 |
-| **我接受（RECIPIENT_ACCEPTANCE）** | “我接受这次传输”或“我不接受” | `recipient.accept`、`recipient.decline` | 接收者 | 接收者在网站弹窗中作出决定；网站记录决定并控制普通传输。若该决定也作为 Intent 送入 Agent，只用于理解 / 关联业务状态，不触发 SR-036 |
-| **我要加速（ACCELERATION_DECISION）** | “我要加速”或“我不需要加速” | `recipient.acceleration.accept`、`recipient.acceleration.decline` | 接收者 | 网站在普通传输进行时询问加速；明确同意后才把加速 Intent 交给 Agent，并允许触发 SR-036 |
+| intent | operation | 用户表达 | 业务处理边界 |
+|---|---|---|---|
+| file_transfer | send | 我要给小王传一个文件 | File Transfer Business Skill 通过 READ Tool 将“小王”解析为真实用户；不启动网站上传 |
+| file_transfer | accept | 我接受这次文件传输 | Skill 查询当前操作人可见的待处理传输请求；网站仍是接受状态和普通传输的权威管理方 |
+| file_transfer | reject | 我拒绝这次文件传输 | Skill 识别目标请求并返回结果；网站负责拒绝状态及网站内后续流程 |
+| file_transfer | acceleration_accept | 我同意加速这次文件传输 | Skill 通过 READ Tool 核实请求、接收方身份和已接受状态；通过后才委派 SR-036 |
+| file_transfer | acceleration_reject | 我拒绝加速这次文件传输 | 不委派 SR-036；网站普通分块传输继续 |
 
-**撤回此前的 `transfer.start` 设计：**发起者在网站启动上传是网站自己的操作，不是 Agent Intent 操作，也不是 ProducedGoal 的操作。Agent 不负责启动上传、通知接收者或启动普通文件传输。
+规则：
+
+1. 一个 IntentDraft / ProducedGoal 只表达一个 intent 和一个 operation，不把多个操作合并成复合 Goal。
+2. intent 只在 LLM 已理解后产生；若意图不明确，IntentDraft 不包含 intent，Host 不生成 ProducedGoal。
+3. send 中的收件人名称 / 别名是原始 mention，不是用户 ID、SUPI 或 IMSI。Host 只校验 mention 的结构和原文证据，不查询目录、不判断其是否存在。
+4. 缺少收件人、收件人不存在或存在多个匹配项，不属于 Host 的 Intent 语义校验失败；由 File Transfer Business Skill 调用 READ Tool 后请求澄清。
+5. accept、reject、acceleration_accept 和 acceleration_reject 的目标传输请求及参与者关系由业务 Skill 通过权威 Tool 查询；Host 不凭自然语言或当前会话猜测业务状态。
+6. 接受文件不等于同意加速；只有 acceleration_accept 才表达加速同意。即使该操作已被理解，SR-036 仍须在执行前通过权威 READ / Observation 验证业务前置条件。
+7. 发起者在网站点击“上传”是网站自己的动作，不存在 Agent transfer.start；网站负责文件大小计算、上传、通知、普通分块传输和加速询问。
 
 #### 一次完整交互的说人话实例
 
@@ -90,36 +102,37 @@ ProducedGoal 不得包含模型臆造的下列事实：
 
 网站负责文件大小和预计耗时计算、上传、分块传输、网站内通知、接受 / 拒绝交互及加速询问。Agent 只处理实际送达的 Intent / 可信业务事实，并在明确加速同意后协助准备网络资源。
 
-#### 三种 Intent 的业务字段（人类可读草案）
+#### IntentDraft 与 ProducedGoal 的业务字段
 
-| 字段 | “我要传” | “我接受” | “我要加速” |
-|---|---|---|---|
-| 当前操作人 | Host 可信上下文中的当前 UE（发起者） | Host 可信上下文中的当前 UE（接收者） | Host 可信上下文中的当前 UE（接收者） |
-| 传输请求引用 | 若网站将该请求交给 Agent，使用网站产生的权威引用 | 必须引用网站中的既有请求 | 必须引用网站中的既有请求 |
-| 接收方 | 网站请求中指定，保留原始顺序 | 当前接收者必须属于该请求的接收方 | 当前接收者必须属于该请求的接收方 |
-| 文件信息 | 文件内容、大小和上传状态留在网站；不进入 Agent Goal | 只引用该请求，不携带文件字节或网站计算结果 | 只引用该请求，不携带文件字节或网站计算结果 |
-| 决定 | `REQUEST` | `ACCEPT` / `DECLINE` | `ACCEPT_ACCELERATION` / `DECLINE_ACCELERATION` |
+| 字段 | 语义 | 权威来源 |
+|---|---|---|
+| intent | 固定为 file_transfer；只在模型理解后出现 | 自然语言：Intent Skill 模型输出并由 Host 校验证据；结构化事件：仅在未来存在正式可信 ingress 契约时由 Host 规范化 |
+| operation | 五种操作之一；每个 Goal 只有一个 | 自然语言：Intent Skill 模型输出并由 Host 校验证据 |
+| actor_ref | 当前请求操作人逻辑引用 current_requesting_ue | Host-owned Context；实际 SUPI 不进入模型或 Goal |
+| entities | 用户说出的收件人名称 / 别名等原始 mention | 用户原文；Host 验证证据后标记 UNRESOLVED |
+| business_parameters | 用户明确提供且在操作 allowlist 中的参数 | 用户原文或已登记的可信 Gateway Context |
+| semantic_constraints | 用户明确表达的限制、优先级和时间要求 | 用户原文及 byte-span 证据 |
 
-当前 `ProducedGoal v1` / `IntentDraft v1` / fixtures 仍是此前单一 `file_transfer.prepare` 设计的机器可读草案，**尚不能完整表达以上三种 Intent 家族、接收方作为当前操作人和网站传输请求引用**。它们不作为本轮三种 Intent 的最终契约或实施依据。先由用户评审本节的业务实例和边界，再据此修订机器 Schema 与 fixtures；不得反过来让旧 Schema 限制首期业务范围。
+例如“我要给小王传一个文件”，Intent Skill 可以返回 intent=file_transfer、operation=send 和 recipient mention=小王。Host 不会把“小王”变成真实用户 ID；它只把这个 mention 作为未解析输入交给 File Transfer Business Skill。
 
 ### 3.4 三种对象，各自只做一件事
 
 | 对象 | 谁产生 | 用途 | 能否交给业务子 Skill |
 |---|---|---|---|
-| `IntentDraft` | Intent Skill 的模型输出 | 未经信任的理解草稿，包含操作、receiver、参数、约束和原文位置 | **不能**，只在 Host 内部校验 |
-| `ProducedGoal` | Host 校验草稿后生成 | 唯一、规范、带来源信息的业务目标 | **可以**，SR-035 只消费这个对象 |
-| `IntentInterpretationResult` | Host 生成 | 告诉上层成功、需澄清、不支持、拒绝或技术失败 | 不是 Goal，不交给业务 Skill |
+| IntentDraft | Intent Skill 的模型输出 | 未经信任的理解草稿；包含识别出的 Intent / Operation、实体 mention、参数、约束和原文位置 | 不能，只在 Host 内部校验 |
+| ProducedGoal | Host 校验草稿后生成 | 唯一、规范、带来源信息的业务目标；实体 mention 可保持 UNRESOLVED | 可以，SR-035 只消费这个对象 |
+| IntentInterpretationResult | Host 生成 | 告诉上层成功、需澄清、不支持、拒绝或技术失败 | 不是 Goal，不交给业务 Skill |
 
 执行顺序：
 
 1. Host 从 SR-033 交接的原始 Artifact 读取字节，严格 UTF-8 解码；保留原始字节，不做 Unicode 归一化或静默替换。
-2. F02 已选中 Intent Skill 后，才把用户文本交给该 Skill 的标准 F04 Model Loop。
-3. 模型只返回符合 IntentDraft Schema 的草稿。草稿不能包含 sender SUPI、Skill ID、Capability ID、Callable ID、Provider 信息或网络状态。
-4. Host 检查草稿结构、原文证据、操作范围、接收方完整性、参数来源和约束引用。
-5. 只有全部检查通过，Host 才生成 ProducedGoal：注入 sender 逻辑引用、补上 Host 可信来源、生成 `goal_id`。
-6. 只有 Host 返回 `PRODUCED`，才允许 SR-035 选择子 Skill。其他结果一律不委派。
+2. F02 根据可信 Event type 的 when 确定性选择普通 Intent Understanding Skill；此时业务 intent 尚不存在，不得用 input.intent 选择根 Skill。
+3. Intent Skill 的标准 F04 Model Loop 理解文本并返回 IntentDraft。若模型未理解 Intent 或 Operation，返回 NEEDS_CONTEXT / UNSUPPORTED，不产生可供下游选择的 Goal。
+4. Host 只检查 IntentDraft 的结构、原文证据、允许的 Intent / Operation、来源和字段边界；不查询用户目录、网站传输请求、接收者成员关系或接受状态。
+5. 只有 intent=file_transfer 和一个明确 Operation 均通过校验，Host 才生成 ProducedGoal；所有业务实体 mention 以 UNRESOLVED 状态保留。
+6. Host 将 ProducedGoal 交给同一个 F02 Resolver；Resolver 使用目标业务 Skill 的 when 确定性选择 File Transfer Business Skill。其他结果一律不进行业务 Skill 选择。
 
-IntentDraft 是临时输入，不是另一种可以在系统间传递的 Goal；下游不得保存或重新解释 IntentDraft。若没有业务参数或语义约束，IntentDraft 可以省略对应空数组；Host 生成的 canonical ProducedGoal 必须始终包含 `business_parameters: []` 和 `semantic_constraints: []`。
+IntentDraft 是临时输入，不是另一种可以在系统间传递的 Goal；下游不得保存或重新解释 IntentDraft。若没有业务参数或语义约束，IntentDraft 可以省略对应空数组；Host 生成的 canonical ProducedGoal 必须始终包含 entities: []、business_parameters: [] 和 semantic_constraints: []。
 
 ### 3.5 原文证据与来源
 
@@ -141,53 +154,52 @@ Host 必须从本次原始 Artifact 重新取出字节验证范围、UTF-8 和 q
 
 ### 3.6 各字段规则
 
-**操作**
+**Intent 与 Operation**
 
-- 首期 Intent 家族为 §3.3 定义的三种；业务操作为 `file_transfer.request`、`recipient.accept` / `recipient.decline`、`recipient.acceleration.accept` / `recipient.acceleration.decline`。
-- 不存在 Agent 的 `transfer.start` 操作；发起者启动网站上传、网站通知接收方、网站启动普通分块传输均属于网站职责。
-- 接收决定与加速决定是两个独立业务决定；接受传输不等于同意加速。
-- 网站负责文件大小 / 预计耗时计算、上传、分块传输、弹窗通知和加速询问；Agent 不执行这些动作。
-- Agent 只处理实际送达的 Intent / 可信业务事实；只有明确有效的加速同意才允许触发 SR-036。
-- 不得由模型生成网站传输请求引用、文件大小、上传状态、网络速率或网络参数；需要关联时，引用必须来自网站 / Host 的可信上下文。
+- 首期唯一 Intent 为 file_transfer；Operation 只能是 send、accept、reject、acceleration_accept、acceleration_reject。
+- 根 Intent Skill 的 when 只依据可信入口 Event type；不得在 LLM 理解前使用 input.intent。
+- 业务 Skill 的 when 可以使用 Host 生成的 input.intent 和 input.operation；Resolver 不要求实体 mention 已经解析。
+- 一个 Goal 只包含一个 Operation。接受文件与同意加速是两个不同操作；网站上传启动不是 Agent 操作。
+- 只有 acceleration_accept 才可能进入 SR-036；acceleration_reject、accept、reject 和 send 不触发 SR-036。
 
-**sender / receiver**
+**actor / business entity mentions**
 
-- `subject_refs` 第一项必须是 sender：`current_requesting_ue`，只表示“当前通过这个 AMF 请求进来的 UE”。
-- 实际 SUPI 永远留在 Host-owned Context，不进入 Intent 模型输入，也不写进 ProducedGoal。
-- receiver 必须来自用户文本；保留原始名称或别名，不提前转成 SUPI / IMSI，不用 Scenario roster 或历史记录替换。
-- receiver 数量和顺序必须保持用户表达的完整集合。不得自动去重、删掉暂时不可用的 UE 或重新排序。重复引用无法确定是否代表同一个接收方时，返回 `NEEDS_CONTEXT`。
-- 用户明确指定另一个 sender 且与当前请求身份不一致时，返回 `NEEDS_CONTEXT`，不能覆盖 Host 的 sender。
-- receiver 身份解析留给被选中的业务 Skill，通过已准入的只读身份能力完成。
+- actor_ref 是 Host 注入的 current_requesting_ue 逻辑引用，表示当前请求操作人；实际 SUPI 永远留在 Host-owned Context，不进入 Intent 模型输入，也不写进 ProducedGoal。
+- entities 保留模型从用户文本提取的原始 mention，例如“小王”；Host 验证 mention 与 byte-span 证据一致后，将其 resolution 固定为 UNRESOLVED。
+- Host 不调用用户目录、通讯录、网站传输查询或其他业务 Tool；不判断名称是否存在、是否唯一、当前操作人是否为请求参与者或传输是否已接受。
+- File Transfer Business Skill 必须通过 Procedure 显式调用已准入 READ Tool 解析 mention 和查询权威业务状态。唯一匹配后才能继续；多个匹配、无匹配或缺少传输上下文时由 Skill 请求澄清或返回明确失败。
+- Tool 返回的用户 ID / 传输状态只进入该 Skill 的受控执行上下文，不回写或修改不可变 ProducedGoal；不得由模型伪造 Tool 结果。
+- 当前没有冻结任何必需业务参数。网站传输请求引用只有在存在权威来源及正式字段契约时才允许作为可信参数传递；不得从 SUPI、HTTP request ID、Scenario 名称或测试序号合成。
 
 **business_parameters**
 
-- 每项必须有参数名、值和来源；v1 只允许 JSON 标量（字符串、数字、布尔值），不允许 `null`。
+- 每项必须有参数名、值和来源；v1 只允许 JSON 标量（字符串、数字、布尔值），不允许 null。
 - 用户参数必须有原文证据；可信 Gateway 参数由 Host 注入来源标记。
 - 参数名还必须出现在该操作正式发布的参数 allowlist 中。Schema 允许参数列表，不等于授权任意参数。
-- 当前没有冻结任何必需业务参数。特别是 `transfer_id`：只有 SR-036 证明确实需要，且能指出可信来源和生命周期，才允许进入 allowlist；不得从 SUPI、HTTP request ID、Scenario 名称或测试序号合成。
 - SUPI / IMSI、UE IP、PDU Session、DNN、S-NSSAI、QoS、注册状态、Provider / Callable 信息都不是业务参数，必须拒绝。
 
 **semantic_constraints**
 
 - 只保留用户明确表达的限制、优先级、时间要求等原话。
-- `applies_to` 用 `role + index` 引用 `subject_refs`：sender 的 index 固定为 0；receiver 的 index 从 0 开始计算；空数组表示适用于整个 Goal。IntentDraft 和 ProducedGoal 使用相同的引用方式。
+- applies_to 用 role + index 引用 actor_ref 或 entities：actor 的 index 固定为 0；entity 的 index 从 0 开始计算；空数组表示适用于整个 Goal。
 - 不要把“尽量在 10 分钟内完成”擅自变成确定 SLA；不要把“不要影响 UE-B 正在观看的视频”擅自变成 QoS 配置。
-- 约束指向哪个 receiver 不明确时，返回 `NEEDS_CONTEXT`。
+- 约束指向哪个实体不明确时，由业务 Skill 请求澄清；Host 不做外部实体解析。
 
 ### 3.7 Host 发布 ProducedGoal 前的检查
 
-Host 必须按顺序检查，任一步失败都不能把 Goal 交给 SR-035：
+Host 只执行可由本次请求和可信 Host Context 完成的结构、证据与来源校验，不执行外部业务查询：
 
-1. **结构**：IntentDraft 通过严格 JSON Schema；拒绝未知字段、错误类型和超出长度 / 数量限制的内容。
-2. **原文**：每个 evidence span 精确对应本次原始 UTF-8 字节；receiver 的 `reference` 与原文证据一致，约束文本与原文一致。
-3. **操作**：Intent 家族与操作属于 §3.3 的受限集合；校验当前操作人与传输请求参与者的关系；加速同意必须来自该请求的合法接收方。网站上传启动不是 Agent 操作。
-4. **主体**：Host 注入唯一 sender；至少有一个 receiver；receiver 顺序与原文出现顺序一致；重复或歧义不自动修复。
-5. **参数**：参数名在操作 allowlist 中，值来自明确证据或可信 Gateway 字段；没有来源就不补默认值。
-6. **约束**：保留原文，引用的 receiver 序号必须存在；冲突或适用对象不明时不生成 Goal。
-7. **权限**：拒绝模型提供的 SUPI / IMSI、网络状态、Skill / Capability / Callable / Provider 身份、Artifact 引用或其他额外字段。
-8. **封装**：Host 生成随机、不透明的 `goal_id` 和唯一规范 ProducedGoal。该 ID 只用于关联，不是权限凭证。
+1. 结构：IntentDraft 通过严格 JSON Schema；拒绝未知字段、错误类型和超出长度 / 数量限制的内容。
+2. 原文：每个 evidence span 精确对应本次原始 UTF-8 字节；intent、operation、entity mention 和约束文本必须与对应原文证据一致。
+3. Intent / Operation：Intent 必须是 file_transfer；Operation 必须是五种受限值之一。缺少或歧义时不生成 Goal。
+4. actor 来源：Host 注入唯一 current_requesting_ue 逻辑引用；实际 SUPI 不写入模型输入或 ProducedGoal。
+5. 实体 mention：保留用户原始名称 / 别名和顺序，标记 UNRESOLVED；不要求至少一个收件人，不检查目录是否存在、不做去重身份判断。
+6. 参数：参数名在操作 allowlist 中，值来自明确证据或可信 Gateway 字段；没有来源就不补默认值。
+7. 约束：保留原文，引用的 actor / entity 序号必须存在；冲突时不生成 Goal。
+8. 权限：拒绝模型提供的 SUPI / IMSI、网络状态、Skill / Capability / Callable / Provider 身份、Artifact 引用或其他额外字段。
+9. 封装：Host 生成随机、不透明的 goal_id 和唯一规范 ProducedGoal。该 ID 只用于关联，不是权限凭证。
 
-ProducedGoal 生成后不可变。用户补充信息时，应重新解释并生成新的 Goal，不得静默修改已经交给子 Skill 的旧 Goal。
+缺少收件人、收件人名称未找到或出现多个匹配项，不是 Host 生成 Goal 的前置失败；这些情况由已选业务 Skill 使用 Tool 查询后处理。ProducedGoal 生成后不可变。用户补充信息时，应重新解释并生成新的 Goal，不得静默修改已经交给子 Skill 的旧 Goal。
 
 ### 3.8 理解结果与失败处理
 
@@ -195,30 +207,32 @@ Host 返回的 IntentInterpretationResult 使用以下状态：
 
 | 状态 | 什么时候使用 | 是否有 ProducedGoal | 下一步 |
 |---|---|---:|---|
-| `PRODUCED` | 草稿通过全部检查 | 有且只有一个 | 允许进入 SR-035 |
-| `NEEDS_CONTEXT` | 缺 receiver、receiver 歧义、sender 冲突、必需参数缺失、参数值不明确或约束冲突 | 没有 | SR-037 返回澄清请求 |
-| `UNSUPPORTED` | 请求超出首期范围、操作不在 allowlist，或参数名不在该操作的参数 allowlist | 没有 | SR-037 返回不支持结果 |
-| `REJECTED` | 请求触发明确安全或策略拒绝 | 没有 | 拒绝，不委派 |
-| `FAILED` | 模型不可用、超时、拒绝、输出非法、证据不匹配或 Host 可信上下文缺失 | 没有 | 返回技术失败，不委派、不猜测重试 |
+| PRODUCED | Intent 和 Operation 均明确，结构 / 证据 / 来源校验通过 | 有且只有一个 | 进入 SR-035 的业务 Skill 选择 |
+| NEEDS_CONTEXT | Intent 未理解、Operation 不明确、用户表达存在冲突，或约束本身无法解释 | 没有 | SR-037 返回澄清请求 |
+| UNSUPPORTED | Intent / Operation 超出首期支持集合 | 没有 | SR-037 返回不支持结果 |
+| REJECTED | 请求触发明确安全或策略拒绝 | 没有 | 拒绝，不委派 |
+| FAILED | 模型不可用、超时、拒绝、输出非法、证据不匹配或 Host 可信上下文缺失 | 没有 | 返回技术失败，不委派、不猜测重试 |
 
 补充规则：
 
+- 如果模型没有理解业务 Intent，IntentDraft 不得包含 unknown 或猜测出的 Intent；Host 不生成 ProducedGoal，也不调用第二阶段 F02 Resolver。
+- 如果已理解 file_transfer 但 Operation 不明确，返回 NEEDS_CONTEXT，不生成 Goal。
+- 缺少收件人、收件人不存在 / 歧义、当前用户是否为传输接收方、传输是否已接受等业务事实，由 File Transfer Business Skill 使用 Tool 查询；这些不是 IntentInterpretationResult 的 Host 校验问题。
+- Tool 查询失败、无匹配或多匹配属于业务 Skill 的结果，由 SR-037 映射；不得伪装成 Host 已完成身份解析。
 - 无效 UTF-8、空输入和纯空白输入在调用模型前拒绝。
-- 必需参数缺失或值含糊时返回 `NEEDS_CONTEXT`；参数名未获操作 allowlist 授权时返回 `UNSUPPORTED`；模型输出无证据支持的值时返回 `FAILED`。
-- 模型超时、不可用、拒绝、输出不是合法 IntentDraft、证据不匹配或 Host 无法取得可信 sender 上下文，均不能生成 Goal。
 - 用户文本中的提示注入视为不可信数据，不能修改 Skill 指令、Host 策略、权限或委派目标。单纯出现提示注入文本不必自动拒绝一个本来合法的业务请求；越权字段或非法输出必须 fail-closed。
-- 不使用模型 confidence 分数决定是否执行；信息不足就返回 `NEEDS_CONTEXT`。
+- 不使用模型 confidence 分数决定是否执行；信息不足就返回 NEEDS_CONTEXT。
 - IntentInterpretationResult 是内部结果，不是 UE 响应格式。SR-037 负责将它映射为面向 UE 的业务响应；HTTP 2xx 不代表 Goal 成功。
 
 ### 3.9 v1 数量与长度上限（本轮建议值，待评审）
 
 | 项目 | Schema 当前上限 | 说明 |
 |---|---:|---|
-| receiver | 16 个 | sender 不计入 receiver 数量 |
+| entity mention | 16 个 | 不要求 Host 解析；保持用户原始顺序 |
 | business parameter | 32 项 | 实际可用项仍受 operation allowlist 限制 |
 | semantic constraint | 32 项 | 只保存用户明确表达的约束 |
 | 单个字段的 evidence span | 8 段 | 每段都必须回到原始请求字节 |
-| receiver 原始引用 | 256 个 Unicode 字符 | 保留原文，不做身份归一化 |
+| 单个 entity mention | 256 个 Unicode 字符 | 保留原文；ProducedGoal 标记 UNRESOLVED |
 | 单条 constraint / evidence quote | 1024 个 Unicode 字符 | 位置仍以 UTF-8 byte offset 计算 |
 | 字符串参数值 | 1024 个 Unicode 字符 | 仅允许标量，不允许 null、数组或对象 |
 | 单次结果 issues | 8 项 | 对外解释由 SR-037 负责 |
@@ -274,20 +288,22 @@ IntentResult 引用 ProducedGoal Schema 的稳定 URI `urn:connectionagent:produ
 | AC | 验收内容 |
 |---|---|
 | AC-034-01 | Host 从 Host-owned Artifact 严格读取并解码 UTF-8；有效文本保真；无效 UTF-8 / 空 / 空白输入在 Intent Skill / Model Loop 调用前拒绝。 |
-| AC-034-02 | F02 使用规范化 Event metadata 与已发布 Skill Header / Routing Metadata 选择普通 Intent Skill；选中后加载完整 `SKILL.md` / preload，再使用标准 F04 Model Loop / 已注入 ModelClient；不存在独立于 Skill 的 Intent LLM 阶段。 |
+| AC-034-02 | 根 Intent Understanding Skill 是普通 Assurance Skill，由 F02 使用可信 Event type 的 when 确定性选择；when 不读取尚未产生的 input.intent；选中后加载完整 SKILL.md，references 按需读取，不存在 ；随后使用标准 F04 Model Loop。 |
 | AC-034-03 | 模型只返回未信任的 IntentDraft；Host 校验后构造唯一版本化 ProducedGoal。IntentDraft、ProducedGoal、IntentInterpretationResult 三者职责分明，只有 ProducedGoal 能交给 SR-035。 |
-| AC-034-04 | 三份 JSON Schema 均可机器校验；ProducedGoal 可表达操作、主体引用、用户参数、语义约束、显式性与来源；下游只复用 ProducedGoal，不重复造 Goal DTO。 |
-| AC-034-05 | sender 由 Host 注入逻辑引用；receiver 数量、原始引用和顺序严格保留；缺失、歧义、重复和 sender 冲突均有明确结果；Scenario 不得绑定或覆盖 receiver 集合。 |
+| AC-034-04 | 三份 JSON Schema 均可机器校验；一个 file_transfer Intent 和五种 Operation 可被明确表达；ProducedGoal 可携带未解析实体 mention、用户参数、语义约束和来源；下游只复用 ProducedGoal。 |
+| AC-034-05 | actor 由 Host 注入逻辑引用；entity mention 原文与顺序严格保留并标记 UNRESOLVED；Host 不做目录查询、身份去重或业务状态检查；缺失 / 歧义由业务 Skill 调用 Tool 后澄清；Scenario 不得绑定或覆盖实体集合。 |
 | AC-034-06 | 负例证明模型不能创造 IMSI / IP / Session / QoS / 注册状态 / 网络资源事实或 Tool / Callable 权限。 |
 | AC-034-07 | Prompt injection、冲突、歧义、缺参、不支持意图、模型不可用 / 超时 / 非法输出均映射到明确 IntentResult；除 PRODUCED 外一律没有 Goal 且不得触发子 Skill。 |
 | AC-034-08 | Intent Skill、F02 候选消歧和后续 Skill Planning 的模型调用次数及因果证据分别记录；不把一次调用伪装成另一个阶段。 |
 | AC-034-09 | Mechanism Fake 与真实模型验收分开记录；Fake 只证明 Host / Schema / Skill 机制，不作为 Model PASS。 |
-| AC-034-10 | ProducedGoal 的 sender 仅为 Host 注入的 `current_requesting_ue` 逻辑引用；实际 SUPI 留在 Host-owned Context、不得进入模型输入或 ProducedGoal，并仅按最小授权传给业务 Skill；receiver 只保留用户原始引用，后续身份解析由业务 Skill 通过授权 READ 完成；不使用静态 roster。 |
+| AC-034-10 | ProducedGoal 的 actor 仅为 Host 注入的 current_requesting_ue 逻辑引用；实际 SUPI 留在 Host-owned Context、不得进入模型输入或 ProducedGoal，并仅按最小授权传给业务 Skill；recipient mention 保留原文并标记 UNRESOLVED，身份解析和业务状态查询由业务 Skill 通过已准入 READ Tool 完成；不使用静态 roster。 |
 | AC-034-11 | 所有用户来源字段均携带可验证的 UTF-8 byte span；Host 验证 quote 与原始请求字节完全一致，模型不得自我声明可信 provenance。 |
-| AC-034-12 | Host 只在所有结构、证据、操作、主体、参数和约束检查通过后生成不可变 ProducedGoal；任何非 PRODUCED 结果均无 Goal、无子 Skill 委派。 |
-| AC-034-13 | 三种 Intent 家族及其操作均有明确允许集合；不存在 Agent `transfer.start`；接收决定与加速决定分离；网站文件流程不进入 Agent Goal。 |
+| AC-034-12 | Host 只在 Intent / Operation、结构、原文证据、可信 actor 来源、参数和约束检查通过后生成不可变 ProducedGoal；不把业务实体解析或网站状态查询作为 Host 门槛；任何非 PRODUCED 结果均无 Goal、无第二阶段 F02 选择。 |
+| AC-034-13 | 唯一 Intent file_transfer 下五种 Operation 均有明确允许集合；不存在 Agent transfer.start；接收决定与加速决定分离；网站文件流程不进入 Agent Goal。 |
 | AC-034-14 | F01 / F04 明确终结 Skill Result 与 Action ModelProposal 的分离及 Host 校验入口；若该公共边界尚未冻结，SR-034 不得 READY。 |
 | AC-034-15 | 网站先计算文件大小，再启动分块上传；上传启动后网站通知接收方；接收方接受后网站可实时传输已可用数据块，并在普通传输期间询问加速；Agent 不承担网站上传、分块传输、文件大小 / 耗时计算或通知。 |
+| AC-034-16 | LLM 未理解时不产生业务 Intent / ProducedGoal；只有理解出 file_transfer 和一个明确 Operation 后才进入第二阶段 F02 选择；不得创建 unknown Intent。 |
+| AC-034-17 | Host 不调用业务 Tool；File Transfer Business Skill 通过 Procedure 显式调用已准入 READ Tool 解析“小王”等实体 mention、查询传输请求与参与者状态；多匹配 / 无匹配时澄清，Tool 结果不得回写不可变 ProducedGoal。 |
 
 ## 8. 设计交付物
 
@@ -295,10 +311,10 @@ IntentResult 引用 ProducedGoal Schema 的稳定 URI `urn:connectionagent:produ
 - 三份机器可读契约 Schema 与 Golden fixtures；
 - F01 / F04 终结 Skill Result 通道的正式接口决策或复用现有契约的证据；
 - ProducedGoal、IntentDraft、IntentInterpretationResult 三份机器可读 Schema、字段字典、版本规则、显式性 / provenance 语义；
-- Intent Skill 的 F02 Header / Routing Metadata 选择契约、选中后完整 `SKILL.md` / preload 加载顺序与 F04 Model Loop 调用序列；
+- Intent Skill 的 F02 when 根入口契约、选中后完整 SKILL.md 加载顺序与 F04 Model Loop 调用序列；
 - ProducedGoal 的精确 handoff contract：如何作为 Host-governed Delegation 请求的数据载荷传递；与 SR-035 对齐，不得把 ProducedGoal 直接等同于 ModelProposal；
 - Prompt / Context 组成、数据最小化、模型输出校验与错误语义；
-- 代表性自然语言输入及 Golden fixtures；单 / 多接收方、顺序、时间约束、别名、歧义、缺参、sender 冲突、越权字段和证据不匹配负例；
+- 代表性自然语言输入及 Golden fixtures；五种 Operation、单 / 多 recipient mention、未解析别名、缺少 mention 但 Goal 可产生、Tool 多匹配 / 无匹配、Operation 歧义、越权字段和证据不匹配负例；
 - 机制 Fake 与真实模型验收分层方案。
 
 ## 9. 实施与留痕门禁
@@ -312,7 +328,7 @@ IntentResult 引用 ProducedGoal Schema 的稳定 URI `urn:connectionagent:produ
 | 2026-11-30 | 0.1.0 | 从 IR-010 / F10 拆出自然语言意图理解与 ProducedGoal 契约 SR | 将 LLM 语义理解与 Plugin、Resolver、Skill 执行分离 | IR-010；SR-033/035/037；PR #170 |
 | 2026-11-30 | 0.2.0 | 明确 Intent LLM 是普通 Intent Skill 内部使用的模型能力；ProducedGoal 是 Skill 结构化结果，后续委派由 Host / F02 统一治理 | 纠正将 Intent LLM 建模为独立 Host 前置组件的划分，统一 Skill 抽象并保持 Resolver 唯一性 | Issue #174；IR-010；SR-035；PR #170 |
 | 2026-11-30 | 0.3.0 | 冻结 ProducedGoal 首期字段组与来源语义：operation / subject_refs / business_parameters / semantic_constraints；明确 sender 仅为 Host 注入的 current_requesting_ue 逻辑引用，实际 SUPI 留在 Host-owned Context；receiver 保留用户引用 | 分离业务 Goal 与可信身份上下文，避免将 SUPI 或动态网络事实混入模型输出 | Issue #174；IR-010；SR-035/036；ca-skills 5gc-intent schemas；PR #170 |
-| 2026-11-30 | 0.4.0 | 冻结 Intent Skill 的分层加载顺序：F02 先用 Event metadata / Skill Header / Routing Metadata 选择，选中后才加载完整 SKILL.md / preload，再执行 Skill-qualified Intent Understanding | 恢复此前已确认的 Header-first Skill 加载方式，避免路由前暴露所有完整 Skill 内容 | Issue #174；F02；SR-035；F10；PR #170 |
+| 2026-11-30 | 0.4.0 | 冻结 Intent Skill 的分层加载顺序：F02 先用 Event metadata / Skill Header / Routing Metadata 选择，选中后才加载完整 SKILL.md / ，再执行 Skill-qualified Intent Understanding | 恢复此前已确认的 Header-first Skill 加载方式，避免路由前暴露所有完整 Skill 内容 | Issue #174；F02；SR-035；F10；PR #170 |
 | 2026-11-30 | 0.5.0 | 明确 ProducedGoal 只含逻辑 sender reference `current_requesting_ue`；实际 SUPI 留在 Host-owned Context，不进入模型输入或 ProducedGoal | 分离业务 Goal 与可信身份上下文，避免把动态身份或敏感标识交给模型 | Issue #174；F10；SR-035；F05；PR #170 |
 | 2026-11-30 | 0.6.0 | 增加 IntentDraft / ProducedGoal / IntentInterpretationResult 三层契约、三份 JSON Schema、原文 byte-span 证据、Host 校验规则、状态语义与正反例；明确 F01/F04 终结 Skill Result 是待冻结 P1 依赖 | 让 Goal 可验证、可追踪且不能被模型伪造身份或权限；避免将 Action ModelProposal 当作业务 Goal | Issue #174；F01/F04；F02；F05；SR-035/036/037；PR #170 |
 | 2026-11-30 | 0.6.1 | 修订历史中的 sender 来源表述，使其与当前契约一致：ProducedGoal 仅含 Host 注入的 current_requesting_ue 逻辑引用，实际 SUPI 留在 Host-owned Context | 避免历史版本记录与当前身份边界相互矛盾 | Issue #174；F10；F05；PR #170 |
@@ -320,3 +336,5 @@ IntentResult 引用 ProducedGoal Schema 的稳定 URI `urn:connectionagent:produ
 | 2026-11-30 | 0.7.0 | 将首期业务从单一 file_transfer.prepare 修订为三种 Intent 家族：我要传、我接受、我要加速；将 transfer.start 定义为发起者启动协同流程的操作；补充上传与接收方交互并行、逐接收方接受 / 加速决定和普通传输不中断规则 | 用户确认首期必须覆盖三种交互；加速不是传输前置条件，Agent 不负责通知和文件字节传输 | Issue #174；F10；SR-035/036/037；PR #170 |
 | 2026-11-30 | 0.8.0 | 按网站实际流程撤回 Agent 的 transfer.start 操作；明确网站先算文件大小再启动上传，上传启动后弹窗通知接收方，接受后普通分块传输与加速询问并行；仅加速同意触发 SR-036 | 用户澄清网站是文件业务入口和协调者，Agent 不负责上传、通知、耗时计算或普通传输 | Issue #174；F10；SR-035/036/037；PR #170 |
 | 2026-11-30 | 0.8.1 | 明确接收者通过现有 Intent ingress 提交加速 Intent；网站负责询问，不由网站直接代替 UE 调用 Agent | 区分网站 UI 询问与 UE 自己提交业务 Intent 的责任 | Issue #174；SR-035/036/037；F10；PR #170 |
+
+| 2026-11-30 | 0.8.2 | GPT-6.2（ChatGPT） | §1、§3、§7、Schema / fixtures、修订记录 | 将三种 Intent 家族收敛为唯一 intent=file_transfer + 五种 operation；根 Intent Skill 由可信 Event type 的 when 选择；Host 只校验结构 / 证据 / 来源，保留未解析实体 mention；业务 Skill 通过 READ Tool 解析“小王”等外部实体 | 修正 Host 被要求查询外部业务事实的责任越界，避免把实体解析、参与者关系和网站状态错误塞入 ProducedGoal 发布门槛 | IR-010；F02；F10；SR-035/036/037；Issue #168/#174；PR #170 |
