@@ -35,7 +35,7 @@
 | [SR-016 #78](https://github.com/odango-chan/ca-agent-next/issues/78) | 设计 APPROVE_FOR_READY（限定） | 固定源时 AC-016-01 定义/编号映射冲突；现行正式 AC 已独立定义但仍 NOT_RUN，六宿主仍 NOT_RUN | #106 |
 | [SR-017 #79](https://github.com/odango-chan/ca-agent-next/issues/79) | 静态设计 APPROVE_FOR_READY（限定） | 固定候选缺现行 F06 payload/continuation/负例，AC-017-02 FAIL | #103 |
 | [SR-018 #80](https://github.com/odango-chan/ca-agent-next/issues/80) | 历史 Owner 静态移交 APPROVE_FOR_READY（限定） | 固定源码发现 source/step、Evidence、Reconcile 缺陷，AC-018-01/02 FAIL | #104 |
-| [SR-019 #81](https://github.com/odango-chan/ca-agent-next/issues/81) | Mock peer 静态设计 APPROVE_FOR_READY（限定） | 原固定源审计缺联合 fixture，AC-019-02 FAIL；PR #87 已补齐并合入 main，AC-019-02 模块 PASS；AC-019-03 仍 NOT_RUN | #105；PR #87/#89 |
+| [SR-019 #81](https://github.com/odango-chan/ca-agent-next/issues/81) | Mock peer 静态设计 APPROVE_FOR_READY（限定） | 原固定源审计缺联合 fixture，AC-019-02 FAIL；PR #87 已补齐并合入 main，AC-019-02 模块 PASS；AC-019-03 进程生命周期由 PR #91 补齐（merge `e3d1542`），模块/进程 PASS；peer ↔ Plugin Create 跨进程组合 PASS（plugin PR #6 merge `821e6fa`），正向 Update/continuation 组合 BLOCKED_EXTERNAL_INPUT | #105；PR #87/#89/#91；ca-openamsm-plugin PR #6 |
 | [SR-030 #91](https://github.com/odango-chan/ca-agent-next/issues/91) | Schema-only 设计 APPROVE_FOR_READY（限定） | AC-030-01/06/07 静态 PASS；02/03/05 BLOCKED；04 NOT_RUN | #106 |
 
 这些不是互相覆盖的评审：设计结论保持其原始快照含义；后续固定源审计新增的是实现/归档/fixture 层证据。两者均保留。
@@ -47,7 +47,7 @@
 - SR-016 AC-016-01：现行正式 AC 已定义并与历史 MIG-016-01 分离，但新 AC **NOT_RUN**、不能判 PASS；Issue #95 固定源的定义缺失结论保留为历史时点；六宿主全部 NOT_RUN。
 - SR-017 AC-017-02：FAIL；运行验收 NOT_RUN。
 - SR-018 AC-018-01/02：固定 main FAIL；AC-018-03 BLOCKED；AC-018-04 静态 PASS；历史 Owner / 隔离 UE-requested Release E2E 限定 PASS；当前候选 Reconcile、Network-requested ReleaseSMContext、Next E2E 均 NOT_RUN。
-- SR-019 AC-019-02：**PASS（模块/fixture）**，PR #87 merge `0bc541e`、CI Run `46292253753` 全绿、Round 2 独立评审 0 P0/0 P1/0 open P2；AC-019-03 组合执行 **NOT_RUN**；真实 NF/Next E2E 未验收。post-merge `main` 的测试竞态已由 Issue #88 / PR #89 修复，main `7fec434` 全绿。
+- SR-019 AC-019-02：**PASS（模块/fixture）**，PR #87 merge `0bc541e`、CI Run `46292253753` 全绿、Round 2 独立评审 0 P0/0 P1/0 open P2；**AC-019-03：PASS（模块/进程）**，PR #91 merge `e3d1542` 覆盖启动/health/reset/优雅关闭；peer ↔ Plugin Create 跨进程组合 PASS（plugin PR #6 merge `821e6fa`），正向 Update/continuation 组合 `BLOCKED_EXTERNAL_INPUT`（`ca-client-tools#44`）；真实 NF/Next E2E 未验收。post-merge `main` 的测试竞态已由 Issue #88 / PR #89 修复，main `7fec434` 全绿。
 - SR-030 AC-030-02/03/05：BLOCKED；AC-030-04 NOT_RUN；静态 PASS 只限 AC-030-01/06/07。
 
 ## 5. 执行顺序
@@ -56,7 +56,7 @@
 2. #106：修复中央 SR/AC 编号、固定路径、职责和确定性验收判据。
 3. #104：优先修复 Owner exact-original Reconcile 与 Evidence 闭包，避免跨代错误解除 UNKNOWN。
 4. #103：按固定 F06/3GPP OpenAPI 补齐 Plugin Event payload 与 continuation 契约。
-5. #105：Mock AMF 联合 fixture 已随 env-5gc-sim PR #87 合入 main，AC-019-02 模块 PASS；后续 AC-019-03 组合执行（Mock AMF ↔ OpenAMSM Plugin / Host 模块子集）另列，真实 NF/Next E2E 仍 NOT_RUN。
+5. #105：Mock AMF 联合 fixture 已随 env-5gc-sim PR #87 合入 main（AC-019-02 模块 PASS）；AC-019-03 进程生命周期由 PR #91 补齐（模块/进程 PASS）；peer ↔ Plugin Create 跨进程组合已在 ca-openamsm-plugin PR #6 落地，正向 Update/continuation 组合等待 `ca-client-tools#44`；真实 NF/Next E2E 仍 NOT_RUN。
 
 上述顺序不代表可绕过目标仓授权或外部正式契约；所有实施任务须先核对其固定源和当前 Head。
 
@@ -75,3 +75,4 @@
 | 2026-11-28 | GPT-6.2（ChatGPT） | §2、§4～§6 | 补记 PR #115 已按固定 Blob SHA 纳入完整 59 Blob 归档树（58 个清单覆盖文件 + SHA256SUMS），不再将五份修复元数据误写为完整归档 | Issue #102；PR #110；PR #115 |
 | 2026-11-28 | GPT-6.2（ChatGPT） | §2、修订记录 | 同步 SR-016 当前版本 v0.3.41；维持 AC-016-01 新定义 NOT_RUN 与历史固定源缺项结论的时点隔离 | Issue #106；PR #107/#115 |
 | 2026-11-30 | DeepSeek Harness（lead） | §2～§5、修订记录 | 回填 SR-019 AC-019-02 模块 fixture PASS（PR #87 merge `0bc541e`、CI `46292253753`、Round 2 独立评审 0 P0/0 P1/0 open P2）；保留 Issue #95 原始 FAIL 为历史时点；AC-019-03 仍 NOT_RUN | 整改追踪反映当前证据，同时不覆盖不可变审计记录 | Issue #105；PR #87/#89；env-5gc-sim#73/#88 |
+| 2026-11-30 | DeepSeek Harness（lead） | §3～§5、修订记录 | 回填 SR-019 AC-019-03 进程生命周期 PASS（PR #91 merge `e3d1542`）与 peer ↔ Plugin Create 跨进程组合 PASS（plugin PR #6 merge `821e6fa`）；正向 Update/continuation 记 BLOCKED_EXTERNAL_INPUT | 让整改追踪与 SR-019 v0.2.17 一致，仍不覆盖原始审计 | Issue #90；PR #91；ca-openamsm-plugin PR #6 |
