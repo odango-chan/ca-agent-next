@@ -1,7 +1,7 @@
 # UE 意图交互与处理设计说明书
 
 > 文档类型：业务功能设计说明书  
-> 文档版本：0.4.8  
+> 文档版本：0.4.9  
 > 状态：DRAFT（IR-010 / F10 五项 SR 已拆分；各 SR 待独立设计评审；目标仓实施未授权、未开始）  
 > 功能归属：F10 — UE 意图交互与处理  
 > 上游需求：[IR-010](../../IR/IR%20总登记册.md#ir-010)  
@@ -252,6 +252,13 @@ CA-SL 1.6.0 §6 不允许嵌套 Procedure Call、`operation.skill` 或作者级 
 
 
 
+### 6.5 Goal、选择投影与执行 Context 三个数据边界
+
+- **Host canonical ProducedGoal**：使用 SR-034 的 Host JSON Schema Draft 2020-12，保留完整用户提及、可信 actor、来源与约束，创建后不变；该 JSON Schema 不能原样作为 CA-SL 本地 G.4 requestSchema（`$defs` / `oneOf` / `pattern` 不受支持）。
+- **F02 选择期最小 SelectionInput**：Host 只从已验证 Goal 投影 `intent=file_transfer` 与一个明确 `operation`，目标 Skill 自己的封闭 G.4 requestSchema 定义该对象，when 不读取用户别名、网站状态或 Tool。Publisher 的内部 typed input 运行时来源绑定仍 P1，静态 Schema 合法性不能宣告互操作成功。
+- **业务 Procedure 执行 Context**：根据 F01/SR-030 正式 Host Context Schema-only Contract 与最小授权投影提供 Goal ref、原始 entity mention、必要 actor scope；`Procedure.inputs` 只经 `context.*` 显式绑定，不能拿 when.input 直接给 READ Tool 当参数。Tool Result / 权威 Evidence 在业务 Skill 运行时获得，不回写 ProducedGoal。
+- **顺序 Result**：Business Skill 正常结束返回 Host；Host 只在权威 READ 资格具备时开启后继 SR-036 Request；SR-036 Result 再回 Host，原 UE 外部 Request 始终只响应一次。
+
 ## 7. Skill 选择与执行边界
 
 - F02 Skill Catalog / Resolver 是根 Intent Skill 与后续业务 Skill 的唯一选择权威；不新增 Resolver、Registry 或 Event→Skill 业务路由表。
@@ -363,3 +370,5 @@ SR-036 的具体最小加速 Capability / Callable 闭包、网站传输请求�
 | 2026-11-30 | 0.4.7 | GPT-6.2（ChatGPT） | §3、§5、§6.2、修订记录 | 子 Skill 委派冻结为 Host 普通 Child Skill Request / Result，移除 host.skill.delegate / ModelProposal 承载方案；补完整外部请求与内部父子返回示例 | 避免将调用控制面与 Runtime Action Boundary 混用，保持 UE 原响应义务唯一 | IR-010；F01/F02/F04；SR-034～SR-037；PR #170 |
 
 | 2026-11-30 | 0.4.8 | GPT-6.2（ChatGPT） | §3、§5、§6.4、§7、修订记录 | 按 CA-SL 1.6.0 无嵌套 Procedure/Skill Call 的规范改为 Host 顺序编排；业务 Result 先回 Host，SR-036 作为独立后继请求，结果只回 Host；列出 Result projection 与 when input P1 | 防止假设父 Skill 能等待/恢复或已发布 DSL 支持 Child Skill Node | IR-010；F01/F02/F04；SR-034～SR-037；PR #170 |
+
+| 2026-11-30 | 0.4.9 | GPT-6.2（ChatGPT） | §6.5、修订记录 | 明确 Host Goal、CA-SL G.4 SelectionInput 和 Host Context 执行数据三个契约边界；业务 Skill 用 Context 读取用户 mention，用 Tool 解析，不直接拿 when.input 执行动作 | 避免将完整 Draft 2020-12 Goal 错用于已发布 G.4；内部 input 运行时来源仍属 P1 | IR-010；F01/F02/F04；SR-030/034/035/036；PR #170 |
