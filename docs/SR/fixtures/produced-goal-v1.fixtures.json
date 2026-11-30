@@ -40,14 +40,17 @@
         "semantic_constraints": [
           {
             "text": "不要影响 UE-B 正在观看的视频",
-            "applies_to_receiver_indexes": [
-              0
-            ],
             "evidence": [
               {
                 "start_byte": 45,
                 "end_byte": 84,
                 "quote": "不要影响 UE-B 正在观看的视频"
+              }
+            ],
+            "applies_to": [
+              {
+                "role": "receiver",
+                "index": 0
               }
             ]
           }
@@ -170,14 +173,14 @@
         "semantic_constraints": [
           {
             "text": "尽量在 10 分钟内完成",
-            "applies_to_receiver_indexes": [],
             "evidence": [
               {
                 "start_byte": 55,
                 "end_byte": 83,
                 "quote": "尽量在 10 分钟内完成"
               }
-            ]
+            ],
+            "applies_to": []
           }
         ],
         "issues": []
