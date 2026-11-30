@@ -1,7 +1,7 @@
 # UE 意图交互与处理设计说明书
 
 > 文档类型：业务功能设计说明书  
-> 文档版本：0.4.7  
+> 文档版本：0.4.8  
 > 状态：DRAFT（IR-010 / F10 五项 SR 已拆分；各 SR 待独立设计评审；目标仓实施未授权、未开始）  
 > 功能归属：F10 — UE 意图交互与处理  
 > 上游需求：[IR-010](../../IR/IR%20总登记册.md#ir-010)  
@@ -47,7 +47,7 @@ SR-033 的目标仓为 ca-ngc-plugin；SR-034 的 Intent Skill 作者源在 ca-s
 5. Host 校验 Event 的可信来源和结构后，F02 使用唯一 Resolver 依据 SR-033 固定的可信 Event type，通过根 Intent Skill 的 when 确定性选择：event.type == amf.intent-handler.request。此时不读取原始 Artifact 自然语言，不读取 input.intent，也不调用 Routing LLM；Plugin 不解码 opaque payload，也不提供业务意图 discriminator。
 6. 根 Intent Skill 选中后，Host 才加载其完整 SKILL.md，并从 Host-owned Artifact 严格 UTF-8 解码文本，交给该 Skill 的标准 F04 Model Loop / 已注入 ModelClient。Intent Skill 的模型返回未经信任的 IntentDraft；只有模型理解出 file_transfer 和一个明确 operation，Host 才校验 Schema、原文 byte-span 证据、actor 来源和字段边界并构造 canonical ProducedGoal。Host 不查询用户目录、传输请求、接收方关系或网站状态。Intent LLM 是该 Skill 内部的模型能力，不是独立于 Skill 的 Host 前置阶段。
 7. Host 将校验通过的 ProducedGoal 作为 typed internal selection input 交给同一个 F02 Resolver。Resolver 使用业务 Skill 的 when（例如 input.intent == file_transfer）确定性选择 File Transfer Business Skill；该选择不要求 entities 中的 mention 已解析。File Transfer Business Skill 通过 Procedure 显式调用已准入 READ Tool 解析“小王”等实体 mention、查询网站传输请求、当前 actor 的参与者关系和接受状态；Tool 结果只进入 Skill 执行上下文，不回写不可变 ProducedGoal。子 Skill 委派使用 SR-035 冻结的普通 Host Child Skill Request → Result；不是 ModelProposal Action，也不创建第二条返回通道。
-8. 只有 File Transfer Business Skill 通过权威 READ Tool 确认当前 actor 是目标接收方、传输已接受、请求仍有效且 operation=acceleration_accept 时，Host 才通过同一个 F02 Resolver 委派 CA-SL 1.6.0 SR-036。SR-036 在执行 Mutation 前仍须验证自身所需的权威前置条件；它只为加速目标准备最小额外网络资源，不准备网站普通传输所用的基础网络。
+8. 只有 File Transfer Business Skill 通过权威 READ Tool 确认当前 actor 是目标接收方、传输已接受、请求仍有效且 operation=acceleration_accept，并**正常完成业务 Request 将带 Runtime 来源的业务 Result 返回 Host** 后，Host 才使用同一个 F02 Resolver 顺序发起新的 SR-036 Skill Request。SR-036 在执行 Mutation 前仍须验证自身所需的权威前置条件；它只为加速目标准备最小额外网络资源，不准备网站普通传输所用的基础网络。
 9. SR-036 / Runtime 返回加速网络资源准备结果。Mutation 的执行结果不能被模型或 Host 凭空推断；加速状态只使用所选 Capability / Owner 已有的权威 Observation / Predicate 契约验证。普通分块传输由网站继续管理，不等待加速准备。
 10. F04 Host 按 SR-037 的响应语义生成非空响应 Artifact，并通过既有 F05 response obligation / Delivery 返回本次 Plugin 响应通道。
 11. Plugin 将响应 Artifact 的原始字节作为 HTTP 响应返回 AMF；AMF 封装为 DL Cooperation AP Container 返回 UE。
@@ -123,21 +123,21 @@ sequenceDiagram
     R->>F: when(input.intent == file_transfer)
     F->>T: 查询目标传输请求、当前 actor 和已接受状态
     T-->>F: 返回权威业务状态
-    alt 请求有效、actor 是接收方且传输已接受
-        F->>R: 请求 Host-governed 子 Skill Delegation
-        R->>S: when(intent=file_transfer && operation=acceleration_accept)
-        S->>T: 查询加速 Procedure 必需的当前 READ 状态
+    F-->>H: 完成本次业务 Skill Request，返回带权威 READ 来源的业务 Result
+    alt operation=acceleration_accept 且业务资格证据有效
+        H->>H: 认证业务 Result / 前驱 Invocation / 允许的后继候选
+        H->>R: 按同一 root Run 请求后继 SR-036
+        R->>S: 在精确后继候选范围求值 when
+        S->>T: 查询 SR-036 Procedure 必需的当前 READ 状态
         T-->>S: 返回权威状态
         S->>N: 执行必要的加速资源准备
         N-->>S: 返回资源状态
         S->>N: 读取权威 Observation 验证生效
         N-->>S: 加速资源已生效
-        S-->>F: 返回加速准备结果
-        F-->>H: 返回业务 Skill 结果
-        H-->>B: 经既有响应路径返回 UE 加速网络结果
-    else 请求 / actor / 接受状态不匹配或不明确
-        F-->>H: 返回澄清 / 拒绝；网络 Mutation 为 0
-        H-->>B: 返回澄清 / 拒绝结果
+        S-->>H: 结束独立 SR-036 Request，Result 返回 Host
+        H-->>B: 经原请求唯一响应路径返回加速网络结果
+    else 请求 / actor / 接受状态不明确、过期或未满足
+        H-->>B: 返回澄清 / 拒绝；SR-036 Request 和网络 Mutation 均为 0
     end
 
     Note over W,N: 加速准备期间，网站普通分块传输持续进行
@@ -152,7 +152,7 @@ sequenceDiagram
 2. **启动上传后再通知：**UE-A 点击网站上传后，网站开始分块上传；上传启动后，网站向同样登录网站的接收者直接弹窗。该先后顺序由网站保证，不由 Agent 负责。
 3. **接受后实时普通传输：**每个接收者独立接受 / 拒绝。接受后，网站即可发送当前已经上传可用的数据块；不必等待整个文件上传完成。上传与接收者接收按数据块实时并行。
 4. **普通传输期间同时询问加速：**网站在普通速度传输继续进行的同时，询问接收者是否加速。接受文件不等于同意加速。
-5. **明确同意后准备加速：**接收者选择“我要加速”后，Intent Skill 理解为 acceleration_accept；Host 只校验 IntentDraft 的结构、证据和 actor 来源。File Transfer Business Skill 再通过权威 READ Tool 核验当前请求、参与者关系和已接受状态，只有验证通过后才通过同一 F02 Resolver 委派 SR-036。
+5. **明确同意后准备加速：**接收者选择“我要加速”后，Intent Skill 理解为 acceleration_accept；Host 只校验 IntentDraft 的结构、证据和 actor 来源。File Transfer Business Skill 再通过权威 READ Tool 核验当前请求、参与者关系和已接受状态，只有业务 Skill 正常结束并向 Host 返回已核验的业务 Result 后，Host 才通过同一 F02 Resolver 选择后继 SR-036。
 6. **加速生效作用于后续数据块：**SR-036 只准备加速所需的最小额外 5GC 网络资源，并通过权威 Observation 验证生效。网站在收到加速生效结果后，让后续数据块使用加速后的网络条件；已传输的数据块不回滚。资源准备期间普通传输不中断。
 7. **不加速或加速失败：**接收者拒绝 / 未回复时不执行加速 Mutation。加速准备失败 / UNKNOWN 不影响网站普通分块传输。
 
@@ -192,7 +192,7 @@ sequenceDiagram
 
 ### 5.1 Skill Result 与外部响应的关系
 
-对每个 Skill Request，Skill Result 都按正常调用返回到发起该 Request 的 Host / 父 Skill，不新建结果通道或外部 Event。根 Intent Skill 的 Result 含未受信任的 IntentDraft；Host 验证后形成 ProducedGoal，继续选择业务 Skill。业务 Skill / SR-036 的 Result 逐级返回，只有根 Host 最终通过 SR-037 / F05 满足原 AMF/UE 外部 Request 的一次 response obligation。不能把 Result 返回误认为 Network Mutation COMMITTED，也不能把模型草稿直接序列化为 UE 响应。
+首期每个 Skill Request 都由 Host 发起，Skill Result 通过该 Request 直接返回 Host：根 Intent Skill 返回 IntentDraft、业务 Skill 返回已查询 READ 事实的业务结果、SR-036（条件满足时）返回独立后继 Result。业务 Skill 结束后 Host 才决定是否启动 SR-036，**不保留活跃父 Skill 等待/恢复**。根 Host 最终通过 SR-037 / F05 满足原 AMF/UE Request 的唯一 response obligation。普通 Result 不代表网络 Mutation COMMITTED，也不能把内部草稿序列化为 UE 响应。
 
 ## 6. 首期业务范围：接收方同意后的可选 5GC 加速网络资源准备
 
@@ -229,26 +229,28 @@ sequenceDiagram
 - 不新增 Owner Receipt、Commit Proof、Reconcile 子系统；仅沿用已选 Callable / Runtime 当前已有的结果与状态语义。某个现有 Callable 若本身声明了必要的结果处理，则作为其既有契约消费，不在本功能重复设计。
 - 不把生产 Generic SBI Binding、真实 NF Multipart 互操作、TLS、OAuth2 或服务发现纳入本 E2E。
 
-### 6.2 首期父子 Request/Result 路径
+### 6.4 CA-SL 1.6.0 兼容的顺序 Skill 编排
 
 ```text
-AMF/UE external Request → Host (唯一 root Run / response obligation)
-  Host → SkillRequest(Intent Understanding Skill)
-  SkillResult(IntentDraft) → Host
-  Host 校验并产生 ProducedGoal
-  Host → SkillRequest(File Transfer Business Skill)
-    Business Skill → 授权 READ Tool（F04 Action Boundary）
-    READ Outcome → Business Skill
-    [acceleration_accept 且权威前置条件 PASS]
-    Business Skill → Host 内部 Child Skill Request
-    Host → 同一 F02 Resolver (精确 child candidate scope / when)
-    Host → SkillRequest(SR-036)
-    SkillResult(加速 Outcome / Error) → 父业务 Skill
-  SkillResult(业务 Result / Error) → Host
-  Host → SR-037 / F05 → external Request 最终响应（一次）
+外部 AMF/UE Request → Host（唯一 root Run / response obligation）
+  F02 → Intent Understanding Skill Request
+  IntentDraft Result → Host
+  Host 校验 → ProducedGoal
+  F02 → File Transfer Business Skill Request
+  Business Skill 的 CA-SL 1.6.0 Procedure → 已准入 READ Tool
+  Business Result（权威网站/目录查询来源）→ Host；业务 Skill 已终结
+  if acceleration_accept + 资格已被权威 READ 确认:
+    Host → F02 → SR-036 后继 Skill Request
+    SR-036 的独立 CA-SL Procedure → READ/MUTATION/Observation
+    SR-036 Result → Host（不返回或恢复已结束的业务 Skill）
+  Host → SR-037 / F05 → 外部 Request 一次最终响应
 ```
 
-内部 Child Skill Request 使用 Host-owned Request/Invocation correlation、Catalog generation、deadline、预算与父子权限投影；它不是 ModelProposal、Tool Action、第二个 external Event 或第二条 Result 通道。父 Skill 不自行载入子 Skill；Tool Action 仍经 F04 统一门禁。根 Host 只进行结构与授权检查，不查询网站业务事实。
+CA-SL 1.6.0 §6 不允许嵌套 Procedure Call、`operation.skill` 或作者级 wait/await/return；不把后继调用伪装为 `host.skill.delegate` system Action。Host 只做 Result Schema / Runtime 来源 / Scope 的验证与顺序控制，不从网站或用户目录直接读取业务事实。
+
+**未解决的正式接口依赖（P1）：**当前 CA-SL 无可自由返回业务 JSON 的作者 `return` 节点，需明确已验证 Procedure 输出如何投影为正常 Skill Result；同时 CA-SL `when.input` 当前定义为规范化 Event payload，须明确 Host 内部 ProducedGoal typed input 的 Publisher/Compiler/Runtime 兼容性。两项未核实前不宣称 E2E Ready。
+
+
 
 ## 7. Skill 选择与执行边界
 
@@ -260,7 +262,7 @@ AMF/UE external Request → Host (唯一 root Run / response obligation)
 - 当前 ca-skills 的 skills/5gc-intent 只是一份历史路由策略参考；其现有 SKILL.md 声明不作为 Runtime 执行跳，不得将其现状直接视为符合要求的 Intent Understanding Skill。
 - F02 选择和委派必须使用精确 Skill / Variant / Artifact identity；Host 校验 Catalog generation、准入状态、Schema 与实际加载内容。模型不得创建 Skill、扩大 Capability Scope 或绕过 Catalog、Contract、Runtime Action Boundary。
 - 父 Skill 不直接读取或加载子 Skill Package；子 Skill 不继承父 Skill 的 Capability Scope 或私有 Package resources。父子之间仅通过显式 ProducedGoal / allowlisted handoff fields 传递业务数据。
-- 父子 Invocation 的关联、调用深度 / 次数预算、循环检测、重复委派幂等、取消 / 失败传播与 response obligation 归属由 SR-035 冻结；不得无限递归、隐式重试或创建重复外部 Run / response obligation。
+- Host 顺序 Invocation 的 root Run / 前驱后继关联、阶段数与预算、重复后继幂等、取消 / 失败传播及唯一 response obligation 由 SR-035 冻结；业务 Skill 结束后不恢复其 Procedure，不新增嵌套 Skill 调用语法或外部 Event。
 - Skill 使用 CA-SL 1.6.0；不保留 v1alpha5 兼容、旧格式回退或自动迁移。
 
 ## 8. UE 响应边界
@@ -359,3 +361,5 @@ SR-036 的具体最小加速 Capability / Callable 闭包、网站传输请求�
 | 2026-11-30 | 0.4.6 | GPT-6.2（ChatGPT） | Skill Request/Result 与外部响应边界、修订记录 | Skill Result 直接返回原 Invocation Request 调用方，不新建独立 Result 通道；内部 Result 与最终 UE Response 分离 | 按用户最新裁定简化返回路径，保持 F04 Action Boundary 和 F05 response obligation 单一权威 | IR-010；SR-034/035/037；F01/F04/F10；PR #170 |
 
 | 2026-11-30 | 0.4.7 | GPT-6.2（ChatGPT） | §3、§5、§6.2、修订记录 | 子 Skill 委派冻结为 Host 普通 Child Skill Request / Result，移除 host.skill.delegate / ModelProposal 承载方案；补完整外部请求与内部父子返回示例 | 避免将调用控制面与 Runtime Action Boundary 混用，保持 UE 原响应义务唯一 | IR-010；F01/F02/F04；SR-034～SR-037；PR #170 |
+
+| 2026-11-30 | 0.4.8 | GPT-6.2（ChatGPT） | §3、§5、§6.4、§7、修订记录 | 按 CA-SL 1.6.0 无嵌套 Procedure/Skill Call 的规范改为 Host 顺序编排；业务 Result 先回 Host，SR-036 作为独立后继请求，结果只回 Host；列出 Result projection 与 when input P1 | 防止假设父 Skill 能等待/恢复或已发布 DSL 支持 Child Skill Node | IR-010；F01/F02/F04；SR-034～SR-037；PR #170 |
