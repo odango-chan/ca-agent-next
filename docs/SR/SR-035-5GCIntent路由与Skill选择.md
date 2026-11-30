@@ -1,7 +1,7 @@
 # SR-035：Intent Skill 委派与 5GC 业务 Skill 精确选择
 
 > 文档类型：软件需求（SR）  
-> SR 版本：0.3.1  
+> SR 版本：0.3.2  
 > 状态：DRAFT（待专项设计与独立评审；未授权实施）  
 > 上游需求：[IR-010](../IR/IR%20总登记册.md#ir-010)  
 > 功能归属：F10.03 Intent Skill 委派与 5GC Skill 精确选择  
@@ -15,7 +15,7 @@
 
 ## 1. 目标
 
-将 SR-034 的 Intent Skill 产生的 ProducedGoal，通过 Host 管理的 Skill Delegation 交给一个当前 Catalog 中已发布、已准入且精确可加载的子 Skill Artifact。首期入口为 UE Intent Event 对应的根 Intent Skill；该 Skill 完成意图理解后请求委派，目标业务 Skill 为 SR-036 定义的 5GC File Transfer Network Preparation Skill。
+将 Intent Skill 返回的 IntentDraft 经 Host 校验并构造成 canonical ProducedGoal，再通过 Host 管理的 Skill Delegation 交给一个当前 Catalog 中已发布、已准入且精确可加载的子 Skill Artifact。首期入口为 UE Intent Event 对应的根 Intent Skill；该 Skill 完成意图理解后请求委派，目标业务 Skill 为 SR-036 定义的 5GC File Transfer Network Preparation Skill。
 
 本 SR 负责 F02 唯一 Catalog / Resolver 在根 Skill 绑定和子 Skill 委派中的使用方式、委派请求与结果契约、父子 Invocation 生命周期、精确 Artifact 选择 / 加载和权限隔离。不创建第二套 Resolver，也不允许 Skill 自行读取其他 Skill Package 或直接启动 Runtime。
 
@@ -23,8 +23,8 @@
 
 1. 复用 F02 唯一 SkillCatalog / Resolver。根 Intent Skill 与被委派的子 Skill 都必须来自当前活动 Catalog generation；不得创建第二套 Resolver / Registry。
 2. 首期相同的 AMF Intent Event 不依赖 Plugin 解码业务语义；F02 根 Intent Skill 选择使用规范化 Event metadata 与已发布 Skill Header / Routing Metadata。若只有一个合格候选则直接绑定；若存在多个候选，则按 F02 已定义的候选资格与 Header-level routing / disambiguation 规则选择，不能读取原始 Artifact 自然语言，也不新增 Event→Skill 业务路由表。完整 `SKILL.md` / preload 只在选中后加载。
-3. 根 Intent Skill 使用 F04 Model Loop 形成 ProducedGoal，并通过 Host-governed Delegation 请求交给 Host。SR-035 必须评估并冻结该请求的承载方式；优先评估复用现有 Action Boundary 的 Host-owned system Capability（候选名 `host.skill.delegate`），而不是新增 Model Loop 或第二套 Provider。该请求不得直接指定任意 Skill ID、加载 Package、创建 Runtime 或调用目标 Skill。
-4. Host 校验委派请求及 ProducedGoal 后，调用同一个 F02 Resolver 选择子 Skill。Resolver 仅根据 ProducedGoal 的规范化业务语义、已发布 Skill Header / Routing Metadata、当前 Catalog 资格与目标 Skill 契约形成候选；精确选择后由 Host 加载完整子 Skill `SKILL.md` / preload，并核对 Artifact identity。
+3. 根 Intent Skill 使用 F04 Model Loop 返回未经信任的 IntentDraft；Host 校验后生成 canonical ProducedGoal。随后由 Host 发起 Host-governed Delegation。SR-035 必须评估并冻结委派请求的承载方式；优先评估复用现有 Action Boundary 的 Host-owned system Capability（候选名 `host.skill.delegate`），而不是新增 Model Loop 或第二套 Provider。模型不得直接指定任意 Skill ID、加载 Package、创建 Runtime 或调用目标 Skill。
+4. Host 只接受本 SR-034 规定的 canonical ProducedGoal，拒绝 IntentDraft、原始模型输出或未经 Host 校验的 Goal。随后调用同一个 F02 Resolver 选择子 Skill。Resolver 仅根据 ProducedGoal 的规范化业务语义、已发布 Skill Header / Routing Metadata、当前 Catalog 资格与目标 Skill 契约形成候选；精确选择后由 Host 加载完整子 Skill `SKILL.md` / preload，并核对 Artifact identity。
 5. 首期 ProducedGoal 应委派到 SR-036 的 5GC File Transfer Network Preparation Skill；wifi-file-transfer 不在本批范围。当前 ca-skills `skills/5gc-intent` 仅是路由策略参考，其现有 SKILL.md 明确声明不作为 Runtime 执行跳；不得在未重构前把它视为符合要求的 Intent Skill。
 6. 只有多个合格子 Skill 候选且现有确定性规则无法唯一选择时，才允许模型在 Host 提供的精确候选集合内消歧；候选唯一时不额外调用 Routing LLM。Intent Skill 的理解调用与 F02 候选消歧调用分开统计。
 7. Skill Delegation 不授予子 Skill 超出自身已发布 Artifact / Capability Scope 的权限。父 Skill 的 Capability Scope 不传递给子 Skill，子 Skill 也不能读取父 Skill 的私有资源；仅通过显式 ProducedGoal / allowlisted handoff fields 传递数据。实际 sender SUPI 留在 Host-owned Context，不属于 ProducedGoal；Host 只按子 Skill 所需的最小权限投影，不向 Intent Skill / Routing LLM 暴露。
@@ -88,7 +88,7 @@ SR-035 需冻结与 F02 Host 选择契约一致的结果语义。当前业务语
 |---|---|
 | AC-035-01 | 根 Intent Skill 与子 Skill 均复用 F02 唯一 Catalog / Resolver；未新增第二套 Resolver / Registry。 |
 | AC-035-02 | 相同 AMF Intent Event 不依赖 Plugin 解码业务语义；F02 使用 Event metadata 与已发布 Skill Header / Routing Metadata 选择根 Intent Skill；唯一候选直接绑定，多候选按受约束 Header-level routing / disambiguation 处理；不增加 Event→Skill 路由表或读取原始 Artifact。 |
-| AC-035-03 | Intent Skill 产生 ProducedGoal 后，Host 使用同一个 F02 Resolver 选择 SR-036 的已准入业务 Skill；不允许 Skill 自行加载或执行其他 Skill。 |
+| AC-035-03 | Host 只接受 SR-034 校验生成的 canonical ProducedGoal，并使用同一个 F02 Resolver 选择 SR-036 的已准入业务 Skill；IntentDraft 不进入 F02；不允许 Skill 自行加载或执行其他 Skill。 |
 | AC-035-04 | 子 Skill 选择只发生在 Host 提供的精确合格候选集内；候选唯一时不额外调用 Routing LLM，多候选时模型不得输出候选集外 identity。 |
 | AC-035-05 | 未准入、过期、伪造、不可加载、跨 generation 或不属于候选集的 Skill identity 均被拒绝。 |
 | AC-035-06 | Parent / child Invocation、ProducedGoal handoff、结果返回、调用预算、循环检测、重复委派和失败传播均有明确契约与测试。 |
@@ -101,7 +101,7 @@ SR-035 需冻结与 F02 Host 选择契约一致的结果语义。当前业务语
 
 - Root Intent Skill 的 F02 Header / Routing Metadata 选择条件与证据；覆盖唯一候选直接绑定和多候选受约束消歧；
 - 选中前只加载 Header / Routing Metadata、选中后才加载完整 `SKILL.md` / preload 的分层加载证据；
-- ProducedGoal → child Skill eligibility / candidate mapping；
+- Host-validated canonical ProducedGoal → child Skill eligibility / candidate mapping；IntentDraft 不进入 F02；
 - Host → F02 delegation request / response contract，含 parent/child Invocation、Goal reference、Catalog generation 与错误语义；
 - Delegation request 的承载方式评估与冻结：是否使用 Host-owned system Capability（候选 `host.skill.delegate`）并复用现有 ModelProposal / Runtime Action Boundary；明确它不是业务 Callable、不扩展 Skill Capability Scope，也不绕过 F02；
 - 精确 Artifact identity / load / injection 关系；
@@ -122,3 +122,4 @@ SR-035 需冻结与 F02 Host 选择契约一致的结果语义。当前业务语
 | 2026-11-30 | 0.2.0 | 将 F10.03 调整为 Host-governed Skill Delegation；Intent Skill 通过 ProducedGoal 请求子 Skill，Host 使用唯一 F02 Resolver 完成选择与加载 | 统一 Skill 抽象并补齐原 F10 设计中禁止 Skill-to-Skill 的错误限制 | Issue #168/#174；SR-034；F01/F02；PR #170 |
 | 2026-11-30 | 0.3.0 | 明确 F02 对根 / 子 Skill 均先使用 Event / ProducedGoal 与已发布 Skill Header / Routing Metadata 形成候选；选中后才加载完整 SKILL.md / preload | 对齐分层 Skill 加载约定，并解决 opaque Event 下的根 Skill 选择信息不足问题 | Issue #174；F02；SR-034；F10；PR #170 |
 | 2026-11-30 | 0.3.1 | 明确实际 sender SUPI 不属于 ProducedGoal，留在 Host-owned Context，并通过子 Skill allowlisted context 最小授权传递 | 防止敏感身份标识混入业务 Goal、模型输入或父子 Skill 全量上下文 | Issue #174；SR-034；F05；F10；PR #170 |
+| 2026-11-30 | 0.3.2 | 明确 Intent Skill 返回 IntentDraft，Host 校验并生成 canonical ProducedGoal 后才发起 Delegation；F02 拒绝未经校验的 Goal | 将 Goal 发布权固定在 Host，防止模型输出直接驱动子 Skill 选择 | Issue #174；SR-034；F02；F10；PR #170 |
