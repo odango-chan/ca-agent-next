@@ -1,7 +1,7 @@
 # SR-034：UE 自然语言意图理解与 ProducedGoal 契约
 
 > 文档类型：软件需求（SR）  
-> SR 版本：0.4.0  
+> SR 版本：0.5.0  
 > 状态：DRAFT（待专项设计与独立评审；未授权实施）  
 > 上游需求：[IR-010](../IR/IR%20总登记册.md#ir-010)  
 > 功能归属：F10.02 自然语言意图理解与 ProducedGoal  
@@ -76,7 +76,7 @@ ProducedGoal 的业务字段统一为以下四组，不再为 Intent、Goal、Pl
 每个字段及其元素必须携带 Host 可验证的来源 / 显式性元数据，语义至少区分：
 
 - `USER_INTENT`：可追溯到原始 UTF-8 用户文本；
-- `TRUSTED_AMF_HOST_CONTEXT`：Host 从当前 AMF Event / 身份上下文注入，例如当前请求 sender SUPI；
+- `TRUSTED_AMF_HOST_CONTEXT`：Host 根据当前 AMF Event / 身份上下文赋予 `current_requesting_ue` 逻辑 sender reference；实际 sender SUPI 留在 Host-owned Context，不进入 ProducedGoal；
 - `TRUSTED_GATEWAY_CONTEXT`：由可信 Gateway / 上游明确提供的业务参数；
 - 未提供字段直接省略，不以 null、默认值或模型推断补齐。
 
