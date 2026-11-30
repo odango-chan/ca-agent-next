@@ -1,7 +1,7 @@
 # UE 意图交互与处理设计说明书
 
 > 文档类型：业务功能设计说明书  
-> 文档版本：0.2.2  
+> 文档版本：0.2.3  
 > 状态：DRAFT（IR-010 / F10 五项 SR 已拆分；各 SR 待独立设计评审；目标仓实施未授权、未开始）  
 > 功能归属：F10 — UE 意图交互与处理  
 > 上游需求：[IR-010](../../IR/IR%20总登记册.md#ir-010)  
@@ -78,8 +78,8 @@ Intent Skill 的 ProducedGoal handoff、子 Skill delegation、父子 Invocation
 - Host 从 Artifact 严格解码 UTF-8 后，通过 F02 绑定根 Intent Skill；Intent Skill 使用标准 F04 Model Loop 和部署注入的 ModelClient 理解用户意图。模型 Provider / 模型版本仍由部署配置，不在 Plugin 或 Skill 作者源内创建独立服务。
 - Intent Skill 产出唯一、版本化 ProducedGoal 业务对象。ProducedGoal 本身不是 Action ModelProposal、Callable invocation、Procedure DAG 或 Runtime outcome；它作为数据载荷进入 Host-governed Delegation 请求。承载请求的 Action Proposal / Host system Capability envelope 与 ProducedGoal 分离；具体载体由 SR-035 冻结，候选为 `host.skill.delegate`。
 - ProducedGoal 只表达用户业务意图：操作目标、主体引用、用户明确提供的业务参数和语义约束。下游必须复用同一语义对象，不复制出含义不同的 Intent / Goal / Planning DTO。
-- Goal 中的 sender / receiver 数量和顺序来自用户意图或经授权的业务输入；测试 Scenario 只提供网络世界、Owner 状态和可用 UE，不得替用户指定 receiver 集合。
-- 模型不得创造当前 IMSI、SUPI、UE IP、PDU Session、QoS、注册状态、虚拟组状态、Provider Binding 或其他动态网络事实。
+- Goal 中的 receiver 数量和顺序来自用户意图，必须保留用户原始引用；当前请求 sender SUPI 由 Host 在模型理解后从可信 AMF / Event context 注入，不能由模型生成或覆盖。测试 Scenario 只提供网络世界、Owner 状态和可用 UE，不得替用户指定 receiver 集合。
+- 模型不得创造当前 IMSI、SUPI、UE IP、PDU Session、QoS、注册状态、虚拟组状态、Provider Binding 或其他动态网络事实。receiver 的名称 / 别名到当前身份映射由后续业务 Skill 通过已准入 READ 查询，不使用 Scenario roster 或历史 IMSI。
 - Intent Skill 不得直接加载、启动或执行目标 Skill。它只能向 Host 提交结构化 Delegation 请求；Host 使用同一个 F02 Resolver 选择并加载子 Skill，具体契约由 SR-035 冻结。
 - Intent Skill 内部模型调用、F02 多候选 Skill 消歧调用和后续业务 Skill Planning 调用是不同责任与可观测阶段，必须分别计数、分别记录。首期 Intent Skill 的模型理解必需；只有多个合格子 Skill 候选且无法由确定性规则唯一选择时才额外调用 Routing LLM；Planning LLM 不默认调用。
 - 无效 UTF-8、空白文本、模型不可用或模型输出无效时，不得静默回退为固定 Goal 或跳过 Intent Skill；无效 ProducedGoal 不得触发子 Skill 委派。
@@ -143,7 +143,7 @@ Intent Skill 的 ProducedGoal handoff、子 Skill delegation、父子 Invocation
 |---|---|---|
 | Open5GS AMF | UL 重组、SUPI path、h2c 请求、DL 容器封装 | 意图理解、Skill 选择、业务决策 |
 | ca-ngc-plugin | 唯一 HTTP/2 入口、原始 bytes staging、Event / Artifact 交接、原始响应返回 | UTF-8 解码、LLM、Resolver、Procedure、NF 直接调用 |
-| Agent Next F04 Host / Agent Core | 严格解码、根 / 子 Skill Invocation 协调、ProducedGoal 校验、Run / Delivery 协调 | 创造网络事实、生成未授权 Callable |
+| Agent Next F04 Host / Agent Core | 严格解码、可信 sender SUPI 注入、根 / 子 Skill Invocation 协调、ProducedGoal 校验、Run / Delivery 协调 | 创造网络事实、生成未授权 Callable |
 | Agent Next F02 Resolver / Catalog | 根 Intent Skill 与子业务 Skill 的候选资格、精确身份选择和 Artifact 加载 | 领域业务 Procedure 执行 |
 | Intent Skill（ca-skills） | 自然语言理解、ProducedGoal 生成、提交 Host Delegation 请求 | 自行加载 / 执行子 Skill、创造网络事实、直接调用 Provider |
 | CA-SL 1.6.0 业务 Skill | 领域约束、必要的只读事实查询、最小网络资源准备、结果验证 | 文件字节上传 / 下载、UE Registration 触发、越权 Tool 调用 |
@@ -202,3 +202,4 @@ SR-036 的具体最小 Capability / Callable 闭包、transfer identity 来源�
 | 2026-11-30 | 0.2.0 | 将 F10 拆分为五个独立 SR；冻结首期只做 5GC 大文件传输的最小网络资源准备，不包含 UE Registration、QoS 加速和文件下载；明确 Tool 设计仅为参考，并排除生产 Generic SBI / Multipart / 新 Owner Receipt 子系统 | 用户确认先拆分方案、逐项设计；避免把早期 Tool 参考或旧 Skill 流程误作实施范围 | SR-033～SR-037 |
 | 2026-11-30 | 0.2.1 | 将 Intent LLM 统一为普通 Intent Skill；ProducedGoal 作为 Skill 结构化结果，由 Host 通过同一个 F02 Resolver 委派子 Skill，并补充父子 Invocation / 权限隔离设计要求 | 用户明确 Intent LLM 本身是 Skill，Skill 可以引入另一个 Skill；纠正原先把 Intent LLM 独立于 Skill 及禁止 Skill-to-Skill 的错误划分 | Issue #168/#174；SR-034/035；F01/F02；PR #170 |
 | 2026-11-30 | 0.2.2 | 明确 ProducedGoal 是独立业务目标对象，Delegation action / system capability 仅作为其承载请求；SR-035 评估 `host.skill.delegate` 候选 | 对齐 F01 Model Loop 的 ModelProposal 输出与 Skill-to-Skill Host-governed Delegation，避免把 Goal 直接等同 Action Proposal | Issue #174；SR-034/035；F01/F04；PR #170 |
+| 2026-11-30 | 0.2.3 | 同步 ProducedGoal 的四组字段和身份来源：sender SUPI 由 Host 注入，receiver 保留用户有序引用并由业务 Skill 后续解析 | 恢复此前确认的可信身份与用户引用分离规则，避免模型生成或场景固定身份 | Issue #174；SR-034；ca-skills 5gc-intent schemas；PR #170 |
