@@ -1,7 +1,7 @@
 # SR-034：UE 自然语言意图理解与 ProducedGoal 契约
 
 > 文档类型：软件需求（SR）  
-> SR 版本：0.8.0  
+> SR 版本：0.8.1  
 > 状态：DRAFT（待专项设计与独立评审；未授权实施）  
 > 上游需求：[IR-010](../IR/IR%20总登记册.md#ir-010)  
 > 功能归属：F10.02 自然语言意图理解与 ProducedGoal  
@@ -319,3 +319,4 @@ IntentResult 引用 ProducedGoal Schema 的稳定 URI `urn:connectionagent:produ
 | 2026-11-30 | 0.6.2 | 统一 IntentDraft / ProducedGoal 的 semantic constraint subject locator；补充空参数 / 约束数组归一化和必需 / 不支持参数的结果映射；同步 IntentResult Schema 与 fixtures | 避免约束引用方式不一致，并明确参数缺失与不支持的区别 | Issue #174；SR-035/036/037；PR #170 |
 | 2026-11-30 | 0.7.0 | 将首期业务从单一 file_transfer.prepare 修订为三种 Intent 家族：我要传、我接受、我要加速；将 transfer.start 定义为发起者启动协同流程的操作；补充上传与接收方交互并行、逐接收方接受 / 加速决定和普通传输不中断规则 | 用户确认首期必须覆盖三种交互；加速不是传输前置条件，Agent 不负责通知和文件字节传输 | Issue #174；F10；SR-035/036/037；PR #170 |
 | 2026-11-30 | 0.8.0 | 按网站实际流程撤回 Agent 的 transfer.start 操作；明确网站先算文件大小再启动上传，上传启动后弹窗通知接收方，接受后普通分块传输与加速询问并行；仅加速同意触发 SR-036 | 用户澄清网站是文件业务入口和协调者，Agent 不负责上传、通知、耗时计算或普通传输 | Issue #174；F10；SR-035/036/037；PR #170 |
+| 2026-11-30 | 0.8.1 | 明确接收者通过现有 Intent ingress 提交加速 Intent；网站负责询问，不由网站直接代替 UE 调用 Agent | 区分网站 UI 询问与 UE 自己提交业务 Intent 的责任 | Issue #174；SR-035/036/037；F10；PR #170 |
