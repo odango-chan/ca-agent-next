@@ -2,7 +2,7 @@
 
 > 文档类型：机制设计说明书  
 > 状态：**设计待评审**（唯一新目标 CA-SL 1.6.0；全链路不兼容任何旧作者语法、Build DTO、Artifact、Bundle；1.6.0 产品未发布）
-> 文档版本：0.4.11
+> 文档版本：0.4.12
 > 功能归属：F02 — Skill 管理与选择  
 > 关联 SR：SR-004、SR-005、SR-006、SR-032    
 > 全局评审范围：继承根目录 Agent.md 的 review_scope    
@@ -183,6 +183,14 @@ F02 仅决定选择资格和精确 Artifact identity；不执行 Procedure / Too
 
 
 
+### 6.4.1 Host Goal 与 CA-SL 1.6.0 `requestSchema` 的 G.4 边界
+
+Host-owned `produced-goal-v1.schema.json` 是完整 JSON Schema Draft 2020-12 数据契约；当前使用 `$defs`、`oneOf`、`pattern`，而 ca-skills `ca-sl-1.6.0` Publisher 本地 G.4 Profile 不允许这些关键字。**不能**将完整 Goal Schema 直接配置为 Skill 的 `assurance/contract.yaml requestSchema`。
+
+IR-010 后续 `when` 只能读取 Host 从 canonical ProducedGoal 投影的最小业务选择对象，设计字段固定为：`intent`（字符串常量 file_transfer）和 `operation`（五个枚举值之一）。目标 Skill 作者应将这个封闭形状写入自身 Package 的 `schemas/file-transfer-selection.schema.yaml`（G.4：`type: object`、`additionalProperties: false`、`required`、`properties`、`const`、`enum`），由 Compiler 确认机器合法。该文件当前只是设计候选，不是假设已发布包。
+
+这**只解决静态类型和 Schema Profile**。真实 Selector 的输入来源如何从经 Host 验证的 Goal 绑定到本次 Skill Invocation 的 `when.input`，以及如何与原可信 `event.type` 一起使用，仍需按照 §6.4 的 Publisher / Compiler / Runtime P1 核对，不构造第二个外部 Event。业务 Skill 后续 Procedure 的参数来自显式 `context.*`，不得直接以 `when.input` 取代执行输入；完整 Goal/业务源信息只在正式 Host Context Schema-only Package 和最小权限投影中传递。具体取值与 Consumer 证据见 SR-035 §2.3.2，SR-030 负责 Context Schema-only 发布边界。
+
 ## 7. when 程序的发布与运行时接口
 
 作者源中的 `when` 唯一位于有 Assurance Skill 的 `assurance/contract.yaml` 顶层，由 ca-skill-compiler 在发布前从 Contract 读取并完成解析、类型检查和 CA-SL G.4 静态校验，再将已检查程序及其类型环境放入发布运行时 Artifact。SKILL.md Front Matter 不声明 when；无 Assurance Skill 没有 Contract，不声明 when，也不调用 Compiler。
@@ -344,3 +352,5 @@ T2 的 Provider Codec Result 只在选定 Skill Procedure 的 READ 后可用，�
 | 2026-11-30 | 0.4.10 | GPT-6.2（ChatGPT） | §6.4、修订记录 | IR-010 改为 Host 在业务 Skill 正常 Result 后依序选择 SR-036；明确 CA-SL 1.6.0 input 当前 Event payload 与内部 ProducedGoal typed input 的 P1 语义核对 | 不依赖 CA-SL 不支持的嵌套 Procedure/Skill Call，避免在未核验 Publisher 的情况下虚报 when 兼容 | IR-010；F01/F04/F10；SR-034/035/036；PR #170 |
 
 | 2026-11-30 | 0.4.11 | GPT-6.2（ChatGPT） | §6.4、修订记录 | 回填 ca-skills 正式 ca-sl-1.6.0 Publisher 的 author-profile 和 Procedure Schema 固定 Blob，确认内部 ProducedGoal selection input 的来源尚未发布冻结 | 使 F02 的 P1 归因于真实机器契约而非仅凭中央文档猜测 | IR-010；CA-SL 1.6.0；SR-035；PR #170 |
+
+| 2026-11-30 | 0.4.12 | GPT-6.2（ChatGPT） | §6.4.1、修订记录 | Host Owned ProducedGoal JSON Schema 与 CA-SL 本地 G.4 requestSchema 解耦；最小 F02 选择输入仅 intent+operation，执行参数经 Host Context 显式 SourcePath | 正式 G.4 Profile 不支持 ProducedGoal 中的 $defs / oneOf / pattern，不可把结构合规误当内部 when 输入来源已证明 | IR-010；SR-030/034/035；F01/F04/F10；PR #170 |
