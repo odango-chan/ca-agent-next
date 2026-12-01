@@ -1,9 +1,9 @@
 # SR-025：MAS Owner 1.6.0 Capability-first Interface Package Publisher
 
 > 文档类型：软件需求（SR）
-> SR 版本：0.1.24
-> 状态：整项 DRAFT；限定设计已认可（#86，Head `42a7fe2`，不含 §2.1.1）；§2.1.1 Owner 1.6.0 机器编码已独立复核通过（`LIMITED_DESIGN_REVIEW_PASS`），Owner Contract Package 已正式发布（tag `owner-mas-1.6.0`）；Publisher 产品实施与 AC 仍 NOT_RUN / BLOCKED。  
-> 下一步：Owner 1.6.0 Package 已发布 [`owner-mas-1.6.0`](https://github.com/odango-chan/env-openamsm/releases/tag/owner-mas-1.6.0)，tag → `989e064cc02d4851d1e334a226bbcfd37524d5a3`，22/22、59 文件，资产 sha256 `a4d5272b…99d027`；**G0-05 因此 PRESENT**。[ca-client-tools #45](https://github.com/odango-chan/ca-client-tools/issues/45) 仍 **BLOCKED** 于 Compiler `/2` 正式 Interface Package Schema（G0-08）；AC-025-01～08 产品验收（含 Publisher 发布与 Compiler 消费）仍 NOT_RUN。  
+> SR 版本：0.1.25
+> 状态：整项 DRAFT；限定设计已认可（#86，Head `42a7fe2`，不含 §2.1.1）；§2.1.1 Owner 1.6.0 机器编码已独立复核通过（`LIMITED_DESIGN_REVIEW_PASS`），Owner Contract Package 已正式发布（tag `owner-mas-1.6.0`），ca-schemas Registry mirror candidate 已建立；Publisher 产品实施与 AC 仍 NOT_RUN / BLOCKED。  
+> 下一步：Owner 1.6.0 Package 已发布 [`owner-mas-1.6.0`](https://github.com/odango-chan/env-openamsm/releases/tag/owner-mas-1.6.0)，tag → `989e064cc02d4851d1e334a226bbcfd37524d5a3`，22/22、59 文件，资产 sha256 `a4d5272b…99d027`；**G0-05 因此 PRESENT**。ca-schemas PR #2 已另建 `openamsm.mas.owner-contracts@1.6.0` Registry mirror candidate，但它不是 Compiler Interface Package。[ca-client-tools #45](https://github.com/odango-chan/ca-client-tools/issues/45) 仍 **BLOCKED** 于 Compiler `/2` 正式 Interface Package Schema（G0-08）；AC-025-01～08 产品验收（含 Publisher 发布与 Compiler 消费）仍 NOT_RUN。  
 > 阶段依据：[独立评审 #86](https://github.com/odango-chan/ca-agent-next/issues/86#issuecomment-7209318291)，评审 Head `42a7fe2ce7826b7cda74110e843f39401571299c`；本轮登记与实施入口见 [SR 总索引 §2.4](../治理/SR%20总索引.md)。
 > 创建日期：2026-11-25
 > 修订日期：2026-11-30\
@@ -190,6 +190,28 @@ Owner `v1alpha4` source 的 `tool-catalog.yaml` 含 25 published contracts、旧
 
 恢复分支旧 SR-025 v0.1.11 及 [ca-client-tools #43](https://github.com/odango-chan/ca-client-tools/issues/43) 对应 **v1alpha5 / Development 1.0.0** Publisher 设计，历史阶段曾为 READY；其固定源 59 个文件、127 项 exports、`BuildDevelopment`/`VerifyDevelopment`、release.yml 资产校验和 v1.2.1 候选仅保留为审计，不是本 SR 1.6.0 的合法实施入口、发布物或验收。已确认旧源对象的 byte/manifest 信息可用于差异取证；新项目必须取得正式 Owner Parser 决策、Publisher 机器合同及 Compiler #62，不能因历史 #43 已创建而宣称新实施 READY。
 
+## 6.2 ca-schemas Registry mirror（2026-12-01）
+
+Owner-generated MAS Contract v1.6.0 现有独立 Registry candidate：
+
+- Package ID：`openamsm.mas.owner-contracts@1.6.0`。
+- Package kind：`owner-contract-bundle`；Lock：`package-artifact-lock-v1`，不复用 OpenAPI Source Lock v1。
+- Owner source：`odango-chan/env-openamsm@989e064cc02d4851d1e334a226bbcfd37524d5a3`。
+- OpenAMSM product version：`2.8.0`；CA-SL `languageTarget=connectionagent.io/v1.6.0`。
+- Owner package stable ID：`urn:openamsm:mas:tool-contracts`。
+- Consumer package includes 58 Owner artifacts plus the exact Owner `manifest.json`；Registry `manifest.yaml` 不进入 ZIP。
+- 静态内容：22 public Capability / 22 Callable（双向一对一）；ToolCatalog 23 个 contract（22 public + 1 Runtime Internal-only Reconcile）；7 个 legacy operation not-published。
+- Owner declaration / generator 固定为 `contracts/mas/operations.yaml` 与 `contracts/mas/publish_v1_6_0.py`；历史 v1alpha4 是 Owner 源声明的历史输入，不代表发布 v1alpha4 consumer package 或运行时兼容。
+
+ca-schemas PR #2 的 CI [#46570364277](https://github.com/odango-chan/ca-schemas/actions/runs/46570364277) 已通过 Owner package Lock / Git Blob / byte length、Owner manifest artifact SHA-256、CapabilityContracts / ToolCatalog / Evidence Guarantees schema 校验和 deterministic archive。Registry mirror 当前仍为 candidate；`rights_status=review-required`、`release_enabled=false`，没有创建正式 GitHub Release。
+
+**边界不得混淆：**
+
+1. 本包是 Owner Contract Bundle，不是 SR-030 的 Compiler Schema-only Interface Package。它不能替代 Compiler Owner 正式 Package Schema / Build DTO Schema / Manifest Golden / API `/2`。
+2. 本包的 22 个 MAS Capability / Callable 是 Owner 实际提供的 CA-SL 执行契约。
+3. SR-033 的 16 个 3GPP Nsmf Operation Capability Inventory entries 是另一份 CA-owned 非可执行目录，8 implemented / 8 `[NO_IMPLEMENTATION]`；不进入 MAS CapabilityContracts，也不自动生成 Callable。
+4. 3GPP Original、CA-derived OpenAPI Source Bundle、MAS Owner Contract Bundle、3GPP Capability Inventory 必须使用独立 Package ID、版本和 Lock schema。
+
 ### 历史 Publisher 源清单和逐 export 身份审计（非新版产品接口）
 
 - 当前 main 与 v1.2.0 tag 的 Owner source 目录 59 个文件（manifest + 58 artifacts）逐个 blob 相同；`manifest.json` Git blob 固定为 `dff8136f7dc48b83bbc09d08ed0340f2c9a6ae72`，`buildIdentity` 固定为 `sha256:ac834080f31ff0fa91b9eb846fa47c889a94837fc1f37ec2034190e4e83085c0`。当前 main HEAD 晚于 source Revision，但 59 个 blob 无差异；Publisher 不得错误要求整个 checkout HEAD 等于 source Revision，而应固定校验 manifest blob/buildIdentity 与 58 个 artifact digest。
@@ -235,3 +257,4 @@ Owner `v1alpha4` source 的 `tool-catalog.yaml` 含 25 published contracts、旧
 | 2026-11-30 | 0.1.21 | GPT-6（ChatGPT） | 文档头、§0.1、§2.1 | 按 Owner #30 有来源的双 Parser 独立去留决策，固定 22/22 为**公开接口设计目标**；仍需源仓 Publisher 实施、真正本地测试和正式 Release | 解锁成员设计选择但不冒充 G0-05 Package PRESENT 或产品 AC PASS | Owner #30/#31；Next #153/#159 |
 | 2026-11-30 | 0.1.20 | GPT-6（ChatGPT） | §2.1、文档头 | 明确语言唯一标识已由 ca-skills 正式发布，Owner Interface Package 的版本、Schema、CLI、Release 仍另行冻结 | 避免“语言已发布”与 §2.1 旧设计候选时点混同，保留 Owner G0-05 阻塞 | Next #153/#159；Owner #30/#31 |
 | 2026-11-30 | 0.1.19 | GPT-6（ChatGPT） | 文档头、§0.1 | 回填 ca-skills 正式 1.6.0 Release 身份，基于 Owner 当前 operations.yaml 逐 Parser 建立双移除 22/22 候选与签认门禁 | 将已解除的语言发布阻塞与仍缺的 Owner 正式裁决/1:1 Package 严格分离 | Next #153/#113；ca-skills #90；SR-025/029 |
+| 2026-12-01 | 0.1.25 | GPT-6.2（ChatGPT） | 文档头、§6.2、修订记录 | 登记 MAS Owner Contract v1.6.0 在 ca-schemas 的独立 Registry mirror；明确它不是 Compiler Interface Package，也不是 3GPP Operation Inventory | 使 MAS 版本可独立发现与固定，同时保留 Compiler `/2` Publisher 的独立门禁 | ca-schemas PR #2；CI #46570364277；SR-030/031/033；Issue #177 |
