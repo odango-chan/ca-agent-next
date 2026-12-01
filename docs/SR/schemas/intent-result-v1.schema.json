@@ -1,0 +1,114 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:connectionagent:intent-result:v1",
+  "title": "IntentInterpretationResult v1",
+  "description": "Host-owned interpretation outcome. A goal exists only when status is PRODUCED. Business entity resolution and website state queries are business Skill results, not Intent interpretation results.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "status",
+    "issues"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "intent-result/v1"
+    },
+    "status": {
+      "enum": [
+        "PRODUCED",
+        "NEEDS_CONTEXT",
+        "UNSUPPORTED",
+        "REJECTED",
+        "FAILED"
+      ]
+    },
+    "goal": {
+      "$ref": "urn:connectionagent:produced-goal:v1"
+    },
+    "issues": {
+      "type": "array",
+      "maxItems": 8,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code",
+          "message_key"
+        ],
+        "properties": {
+          "code": {
+            "enum": [
+              "INTENT_NOT_UNDERSTOOD",
+              "AMBIGUOUS_OPERATION",
+              "UNSUPPORTED_INTENT",
+              "UNSUPPORTED_OPERATION",
+              "CONFLICTING_CONSTRAINTS",
+              "AMBIGUOUS_PARAMETER",
+              "OUT_OF_SCOPE_REQUEST",
+              "UNSUPPORTED_PARAMETER",
+              "POLICY_REJECTED",
+              "INVALID_UTF8",
+              "EMPTY_INPUT",
+              "WHITESPACE_ONLY_INPUT",
+              "MODEL_UNAVAILABLE",
+              "MODEL_TIMEOUT",
+              "MODEL_REFUSED",
+              "MODEL_OUTPUT_INVALID",
+              "SOURCE_EVIDENCE_INVALID",
+              "GOAL_SCHEMA_INVALID",
+              "HOST_CONTEXT_UNAVAILABLE",
+              "TRUSTED_EVENT_INVALID",
+              "INTERNAL_ERROR"
+            ]
+          },
+          "field_path": {
+            "type": "string",
+            "maxLength": 256
+          },
+          "message_key": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^[a-z0-9_.-]+$"
+          }
+        }
+      }
+    }
+  },
+  "oneOf": [
+    {
+      "properties": {
+        "status": {
+          "const": "PRODUCED"
+        },
+        "issues": {
+          "maxItems": 0
+        }
+      },
+      "required": [
+        "goal"
+      ]
+    },
+    {
+      "properties": {
+        "status": {
+          "enum": [
+            "NEEDS_CONTEXT",
+            "UNSUPPORTED",
+            "REJECTED",
+            "FAILED"
+          ]
+        },
+        "issues": {
+          "minItems": 1
+        }
+      },
+      "not": {
+        "required": [
+          "goal"
+        ]
+      }
+    }
+  ]
+}

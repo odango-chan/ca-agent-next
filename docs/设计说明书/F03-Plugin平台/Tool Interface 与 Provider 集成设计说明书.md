@@ -1,11 +1,11 @@
 # Tool Interface 与 Provider 集成设计说明书
 
 > 文档类型：功能子模块设计说明书
-> 文档版本：0.4.14
+> 文档版本：0.4.15
 > 状态：**设计待评审**（CA-SL 1.6.0 Capability-first 增量设计；实施及外部发布仍 NOT_RUN）
 > 功能归属：F03.05 — Tool Plugin 集成
 > 交叉功能：F03.01～F03.04、F04.01、F04.05、F05.02、F06
-> 关联 SR：SR-003、SR-007、SR-010、SR-015、SR-025、SR-026
+> 关联 SR：SR-003、SR-007、SR-010、SR-015、SR-025、SR-026、SR-034～SR-036
 > 全局评审范围：继承根目录 Agent.md 的 review_scope。
 > 本文局部非目标：不实施 Provider/Host 代码迁移，不修改外部仓库，不完成 Codec Phase C，不声明生产资格；Demo 不做 SHA-256 / checksum / digest 校验、签名、Trust Registry 或生产准入。上游 digest 字段如存在仅作元数据，不由 Next 重新计算、比对或作为加载门禁。
 > 修订日期：2026-11-30
@@ -150,6 +150,21 @@
 历史 Compiler v2.1.0 的 MAS Owner Development Interface Package 由 F09 §4（只读审计）记载，其 24/25 members、Provider v1.2.0 11 READ、旧 1.0.0 wrapper 均不是新目标。**当前 SR-025 负责全新 1.6.0 Owner Capability-first Publisher，最终公开成员数须由 Owner 对两项旧 Parser 分别签认后推导，不存在预先固定的 24/24 发布要求**；所需 Package Schema、Publisher version、合法身份与 Bindings 由 Owner/Compiler 正式发布；Provider 查询子集 2/2，加 Codec 后全量 3/3，由 ca-client-tools 发布，不能从旧数组直接转换。
 
 **历史 Compiler v2.1.0 的** Development package version 必须为 exact SemVer，旧 wrapper 的 1.0.0 只供源审计；**新 1.6.0 Publisher 不得默认使用该版本或旧 package.json Schema**。Owner source version v1alpha4 不能冒充新语言或新 Package identity。必须保留 Owner source stable Package ID、ToolCatalog contract IDs、Owner outcomes、Receipt / Commit Proof / Reconcile 语义或冻结 v1alpha5 Runtime Owner linking。
+
+
+### 4.5 IR-010 文件传输业务 READ Contract 缺口（消费者声明）
+
+IR-010 的 File Transfer Business Skill 需要解析“小王”等业务实体并查询权威网站传输请求；这些查询**不由 Host 自己执行**，也不能从目前审计的 ca-client-tools v1.3.0 SMF Context / NF Metrics READ 或 env-openamsm MAS Owner Contract 推导为已发布的目录 / 网站查询。现有 F03.05 清单只证明其各自原有的 5GC 查询覆盖范围，不能反向证明某个文件网站没有其他未检索到的接口。
+
+正式消费前必须取得目录 / 网站业务 Owner 发布者的精确证据：
+
+1. **Recipient resolution READ**：授权 actor / 租户作用域、用户明确提及的原始 mention、查询结果为零/唯一/多匹配、稳定但最小暴露的身份引用、可信 provenance；无/多匹配须澄清，不能由 LLM 生成 SUPI 或用户 ID。
+2. **Transfer request and state READ**：可信网站 transfer ref（若存在）或 actor-scoped 待处理请求筛选、发送者 / 接收者参与关系、接受与加速同意状态、请求有效性 / 新鲜度及可信来源；多待处理请求或 UNKNOWN / EXPIRED 禁止加速 Mutation。
+3. 这些逻辑 READ 必须通过 Publisher 的正式 Interface / Owner Package 提供公开 Capability↔Callable 一对一映射、kind / Effect=READ、Input / Output Schema、认证/Scope、Provider Runtime Binding 与实际可执行 Tool；按既有唯一 Plugin Manager/Runtime Action Boundary 接入，不另建 Tool Manager、私有 Host 查询旁路或通用任意 Backend 选择器。
+4. 若网站本身是权威 Owner，但其 Interface Package 尚未发布，则标记 **MISSING_PUBLISHED_READ_CONTRACT**（仅设计缺口标签，不是已存在 Runtime Error Code）。不得让 File Transfer Business Skill 假装从 5GC NF Metrics 得到网站传输状态；也不得把网站的 UI / 查询 API 直接视为已准入 Tool。
+5. 业务 Skill 使用这些 READ 产生的权威信息只能进入执行期 Result projection 或 successor input 的最小权限交接，不改写不可变 ProducedGoal；SR-036 进入 Mutation 前仍必须独立确认其必需业务前置条件。
+
+本节仅记录 Next 消费侧的**发布依赖**，不代表已创建网站 Tool 发布仓、代码或正式 ID。参见 IR-010 / SR-035 §2.4 的精确范围与验收。
 
 
 ## 5. 组件职责
@@ -731,3 +746,4 @@ Runtime Action 以 Capability ID 为 Skill / Procedure 作者侧入口。Runtime
 | 2026-11-28 | 0.4.12 | GPT-6.2（ChatGPT） | §8.1～8.3、修订记录 | 收编 SR-026 Codec 公开 READ 的固定 Capability/Callable/Package 2.0.0 契约，并改用 no-hash Artifact Channel v2 | 将 Codec 生产接口从候选转为中央固定设计，同时消除 v1 SHA-256 与 Demo 限制冲突 | Issue #113；SR-026；SR-010；F05；SR-029；PR #115 |
 | 2026-11-30 | 0.4.13 | ChatGPT / GPT-6.2（独立评审 #171 修订，含第二轮定向复评整改） | §6.4、§6.7、§8.2.1、修订记录 | 按 #171 P1-01/02/03 修正：冻结 0xD1 Output Schema 规范性文件与状态/bit/诊断语义；artifactChannel 对齐 F05 七字段 apiVersion；为 typed artifact input 引入私有 Catalog v3 与闭合 artifactSlots。第二轮定向复评再补：UNSUPPORTED_MESSAGE/UNSUPPORTED_IE/DUPLICATE_IE/INVALID 的状态-诊断码联合约束、INVALID 不输出 header、RAW_BYTES_PRESERVED 固定诊断、Host 对 catalog descriptor 的逐字段验证责任、Catalog v3 字段类型/必需性、跨字段不变量与 conformance fixtures | 消除 Host/Provider v2 channel 六/七字段不一致、Output Schema 未闭合、typed artifact slot 不可表达及 Host/Provider descriptor 验证责任矛盾 | Issue #171/#113；SR-026；F05；SR-010；ca-client-tools #46 |
 | 2026-11-30 | 0.4.14 | ChatGPT / GPT-6.2（第三轮定向复评整改） | §6.7、§8.2.1、修订记录 | 修复 PARTIAL 的 ieToDo 必须非空、complete/structuralParse/consumedBits 状态矩阵（INVALID=0；UNSUPPORTED_MESSAGE=32；UNSUPPORTED_IE/DUPLICATE_IE 为 32≤cursor<total 且指向问题 IE；SUCCESS/PARTIAL/NOT_QUALIFIED=total）、artifactSlots RFC 6901 pointer 校验与 15 个 conformance cases；版本号由重复的 0.4.13 升至 0.4.14 | 消除第二轮复评发现的 PARTIAL/ieToDo 与 cursor/complete 语义矛盾，并补齐 Pointer/唯一性 conformance | Issue #171/#172；SR-026 v0.2.5；F05；SR-010 |
+| 2026-12-01 | 0.4.15 | GPT-6.2（ChatGPT） | §4.5、修订记录 | 记录 IR-010 用户目录与网站传输状态两类 READ 的正式 Publisher 依赖；OpenAMSM SMF/NF READ 不能代替文件网站业务事实，并对齐 ca-client-tools v1.3.0 当前发布基线 | 保障 Host 不直接查询、业务 Skill 必须使用已准入 READ Tool，避免凭空声明 Capability / Provider 已发布 | IR-010；F02/F10；SR-034～SR-036；PR #170 |

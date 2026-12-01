@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ca-agent-next:amf-intent-request:v1",
+  "title": "AMF IntentHandler normalized Event payload v1",
+  "description": "SR-033 amf.intent-handler.request 的 normalized payload。原始请求字节只经 F05 staging 交接，不在本 Schema 中表达。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["supi"],
+  "properties": {
+    "supi": {
+      "type": "string",
+      "pattern": "^imsi-[0-9]{5,15}$",
+      "description": "AMF 从 POST /intent/supi/{supi} 路径提供的 SUPI 原值（percent-decoded），不做派生或替换。"
+    }
+  }
+}

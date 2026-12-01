@@ -1,0 +1,567 @@
+{
+  "fixture_version": "produced-goal-fixtures/v1",
+  "notes": [
+    "Design fixtures, not product test results.",
+    "Evidence offsets are zero-based UTF-8 byte offsets with an exclusive end.",
+    "goal_id values are deterministic fixture values; production Host generates a fresh opaque ID.",
+    "The Host injects only the logical actor reference; actual SUPI stays in Host-owned Context.",
+    "Recipient mentions such as 小王 remain UNRESOLVED in ProducedGoal. A selected business Skill must resolve them through an authorized READ Tool.",
+    "If Intent or Operation is not understood, no canonical ProducedGoal is emitted and the second F02 selection is not called."
+  ],
+  "cases": [
+    {
+      "case_id": "PG-1-start-unresolved-recipient",
+      "input_utf8_text": "我要给小王传一个文件。",
+      "intent_draft": {
+        "schema_version": "intent-draft/v1",
+        "decision": "PROPOSE_GOAL",
+        "intent": "file_transfer",
+        "intent_support": "INFERRED",
+        "intent_evidence": [
+          {
+            "start_byte": 0,
+            "end_byte": 33,
+            "quote": "我要给小王传一个文件。"
+          }
+        ],
+        "operation": "start",
+        "operation_support": "INFERRED",
+        "operation_evidence": [
+          {
+            "start_byte": 0,
+            "end_byte": 33,
+            "quote": "我要给小王传一个文件。"
+          }
+        ],
+        "entities": [
+          {
+            "kind": "recipient",
+            "mention": "小王",
+            "support": "EXPLICIT",
+            "evidence": [
+              {
+                "start_byte": 9,
+                "end_byte": 15,
+                "quote": "小王"
+              }
+            ]
+          }
+        ],
+        "business_parameters": [],
+        "semantic_constraints": [],
+        "issues": []
+      },
+      "expected_host_result": {
+        "schema_version": "intent-result/v1",
+        "status": "PRODUCED",
+        "issues": [],
+        "goal": {
+          "schema_version": "produced-goal/v1",
+          "goal_id": "goal_11111111111111111111111111111111",
+          "intent": "file_transfer",
+          "operation": "start",
+          "intent_provenance": {
+            "kind": "USER_TEXT",
+            "support": "INFERRED",
+            "evidence": [
+              {
+                "start_byte": 0,
+                "end_byte": 33,
+                "quote": "我要给小王传一个文件。"
+              }
+            ]
+          },
+          "operation_provenance": {
+            "kind": "USER_TEXT",
+            "support": "INFERRED",
+            "evidence": [
+              {
+                "start_byte": 0,
+                "end_byte": 33,
+                "quote": "我要给小王传一个文件。"
+              }
+            ]
+          },
+          "actor_ref": {
+            "role": "actor",
+            "reference": "current_requesting_ue",
+            "provenance": {
+              "kind": "HOST_CONTEXT",
+              "context_key": "current_requesting_ue"
+            }
+          },
+          "entities": [
+            {
+              "kind": "recipient",
+              "mention": "小王",
+              "resolution": "UNRESOLVED",
+              "provenance": {
+                "kind": "USER_TEXT",
+                "support": "EXPLICIT",
+                "evidence": [
+                  {
+                    "start_byte": 9,
+                    "end_byte": 15,
+                    "quote": "小王"
+                  }
+                ]
+              }
+            }
+          ],
+          "business_parameters": [],
+          "semantic_constraints": []
+        }
+      }
+    },
+    {
+      "case_id": "PG-2-start",
+      "input_utf8_text": "我要发送一个文件。",
+      "intent_draft": {
+        "schema_version": "intent-draft/v1",
+        "decision": "PROPOSE_GOAL",
+        "intent": "file_transfer",
+        "intent_support": "EXPLICIT",
+        "intent_evidence": [
+          {
+            "start_byte": 0,
+            "end_byte": 27,
+            "quote": "我要发送一个文件。"
+          }
+        ],
+        "operation": "start",
+        "operation_support": "EXPLICIT",
+        "operation_evidence": [
+          {
+            "start_byte": 0,
+            "end_byte": 27,
+            "quote": "我要发送一个文件。"
+          }
+        ],
+        "entities": [],
+        "business_parameters": [],
+        "semantic_constraints": [],
+        "issues": []
+      },
+      "expected_host_result": {
+        "schema_version": "intent-result/v1",
+        "status": "PRODUCED",
+        "issues": [],
+        "goal": {
+          "schema_version": "produced-goal/v1",
+          "goal_id": "goal_22222222222222222222222222222222",
+          "intent": "file_transfer",
+          "operation": "start",
+          "intent_provenance": {
+            "kind": "USER_TEXT",
+            "support": "EXPLICIT",
+            "evidence": [
+              {
+                "start_byte": 0,
+                "end_byte": 27,
+                "quote": "我要发送一个文件。"
+              }
+            ]
+          },
+          "operation_provenance": {
+            "kind": "USER_TEXT",
+            "support": "EXPLICIT",
+            "evidence": [
+              {
+                "start_byte": 0,
+                "end_byte": 27,
+                "quote": "我要发送一个文件。"
+              }
+            ]
+          },
+          "actor_ref": {
+            "role": "actor",
+            "reference": "current_requesting_ue",
+            "provenance": {
+              "kind": "HOST_CONTEXT",
+              "context_key": "current_requesting_ue"
+            }
+          },
+          "entities": [],
+          "business_parameters": [],
+          "semantic_constraints": []
+        }
+      }
+    },
+    {
+      "case_id": "PG-3-accept",
+      "input_utf8_text": "我接受这次文件传输。",
+      "intent_draft": {
+        "schema_version": "intent-draft/v1",
+        "decision": "PROPOSE_GOAL",
+        "intent": "file_transfer",
+        "intent_support": "EXPLICIT",
+        "intent_evidence": [
+          {
+            "start_byte": 0,
+            "end_byte": 30,
+            "quote": "我接受这次文件传输。"
+          }
+        ],
+        "operation": "accept",
+        "operation_support": "EXPLICIT",
+        "operation_evidence": [
+          {
+            "start_byte": 0,
+            "end_byte": 30,
+            "quote": "我接受这次文件传输。"
+          }
+        ],
+        "entities": [],
+        "business_parameters": [],
+        "semantic_constraints": [],
+        "issues": []
+      },
+      "expected_host_result": {
+        "schema_version": "intent-result/v1",
+        "status": "PRODUCED",
+        "issues": [],
+        "goal": {
+          "schema_version": "produced-goal/v1",
+          "goal_id": "goal_33333333333333333333333333333333",
+          "intent": "file_transfer",
+          "operation": "accept",
+          "intent_provenance": {
+            "kind": "USER_TEXT",
+            "support": "EXPLICIT",
+            "evidence": [
+              {
+                "start_byte": 0,
+                "end_byte": 30,
+                "quote": "我接受这次文件传输。"
+              }
+            ]
+          },
+          "operation_provenance": {
+            "kind": "USER_TEXT",
+            "support": "EXPLICIT",
+            "evidence": [
+              {
+                "start_byte": 0,
+                "end_byte": 30,
+                "quote": "我接受这次文件传输。"
+              }
+            ]
+          },
+          "actor_ref": {
+            "role": "actor",
+            "reference": "current_requesting_ue",
+            "provenance": {
+              "kind": "HOST_CONTEXT",
+              "context_key": "current_requesting_ue"
+            }
+          },
+          "entities": [],
+          "business_parameters": [],
+          "semantic_constraints": []
+        }
+      }
+    },
+    {
+      "case_id": "PG-4-reject",
+      "input_utf8_text": "我拒绝这次文件传输。",
+      "intent_draft": {
+        "schema_version": "intent-draft/v1",
+        "decision": "PROPOSE_GOAL",
+        "intent": "file_transfer",
+        "intent_support": "EXPLICIT",
+        "intent_evidence": [
+          {
+            "start_byte": 0,
+            "end_byte": 30,
+            "quote": "我拒绝这次文件传输。"
+          }
+        ],
+        "operation": "reject",
+        "operation_support": "EXPLICIT",
+        "operation_evidence": [
+          {
+            "start_byte": 0,
+            "end_byte": 30,
+            "quote": "我拒绝这次文件传输。"
+          }
+        ],
+        "entities": [],
+        "business_parameters": [],
+        "semantic_constraints": [],
+        "issues": []
+      },
+      "expected_host_result": {
+        "schema_version": "intent-result/v1",
+        "status": "PRODUCED",
+        "issues": [],
+        "goal": {
+          "schema_version": "produced-goal/v1",
+          "goal_id": "goal_44444444444444444444444444444444",
+          "intent": "file_transfer",
+          "operation": "reject",
+          "intent_provenance": {
+            "kind": "USER_TEXT",
+            "support": "EXPLICIT",
+            "evidence": [
+              {
+                "start_byte": 0,
+                "end_byte": 30,
+                "quote": "我拒绝这次文件传输。"
+              }
+            ]
+          },
+          "operation_provenance": {
+            "kind": "USER_TEXT",
+            "support": "EXPLICIT",
+            "evidence": [
+              {
+                "start_byte": 0,
+                "end_byte": 30,
+                "quote": "我拒绝这次文件传输。"
+              }
+            ]
+          },
+          "actor_ref": {
+            "role": "actor",
+            "reference": "current_requesting_ue",
+            "provenance": {
+              "kind": "HOST_CONTEXT",
+              "context_key": "current_requesting_ue"
+            }
+          },
+          "entities": [],
+          "business_parameters": [],
+          "semantic_constraints": []
+        }
+      }
+    },
+    {
+      "case_id": "PG-5-accelerate_accept",
+      "input_utf8_text": "我同意加速这次文件传输。",
+      "intent_draft": {
+        "schema_version": "intent-draft/v1",
+        "decision": "PROPOSE_GOAL",
+        "intent": "file_transfer",
+        "intent_support": "EXPLICIT",
+        "intent_evidence": [
+          {
+            "start_byte": 0,
+            "end_byte": 36,
+            "quote": "我同意加速这次文件传输。"
+          }
+        ],
+        "operation": "accelerate_accept",
+        "operation_support": "EXPLICIT",
+        "operation_evidence": [
+          {
+            "start_byte": 0,
+            "end_byte": 36,
+            "quote": "我同意加速这次文件传输。"
+          }
+        ],
+        "entities": [],
+        "business_parameters": [],
+        "semantic_constraints": [],
+        "issues": []
+      },
+      "expected_host_result": {
+        "schema_version": "intent-result/v1",
+        "status": "PRODUCED",
+        "issues": [],
+        "goal": {
+          "schema_version": "produced-goal/v1",
+          "goal_id": "goal_55555555555555555555555555555555",
+          "intent": "file_transfer",
+          "operation": "accelerate_accept",
+          "intent_provenance": {
+            "kind": "USER_TEXT",
+            "support": "EXPLICIT",
+            "evidence": [
+              {
+                "start_byte": 0,
+                "end_byte": 36,
+                "quote": "我同意加速这次文件传输。"
+              }
+            ]
+          },
+          "operation_provenance": {
+            "kind": "USER_TEXT",
+            "support": "EXPLICIT",
+            "evidence": [
+              {
+                "start_byte": 0,
+                "end_byte": 36,
+                "quote": "我同意加速这次文件传输。"
+              }
+            ]
+          },
+          "actor_ref": {
+            "role": "actor",
+            "reference": "current_requesting_ue",
+            "provenance": {
+              "kind": "HOST_CONTEXT",
+              "context_key": "current_requesting_ue"
+            }
+          },
+          "entities": [],
+          "business_parameters": [],
+          "semantic_constraints": []
+        }
+      }
+    },
+    {
+      "case_id": "PG-6-accelerate_reject",
+      "input_utf8_text": "我拒绝加速这次文件传输。",
+      "intent_draft": {
+        "schema_version": "intent-draft/v1",
+        "decision": "PROPOSE_GOAL",
+        "intent": "file_transfer",
+        "intent_support": "EXPLICIT",
+        "intent_evidence": [
+          {
+            "start_byte": 0,
+            "end_byte": 36,
+            "quote": "我拒绝加速这次文件传输。"
+          }
+        ],
+        "operation": "accelerate_reject",
+        "operation_support": "EXPLICIT",
+        "operation_evidence": [
+          {
+            "start_byte": 0,
+            "end_byte": 36,
+            "quote": "我拒绝加速这次文件传输。"
+          }
+        ],
+        "entities": [],
+        "business_parameters": [],
+        "semantic_constraints": [],
+        "issues": []
+      },
+      "expected_host_result": {
+        "schema_version": "intent-result/v1",
+        "status": "PRODUCED",
+        "issues": [],
+        "goal": {
+          "schema_version": "produced-goal/v1",
+          "goal_id": "goal_66666666666666666666666666666666",
+          "intent": "file_transfer",
+          "operation": "accelerate_reject",
+          "intent_provenance": {
+            "kind": "USER_TEXT",
+            "support": "EXPLICIT",
+            "evidence": [
+              {
+                "start_byte": 0,
+                "end_byte": 36,
+                "quote": "我拒绝加速这次文件传输。"
+              }
+            ]
+          },
+          "operation_provenance": {
+            "kind": "USER_TEXT",
+            "support": "EXPLICIT",
+            "evidence": [
+              {
+                "start_byte": 0,
+                "end_byte": 36,
+                "quote": "我拒绝加速这次文件传输。"
+              }
+            ]
+          },
+          "actor_ref": {
+            "role": "actor",
+            "reference": "current_requesting_ue",
+            "provenance": {
+              "kind": "HOST_CONTEXT",
+              "context_key": "current_requesting_ue"
+            }
+          },
+          "entities": [],
+          "business_parameters": [],
+          "semantic_constraints": []
+        }
+      }
+    },
+    {
+      "case_id": "PG-7-intent-not-understood-no-injection",
+      "input_utf8_text": "帮我处理一下。",
+      "intent_draft": {
+        "schema_version": "intent-draft/v1",
+        "decision": "NEEDS_CONTEXT",
+        "issues": [
+          {
+            "code": "INTENT_NOT_UNDERSTOOD"
+          }
+        ]
+      },
+      "expected_host_result": {
+        "schema_version": "intent-result/v1",
+        "status": "NEEDS_CONTEXT",
+        "issues": [
+          {
+            "code": "INTENT_NOT_UNDERSTOOD",
+            "message_key": "intent.not_understood"
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "PG-8-intent-known-operation-ambiguous-no-goal",
+      "input_utf8_text": "我想处理这个文件传输。",
+      "intent_draft": {
+        "schema_version": "intent-draft/v1",
+        "decision": "NEEDS_CONTEXT",
+        "intent": "file_transfer",
+        "intent_support": "EXPLICIT",
+        "intent_evidence": [
+          {
+            "start_byte": 18,
+            "end_byte": 30,
+            "quote": "文件传输"
+          }
+        ],
+        "issues": [
+          {
+            "code": "AMBIGUOUS_OPERATION",
+            "field_path": "/operation"
+          }
+        ]
+      },
+      "expected_host_result": {
+        "schema_version": "intent-result/v1",
+        "status": "NEEDS_CONTEXT",
+        "issues": [
+          {
+            "code": "AMBIGUOUS_OPERATION",
+            "field_path": "/operation",
+            "message_key": "intent.operation.ambiguous"
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "PG-9-unsupported-intent-no-goal",
+      "input_utf8_text": "请帮我给文件加密。",
+      "intent_draft": {
+        "schema_version": "intent-draft/v1",
+        "decision": "UNSUPPORTED",
+        "issues": [
+          {
+            "code": "UNSUPPORTED_INTENT"
+          }
+        ]
+      },
+      "expected_host_result": {
+        "schema_version": "intent-result/v1",
+        "status": "UNSUPPORTED",
+        "issues": [
+          {
+            "code": "UNSUPPORTED_INTENT",
+            "message_key": "intent.unsupported"
+          }
+        ]
+      }
+    }
+  ]
+}

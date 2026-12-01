@@ -1,0 +1,362 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:connectionagent:intent-draft:v1",
+  "title": "IntentDraft v1",
+  "description": "Untrusted transient model output. Host validates schema, evidence and source, then constructs ProducedGoal. Entity values are mentions, never resolved identities.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "decision"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "intent-draft/v1"
+    },
+    "decision": {
+      "enum": [
+        "PROPOSE_GOAL",
+        "NEEDS_CONTEXT",
+        "UNSUPPORTED"
+      ]
+    },
+    "intent": {
+      "const": "file_transfer"
+    },
+    "intent_support": {
+      "enum": [
+        "EXPLICIT",
+        "INFERRED"
+      ]
+    },
+    "intent_evidence": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 8,
+      "items": {
+        "$ref": "#/$defs/evidenceSpan"
+      }
+    },
+    "operation": {
+      "enum": [
+        "start",
+        "accept",
+        "reject",
+        "accelerate_accept",
+        "accelerate_reject"
+      ]
+    },
+    "operation_support": {
+      "enum": [
+        "EXPLICIT",
+        "INFERRED"
+      ]
+    },
+    "operation_evidence": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 8,
+      "items": {
+        "$ref": "#/$defs/evidenceSpan"
+      }
+    },
+    "entities": {
+      "type": "array",
+      "maxItems": 16,
+      "items": {
+        "$ref": "#/$defs/entityMention"
+      }
+    },
+    "business_parameters": {
+      "type": "array",
+      "maxItems": 32,
+      "items": {
+        "$ref": "#/$defs/businessParameter"
+      }
+    },
+    "semantic_constraints": {
+      "type": "array",
+      "maxItems": 32,
+      "items": {
+        "$ref": "#/$defs/semanticConstraint"
+      }
+    },
+    "issues": {
+      "type": "array",
+      "maxItems": 8,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code"
+        ],
+        "properties": {
+          "code": {
+            "enum": [
+              "INTENT_NOT_UNDERSTOOD",
+              "AMBIGUOUS_OPERATION",
+              "UNSUPPORTED_INTENT",
+              "UNSUPPORTED_OPERATION",
+              "CONFLICTING_CONSTRAINTS",
+              "AMBIGUOUS_PARAMETER",
+              "OUT_OF_SCOPE_REQUEST"
+            ]
+          },
+          "field_path": {
+            "type": "string",
+            "maxLength": 256
+          },
+          "evidence": {
+            "type": "array",
+            "maxItems": 8,
+            "items": {
+              "$ref": "#/$defs/evidenceSpan"
+            }
+          }
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "decision": {
+            "const": "PROPOSE_GOAL"
+          }
+        },
+        "required": [
+          "decision"
+        ]
+      },
+      "then": {
+        "required": [
+          "intent",
+          "intent_support",
+          "intent_evidence",
+          "operation",
+          "operation_support",
+          "operation_evidence"
+        ],
+        "properties": {
+          "issues": {
+            "maxItems": 0
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "decision": {
+            "const": "NEEDS_CONTEXT"
+          }
+        },
+        "required": [
+          "decision"
+        ]
+      },
+      "then": {
+        "required": [
+          "issues"
+        ],
+        "properties": {
+          "issues": {
+            "minItems": 1
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "decision": {
+            "const": "UNSUPPORTED"
+          }
+        },
+        "required": [
+          "decision"
+        ]
+      },
+      "then": {
+        "required": [
+          "issues"
+        ],
+        "properties": {
+          "issues": {
+            "minItems": 1
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "evidenceSpan": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "start_byte",
+        "end_byte",
+        "quote"
+      ],
+      "properties": {
+        "start_byte": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "end_byte": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "quote": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024
+        }
+      }
+    },
+    "entityMention": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "mention",
+        "support",
+        "evidence"
+      ],
+      "properties": {
+        "kind": {
+          "const": "recipient"
+        },
+        "mention": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "support": {
+          "enum": [
+            "EXPLICIT",
+            "INFERRED"
+          ]
+        },
+        "evidence": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "items": {
+            "$ref": "#/$defs/evidenceSpan"
+          }
+        }
+      }
+    },
+    "businessParameter": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "value",
+        "evidence"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "value": {
+          "oneOf": [
+            {
+              "type": "string",
+              "maxLength": 1024
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "boolean"
+            }
+          ]
+        },
+        "evidence": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "items": {
+            "$ref": "#/$defs/evidenceSpan"
+          }
+        }
+      }
+    },
+    "semanticConstraint": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "text",
+        "applies_to",
+        "evidence"
+      ],
+      "properties": {
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024
+        },
+        "applies_to": {
+          "type": "array",
+          "maxItems": 16,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/subjectLocator"
+          }
+        },
+        "evidence": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "items": {
+            "$ref": "#/$defs/evidenceSpan"
+          }
+        }
+      }
+    },
+    "subjectLocator": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "role",
+            "index"
+          ],
+          "properties": {
+            "role": {
+              "const": "actor"
+            },
+            "index": {
+              "const": 0
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "role",
+            "index"
+          ],
+          "properties": {
+            "role": {
+              "const": "entity"
+            },
+            "index": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 15
+            }
+          }
+        }
+      ]
+    }
+  }
+}

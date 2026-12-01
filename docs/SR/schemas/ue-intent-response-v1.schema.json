@@ -1,0 +1,178 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ca-agent-next:ue-intent-response:v1",
+  "title": "UE Intent Response v1",
+  "description": "SR-037 file_transfer 响应的规范 Payload。仅由 Host 生成，经 SR-033 以原始字节交付；Plugin 不解析本对象。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "intent", "operation", "outcome"],
+  "properties": {
+    "schemaVersion": {
+      "const": "1.0",
+      "description": "响应的唯一版本标识；与 media type 的 v1 对应。"
+    },
+    "intent": {
+      "const": "file_transfer"
+    },
+    "operation": {
+      "enum": ["start", "accept", "reject", "accelerate_accept", "accelerate_reject"]
+    },
+    "outcome": {
+      "enum": [
+        "understood",
+        "needs_clarification",
+        "unsupported",
+        "not_authorized",
+        "acceleration_preparing",
+        "acceleration_active",
+        "acceleration_failed",
+        "unknown"
+      ]
+    },
+    "message": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512,
+      "description": "可直接呈现给 UE 用户的短文本；不得包含 SUPI / IMSI、Callable ID、Provider Binding 或内部 Artifact 引用。"
+    },
+    "reasonCode": {
+      "enum": [
+        "RECIPIENT_UNRESOLVED",
+        "RECIPIENT_AMBIGUOUS",
+        "RECIPIENT_NOT_FOUND",
+        "MISSING_REQUIRED_INFO",
+        "OPERATION_NOT_SUPPORTED",
+        "ACTOR_NOT_RECIPIENT",
+        "TRANSFER_NOT_FOUND",
+        "TRANSFER_NOT_ACCEPTED",
+        "TRANSFER_EXPIRED",
+        "ACCELERATION_NOT_CONSENTED",
+        "ACCELERATION_ALREADY_ACTIVE",
+        "NETWORK_PREPARATION_FAILED",
+        "AUTHORITY_UNAVAILABLE",
+        "RESULT_UNKNOWN"
+      ]
+    },
+    "transferRef": {
+      "type": "string",
+      "pattern": "^xfer_[A-Za-z0-9_-]{8,64}$",
+      "description": "可选。仅当响应确需关联网站传输请求时由 Host 生成的 opaque 引用；不得是 SUPI、IMSI、网站路径或内容摘要。"
+    },
+    "receivers": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 32,
+      "items": {
+        "$ref": "#/$defs/receiver"
+      }
+    },
+    "nextAction": {
+      "enum": ["retry", "choose_recipient", "open_website", "wait", "none"]
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "operation": {
+            "enum": ["start", "accept", "reject", "accelerate_reject"]
+          }
+        },
+        "required": ["operation"]
+      },
+      "then": {
+        "properties": {
+          "outcome": {
+            "enum": ["understood", "needs_clarification", "unsupported", "unknown"]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "operation": {
+            "const": "accelerate_accept"
+          }
+        },
+        "required": ["operation"]
+      },
+      "then": {
+        "properties": {
+          "outcome": {
+            "enum": [
+              "not_authorized",
+              "acceleration_preparing",
+              "acceleration_active",
+              "acceleration_failed",
+              "unsupported",
+              "unknown"
+            ]
+          }
+        },
+        "required": ["receivers"]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "operation": {
+            "const": "accelerate_reject"
+          }
+        },
+        "required": ["operation"]
+      },
+      "then": {
+        "required": ["receivers"]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "outcome": {
+            "enum": ["needs_clarification", "unsupported", "not_authorized", "acceleration_failed", "unknown"]
+          }
+        },
+        "required": ["outcome"]
+      },
+      "then": {
+        "required": ["reasonCode"]
+      }
+    }
+  ],
+  "$defs": {
+    "receiver": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["receiverRef", "acceleration"],
+      "properties": {
+        "receiverRef": {
+          "type": "string",
+          "pattern": "^rcv_[A-Za-z0-9_-]{8,64}$",
+          "description": "Host 生成的 opaque receiver 引用；不得是 SUPI / IMSI / 电话号 / 邮箱。"
+        },
+        "acceleration": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["decision", "preparation"],
+          "properties": {
+            "decision": {
+              "enum": ["requested", "accepted", "declined", "not_applicable", "unknown"]
+            },
+            "preparation": {
+              "enum": ["not_started", "preparing", "active", "failed", "unknown"]
+            },
+            "reasonCode": {
+              "enum": [
+                "ACCELERATION_NOT_CONSENTED",
+                "NETWORK_PREPARATION_FAILED",
+                "AUTHORITY_UNAVAILABLE",
+                "RESULT_UNKNOWN"
+              ]
+            }
+          }
+        }
+      }
+    }
+  }
+}
