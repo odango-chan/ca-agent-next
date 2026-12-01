@@ -1,19 +1,19 @@
 # SR-027：技能Bundle构建与发布
 
 > 文档类型：软件需求（SR）  
-> SR 版本：0.3.11\
-> 状态：整项 DRAFT；中央作者源与 Bundle 构建机器契约已固定，DESIGN_REVIEW_REQUESTED；产品 AC 仍 NOT_RUN，ca-skills 1.6.0 作者 Schema/Golden、Compiler 3.0.0 Release 与五根作者源尚未发布。
+> SR 版本：0.3.12\
+> 状态：整项 DRAFT；CA-maintained R19 Source Bundle candidate 已在 env-openamsm PR #37 建立，Source Lock 与 RatType overlay 已登记；精确 Head 本地测试待执行，OAS3 Link/Validate / Compiler / Codec / 五根 Bundle 产品 AC 仍 NOT_RUN/BLOCKED。
 > 下一步：独立评审本轮五根作者源、Compiler pin、release/bundle-inputs.yaml、Bundle 目录与原子 ZIP 契约；达到 SR-027 READY 后再创建 ca-skills 实施 Issue。
 > 阶段依据：[独立评审 #89](https://github.com/odango-chan/ca-agent-next/issues/89#issuecomment-7209388846)，评审 Head `42a7fe2ce7826b7cda74110e843f39401571299c`；本轮登记与实施入口见 [SR 总索引 §2.4](../治理/SR%20总索引.md)。
 > 创建日期：2026-11-26  
-> 修订日期：2026-11-30\
+> 修订日期：2026-12-01\
 > 上游需求：IR-006  
 > 设计依据：F08 v0.3.36 §4、§6.1；EC02 v0.2.22；SR-013 v0.2.53；CA-SL 1.6.0 规范 v0.2.10；SR-029。\
 > 关联 Issue：ca-agent-next#12（设计）  
 > 全局评审范围：继承根目录 Agent.md 的 review_scope
 > 本文局部非目标：见 §4；本批限外部构建与发布。
 
-> **RATTYPE-001 解析勘误（2026-11-30，覆盖本文件较早的“非法 anyOf scalar”表述）：**旧 V19.6.0 原文 `- HSPA_EVOLUTION        - type: string` 在 PyYAML 中解析为 `enum` 列表内映射 `{'HSPA_EVOLUTION        - type': 'string'}`，而 `RatType.anyOf` 仍只有一个 Schema Object 成员；并非 `anyOf` 数组里的非法 scalar。真正的问题是合法字符串枚举值 `HSPA_EVOLUTION` 缺失、可扩展的第二个 `type: string` 分支缺失，造成 3GPP 来源语义异常。**OAS3 结构语法检查可能通过，不能据此认定正式消费合格**。对仍 pin V19.6.0 / blob `e09e9bb4aef0cf24aee008da06b1ef0023475efb` 且闭包可达 RatType 的 Create/Modify 根，继续按 `RATTYPE-001_SEMANTIC_MISMATCH` 做来源资格门禁 BLOCKED；Release 独立判断。解除必须取得真实 OpenAMSM V19.7+ `standard/` 来源、新 pin，分别核对 enum 为纯字符串 `HSPA_EVOLUTION`、两个独立 anyOf Schema Object 和完整 `$ref` 闭包；禁止以 patched/modified、Owner waiver 或静默修补放行。产品 AC 仍 NOT_RUN。
+> **CA-maintained bundle decision (2026-12-01; supersedes the prior OpenAMSM V19.7+ source-only unblock condition):** The project-consumable source is now the CA-maintained derived bundle in [env-openamsm PR #37](https://github.com/odango-chan/env-openamsm/pull/37), at `schema-sources/ca-r19-sm-lifecycle-20261201/` with Source Lock ID `ca-r19-sm-lifecycle-20261201`. It uses three byte-identical OpenAMSM API YAMLs plus one explicit TS29571 CommonData RatType overlay based on ETSI TS 29.571 V19.7.0/V19.8.0 Annex A.2 and CR-0722 Rev.1. It is **not** an official OpenAMSM V19.7/V19.8 export. The original `upstream/openamsm/` tree and `upstream.lock.yaml` remain unchanged. The exact file SHA-256/Git Blob pins and static audit tests are recorded, but PR #37 is still OPEN/Draft and exact-head local tests are pending; OAS3 dialect-aware Link/Validate and product ACs remain NOT_RUN. The old V19.6.0 original pin remains blocked; the CA bundle candidate removes the need to wait for OpenAMSM. Do not treat the candidate branch as a released or product-qualified dependency until it is merged, tested, and pinned by exact commit.
 
 
 ## 0. 本轮设计评审入口（2026-11-26）
@@ -43,8 +43,8 @@ CI 对同一批次一次解析并固定 Compiler 发行版，逐包构建与验�
 |---|---|
 | `echo-guide` | 仅 SKILL.md，无 Capability、外部依赖及 Artifact。同一 echo.request 文本 hello 经 Delivery 回传。 |
 | `echo-assured` | 示例设计要求一个 Echo READ 及唯一公开绑定，输入/输出均为含 text 的闭合对象。SR-003 的 Plugin 使用 `urn:example:echo:interface`、实际 Callable 为 `echo.read`；发布包须显式导出示例 Capability（建议 `echo.read`，同名也必须有正式 Binding），不得从 Callable 名反推。 |
-| `establish-pdu-session-mas` | Owner 1.6.0 Package（22/22）+ Host Context Schema-only + 正式 Codec READ。沿固定源的 13 项 Owner grants，将事件项替换为 `mas.se.establishment-event.record`；Grant 与实际 Procedure、Owner 输出逐项核对。T1 不读取 NAS-only 字段；T2 只使用已资格化 Create Codec Profile 与 Output Schema。Profile / Package / Procedure 未匹配时该根 BLOCKED / NOT_RUN。当前 pinned Create requestSchema 完整闭包还包含 RATTYPE-001，故该根的完整 Link/Validate、Build/Verify 与 Bundle root 另按 AC-027-05 保持 BLOCKED，不能因 Codec / Owner 依赖通过而放行。 |
-| `modify-pdu-session-mas` | Owner 1.6.0 Package（22/22）+ Host Context Schema-only + 正式 Codec READ。历史 `mas.ssm.n1.modify.parse` 已从 1.6.0 Skill-facing Package 移除，不得作为新 Grant 或 Codec fallback；`mas.upn.up.qos.delta` 的 QoS 来源保持可追溯。T2 使用独立资格化 Modify Profile（含 0xC9 适用范围）与 Output Schema；缺正式 Profile / Schema 时 BLOCKED / NOT_RUN。当前 pinned Modify requestSchema 完整闭包同样包含 RATTYPE-001，故该根的完整 Link/Validate、Build/Verify 与 Bundle root 另按 AC-027-05 保持 BLOCKED，不能因 Codec / Owner 依赖通过而放行。 |
+| `establish-pdu-session-mas` | Owner 1.6.0 Package（22/22）+ Host Context Schema-only + 正式 Codec READ。沿固定源的 13 项 Owner grants，将事件项替换为 `mas.se.establishment-event.record`；Grant 与实际 Procedure、Owner 输出逐项核对。T1 不读取 NAS-only 字段；T2 只使用已资格化 Create Codec Profile 与 Output Schema。Profile / Package / Procedure 未匹配时该根 BLOCKED / NOT_RUN。RATTYPE-001 已在 CA-maintained bundle candidate 中有显式 overlay，但 PR #37 尚 Draft、测试和 OAS3 Link/Validate 未完成，因此 Create root 当前仍 BLOCKED / NOT_RUN；不得把来源候选当成 Build/Verify PASS。 |
+| `modify-pdu-session-mas` | Owner 1.6.0 Package（22/22）+ Host Context Schema-only + 正式 Codec READ。历史 `mas.ssm.n1.modify.parse` 已从 1.6.0 Skill-facing Package 移除，不得作为新 Grant 或 Codec fallback；`mas.upn.up.qos.delta` 的 QoS 来源保持可追溯。T2 使用独立资格化 Modify Profile（含 0xC9 适用范围）与 Output Schema；缺正式 Profile / Schema 时 BLOCKED / NOT_RUN。RATTYPE-001 已在 CA-maintained bundle candidate 中有显式 overlay，但 PR #37 尚 Draft、测试和 OAS3 Link/Validate 未完成，因此 Modify root 当前仍 BLOCKED / NOT_RUN；不得把来源候选当成 Build/Verify PASS。 |
 | `release-pdu-session-mas` | Owner 1.6.0 Package（22/22）+ Host Context Schema-only + 正式 Codec READ。沿固定源的 8 项 grants，把事件项替换为 `mas.se.release-event-marker.write`，两路 confirm 保持独立。历史 `mas.ssm.n1.release.parse` 已从 1.6.0 Skill-facing Package 移除，不得作为新 Grant 或第二解码器；T2 使用独立资格化 Release / N2 Profile 与 Output Schema，缺正式输入时 BLOCKED / NOT_RUN。 |
 
 每个根输出至 `published-skills/<skill-id>/`，根名等于 SKILL.md 的 name。原样包含一份 SKILL.md、按相对路径列明的资源；四个 Assurance 根另含同一次 Build/Verify 给出的完整 Runtime Artifact 文件集合，保留 Compiler 的相对布局，拒绝路径碰撞、遗漏、额外 Artifact 或作者 assurance/ 源混入。记录每包源路径、同批 revision、依赖版本、Capability 清单、实际输出相对路径和 Verify 日志。候选只上传一次；五包中任一失败则发布数为零。
@@ -83,7 +83,7 @@ ZIP 复用仓库既有确定性归档规则：路径排序、统一 /、固定�
 | AC-027-01 | ca-skills 仓根使用新建的 **1.6.0 专用测试入口**（§2.1 固定命令、文件与必需用例），检验新版 Compiler Check/Build/Verify、Bundle 成功与错误拒绝；可继续运行文档检查，但 **v1alpha5 测试不得作为本 AC 的 PASS 证据**；记录命令、受测 SHA、发现数和日志 |
 | AC-027-02 | CI 在干净 checkout 生成候选。逐项查 SKILL.md、所声明的资源及可选 Assurance 对应产物；损坏 Artifact 使当批发布数为零。Development Artifact 不进入 Runtime Bundle |
 | AC-027-03 | 发布后从正式资产入口取得 AC-027-02 的同一批内容，在 Next 执行 SR-004 导入与 SR-008 Echo；原始作者 checkout 和 Compiler 从 Host 运行环境移除后依然可运行。分别记录构建、发布及消费状态 |
-| AC-027-05 | Source Bundle 原件 byte-compare、OAS3 引用闭包、Compiler Build/Verify snapshot、Request/Codec Result 阶段可用性及版本隔离均具备正反证据；必须携带 RATTYPE-001 的版本化处置记录 | 3GPP CR #0722 Rev.1 已在 TS 29.571 V19.7.0 修正 RatType；但当前 pin 仍为 V19.6.0 且含RATTYPE-001 enum 映射/扩展 string 分支缺失的来源语义异常，故 Create / Modify 完整 requestSchema roots 与对应 Bundle roots 继续 BLOCKED。只有真实 OpenAMSM R19 V19.7+ `standard/` snapshot 被独立 pin，`RatType.anyOf` 与三个完整 `$ref` 闭包通过 OAS3 Link/Validate 后，才可清除此项根级阻断；不得使用 `patched/` / `modified/` 或 Owner waiver。Source Bundle byte-preserving publication / byte-compare 可独立通过；不含该组件的其他 root / component 可独立资格化。产品验收仍 NOT_RUN / BLOCKED；Source Bundle-only PASS 不升级 Codec/MAS Bundle/系统 E2E |
+| AC-027-05 | Source Bundle byte-compare、OAS3 引用闭包、Compiler Build/Verify snapshot、Request/Codec Result 阶段可用性及版本隔离均具备正反证据；必须携带 RATTYPE-001 版本化处置记录 | CA-maintained bundle candidate `ca-r19-sm-lifecycle-20261201` 已提供修正后的 RatType overlay 和四文件/119 Component 预期闭包；它基于 OpenAMSM V19.6.0 source bytes，只有 CommonData RatType 是按 CR-0722 Rev.1 / ETSI V19.7/V19.8 Annex A.2 显式派生，非官方 OpenAMSM V19.7/V19.8 export。PR #37 仍 Draft、测试未执行，故当前 Source dependency 保持 BLOCKED/NOT_RUN。合并并完成精确 Head 测试、Lock byte-compare 和 OAS3 dialect Link/Validate 后，才可清除此项 RatType 来源阻断；不得使用 `patched/` / `modified/`。Source Bundle-only PASS 不升级 Codec/MAS Bundle/系统 E2E PASS，产品验收仍 NOT_RUN。 |
 
 ## 4. 状态与非目标
 
@@ -118,12 +118,12 @@ ZIP 复用仓库既有确定性归档规则：路径排序、统一 /、固定�
 
 ## 6. OpenAMSM OpenAPI Source Bundle 与 MAS 1.6.0 Bundle 的严格分层（IR-009）
 
-ca-skills / SR-031 原样发布 OpenAMSM `standard/` 目录中的 OpenAPI 3.0 Source Bundle；只允许原始 `standard/` YAML bytes、相对路径和 `$ref`，不得纳入 `patched/` / `modified/` C codegen 输入或产物。Source Bundle 是不可变标准来源快照，不是 Schema-only Interface Package，不导出 Capability / Callable，也不需要 Adapter。
+ca-skills / SR-031 发布 CA-maintained OpenAPI 3.0 Source Bundle；只允许 Source Lock 精确锁定的 `standard/` YAML bytes、相对路径和 `$ref`，以及 Lock 明确声明的标准修订 overlay；不得纳入 `patched/` / `modified/` C codegen 输入或产物。Source Bundle 是不可变项目标准来源，不是 Schema-only Interface Package，不导出 Capability / Callable，也不需要 Adapter。
 
 - 新 CA-SL 1.6.0 Skill 的 `requestSchema` 入口路径始终属于当前 Skill Package（`schemas/*.schema.yaml`），只描述 T1 已可用的 SBI / 归一化字段；入口文件可采用本地 G.4 闭合对象根，也可采用恰好只有一个 `$ref` 的 OAS3 根引用别名，精确引用已 pin Source Bundle 的原版 OAS 3.0 `components/schemas`。纯 `$ref` 别名不得添加 G.4 兄弟字段或强制 `additionalProperties: false`；只有本地 G.4 根 / 节点按 G.4 校验，外部目标及其可达闭包按原始 OAS3 dialect 校验，不改写、不投影。
-- Bundle / Compiler Lock 必须固定 OpenAMSM source commit、Source Bundle identity、每个文件的原始相对路径 / Git blob ID / byte length、选定 operation surface、完整可达 `$ref` 闭包和标准版本取证；Publisher 直接 byte-compare 原件，不新增 per-file SHA-256 / digest 或 package hash。Build / Verify 不得动态下载 latest 或跨 commit 混源。
+- Bundle / Compiler Lock 必须固定 CA bundle repository / exact commit / bundle ID / Source Lock identity、base OpenAMSM source commit 与 sourceRoot、每个文件的原始或派生相对路径 / Git blob ID / byte length、SHA-256、overlay basis、选定 operation surface 和完整可达 `$ref` 闭包；Publisher 对锁定 bytes 直接 byte-compare，不在发布阶段修改；Build / Verify 不得动态下载 latest 或跨 commit 混源。
 - 当前完整生命周期 Source Bundle 选定 Create `PostSmContexts` → `SmContextCreateData`（102 Components）、Modify `UpdateSmContext` → `SmContextUpdateData`（97）、Release `ReleaseSmContext` → `SmContextReleaseData`（49）；去重并集为四份 OpenAMSM YAML / 119 个唯一可达 Schema Component。只锁三个 requestBody roots，不要求复制 472 份 standard YAML，也不解析 Response / Callback / 未选定 operation refs。
-- **RATTYPE-001 上游处置与当前 Bundle gate：**3GPP CR #0722 Rev.1（C4-262281 / CP-261046）已将 TS 29.571 V19.6.0 的 RatType OAS3 问题修正进入 V19.7.0；ETSI V19.7.0 Annex A.2 p.204 已将 `HSPA_EVOLUTION` 与第二个 `type: string` branch 分离。当前固定 OpenAMSM source directory 仍提供 V19.6.0 `standard/TS29571_CommonData.yaml` / blob `e09e9bb4aef0cf24aee008da06b1ef0023475efb`，原始 bytes 仍无效；V19.7.0 是最低已确认修正版本，V19.8.0 虽已发布但没有本项目可验证的 OpenAMSM R19 source directory。故当前 Create / Modify Bundle roots 仍 BLOCKED；必须等待真实 V19.7+ OpenAMSM `standard/` snapshot、新 Source Lock 和完整闭包验证，禁止从 `patched/` / `modified/` 手工修补。Source Bundle 原件发布与 Consumer qualification 分离。
+- **RATTYPE-001 与当前 Bundle gate：**CR-0722 Rev.1 已在 TS 29.571 V19.7.0 修正 RatType。项目不再等待 OpenAMSM V19.7+ source export，而使用 CA-maintained bundle candidate `ca-r19-sm-lifecycle-20261201`：三份 API YAML 保留原始 OpenAMSM bytes，CommonData 使用显式 RatType overlay，Source Lock 记录 base/derived blob 和 ETSI V19.7/V19.8 依据。原 OpenAMSM V19.6.0 pin 仍 BLOCKED，CA candidate 尚未合并且本地测试/OAS3 Link/Validate 未运行，因此 Create / Modify Bundle roots 暂保持 BLOCKED/NOT_RUN；候选通过后可清除 RATTYPE-001 来源异常，但 Codec、Owner、Compiler、Runtime 与系统验收仍独立。不得从 `patched/` / `modified/` 取文件或静默修补。
 - Provider Codec Output Schema 与 OpenAPI Source Bundle 是不同依赖。NAS / NGAP 结果由 ca-client-tools SR-026 发布，必须固定 OpenAMSM 协议源版本和已资格化 Profile；0xD1 首批不能证明 Create / Modify / N2 支持。
 - Host Context SR-030 的 0/0 Schema-only Package 仍只经 `Contract.contexts` 使用；不得把 Source Bundle 当 Host Context 或 Capability Package。
 - 无 3GPP 依赖的 Echo 不强制下载 Source Bundle / Codec。Publisher CI 验证真实 Link / Build / Verify 与完整快照；缺正式 OAS3 Resolver / Source Lock / Provider Output Schema 时相应子项 BLOCKED / NOT_RUN。
@@ -161,3 +161,4 @@ ca-skills / SR-031 原样发布 OpenAMSM `standard/` 目录中的 OpenAPI 3.0 So
 | 2026-11-30 | 0.3.9 | GPT-6.2（ChatGPT） | §2.1、修订记录 | 在首批 Bundle 矩阵中明确 Create / Modify 两个 Bundle roots 继承 RATTYPE-001 根级 BLOCKED，不得因 Codec / Owner 依赖通过而放行 | 将 AC-027-05 的全局根级阻断落实到具体 Skill Bundle 测试入口，防止矩阵仍暗示两个包可成功 Build/Verify | Issue #47；PR #175；SR-010/013/031；EC01/F08/F09 |
 | 2026-11-30 | 0.3.10 | GPT-6.2（ChatGPT） | §2.1、§6、AC-027-05、修订记录 | 根据 3GPP CR #0722 Rev.1 更新 RATTYPE-001 状态：上游已在 V19.7.0 修正，当前 V19.6.0 source pin 仍 BLOCKED；新增真实 OpenAMSM V19.7+ source snapshot、新 Lock 和完整闭包验证的 Bundle 解阻条件 | 避免将标准层修正误判为现有 Bundle 已升级或产品 Build/Verify 已通过 | Issue #47；env-openamsm#34；PR #175；SR-010/013/016/031；EC01/F08/F09 |
 | 2026-11-30 | 0.3.11 | ChatGPT | RATTYPE-001 解析勘误、来源资格门禁与修订记录 | 更正旧版“anyOf 非法 scalar”误判：旧源实为 enum 内映射值加缺失第二个可扩展 string 分支；维持 Create/Modify 来源语义 BLOCKED，Release 独立，真实 V19.7+ 来源新 pin 后才可资格化 | 明确 YAML/OAS3 结构可通过不等于原版 3GPP 语义合格，避免使用错误错误码或错误的放行逻辑 | Issue #47；env-openamsm#34/#35；PR #175 |
+| 2026-12-01 | 0.3.12 | GPT-6.2（ChatGPT） | 文档头、§2.1、§2.2、§6、AC-027-05、修订记录 | 将 Bundle 输入来源改为 CA-maintained derived source，登记 RatType overlay 与精确 Lock，保持测试/消费者/产品门槛未通过状态 | 项目不再依赖 OpenAMSM 发布节奏，来源仍明确区分官方原件与 CA 派生 | env-openamsm#37；Issue #47；SR-010/013/031；EC01
