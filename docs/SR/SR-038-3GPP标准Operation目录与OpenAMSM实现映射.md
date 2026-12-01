@@ -2,7 +2,7 @@
 
 > Demo 限制：本 SR 只定义可发布、可导入、可解析的目录与引用契约；不引入签名、Trust Registry、TLS/OAuth、安全准入、额外 Hash 校验或生产级安全体系。Git 源提交与既有 Git Blob 身份只用于来源追溯，不改变 Demo no-hash Artifact Channel。
 > 文档类型：软件需求（SR）
-> 文档版本：0.1.2
+> 文档版本：0.1.3
 > 修订日期：2026-12-01
 > 状态：DRAFT / 待独立设计评审；未授权目标仓实施、正式发布或产品验收
 > 上游：[IR-009](../IR/IR%20总登记册.md#ir-009)、[Issue #177](https://github.com/odango-chan/ca-agent-next/issues/177)
@@ -235,7 +235,7 @@ spec:
 | Public surface | 22 Capability / 22 Callable，严格双向 1:1 |
 | Internal-only | `MAS.RECONCILE`，不进入 Skill-facing CapabilityContracts |
 | Retired from public | `SSM.PARSE_N1_MODIFY`、`SSM.PARSE_N1_RELEASE` |
-| Not published legacy | 7 个历史 OES Callable |
+| Not published legacy | `SC.UPDATE_SM_CONTEXT`、`UPN.MODIFY_UP_SESSION_INTENT`、`SSM.SIGNAL_UE_AN_MODIFY`、`SSM.SIGNAL_UE_AN_RELEASE`、`PA.DELETE_SM_POLICY`、`SC.RELEASE_SM_CONTEXT`、`SE.EMIT_RELEASE_EVENT` |
 
 MAS Owner package version 1.6.0 与 OpenAMSM product version 2.8.0 是不同版本轴，必须分别登记。Owner package 的正式发布不等于 3GPP Source Bundle、Provider、Compiler 或整个 CA-SL 1.6.0 产品已发布。现有 MAS Owner `CapabilityContracts` Schema 只接受 `mas.*` 且固定 22 条；它不承载 `3gpp:` 标准引用。标准引用的执行绑定必须使用独立 Standard Operation Binding Package，不得修改已发布 Owner 1.6.0。
 
@@ -328,3 +328,4 @@ NAS/NGAP 的标准协议定义、OpenAMSM 生成代码、Provider Codec 实现�
 | 2026-12-01 | 0.1.0 | ChatGPT / GPT-6.2 | 全文 | 建立 Schema Source Catalog 与 3GPP Standard Operation Catalog；冻结标准直接引用、实现/Agent 暴露分离、MAS 22 项保留 Owner 身份和 0xD1 Candidate 边界 | 将 3GPP 标准库、OpenAMSM 实现库和 OpenAMSM 自有扩展分层，避免重复定义和误报可调用 | IR-009；Issue #177；SR-031/025/026/027/029；ca-client-tools PR #48 |
 | 2026-12-01 | 0.1.1 | ChatGPT / GPT-6.2 | §3.4、§4.1、§5.2、§7、§8 | 明确 CA-SL 1.6.0 `capabilities[]` 可直接承载版本化 3GPP 标准引用字符串；增加标准引用定位格式、Source Catalog 可见性和 MAS 内部发布状态 | 已核对 CA-SL 1.6.0 Contract Schema 为非空字符串，无需另造 Capability 名称或升级语言版本 | IR-009；Issue #177；SR-038；ca-skills contract.schema.json Blob `d3521f4` |
 | 2026-12-01 | 0.1.2 | ChatGPT / GPT-6.2 | §4.1～4.3、§5.2、§7、§8 | 修正 Owner Binding 边界：MAS Owner 1.6.0 的 `^mas\.` / 22 条 Schema 不承载标准引用；新增独立 Standard Operation Binding Package 要求，保持单一 Link Resolver 与 Capability↔Callable 1:1 | 直接标准引用可进入 CA-SL Contract，但必须通过独立标准实现绑定发布，不能污染既有 MAS Owner package | IR-009；Issue #177；SR-038；ca-skills contract.schema.json Blob `d3521f4`；env-openamsm capability-contracts.schema.json Blob `3a6a904e` |
+| 2026-12-01 | 0.1.3 | ChatGPT / GPT-6.2 | §5.2 | 从 MAS Owner `manifest.json` 精确回填 7 个 notPublished legacy Callable，保留 2 个 retired N1 Parser 与 1 个 internal-only Reconcile 的边界 | 让 MAS 22/22 公共接口与所有未发布/退役/内部项都有明确目录身份 | IR-009；Issue #177；env-openamsm owner-mas-1.6.0 manifest Blob `7128c13` |
