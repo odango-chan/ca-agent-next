@@ -1108,7 +1108,11 @@ def _request_snapshot(record: _RequestRecord) -> RequestRecord:
         delivery_id=record.delivery_id,
         state=record.state,
         goal_outcome=record.goal_outcome,
-        response=record.response,
+        response=(
+            None
+            if record.response is None
+            else _detached_response(record.response)
+        ),
         delivery=record.delivery,
         replays=record.replays,
         replay_failures=record.replay_failures,
@@ -1263,6 +1267,8 @@ class HostResponseLifecycle:
 
     - ``deliver``/``fail`` 先在生命周期锁内占用 ``DELIVERING``，再在锁外调用
       registry；``channel.deliver`` 执行期间不持有生命周期锁。
+    - ``replay`` 在锁内登记 in-flight；``shutdown`` 先关闭新入口，再等待已登记
+      replay 收敛，保证 shutdown 返回后不会再发生 replay 投递。
     - registry 的锁在 channel 写入期间保持持有；``ResponseChannel.deliver``
       不得回调本类中会再进入 registry 的 API（``accept``/``replay``/
       ``shutdown``/``stats``）。从 waiter 边界重入 ``deliver``/``abort`` 是受
@@ -1303,7 +1309,9 @@ class HostResponseLifecycle:
             # lifecycle 时间戳不会跨 clock domain 误判。
             self._clock = self._registry.current_time
         self._lock = threading.RLock()
+        self._replay_condition = threading.Condition(self._lock)
         self._requests: dict[str, _RequestRecord] = {}
+        self._inflight_replays = 0
         self._closed = False
 
     # -- read-only views ---------------------------------------------------
@@ -1524,7 +1532,8 @@ class HostResponseLifecycle:
             record.state = RequestState.RESPONSE_READY
             record.updated_at = now
             record.ready_event.set()
-            return response
+            # 不把生命周期内部的权威可变 body 暴露给调用方。
+            return _detached_response(response)
 
     def record_goal_outcome(
         self, request_id: str, outcome: GoalOutcome
@@ -1773,7 +1782,9 @@ class HostResponseLifecycle:
 
         request = _request_identity(request_id)
         reason_value = _request_reason(reason)
-        now = self._now()
+        # 异常终止不得依赖注入 clock 正常工作；clock 故障时退回 wall clock，
+        # 仍须完成 ABORTED 状态迁移和 obligation 撤销。
+        now = self._now_or_wallclock()
         with self._lock:
             record = self._record_locked(request)
             if record.state is RequestState.ABORTED:
@@ -1805,7 +1816,8 @@ class HostResponseLifecycle:
         该入口保证 Host 不会在退出时把 WAITING/RESPONSE_READY 留在无人负责
         的状态，也不会留下 ACTIVE response obligation。已经在 ``DELIVERING``
         的请求由正在执行的 dispatch 完成/失败并写入终态，不由 shutdown 抢写；
-        重复调用为幂等空操作。
+        已在关闭前登记的 replay 会完成当前操作，shutdown 等待其收敛后才返回，
+        因而返回后不会再有 replay dispatch。重复调用为幂等空操作。
         """
 
         # clock 在锁外读取一次并在循环内复用；clock 故障不得阻止 shutdown 完成
@@ -1824,6 +1836,10 @@ class HostResponseLifecycle:
                 record.updated_at = now
                 record.ready_event.set()
                 aborted += 1
+            # replay 在关闭前已登记时允许完成，但 shutdown 必须等它收敛；
+            # Condition.wait 会释放生命周期锁，replay 才能完成状态回写。
+            while self._inflight_replays:
+                self._replay_condition.wait()
         # 锁外撤销：不持有生命周期锁调用 registry，且每条都尽力执行。
         for obligation_id in to_revoke:
             self._revoke_quietly(obligation_id)
@@ -1843,6 +1859,9 @@ class HostResponseLifecycle:
         每次 replay 使用新的 obligation/channel/delivery 三元，原义务及其
         settled 状态不变；重放失败不会改变原请求的 DELIVERED 状态，也不会
         留下 ACTIVE 的新义务。重放只允许在 ``DELIVERED`` 之后发起。
+
+        replay 在关闭前登记为 in-flight。shutdown 会关闭新入口并等待这些
+        已登记操作完成，因此不会在 shutdown 返回后出现迟到的 replay 投递。
         """
 
         request = _request_identity(request_id)
@@ -1867,62 +1886,74 @@ class HostResponseLifecycle:
             record_event_type = record.event_type
             record_request_id = record.request_id
             record_ttl = record.ttl_seconds
-        # registry.create 在生命周期锁外执行（锁边界规则）。
-        now = self._now()
+            # 与 _closed 检查在同一临界区内登记，shutdown 不可能漏掉此 replay。
+            self._inflight_replays += 1
+
+        replay_obligation_id: str | None = None
         try:
-            replay_obligation = self._registry.create(
-                run_id=run_id,
-                generation=record_generation,
-                event_id=event_id,
-                ingress_id=ingress_id,
-                event_type=record_event_type,
-                request_id=record_request_id,
-                channel=channel,
-                ttl_seconds=record_ttl,
-                delivery_id=delivery_id,
-                response_obligation_id=response_obligation_id,
-                response_channel_id=response_channel_id,
+            # registry.create 与 dispatch 均在生命周期锁外执行。
+            now = self._now()
+            try:
+                replay_obligation = self._registry.create(
+                    run_id=run_id,
+                    generation=record_generation,
+                    event_id=event_id,
+                    ingress_id=ingress_id,
+                    event_type=record_event_type,
+                    request_id=record_request_id,
+                    channel=channel,
+                    ttl_seconds=record_ttl,
+                    delivery_id=delivery_id,
+                    response_obligation_id=response_obligation_id,
+                    response_channel_id=response_channel_id,
+                )
+            except ResponseObligationError as exc:
+                raise HostResponseError(
+                    HostResponseErrorCode.REPLAY_NOT_ALLOWED,
+                    cause_code=exc.code,
+                ) from None
+
+            replay_obligation_id = replay_obligation.response_obligation_id
+            rebound = HostResponse(
+                request_id=original.request_id,
+                response_obligation_id=replay_obligation_id,
+                status_code=original.status_code,
+                headers=original.headers,
+                body=copy.deepcopy(original.body),
+                created_at=now,
             )
-        except ResponseObligationError as exc:
-            raise HostResponseError(
-                HostResponseErrorCode.REPLAY_NOT_ALLOWED,
-                cause_code=exc.code,
-            ) from None
-        rebound = HostResponse(
-            request_id=original.request_id,
-            response_obligation_id=replay_obligation.response_obligation_id,
-            status_code=original.status_code,
-            headers=original.headers,
-            body=copy.deepcopy(original.body),
-            created_at=now,
-        )
-        # replay 的 waiter 同样可能在 channel 回调内重入；dispatch 不持有
-        # 生命周期锁，避免与 registry 的锁顺序形成环。
-        try:
+            # replay 的 waiter 同样可能在 channel 回调内重入；dispatch 不持有
+            # 生命周期锁，避免与 registry 的锁顺序形成环。
             result, _state, _reason = self._dispatch_unlocked(
                 delivery_id=replay_obligation.delivery_id,
-                response_obligation_id=replay_obligation.response_obligation_id,
+                response_obligation_id=replay_obligation_id,
                 response_channel_id=replay_obligation.response_channel_id,
                 response=rebound,
                 attempted_at=now,
                 success_state=RequestState.DELIVERED,
                 terminal_reason_on_success=None,
             )
+            with self._lock:
+                record.updated_at = result.attempted_at
+                if result.disposition is DeliveryDisposition.DELIVERED:
+                    record.replays += 1
+                else:
+                    record.replay_failures += 1
+            if result.disposition is not DeliveryDisposition.DELIVERED:
+                # 预检失败（例如 channel 已关闭）时 registry 义务仍是 ACTIVE；
+                # 锁外撤销，避免留下第二套无人完成的义务。
+                self._revoke_if_active(replay_obligation_id)
+            return result
         except BaseException:
-            # clock/内部异常的兜底：不得遗留新 ACTIVE 义务。
-            self._revoke_if_active(replay_obligation.response_obligation_id)
+            # 包括创建 obligation 后的内容复制/dispatch 异常：不得遗留 ACTIVE
+            # 新义务。若义务已 settled/failed，_revoke_if_active 为无操作。
+            if replay_obligation_id is not None:
+                self._revoke_if_active(replay_obligation_id)
             raise
-        with self._lock:
-            record.updated_at = result.attempted_at
-            if result.disposition is DeliveryDisposition.DELIVERED:
-                record.replays += 1
-            else:
-                record.replay_failures += 1
-        if result.disposition is not DeliveryDisposition.DELIVERED:
-            # 预检失败（例如 channel 已关闭）时 registry 义务仍是 ACTIVE；
-            # 锁外撤销，避免留下第二套无人完成的义务。
-            self._revoke_if_active(replay_obligation.response_obligation_id)
-        return result
+        finally:
+            with self._lock:
+                self._inflight_replays -= 1
+                self._replay_condition.notify_all()
 
     # -- internal ---------------------------------------------------------
 

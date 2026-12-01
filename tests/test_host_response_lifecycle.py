@@ -766,7 +766,8 @@ class RejectionAndDuplicateTests(LifecycleTestBase):
         )
         self.assertEqual(self.lifecycle.get(accepted.request_id), before)
         assert before is not None
-        self.assertIs(before.response, first)
+        self.assertIsNot(before.response, first)
+        self.assertEqual(before.response, first)
 
     def test_replay_before_completion_is_rejected(self) -> None:
         accepted = self.ready()
@@ -1250,6 +1251,36 @@ class ImmutabilityTests(LifecycleTestBase):
             response.headers, {"content-type": "application/json"}
         )
 
+    def test_public_response_values_are_detached_from_authoritative_response(self) -> None:
+        accepted = self.accept()
+        original_body = {"ok": True, "nested": {"value": "authoritative"}}
+        returned = self.lifecycle.record_skill_result(
+            skill_result(request_id=accepted.request_id, body=original_body)
+        )
+
+        # 修改 record_skill_result 的返回值不能改写 Host 权威 Response。
+        returned.body["nested"]["value"] = "mutated-return"  # type: ignore[index]
+
+        by_get = self.lifecycle.get(accepted.request_id)
+        assert by_get is not None and by_get.response is not None
+        self.assertIsNot(by_get.response, returned)
+        by_get.response.body["nested"]["value"] = "mutated-get"  # type: ignore[index]
+
+        by_wait = self.lifecycle.wait_for_response(accepted.request_id, timeout=0)
+        assert by_wait.response is not None
+        self.assertIsNot(by_wait.response, returned)
+        by_wait.response.body["nested"]["value"] = "mutated-wait"  # type: ignore[index]
+
+        delivered = self.lifecycle.deliver(accepted.request_id)
+        self.assertIs(delivered.disposition, DeliveryDisposition.DELIVERED)
+        self.assertEqual(self.channel.responses[0].body, original_body)
+
+        replayed = self.lifecycle.replay(
+            accepted.request_id, channel=self.channel_b
+        )
+        self.assertIs(replayed.disposition, DeliveryDisposition.DELIVERED)
+        self.assertEqual(self.channel_b.responses[0].body, original_body)
+
     def test_uncoercible_body_mapping_is_rejected(self) -> None:
         from types import MappingProxyType
 
@@ -1327,6 +1358,119 @@ class ClockFaultTests(unittest.TestCase):
         assert obligation is not None
         self.assertIs(obligation.state, ResponseObligationState.ACTIVE)
         self.assertEqual(channel.writes, 0)
+
+    def test_abort_clock_fault_still_aborts_and_revokes_obligation(self) -> None:
+        clock, registry, lifecycle = self._build()
+        channel = RecordingChannel()
+        accepted = lifecycle.accept(
+            make_event(), run_id="run-1", channel=channel, request_id="req-1"
+        )
+        clock.fail_next = True
+
+        aborted = lifecycle.abort(accepted.request_id, reason="clock unavailable")
+
+        self.assertIs(aborted.state, RequestState.ABORTED)
+        self.assertEqual(aborted.terminal_reason, "clock unavailable")
+        obligation = registry.get(accepted.response_obligation_id)
+        assert obligation is not None
+        self.assertIs(obligation.state, ResponseObligationState.REVOKED)
+        self.assertEqual(channel.writes, 0)
+        self.assertEqual(lifecycle.stats()["nonTerminalRequests"], 0)
+        self.assertEqual(lifecycle.stats()["activeObligations"], 0)
+
+
+class ReplayShutdownTests(LifecycleTestBase):
+    def test_shutdown_waits_for_inflight_replay_to_finish(self) -> None:
+        accepted = self.ready()
+        self.lifecycle.deliver(accepted.request_id)
+
+        create_entered = threading.Event()
+        allow_create = threading.Event()
+        shutdown_waiting = threading.Event()
+        shutdown_done = threading.Event()
+        original_create = self.registry.create
+        original_wait = self.lifecycle._replay_condition.wait
+
+        def blocked_create(**kwargs: Any) -> Any:
+            create_entered.set()
+            if not allow_create.wait(5):
+                raise RuntimeError("test did not release replay creation")
+            return original_create(**kwargs)
+
+        def signaled_wait(timeout: float | None = None) -> bool:
+            shutdown_waiting.set()
+            return original_wait(timeout)
+
+        replay_results: list[DeliveryResult] = []
+        replay_errors: list[BaseException] = []
+        shutdown_results: list[int] = []
+        shutdown_errors: list[BaseException] = []
+
+        def replay_worker() -> None:
+            try:
+                replay_results.append(
+                    self.lifecycle.replay(
+                        accepted.request_id, channel=self.channel_b
+                    )
+                )
+            except BaseException as exc:  # noqa: BLE001 - 测试收集并发异常
+                replay_errors.append(exc)
+
+        def shutdown_worker() -> None:
+            try:
+                shutdown_results.append(self.lifecycle.shutdown())
+            except BaseException as exc:  # noqa: BLE001 - 测试收集并发异常
+                shutdown_errors.append(exc)
+            finally:
+                shutdown_done.set()
+
+        replay_thread = threading.Thread(target=replay_worker, daemon=True)
+        shutdown_thread = threading.Thread(target=shutdown_worker, daemon=True)
+        try:
+            with mock.patch.object(
+                self.registry, "create", side_effect=blocked_create
+            ):
+                with mock.patch.object(
+                    self.lifecycle._replay_condition,
+                    "wait",
+                    side_effect=signaled_wait,
+                ):
+                    replay_thread.start()
+                    self.assertTrue(create_entered.wait(5))
+                    shutdown_thread.start()
+                    self.assertTrue(
+                        shutdown_waiting.wait(5),
+                        "shutdown did not wait for the registered replay",
+                    )
+                    self.assertFalse(
+                        shutdown_done.is_set(),
+                        "shutdown returned while replay was still in flight",
+                    )
+                    allow_create.set()
+        finally:
+            allow_create.set()
+
+        replay_thread.join(timeout=5)
+        shutdown_thread.join(timeout=5)
+        self.assertFalse(replay_thread.is_alive(), "replay did not finish")
+        self.assertFalse(shutdown_thread.is_alive(), "shutdown did not finish")
+        self.assertEqual(replay_errors, [])
+        self.assertEqual(shutdown_errors, [])
+        self.assertEqual(len(replay_results), 1)
+        self.assertIs(
+            replay_results[0].disposition, DeliveryDisposition.DELIVERED
+        )
+        self.assertEqual(shutdown_results, [0])
+        self.assertTrue(self.lifecycle.closed)
+        self.assertEqual(self.channel_b.writes, 1)
+        self.assertEqual(self.lifecycle.stats()["replays"], 1)
+        self.assertEqual(self.lifecycle.stats()["activeObligations"], 0)
+        self.assert_error(
+            HostResponseErrorCode.LIFECYCLE_CLOSED,
+            lambda: self.lifecycle.replay(
+                accepted.request_id, channel=RecordingChannel()
+            ),
+        )
 
 
 class LockOrderingTests(unittest.TestCase):
