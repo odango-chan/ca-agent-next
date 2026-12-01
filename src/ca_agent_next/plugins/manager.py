@@ -225,6 +225,16 @@ class PluginProcess:
         return None if proc is None else proc.pid
 
     @property
+    def exit_code(self) -> int | None:
+        """已退出进程的退出码；进程尚在运行时为 ``None``。
+
+        该值只用于运行证据（进程是否正常退出），不参与任何终态判定，
+        也不能把 Plugin 自报状态提升为 Host 侧成功。
+        """
+        proc = self._proc
+        return None if proc is None else proc.returncode
+
+    @property
     def state(self) -> PluginState:
         with self._lock:
             return self._state

@@ -1,0 +1,79 @@
+{
+  "schemaVersion": 1,
+  "description": "SR-008 SKILL.md-only Echo 本地脚本模型夹具。按场景给出有序选择与模型响应；每场景都启动新的 Host 与 Go Plugin 子进程。响应耗尽、多余调用或场景不符都失败。",
+  "scenarios": {
+    "guide": {
+      "selection": {
+        "kind": "skill",
+        "skillId": "echo-guide"
+      },
+      "responses": [
+        {
+          "kind": "echo.guidance",
+          "payload": {
+            "text": "hello"
+          }
+        }
+      ]
+    },
+    "denied": {
+      "selection": {
+        "kind": "skill",
+        "skillId": "echo-guide"
+      },
+      "responses": [
+        {
+          "kind": "echo.action",
+          "payload": {
+            "capabilityId": "echo.write",
+            "arguments": {
+              "text": "hello"
+            }
+          }
+        }
+      ]
+    },
+    "unsupported": {
+      "selection": {
+        "kind": "skill",
+        "skillId": "echo-guide"
+      },
+      "responses": [
+        {
+          "kind": "echo.mutation",
+          "payload": {
+            "text": "hello"
+          }
+        }
+      ]
+    },
+    "exhausted": {
+      "selection": {
+        "kind": "skill",
+        "skillId": "echo-guide"
+      },
+      "responses": []
+    },
+    "selection-outside-candidates": {
+      "selection": {
+        "kind": "skill",
+        "skillId": "echo-not-in-catalog"
+      },
+      "responses": []
+    },
+    "delivery-failure": {
+      "selection": {
+        "kind": "skill",
+        "skillId": "echo-guide"
+      },
+      "responses": [
+        {
+          "kind": "echo.guidance",
+          "payload": {
+            "text": "hello"
+          }
+        }
+      ]
+    }
+  }
+}

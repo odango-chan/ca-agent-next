@@ -40,6 +40,7 @@ except ImportError:  # pragma: no cover - 允许仅设置 src 的调用方式
     sys.path.insert(0, str(REPO_ROOT / "src"))
 
 from ca_agent_next.contracts import ModelProposal, is_json_value  # noqa: E402
+from ca_agent_next.host import Host  # noqa: E402
 from ca_agent_next.plugins import (  # noqa: E402
     CancelledOutcome,
     DeliveryOutcome,
@@ -367,7 +368,13 @@ class _RunIds:
 class _EchoHarness:
     """真实 Skill 链路 + 唯一 PluginManager + 计数器替身。"""
 
-    def __init__(self, case: unittest.TestCase) -> None:
+    def __init__(
+        self,
+        case: unittest.TestCase,
+        *,
+        host_factory=None,
+        defer_response: bool = False,
+    ) -> None:
         self.case = case
         self.candidate = SkillImporter.import_package(ECHO_GUIDE_ROOT)
         self.catalog = SkillCatalog()
@@ -396,6 +403,8 @@ class _EchoHarness:
             plugin_manager=self.manager,
             plugin_id=PLUGIN_ID,
             event_type=EVENT_TYPE,
+            host_factory=host_factory,
+            defer_response=defer_response,
         )
 
     def event(
@@ -922,6 +931,169 @@ class LateResponseAndCorrelationTests(unittest.TestCase):
             run_fact_binds=1,
         )
         self.assertEqual(self.harness.plugin.deliveries, [])
+
+
+# ---------------------------------------------------------------------------
+# F01 Host 注入与显式响应阶段（真实 Host E2E 的模块前置）
+# ---------------------------------------------------------------------------
+
+
+class RealHostInjectionTests(unittest.TestCase):
+    """F01 ``Host`` 是唯一执行入口；Run 身份来自 Resolver。
+
+    这些用例仍使用进程内 Event/Tool/Delivery 替身，只验证组合语义；真实
+    Go Plugin 子进程的 Host E2E 在 ``tests/test_echo_host.py``。
+    """
+
+    def test_f01_host_executes_once_with_resolver_run_identity(self) -> None:
+        hosts = []
+
+        def factory(run_id: str):
+            host = Host(self.harness.model, run_id_factory=lambda: run_id)
+            hosts.append((run_id, host))
+            return host
+
+        self.harness = _EchoHarness(self, host_factory=factory)
+        self.harness.guidance("hello")
+        outcome = self.harness.handle(self.harness.event())
+
+        self.assertEqual(outcome.status, EchoStatus.DELIVERED)
+        self.assertEqual(outcome.code, EchoCode.TEXT_DELIVERED)
+        self.assertEqual(len(hosts), 1)
+        host_run_id, host = hosts[0]
+        self.assertEqual(host_run_id, "run-1")
+        self.assertIs(type(host), Host)
+        self.assertIsNotNone(outcome.proposal)
+        assert outcome.proposal is not None
+        self.assertEqual(outcome.proposal.kind, ECHO_GUIDANCE_KIND)
+        self.assertEqual(self.harness.model.requests[0].run.run_id, "run-1")
+        self.harness.assert_counters(
+            events=1,
+            selections=1,
+            model_calls=1,
+            deliveries=1,
+            runs=1,
+            run_fact_binds=1,
+        )
+
+    def test_host_run_identity_divergence_is_rejected_without_delivery(self) -> None:
+        def factory(run_id: str):
+            # 故意让 Host 使用另一个 Run ID：组合根必须以身份不一致失败。
+            return Host(
+                self.harness.model,
+                run_id_factory=lambda: f"{run_id}-divergent",
+            )
+
+        self.harness = _EchoHarness(self, host_factory=factory)
+        self.harness.guidance("hello")
+        outcome = self.harness.handle(self.harness.event())
+
+        self.assertEqual(outcome.status, EchoStatus.REJECTED)
+        self.assertEqual(outcome.code, EchoCode.HOST_RESULT_MISMATCH)
+        self.assertEqual(outcome.run_id, "run-1")
+        self.assertIsNone(outcome.delivery)
+        self.harness.assert_counters(
+            events=1,
+            selections=1,
+            model_calls=1,
+            deliveries=0,
+            runs=1,
+            run_fact_binds=1,
+        )
+        self.assertEqual(self.harness.plugin.deliveries, [])
+
+    def test_non_host_factory_result_is_rejected_without_model_call(self) -> None:
+        def factory(run_id: str):
+            return object()
+
+        self.harness = _EchoHarness(self, host_factory=factory)
+        self.harness.guidance("hello")
+        outcome = self.harness.handle(self.harness.event())
+
+        self.assertEqual(outcome.status, EchoStatus.REJECTED)
+        self.assertEqual(outcome.code, EchoCode.HOST_RESULT_MISMATCH)
+        self.assertIsNone(outcome.proposal)
+        self.harness.assert_counters(
+            events=1,
+            selections=1,
+            model_calls=0,
+            deliveries=0,
+            runs=1,
+            run_fact_binds=1,
+        )
+
+
+class DeferredResponseTests(unittest.TestCase):
+    """真实 Host 启动器的两阶段响应：执行结果与 Delivery 分离。"""
+
+    def setUp(self) -> None:
+        def factory(run_id: str):
+            return Host(self.harness.model, run_id_factory=lambda: run_id)
+
+        self.harness = _EchoHarness(
+            self,
+            host_factory=factory,
+            defer_response=True,
+        )
+
+    def test_result_ready_requires_explicit_delivery_and_replay_keeps_terminal(self) -> None:
+        self.harness.guidance("hello")
+        outcome = self.harness.handle(self.harness.event())
+
+        self.assertEqual(outcome.status, EchoStatus.RESULT_READY)
+        self.assertEqual(outcome.code, EchoCode.RESULT_READY)
+        self.assertEqual(outcome.text, "hello")
+        self.assertIsNone(outcome.delivery)
+        self.harness.assert_counters(
+            events=1,
+            selections=1,
+            model_calls=1,
+            deliveries=0,
+            runs=1,
+            run_fact_binds=1,
+        )
+
+        # 错 correlation 在 Delivery IPC 之前拒绝，仍不派发。
+        assert outcome.run_id is not None
+        wrong = self.harness.vertical.deliver(
+            outcome.run_id,
+            {"text": "hello"},
+            correlation_id="other-correlation",
+            response_channel_id=RESPONSE_CHANNEL_ID,
+        )
+        self.assertFalse(wrong.delivered)
+        self.assertEqual(wrong.code, EchoCode.RESPONSE_CORRELATION_MISMATCH)
+        self.assertEqual(self.harness.plugin.deliveries, [])
+
+        delivered = self.harness.vertical.deliver(
+            outcome.run_id,
+            {"text": "hello"},
+            correlation_id=CORRELATION_ID,
+            response_channel_id=RESPONSE_CHANNEL_ID,
+        )
+        self.assertTrue(delivered.delivered)
+        self.assertEqual(self.harness.plugin.delivery_dispatches, 1)
+
+        # 同 Event 重放：复用原 Run/原 Delivery，不重新选择/调用模型/派发。
+        replay = self.harness.handle(self.harness.event())
+        self.assertTrue(replay.replayed)
+        self.assertEqual(replay.status, EchoStatus.DELIVERED)
+        self.assertEqual(replay.code, EchoCode.TEXT_DELIVERED)
+        self.assertEqual(replay.run_id, outcome.run_id)
+        self.assertIsNotNone(replay.delivery)
+        assert replay.delivery is not None and delivered.delivery is not None
+        self.assertEqual(
+            replay.delivery.delivery_id,
+            delivered.delivery.delivery_id,
+        )
+        self.harness.assert_counters(
+            events=2,
+            selections=1,
+            model_calls=1,
+            deliveries=1,
+            runs=1,
+            run_fact_binds=1,
+        )
 
 
 class LegacyArtifactImportTests(unittest.TestCase):
