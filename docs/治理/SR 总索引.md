@@ -1,7 +1,7 @@
 # SR 总索引
 
 > 文档类型：软件需求索引  
-> 文档版本：0.3.135
+> 文档版本：0.3.138
 > 状态：31 项 SR：4 VERIFIED（SR-001/002/003/024 限定模块）、2 IMPLEMENTED（SR-015 设计移交 / SR-028 uv 主干实现）、25 DRAFT、0 IN_PROGRESS。PR #115 已合入受保护 main（最终受审 Head `041e21ac8a4c99b509b09c809c156ed528455899`，merge `574ca51122b49e48be20fadedca225b5fad3137c`）；原作者/源 PR 的 CLOSED/superseded 不等于独立 MERGED。AC-028-01～10 原始证据见 Issue #96，合并后的 main SHA 产品独立复验仍待执行，不能升级 VERIFIED/RELEASED。 CI 和后续 PR 的最新状态必须按 GitHub 实时查询。
 > 修订日期：2026-12-01\
 > 权威规则：[SR 管理规范](../规范/SR%20管理规范.md)  
@@ -350,7 +350,6 @@
 | 2026-11-28 | 0.3.87 | GPT-6（ChatGPT） | §2.4 SR-009、Phase G、修订记录 | 对齐 F05 v0.4.15、F06 v0.3.10、SR-009 v0.2.16 的现行声明，更新外部 Plugin PR #3 `4232b20` 双平台 CI 证据；不提升 Host 三元系统验收 | 保留 31 SR 状态与 #115 唯一集成入口，历史 #116 原限定设计批准和 #117 阻塞独立呈现 | Issue #50/#116；PR #115；ca-openamsm-plugin#3 |
 | 2026-11-28 | 0.3.88 | DeepSeek Harness / deepseek-v4.1-flash-1017 | §2、§2.4、§3.2、修订记录 | 修正 AC-010-03 仍被 v1 SHA-256 误写为 BLOCKED 的过期状态；将 #97/#99/#112 的“未集成”改为已选择性收编进 #115（源 PR 未合并） | 消除状态索引与 SR-010 v2 设计、第三批收编事实不一致 | Issue #50；SR-010/028；PR #97/#99/#112/#115 |
 | 2026-11-28 | 0.3.89 | DeepSeek Harness / deepseek-v4.1-flash-1017 | §2.2、修订记录 | 修正 #112 当前 Head 为 `dbc0bcb`（旧 `da91ed8` 为其 base 线），与文档总目录/PR #112 实际快照一致 | 清理终审发现的快照 SHA 漂移 | Issue #50；PR #112/#115 |
-
 | 2026-11-28 | 0.3.90 | GPT-6（ChatGPT） | 文档头、SR-028、§2/§4、修订记录 | 对齐 #115 已合并、主干 SR-028 IMPLEMENTED 和待复验状态 | 消除“OPEN/Draft/未合入”的现行假状态 | Issue #50/#96/#111；PR #115 |
 | 2026-11-28 | 0.3.91 | GPT-6（ChatGPT） | SR-032、§3.2、修订记录 | 清理主干已合并后在活动 SR-032 / SR-028 / Phase G 描述中残留的旧 OPEN/Draft/候选状态 | 使详细阶段与文档头主状态一致 | Issue #50/#96/#116；PR #121 |
 | 2026-11-28 | 0.3.92 | GPT-6（ChatGPT） | §2 主清单、阶段专项明细、修订记录 | 修复 SR-013/016/017/018/019 行比主表多 1 列的结构错误，主表固定四列，将原始五列阶段证据完整迁移至下方专项明细 | 确保 31 项 SR 主状态可机器统计，同时不丢失阶段 READY/FAIL/BLOCKED/历史证据及原 Issue 链 | Issue #96/#121；PR #115 |
@@ -383,7 +382,6 @@
 | 2026-12-01 | 0.3.120 | DeepSeek Harness（lead） | SR-013 行、修订记录 | 将 AC-013-02 时点更新为“第五轮复评后待第六轮独立确认”，与 SR-013 v0.2.53 一致 | 关闭 R5-P2-01 的状态时点不一致 | Compiler #63；SR-013 v0.2.53；Review 2026-12-01 |
 | 2026-12-01 | 0.3.121 | DeepSeek Harness（lead） | SR-013 行、修订记录 | 第六轮复评确认 Runtime P1 关闭；SR-013 概览行统一为“待第七轮定向复评确认”，与 SR-013 v0.2.54 一致 | 关闭第六轮 Next 评审 P2-02 的旧轮次残留 | Compiler #63；SR-013 v0.2.54；Review 2026-12-01 |
 | 2026-12-01 | 0.3.122 | DeepSeek Harness（lead） | SR-013 行、修订记录 | 第七轮复评 0 P1；SR-013 概览行更新为“Runtime P1 已关闭，剩余文档 P2 已整改，待最终定向确认”，与 SR-013 v0.2.55 一致 | 关闭第七轮 Next 评审的轮次与 AC 状态残留 | Compiler #63；SR-013 v0.2.55；Review 2026-12-01 |
-
 | 2026-12-01 | 0.3.123 | GPT-6.2（ChatGPT） | SR-009 / SR-019 行、Phase G、修订记录 | 回填 ca-client-tools v1.3.0 正式发布、Plugin PR #7 合并与 AC-009-04 生产 classifier 模块 PASS；将 SR-019 正向 Update/continuation 跨仓组合由 BLOCKED_EXTERNAL_INPUT 改为 NOT_RUN | 解除已消除的外部依赖状态，准确保留尚未执行的跨仓组合与 Next Host/系统 E2E 门槛 | SR-009 v0.2.26；ca-client-tools#44；ca-openamsm-plugin#2/#7；CI #46572841200 |
 | 2026-12-01 | 0.3.124 | GPT-6.2（ChatGPT） | SR-008 行、§2 阶段专项、修订记录 | 区分 PR #147 已合入模块与 PR #179 OPEN 的真实 Host E2E 候选实现/证据；不将候选代码记为 main IMPLEMENTED | 对齐 SR 管理规范 §6 的集成状态定义，防止将 PR 候选状态计为已合入 | Issue #145；PR #179；Review #6124902542 |
 | 2026-12-01 | 0.3.125 | GPT-6.2（ChatGPT） | SR-008 行、修订记录 | 回填 PR #179 受测代码 Head `b4ef8f4` 双平台 689/689 PASS；保留候选实现 OPEN / 待合入状态 | 明确 AC-008-01/04 候选验收与 main 集成、SR-008 整项 VERIFIED 的区别 | Issue #145；PR #179；CI #46589328108 |
@@ -397,3 +395,6 @@
 | 2026-12-01 | 0.3.133 | DeepSeek Harness（lead） | SR-011 行、修订记录 | Round 4 独立复核确认 APPROVE_FOR_READY（0 P0/0 P1）并整改剩余 P3（fail 竞态快照一致、TTL 双路径可见结果文档化）；79/79、172/172、Ubuntu 全量 gate 756/756 exit 0 | 关闭最后一轮非阻断项；系统 E2E 与整项状态不变 | Issue #149；PR #182；SR-011 v0.3.15；F05 v0.4.23 |
 | 2026-12-01 | 0.3.134 | GPT-6.2（ChatGPT） | SR-011 行、修订记录 | 回填公开响应快照隔离、abort clock fallback、replay/shutdown 并发同步；生命周期 82/82、宿主回归 175/175、双平台全量 gate 771/771 | 使 SR 索引与 PR #182 最新代码、独立复评和 CI 证据一致；SR-011 整项与真实系统 E2E 仍 DRAFT/BLOCKED/NOT_RUN | Issue #149；PR #182；SR-011 v0.3.16；F05 v0.4.24；CI #46602221295 |
 | 2026-12-01 | 0.3.135 | DeepSeek Harness（lead） | SR-013 行、修订记录 | 同步 Compiler PR #65：AC-013-02 的 Script Registry 输入绑定与 Predicate Evidence guarantee 归属已实现、待独立复评；AC-013-03 概览补 `scripts[]` / `evidenceGuarantees[]` additive candidate | 保持 SR 概览与实施状态一致，同时不把实现提升为独立复评 PASS | Compiler #65；SR-013 v0.2.56；Issue #62 |
+| 2026-12-01 | 0.3.136 | DeepSeek Harness（lead） | SR-013 行、修订记录 | 同步 Compiler #66：AC-013-06 外部 OAS3 requestSchema 根别名已实现、待独立复评；AC-013-07 实现切片前移但 07d 未实现；两行 AC 状态均不升级 | 中央设计须与 Compiler 实现状态一致，且不得把实现切片当作 AC PASS | Compiler #64/#66；SR-013 v0.2.56；Issue #62 |
+| 2026-12-01 | 0.3.137 | DeepSeek Harness（lead） | SR-013 行、修订记录 | Compiler #66 追加 07d CEL 输入类型推导：SR-013 行改为"外部根 + 07d 已实现、待独立复评；07a/07b/07g 仍待 SR-031"，状态仍不升级 | 07d 实现后索引不得继续写"未实现"，同时保持 BLOCKED/PARTIAL 口径 | Compiler #64/#66；SR-013 v0.2.57；Issue #62 |
+| 2026-12-01 | 0.3.138 | DeepSeek Harness（lead） | SR-013 行、修订记录 | 同步 Compiler #66 第二轮自评审证据：AC-013-04 的 OAS3 用例改为"外部 OAS3 根/输入型 when 的 Build/Verify 正反向已执行（TEST_FIXTURE_ONLY），正式 SR-031 Golden 仍 BLOCKED"；状态不升级 | 中央设计需与实现证据一致，且不得把 fixture 证据写成正式 Golden | Compiler #64/#66；SR-013 v0.2.58；Issue #62 |
