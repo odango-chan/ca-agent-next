@@ -1,17 +1,17 @@
 # SR-031：CA Schemas Registry 中的 3GPP OpenAPI Bundle 发布
 
 > 文档类型：软件需求（SR）
-> SR 版本：0.3.13
+> SR 版本：0.3.14
 > 创建日期：2026-11-27
 > 修订日期：2026-12-01
-> 状态：DRAFT / REVIEW_REQUESTED；ca-schemas Source Bundle v1 候选已建立；AC-031-01/02/03/04/08/09/10 的来源身份、Git Blob、选定闭包、RATTYPE-001 与确定性归档静态证据 CI PASS；AC-031-05/07 消费端交接与正式 Release 未完成；OAS3 dialect Link/Validate、Compiler、Studio、Runtime parity 与产品验收仍 NOT_RUN
+> 状态：DRAFT / REVIEW_REQUESTED；3GPP Original、CA-derived、MAS Owner Contract、3GPP Capability Inventory 四类 package 已分开登记；ca-schemas PR #2 CI #46570364277 PASS；AC-031-05/07 消费端交接与正式 Release 未完成；OAS3 dialect Link/Validate、Compiler、Studio、Runtime parity 与产品验收仍 NOT_RUN
 > 全局评审范围：继承根目录 Agent.md 的 review_scope
 > 本文局部非目标：修改原版 YAML、改写 3GPP 标准、伪造 NAS/NGAP YAML、实现消费端、全量协议资格、旧版兼容
 > 上游：[IR-009](../IR/IR%20总登记册.md#ir-009)、[Issue #47](https://github.com/odango-chan/ca-agent-next/issues/47)
 > 实施仓：ca-schemas（Schema Registry / Package Publisher）；ca-skills 仅负责 Skill Bundle 组装与依赖快照；消费端归 SR-010 / SR-013
 > 权威设计：[EC01.3GPP](../设计说明书/EC01-3GPP公共Schema/3GPP公共Schema发布与Skill分阶段消费设计说明书.md)
 
-> **CA Schemas publisher / consumer artifact boundary (2026-12-01):** `odango-chan/ca-schemas` is the canonical Registry and publisher for CA-managed Schema sources. Its repository `manifest.yaml` is Registry metadata only and is excluded from consumer ZIPs. SR-031 publishes OpenAPI Source Bundle v1 (`source.lock.yaml` + original `standard/` files), which is not a Compiler Interface Package. SR-030 publishes Schema-only Interface Packages only against the formal Compiler 3.0.0 / API `/2` Package Schema and Golden; it must not reuse the Source Bundle Lock. The R19 candidate is in [ca-schemas PR #2](https://github.com/odango-chan/ca-schemas/pull/2): `3gpp.5gc.sm-lifecycle.r19@0.1.0`, snapshot `ca-r19-sm-lifecycle-20261201`. Its public-repository files are publicly readable; the downloadable GitHub Release remains disabled pending redistribution rights. [ca-schemas CI #46565809866](https://github.com/odango-chan/ca-schemas/actions/runs/46565809866) passed Registry, Git Blob/byte-length, selected-root static closure, RATTYPE-001, deterministic archive, and portal checks; it does not prove OAS3 dialect Link/Validate, Compiler consumption, Studio import/reload, or product acceptance. `ca-agent-next` remains the design/consumer-contract authority; Compiler DTOs and Studio Project Lock semantics remain owned by their respective SRs.
+> **CA Schemas publication-family boundary (2026-12-01):** `3gpp.5gc.sm-lifecycle.r19@0.1.0` is the pinned `standard/` source bundle with no overlay; `ca.3gpp.5gc.sm-lifecycle.r19@0.1.0` is the separate CA-derived RATTYPE-001 bundle. `openamsm.mas.owner-contracts@1.6.0` is a distinct MAS Owner Contract Bundle, not a Compiler Interface Package. `ca.3gpp.nsmf-pdusession.capabilities.r19@0.1.0` is a CA-owned, non-executable operation inventory, not a 3GPP-defined or CA-SL CapabilityContracts document. OpenAMSM `patched/` / `modified/` remains a separate code-generation pipeline and is excluded from these consumer packages. All four candidates are in [ca-schemas PR #2](https://github.com/odango-chan/ca-schemas/pull/2); [CI #46570364277](https://github.com/odango-chan/ca-schemas/actions/runs/46570364277) passed tests, Lock / Git Blob checks, four candidate archives and Portal build. Public Git files are readable, but formal Releases remain disabled pending redistribution-rights review and product qualification. `ca-agent-next` remains the design / consumer-contract authority.
 
 
 ## 0. 唯一裁决与范围
@@ -36,8 +36,8 @@ Source Bundle 不是 Interface Package，不导出 Capability / Callable，不�
 | `upstream/openamsm/lib/sbi/support/r19-20260402-openapitools-7.20.0/standard/TS29510_Nnrf_NFManagement.yaml` | TS 29.510 V19.6.0 | OpenAPI 3.0.0；`info.version: 1.4.1` | `59d115ee6c7f4854aa123ad0c4ff7112fa879d73` |
 | `upstream/openamsm/lib/sbi/support/r19-20260402-openapitools-7.20.0/standard/TS29518_Namf_Communication.yaml` | TS 29.518 V19.6.0 | OpenAPI 3.0.0；`info.version: 1.4.1` | `b695453dad07d1dd7b0d9a5ee28a80a71fee805d` |
 
-**首批完整生命周期版本选择（候选，待 OpenAMSM Owner 签认）：**采用当前 OpenAMSM R19 源快照中的分 TS 版本矩阵：TS 29.502 V19.5.0、TS 29.571 V19.6.0、TS 29.510 V19.6.0、TS 29.518 V19.6.0。各 TS 独立演进，不要求小版本号一致。`env-openamsm/main` 当前快照为 `989e064cc02d4851d1e334a226bbcfd37524d5a3`；原锁定 commit `dc83ccbf5be54dcc7112dd43ba95ea6fa5975550` 的四个选定 Git blob 与当前 main 完全一致，因此本轮不移动既有不可变源 pin。当前 R19 SBI support 目录只有 `r19-20260402-openapitools-7.20.0` 这一套来源。
-**V19.7.0 / V19.8.0 的采用条件：**项目消费源改为 CA-maintained derived Source Bundle，不等待 OpenAMSM 发布新的 V19.7+ source directory。标准修正依据为 CR-0722 Rev.1 与 ETSI V19.7.0/V19.8.0 Annex A.2；项目包保留 TS 29.502 V19.5.0、TS 29.510/V19.518 V19.6.0 三份 API YAML 原始 bytes，并仅对 TS 29.571 V19.6.0 CommonData 的 RatType 应用明确 overlay。Source Lock 记录 base snapshot、base/derived Git Blob、byte length 和 overlay；不增加逐文件 SHA-256、package digest 或签名。
+**首批完整生命周期版本选择（Registry candidates）：**采用当前 OpenAMSM R19 固定源快照中的分 TS 版本矩阵：TS 29.502 V19.5.0、TS 29.571 V19.6.0、TS 29.510 V19.6.0、TS 29.518 V19.6.0。原始包 `3gpp.5gc.sm-lifecycle.r19@0.1.0` 的 Source Lock 明确 `overlay.kind: none`；CA 修订包 `ca.3gpp.5gc.sm-lifecycle.r19@0.1.0` 使用独立 ID / snapshot 并显式应用 RATTYPE-001。两者都追溯 `env-openamsm@989e064cc02d4851d1e334a226bbcfd37524d5a3`，且 `official_upstream_claim=false`：这是 OpenAMSM 固定归档中的 `standard/` 原件快照，不宣称来自 3GPP 官方文件发布仓。
+**V19.7.0 / V19.8.0 的采用条件：**本轮同时发布原始包和 CA 派生包。需要使用 RATTYPE-001 修正的 Compiler / Studio 消费端应选择 `ca.3gpp.5gc.sm-lifecycle.r19@0.1.0`；`3gpp.5gc.sm-lifecycle.r19@0.1.0` 保留原始 V19.6.0 CommonData 与已知 RATTYPE-001 缺陷，供来源审计和对照，不得误认为已修复。CA 派生包只对 TS 29.571 V19.6.0 CommonData 的 RatType 应用明确 overlay；其余三份 API YAML 保持 base bytes。Source Lock 记录 base / derived Git Blob、byte length 和 overlay；不增加逐文件 SHA-256、package digest 或签名。
 **来源身份限制：**当前 OpenAMSM 文件是 `env-openamsm` 所固定的用户归档快照（导入提交 `77c0a2f8511c3498d1270f059881b3cf0f7f5eeb`；`upstream.lock.yaml` 记录 archive ZIP SHA-256 和 11,904 文件 tree 摘要）。ZIP 注释中的上游 commit `c27e1761...` 未独立核实。另，OpenAMSM `standard/TS29502_Nsmf_PDUSession.yaml` 的 UTF-8 字节长度为 203,425，而 ca-skills ETSI V19.5.0 官方 companion lock 记录的提取文件为 209,138 字节，故两者不是同一字节文件。**本 SR 只能把它标识为 OpenAMSM pinned source snapshot，不得宣称已与 ETSI companion YAML byte-identical。**发布时仍逐字节保留 OpenAMSM 源文件；若未来要求 ETSI exact-source 认证，必须另做来源核验及 OpenAMSM 运行兼容验证，不能静默替换。
 
 **Create / Modify / Release 三个 requestBody 根（本轮静态引用闭包）：**
@@ -52,7 +52,7 @@ Source Bundle 不是 Interface Package，不导出 Capability / Callable，不�
 
 **OpenAMSM Runtime codegen 边界：**OpenAMSM README 的实际流程是 `standard/` 原始来源 → `patched/`（手工代码生成补丁）→ `transform.py` → `modified/` → OpenAPI Generator C model。`transform.py` 为适配 C generator 会注释掉部分 `allOf` pattern / `oneOf` required 约束，并将可扩展 `anyOf` / `oneOf` 枚举压平为固定枚举。三个选定闭包中，`modified/` 相对 `standard/` 分别有 25 / 22 / 8 个 Schema Component block 存在文本差异；这不是运行时语义等价证明。**Source Bundle 只能发布 `standard/`，不得把 `patched/` 或 `modified/` 当作 Compiler / Studio Schema。Publisher 只负责原始源选择与不可变发布；OpenAMSM Runtime 与原始 OAS3 的语义 parity 由 SR-010 AC-010-11 负责验收，不由 Publisher 自证。**
 
-**RATTYPE-001 上游正式处置（2026-12-01）：**CR #0722 Rev.1（C4-262281 / CP-261046）已将正确 RatType 结构纳入 TS 29.571 V19.7.0；ETSI V19.7.0 与 V19.8.0 Annex A.2 均确认 `HSPA_EVOLUTION` 属于字符串 enum，且 `anyOf` 第二分支为独立开放 `type: string`。原 OpenAMSM V19.6.0 blob `e09e9bb4...` 保持原样；CA-maintained replacement 在 ca-schemas PR #2 的 `standard/TS29571_CommonData.yaml` 中显式修复。三份 API YAML 与公开 base commit 的 Git Blob 一致；CommonData 派生 blob 为 `0b089fa6acfccc3ad130d0b80cfc1497b1e5242a`。该候选 `bundle.id=3gpp.5gc.sm-lifecycle.r19`、`version=0.1.0`、`snapshot_id=ca-r19-sm-lifecycle-20261201`，`official_upstream_claim=false`。CI 已通过 RATTYPE-001 shape 与三个生命周期静态闭包测试；这不等于完整 OAS3 dialect Link/Validate 或产品资格。
+**RATTYPE-001 上游正式处置（2026-12-01）：**CR #0722 Rev.1（C4-262281 / CP-261046）与 ETSI V19.7.0 / V19.8.0 Annex A.2 确认修正后的 RatType 结构：字符串 enum 含 `HSPA_EVOLUTION`，第二个 `anyOf` 分支为独立开放 `type: string`。原始包 `3gpp.5gc.sm-lifecycle.r19@0.1.0` 保留原始 CommonData blob `e09e9bb4aef0cf24aee008da06b1ef0023475efb`，不做 overlay；CA 派生包 `ca.3gpp.5gc.sm-lifecycle.r19@0.1.0` 在独立 Source Lock 中记录 RATTYPE-001 overlay，derived blob 为 `0b089fa6acfccc3ad130d0b80cfc1497b1e5242a`。两包的 3GPP API base bytes 与 pinned public byte-equivalent snapshot 一致；CA 派生包明确 `official_upstream_claim=false`。ca-schemas CI 已通过 derived RatType shape 与三个生命周期静态闭包测试；这不等于完整 OAS3 dialect Link/Validate 或产品资格。
 
 NAS / NGAP 是 Codec 源证据，不是本 SR 的 OpenAPI 发布对象：NAS TS 24.501 R19.6.2 DOCX `upstream/openamsm/lib/nas/5gs/support/r19.6.2/24501-j62-ch8-ch9.docx`，blob `82dcc4c97436ec85c3da14bb35f022385c9484b6`；NGAP TS 38.413 R19.2.0 ASN.1 `upstream/openamsm/lib/asn1c/support/ngap-r19.2.0/38413-j20.asn`，blob `3fa6da460a85bb2054316afec3da37d2b7043fe0`。不得伪造 NAS / NGAP 官方 YAML。
 
@@ -68,26 +68,29 @@ Source Lock 必须固定 CA Source Bundle ID / SemVer / snapshot ID、CA base re
 - 每个选定根必须明确到消费 surface，而不是只写 operation 名。当前 Plugin ingress 选定根是 `PostSmContexts.requestBody`，其 multipart `jsonData` schema 指向 `SmContextCreateData`；Compiler 选定根是精确 `components/schemas` pointer。
 - Publisher 保留完整原始根 YAML 文件，但依赖闭包只收集选定根可达的 refs。消费端必须先解析根文档，再 lazy resolve 选定根；不得全文件 eager resolve。未选定 operation 的外部 refs 可以不在本 Bundle；选定闭包内缺文件 / 错 pointer / 循环 / 规范化后逃出 Source Root 必须失败。`../` 在规范化后仍位于 Source Root 内时允许。
 
-## 2.1 CA Source Bundle v1（ca-schemas Publisher）
+## 2.1 CA Schemas Registry 的分族发布（ca-schemas PR #2）
 
-ca-schemas PR #2 已建立 CA-owned Source Bundle v1：
+ca-schemas 不再把原始 3GPP bytes、CA 修订和 MAS Owner 契约放在同一个 package。当前固定的四个候选如下：
 
-- Registry Package：`3gpp.5gc.sm-lifecycle.r19@0.1.0`。
-- Source Bundle identity：`bundle.id=3gpp.5gc.sm-lifecycle.r19`、`bundle.version=0.1.0`、`snapshot_id=ca-r19-sm-lifecycle-20261201`。
-- Source Lock schema：`contracts/source-bundle-lock.schema.yaml`（`source_bundle_version: 1`）。
-- Registry metadata：`packages/3gpp/5gc/r19/sm-lifecycle/manifest.yaml`，只供 Registry / Portal / release gate 使用，不进入消费 ZIP。
-- Consumer ZIP 根目录仅包含 `source.lock.yaml` 与 `standard/<原始 OpenAPI YAML>`；保留原文件名、相对路径和原始 bytes，不包含 Registry `manifest.yaml`，也不生成 Compiler Interface Package Manifest。
-- Source Lock 记录 base repository / commit、公开 byte-equivalent base、overlay、每个文件的 Git Blob / byte length、三个 operation 的 requestBody root 和每根完整可达闭包；不增加 SHA-256、package digest、签名或 Trust Registry。
-
-| 生命周期 | operation | requestBody / JSON root | 选定闭包 |
+| Package ID / Version | Package kind | Source Lock | 内容 / 资格 |
 |---|---|---|---|
-| Create | `POST /sm-contexts` / `PostSmContexts` | required；`multipart/related` / `SmContextCreateData` | 4 files / 102 Components |
-| Modify | `POST /sm-contexts/{smContextRef}/modify` / `UpdateSmContext` | required；JSON 或 multipart / `SmContextUpdateData` | 3 files / 97 Components |
-| Release | `POST /sm-contexts/{smContextRef}/release` / `ReleaseSmContext` | optional；JSON 或 multipart / `SmContextReleaseData` | 2 files / 49 Components |
+| `3gpp.5gc.sm-lifecycle.r19@0.1.0` | `openapi-bundle` | Source Bundle v1；`overlay.kind: none` | OpenAMSM pinned `standard/` 原始 bytes；TS 29.502 V19.5.0、TS 29.571 / 29.510 / 29.518 V19.6.0；保留 RATTYPE-001 已知缺陷 |
+| `ca.3gpp.5gc.sm-lifecycle.r19@0.1.0` | `openapi-bundle` | Source Bundle v1；`overlay.kind: applied` | 同一 base snapshot + 显式 RATTYPE-001 overlay；供需要修正 RatType 的消费端选择 |
+| `openamsm.mas.owner-contracts@1.6.0` | `owner-contract-bundle` | Package Artifact Lock v1 | MAS Owner 的 22 public Capability / 22 Callable、ToolCatalog、Evidence Guarantees、Receipt / Proof 与 JSON Schemas；OpenAMSM product version 2.8.0 |
+| `ca.3gpp.nsmf-pdusession.capabilities.r19@0.1.0` | `capability-inventory` | Package Artifact Lock v1 | CA-owned TS 29.502 operation inventory：16 项，OpenAMSM 2.8.0 静态盘点 8 implemented / 8 `[NO_IMPLEMENTATION]`；非可执行 |
 
-去重并集为 4 files / 119 Components。ca-schemas CI [#46565809866](https://github.com/odango-chan/ca-schemas/actions/runs/46565809866) 已验证 Source Lock schema、4 个 Git Blob / byte length、三根静态引用闭包、RATTYPE-001 和 ZIP 双构建逐字节一致。
+**OpenAPI Source Bundle v1** 的消费 ZIP 只包含 package-specific `source.lock.yaml` 与 Registry Manifest 声明的原始 `standard/` 文件；不包含 Registry `manifest.yaml`，不生成 Compiler Interface Package Manifest。Source Lock 固定 bundle ID / SemVer / snapshot、base repository / commit、Git Blob / byte length、operation roots、selected closure 和 overlay。原始包的 Lock 允许 `overlay.kind: none`，派生包必须明确 `overlay.kind: applied`。
 
-**消费边界：**Source Bundle v1 不是 SR-030 Interface Package。Studio 必须走独立的只读 Source Bundle import / Project Lock 路径；Compiler 必须在自己的正式 BuildRequest / DependencyInspection `/2` 契约中 pin 此 bundle identity 并离线消费。ca-schemas 不伪造 Compiler DTO。Studio / Compiler 实际消费与 OAS3 dialect Link/Validate 仍 NOT_RUN。
+**MAS Owner Contract Bundle** 与 **Capability Inventory** 不复用 OpenAPI Source Lock v1；它们使用独立 `package-artifact-lock-v1`，记录 package identity、Owner / CA source provenance、文件 Git Blob / byte length。MAS Owner package 中的 SHA-256 artifact digests 是 Owner v1.6.0 原始 publication manifest 的既有内容；不将其扩展为 3GPP Source Lock 的额外摘要机制。
+
+OpenAMSM 的 `patched/` / `modified/` 属于 C codegen pipeline，不属于 3GPP Original、CA-derived Source Bundle 或 MAS Owner Contract Package。若未来有 codegen profile 消费者，另建独立 package，不能混装。
+
+ca-schemas PR #2 的 [CI #46570364277](https://github.com/odango-chan/ca-schemas/actions/runs/46570364277) 已通过单元测试、Registry / Catalog / Lock / Git Blob 校验、四种 candidate archive 构建和 Portal build。PR 仍为 Draft；四个 package 均为 candidate，尚未合并或正式 Release。MAS redistribution rights 仍为 review-required。
+
+**Capability 边界：**3GPP TS 29.502 不定义 CA-SL Capability。16 项 operation inventory 由 SR-033 负责；它不是 MAS `CapabilityContracts`，也不导出 Callable。CA-SL 1.6.0 的 Capability ↔ Callable 双向一对一规则不变。完整实现状态和 NO_IMPLEMENTATION 规则见 [SR-033](SR-033-3GPP-API-Capability-Inventory与OpenAMSM实现覆盖.md)。
+
+**消费边界：**Source Bundle v1 不是 SR-030 Interface Package。Studio 必须走独立只读 Source Bundle import / Project Lock 路径；Compiler 必须在正式 BuildRequest / DependencyInspection `/2` 契约中 pin exact bundle identity 并离线消费。MAS Owner Contract Bundle 不是 Compiler Interface Package；Compiler Schema-only Interface Package 仍须由 SR-030 在 Compiler Owner 正式 Package Schema / Golden 发布后实现。OAS3 dialect Link/Validate、Compiler、Studio、Runtime 产品验收仍 NOT_RUN。
+
 ## 3. 原生 OAS 3.0 消费契约
 
 当前选定的是 TS 29.502 三个生命周期 operation 的 `requestBody`，而不是只覆盖 Create：`PostSmContexts` → `SmContextCreateData`、`UpdateSmContext` → `SmContextUpdateData`、`ReleaseSmContext` → `SmContextReleaseData`。各 operation 的 HTTP method/path、requestBody required、media type、JSON root 和 multipart slots 见 §1 的生命周期矩阵。对 `application/json`，直接使用对应 Schema root；对 `multipart/related`，`jsonData` 引用相同 root，binary part 仍是独立 Artifact slot。
@@ -106,18 +109,20 @@ Skill-owned `requestSchema` 入口路径始终位于当前 Skill Package 的 `sc
 
 | AC | 正反向断言 | 当前门槛 |
 |---|---|---|
-| AC-031-01 | 固定 CA base commit、四 TS 版本矩阵、四文件 Git blob、Create / Modify / Release 三个 requestBody roots、每根闭包计数及 4 文件 / 119 Component 并集；跨 commit / 缺 ref 失败 | PASS（ca-schemas Source Bundle Lock v1；base commit / blob 与三生命周期 roots 已固定，公开 base blobs 独立复核） |
-| AC-031-02 | 每个源文件与发行文件 byte-for-byte 相同；单字节 / 空格 / 注释 / CRLF 反例失败；不新增 per-file digest / package hash | PASS（Git Blob / byte length 核验；candidate ZIP 解包 bytes 与源文件一致） |
-| AC-031-03 | 分别验证 Create 102、Modify 97、Release 49 个可达 Component 与 119 个去重并集；选定 refs 缺文件、错 pointer、循环、规范化后逃出 Source Root 失败；未选定 refs 不触发 eager resolve | PASS（ca-schemas CI：三根 selected-root static audit，4 文件 / 119 Component 并集） |
-| AC-031-04 | 不经 load/dump / format / generator / normalization；Registry manifest 在 YAML 原件树外且不进入 Source Bundle ZIP | PASS（candidate builder 原始 bytes 复制；确定性归档测试通过） |
+| AC-031-01 | 固定 original 与 CA-derived 两个 package 的 base commit、四 TS 版本矩阵、四文件 Git blob、Create / Modify / Release roots、每根闭包计数及 4 文件 / 119 Component 并集；跨 commit / 缺 ref 失败 | PASS（ca-schemas CI #46570364277：原始包 overlay none、派生包 overlay applied，双 package Lock / blob / closure 校验） |
+| AC-031-02 | original package 与 derived package 的源文件 / 消费 ZIP 分别 byte-for-byte；原始包不得应用 overlay，派生包只应用 Lock 声明的 RATTYPE-001 overlay；不新增 3GPP Source Lock digest | PASS（Git Blob / byte length + deterministic archive tests） |
+| AC-031-03 | 分别验证 Create 102、Modify 97、Release 49 个可达 Component 与 119 个去重并集；选定 refs 缺文件、错 pointer、循环、规范化后逃出 Source Root 失败；未选定 refs 不触发 eager resolve | PASS（ca-schemas CI：两包三根 selected-root static audit） |
+| AC-031-04 | 不经 load/dump / format / generator / normalization；Registry manifest 在原件树外且不进入任一消费者 ZIP | PASS（原始包 / 派生包 deterministic builder tests；MAS / Inventory 使用各自 Lock） |
 | AC-031-05 | 向 SR-010 / SR-013 提供三 operation 的原始 OAS3 requestBody、JSON roots、media type、四文件 / 119 Component 并集及 Create/Modify/Release 各自 Content-ID slot fixtures；不声称 Publisher 已完成消费端解析 | Consumer handoff，NOT_RUN |
 | AC-031-06 | NAS / NGAP 不因 SBI binary parts 自动生成 Schema；DOCX / ASN.1 仅为 Codec 源证据 | Source inventory，NOT_RUN |
 | AC-031-07 | source snapshot 升级发布新不可变 Bundle；旧版不覆盖；混源 / latest / byte mismatch 失败 | Release identity，NOT_RUN |
-| AC-031-08 | Source Bundle identity 固定为 `3gpp.5gc.sm-lifecycle.r19@0.1.0` / snapshot `ca-r19-sm-lifecycle-20261201`；base commit、三份 byte-identical API blobs、CommonData RATTYPE-001 derived blob、byte length、ETSI V19.7/V19.8 normative basis 均由 Source Lock v1 记录；`official_upstream_claim=false`；不增加 SHA-256 / package digest | PASS（ca-schemas PR #2 Source Lock schema / Git Blob / provenance CI） |
-| AC-031-09 | Publisher 只输出精确锁定的 CA bundle `standard/` bytes；只允许 Source Lock 声明的 RATTYPE-001 overlay；不使用 `patched/` / `modified/`，不做隐式修补 | PASS（Source Bundle builder 仅打包 Registry Manifest 声明文件和 Source Lock；无重写路径） |
-| AC-031-10 | Source Lock 机器可读登记 CR-0722 Rev.1 与 ETSI V19.7/V19.8 RatType 形状；CommonData derived blob 必须包含 `HSPA_EVOLUTION` 字符串 enum 和独立开放 string 分支，Create/Modify/Release 闭包为 102/97/49 Components、并集 119 | PASS（ca-schemas CI RATTYPE-001 / 7 tests）；OAS3 dialect Link/Validate 与消费者验收仍独立 NOT_RUN |
+| AC-031-08 | CA-derived Source Bundle identity 固定为 `ca.3gpp.5gc.sm-lifecycle.r19@0.1.0` / snapshot `ca-r19-sm-lifecycle-20261201`；base commit、三份 byte-identical API blobs、CommonData RATTYPE-001 derived blob、byte length、ETSI V19.7/V19.8 normative basis 均由 Source Lock v1 记录；`official_upstream_claim=false` | PASS（ca-schemas CI #46570364277） |
+| AC-031-09 | Publisher 只输出 package 锁定的 `standard/` bytes；original package `overlay.kind:none`，derived package 只应用 Source Lock 声明的 RATTYPE-001 overlay；不使用 `patched/` / `modified/`，不做隐式修补 | PASS（四个 package archive 构建与 ZIP boundary tests） |
+| AC-031-10 | Source Lock 机器可读登记 CR-0722 Rev.1 与 ETSI V19.7/V19.8 RatType 形状；CommonData derived blob 必须包含 `HSPA_EVOLUTION` 字符串 enum 和独立开放 string 分支，Create/Modify/Release 闭包为 102/97/49 Components、并集 119 | PASS（ca-schemas CI RATTYPE-001 tests）；OAS3 dialect Link/Validate 与消费者验收仍独立 NOT_RUN |
+| AC-031-11 | 原始 3GPP package `3gpp.5gc.sm-lifecycle.r19@0.1.0` 的 Source Lock 必须声明 `overlay.kind:none`，四文件 Git Blob 与 pinned base 一致；原始 RATTYPE-001 问题保留并明确记录 | PASS（ca-schemas CI #46570364277；Original Source Bundle tests） |
+| AC-031-12 | 3GPP Original、CA-derived Source Bundle、MAS Owner Contract、CA 3GPP Capability Inventory 分别使用独立 Package ID / version / Lock schema / provenance；MAS 22/22、1 internal-only、7 not-published；Capability Inventory 16/16、8/8，非可执行 | PASS（ca-schemas CI #46570364277；SR-025 / SR-033） |
 
-CA Source Bundle v1 的 Lock Schema 与 deterministic candidate builder 已由 ca-schemas PR #2 发布。Compiler BuildRequest / DependencyInspection 的 dependency wire、OAS3 dialect Resolver 与 Golden 仍由 Compiler Owner 正式冻结；不得将 Source Lock 字段直接复制成 Compiler DTO，也不得把 Registry manifest 当作 Compiler Manifest。后续实施 Issue 必须绑定 ca-schemas exact PR Head、bundle ID/version/snapshot、Compiler formal DTO SHA、Studio Project Lock schema 和实际消费测试。
+ca-schemas 已建立 OpenAPI Source Bundle v1、MAS Owner Contract Bundle、Capability Inventory 三种不同制品及独立 Lock。Compiler BuildRequest / DependencyInspection 的 dependency wire、OAS3 dialect Resolver 与 Golden 仍由 Compiler Owner 正式冻结；不得将 Source Lock 或 Package Artifact Lock 字段直接复制成 Compiler DTO，也不得把 Registry manifest / MAS Owner manifest 当作 Compiler Manifest。后续实施 Issue 必须绑定 ca-schemas exact PR Head、所选 package ID/version/snapshot、Compiler formal DTO SHA、Studio Project Lock schema 和实际消费测试。
 
 ## 5. 责任与状态
 
@@ -147,3 +152,4 @@ SR-031 主状态保持 DRAFT；本设计可独立评审，但 Publisher、Compil
 | 2026-11-30 | 0.3.10 | ChatGPT | RATTYPE-001 现行正文勘误 | 将旧 V19.6.0 source bytes 的“合并 scalar”措辞进一步精确为 enum 映射值加缺失的可扩展 string 分支，不改变根级语义门禁 | 避免当前权威正文残留与 PyYAML 解析不符的术语 | Issue #47；PR #175；env-openamsm#34/#35 |
 | 2026-12-01 | 0.3.11 | GPT-6.2（ChatGPT） | 文档头、版本选择、AC-031-08/09/10、修订记录 | 将项目消费源切换为 CA-maintained derived bundle candidate；锁定 RatType overlay 与 base provenance，明确不冒充 OpenAMSM 官方 V19.7/V19.8；测试仍待执行 | 用户确认由 CA 承担上游维护责任，不再等待 OpenAMSM 发布节奏，同时保持来源透明和产品验收分层 | env-openamsm#34/#37；Next PR #175；EC01；SR-010/013/016/027
 | 2026-12-01 | 0.3.13 | GPT-6.2（ChatGPT） | §0～5、AC-031-01～10 | 将 CA Source Bundle v1 定为 SR-031 消费制品，迁入 ca-schemas PR #2；固定三生命周期 roots、Source Lock schema、Registry manifest 排除规则、Git Blob/byte length 与静态 CI 证据 | 明确 Registry metadata、Source Bundle 与 Compiler Interface Package 的边界；不再把私有 env-openamsm 工作分支作为消费包入口 | ca-schemas PR #2；CI #46565809866；SR-013/016/030；Issue #47 |
+| 2026-12-01 | 0.3.14 | GPT-6.2（ChatGPT） | 文档头、§1/§2.1、RATTYPE-001、AC-031-01～12 | 将 3GPP Original 与 CA-derived Source Bundle 拆成独立 package；新增 MAS Owner Contract 与 CA 3GPP Capability Inventory 独立发布边界；引用 SR-033 和最新四包 CI | 避免原始标准、CA overlay、MAS Owner contract 与非执行 Capability Inventory 混包，并保持 CA-SL Capability ↔ Callable 1:1 | ca-schemas PR #2；CI #46570364277；Issue #177；SR-025/030/033；SR-010/013/016 |
