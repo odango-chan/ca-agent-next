@@ -1,7 +1,7 @@
 # SR 总索引
 
 > 文档类型：软件需求索引  
-> 文档版本：0.3.125
+> 文档版本：0.3.126
 > 状态：31 项 SR：4 VERIFIED（SR-001/002/003/024 限定模块）、2 IMPLEMENTED（SR-015 设计移交 / SR-028 uv 主干实现）、25 DRAFT、0 IN_PROGRESS。PR #115 已合入受保护 main（最终受审 Head `041e21ac8a4c99b509b09c809c156ed528455899`，merge `574ca51122b49e48be20fadedca225b5fad3137c`）；原作者/源 PR 的 CLOSED/superseded 不等于独立 MERGED。AC-028-01～10 原始证据见 Issue #96，合并后的 main SHA 产品独立复验仍待执行，不能升级 VERIFIED/RELEASED。 CI 和后续 PR 的最新状态必须按 GitHub 实时查询。
 > 修订日期：2026-12-01\
 > 权威规则：[SR 管理规范](../规范/SR%20管理规范.md)  
@@ -385,5 +385,6 @@
 | 2026-12-01 | 0.3.122 | DeepSeek Harness（lead） | SR-013 行、修订记录 | 第七轮复评 0 P1；SR-013 概览行更新为“Runtime P1 已关闭，剩余文档 P2 已整改，待最终定向确认”，与 SR-013 v0.2.55 一致 | 关闭第七轮 Next 评审的轮次与 AC 状态残留 | Compiler #63；SR-013 v0.2.55；Review 2026-12-01 |
 | 2026-12-01 | 0.3.124 | DeepSeek Harness（lead） | SR-013 行、修订记录 | 同步 Compiler #66：AC-013-06 外部 OAS3 requestSchema 根别名已实现、待独立复评；AC-013-07 实现切片前移但 07d 未实现；两行 AC 状态均不升级 | 中央设计须与 Compiler 实现状态一致，且不得把实现切片当作 AC PASS | Compiler #64/#66；SR-013 v0.2.56；Issue #62 |
 | 2026-12-01 | 0.3.125 | DeepSeek Harness（lead） | SR-013 行、修订记录 | Compiler #66 追加 07d CEL 输入类型推导：SR-013 行改为"外部根 + 07d 已实现、待独立复评；07a/07b/07g 仍待 SR-031"，状态仍不升级 | 07d 实现后索引不得继续写"未实现"，同时保持 BLOCKED/PARTIAL 口径 | Compiler #64/#66；SR-013 v0.2.57；Issue #62 |
+| 2026-12-01 | 0.3.126 | DeepSeek Harness（lead） | SR-013 行、修订记录 | 同步 Compiler #66 第二轮自评审证据：AC-013-04 的 OAS3 用例改为"外部 OAS3 根/输入型 when 的 Build/Verify 正反向已执行（TEST_FIXTURE_ONLY），正式 SR-031 Golden 仍 BLOCKED"；状态不升级 | 中央设计需与实现证据一致，且不得把 fixture 证据写成正式 Golden | Compiler #64/#66；SR-013 v0.2.58；Issue #62 |
 
 | 2026-12-01 | 0.3.123 | GPT-6.2（ChatGPT） | SR-009 / SR-019 行、Phase G、修订记录 | 回填 ca-client-tools v1.3.0 正式发布、Plugin PR #7 合并与 AC-009-04 生产 classifier 模块 PASS；将 SR-019 正向 Update/continuation 跨仓组合由 BLOCKED_EXTERNAL_INPUT 改为 NOT_RUN | 解除已消除的外部依赖状态，准确保留尚未执行的跨仓组合与 Next Host/系统 E2E 门槛 | SR-009 v0.2.26；ca-client-tools#44；ca-openamsm-plugin#2/#7；CI #46572841200 |
