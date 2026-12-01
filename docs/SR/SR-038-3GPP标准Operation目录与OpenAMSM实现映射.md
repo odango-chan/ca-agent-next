@@ -2,7 +2,7 @@
 
 > Demo 限制：本 SR 只定义可发布、可导入、可解析的目录与引用契约；不引入签名、Trust Registry、TLS/OAuth、安全准入、额外 Hash 校验或生产级安全体系。Git 源提交与既有 Git Blob 身份只用于来源追溯，不改变 Demo no-hash Artifact Channel。
 > 文档类型：软件需求（SR）
-> 文档版本：0.1.9
+> 文档版本：0.1.10
 > 修订日期：2026-12-01
 > 状态：DRAFT / 待独立设计评审；未授权目标仓实施、正式发布或产品验收
 > 全局评审范围：继承根目录 Agent.md 的 review_scope。
@@ -204,7 +204,7 @@ spec:
 
 **首批 CA Client Tools 只读 Pilot（设计候选，未授权实施）：**
 
-- 优先候选：TS 29.510 V19.6.0 `GetNFInstance`，`GET /nf-instances/{nfInstanceID}`。它是 Nnrf_NFManagement API（不是 Nnrf_NFDiscovery），语义为 READ，无 request body，使用一个必需 path 参数和一个可选 `requester-features` query；成功响应为 `200 application/json` 的 `NFProfile`（Schema 位于已锁定的 TS 29.571 CommonData）。这能以最小范围验证 Generic SBI 的 trusted serviceKey、path/query 绑定、JSON response schema 与 ProblemDetails 错误处理。
+- 优先候选：TS 29.510 V19.6.0 `GetNFInstance`，`GET /nf-instances/{nfInstanceID}`。它是 Nnrf_NFManagement API（不是 Nnrf_NFDiscovery），语义为 READ，无 request body，使用一个必需 path 参数和一个可选 `requester-features` query；成功响应为 `200 application/json` 的 `NFProfile`（Schema 在 TS 29.510 Nnrf_NFManagement OpenAPI 内定义；其中 NfInstanceId、Fqdn、PlmnId 等通用类型通过 `$ref` 指向已锁定的 TS 29.571 CommonData）。这能以最小范围验证 Generic SBI 的 trusted serviceKey、path/query 绑定、JSON response schema 与 ProblemDetails 错误处理。
 - 该 API 规范还允许 `307/308` redirect。当前 CA Client Tools Generic SBI Executor 不自动跟随 redirect（这是正确的安全边界），但当前对所有非 2xx 统一走错误解码，会把标准 redirect 变成 `ProtocolError` 并丢失可供上层处理的 `Location`。因此首个生产 Binding 前必须补齐 typed redirect result：保留 HTTP status 与受控 `Location`，**不自动访问 redirect target**；是否转向由 Host/可信配置策略决定。
 - 首批只选 `effect: READ`。当前 Generic SBI Executor 的 MUTATION gate 在远端 I/O 前拒绝 Mutation；不得以 POST/PUT/PATCH/DELETE 的 HTTP method 单独判断 effect，也不得绕过该 gate。后续 `GetNFInstances` 可作为第二个只读样本，用于覆盖集合查询和 `application/3gppHal+json` 响应。
 
@@ -418,7 +418,7 @@ NAS/NGAP 的标准协议定义、OpenAMSM 生成代码、Provider Codec 实现�
 | AC-038-07 | 只有语义、输入、输出、方向、行为和副作用完全等价时才建立绑定；Binding Package 分别 pin trusted implementation package 与 callable publishing package，二者可同可异；每个公开 standardRef 恰好绑定一个 Callable，Callable 不得被另一个 Capability ID 复用；内部多步骤可由单一 wrapper 承担 | NOT_RUN |
 | AC-038-08 | Skill Studio 能导入/浏览各独立来源族并显示状态；Compiler 能 pin 并解析直接标准引用；Runtime 只执行 AVAILABLE 且通过正式 Binding 的项 | NOT_RUN |
 | AC-038-09 | 0xD1 Provider Candidate 正确登记为 TEST_FIXTURE_ONLY / CANDIDATE，不误报正式 Release、Compiler /2 或 Host E2E PASS | NOT_RUN |
-| AC-038-10 | CA-SL 1.6.0 `Contract.capabilities[]` 可直接承载标准引用字符串；现有 MAS Owner Schema `^mas\.` / 22 条限制保持不变；独立 Standard Operation Binding Package / Schema 绑定一个且仅一个 Callable；Compiler 单一 Link Resolver 完成 Link / Verify | 两个现有 Schema 静态边界已核对；新 Binding Schema / Compiler Golden NOT_RUN |
+| AC-038-10 | CA-SL 1.6.0 `Contract.capabilities[]` 可直接承载标准引用字符串；现有 MAS Owner Schema `^mas\.` / 22 条限制保持不变；CA Inventory Schema v2 必须是可演进的数据 Schema，不得把当前 Provider Catalog 版本、Binding 数量、Package qualification 或 NOT_RUN 状态写死为 const，并须支持未来 implementation evidence 与 AVAILABLE exposure 的 runtimeEligible/callable 一致性；独立 Standard Operation Binding Package / Schema 绑定一个且仅一个 Callable；Compiler 单一 Link Resolver 完成 Link / Verify | ca-schemas Inventory v2 future-state regression 已通过（PR #2 R5 / CI #46607943769）；新 Binding Package Schema / Compiler Golden NOT_RUN |
 | AC-038-11 | 22 个 MAS Owner ID 逐项分类为 `STANDARD_EQUIVALENT`、`OPENAMSM_EXTENSION`、`OWNER_INTERNAL` 或 `CLASSIFICATION_PENDING`；未完成相关 TS 盘点时不得一律标为扩展；标准等价项必须在新 Owner package version 迁移且禁止双重 Callable 绑定 | NOT_RUN |
 | AC-038-12 | CA Client Tools 的通用 SBI transport / Generic SBI Executor 与逐项 Operation Binding 明确分离；对固定 Provider Catalog v3，40 个 Service Operation 均有可复核的无 production binding 目录证据，13 个 callback 标记为 outbound client NOT_APPLICABLE；后续新增 Binding 必须有标准引用、HTTP method/path、request/response/error mapping、Callable 和测试证据 | 固定快照已完成静态 Catalog 审计；当前 0/40 production genericSBI binding；产品级调用验收 NOT_RUN |
 | AC-038-13 | 对 3GPP SBI 307/308 redirect 返回 typed redirect result，保留 status 与受控 Location；不得由 Generic SBI Executor 自动跟随或访问 redirect target；Host/可信配置决定后续路由，remote ProblemDetails 与 redirect 分别处理 | 当前 Generic SBI Executor 禁止自动 redirect，但把非 2xx redirect 统一归为 ProtocolError；typed redirect result / Location projection NOT_RUN |
@@ -450,3 +450,4 @@ NAS/NGAP 的标准协议定义、OpenAMSM 生成代码、Provider Codec 实现�
 | 2026-12-01 | 0.1.7 | ChatGPT / GPT-6.2 | §4.1、§5.1～5.3、§8 | 修正 MAS Owner 22 项分类：`mas.*` 是 Owner namespace，不等于已证明的 OpenAMSM Extension；增加 22 项标准等价性分类门槛和 AC-038-11 | 防止未覆盖 TS29.512/Charging/PFCP/UECM 等相关标准时，把所有 MAS Owner ID 先验归类为扩展 | IR-009；Issue #177；SR-038；MAS Owner 1.6.0 manifest / CapabilityContracts |
 | 2026-12-01 | 0.1.8 | ChatGPT / GPT-6.2 | §4.3～4.7、§8 | 将单一实现状态拆分为 OpenAMSM source-side implementation、CA Client Tools operation-specific SBI client binding、Agent exposure 三个独立维度；核对 Provider Catalog v3 的 Generic SBI foundation 与 0/40 production binding；修正 Nnrf DeregisterNFInstance 的 route/FSM 实现证据与 19/34 统计 | 防止将服务端实现、客户端能力、通用执行器和 Agent 可调用状态混为一谈；避免因未检查 FSM 或仅检查 transport 而误判 Operation 状态 | IR-009；Issue #177；ca-schemas PR #2 R4；ca-client-tools@950067ba；OpenAMSM@989e064 |
 | 2026-12-01 | 0.1.9 | ChatGPT / GPT-6.2 | §4.2～4.7、§7～9、§8 | 将 Standard Operation Binding Package 改为 provider-neutral，分别 pin implementation package 与 callable publishing package；校正 Nsmf 16 项均 static_audit_passed 的实际 Inventory 基线；增加只读 GetNFInstance 首批 Pilot 与 307/308 typed redirect 验收 AC-038-13 | 防止把 CA Client Tools 的逐项实现误归到 OpenAMSM Owner；统一 SR 与 ca-schemas Inventory 的核验等级；避免把 3GPP 标准 redirect 误报为协议错误 | IR-009；Issue #177；ca-schemas PR #2 R4；ca-client-tools@950067ba；OpenAMSM@989e064 |
+| 2026-12-01 | 0.1.10 | ChatGPT / GPT-6.2 | §4.3、§4.7、§8、AC-038-10 | 将 Inventory Schema v2 明确为可演进数据 Schema，要求允许未来 Provider 版本、非零 Binding 与 AVAILABLE 状态；修正 GetNFInstance 的 NFProfile 本地 Schema 与 CommonData 跨文件 `$ref` 边界 | 避免 Schema 将当前快照固化为永远不变的常量，并准确描述首批 Pilot 的 Schema 依赖闭包 | IR-009；Issue #177；ca-schemas PR #2 R5 / CI #46607943769；ca-client-tools@950067ba |

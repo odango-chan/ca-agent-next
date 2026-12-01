@@ -1,7 +1,7 @@
 # 3GPP 公共 OpenAPI 原版引用与 Skill 分阶段消费设计说明书
 
 > 文档类型：功能设计说明书（EC01.3GPP；关联 EC03/F02/F06/F08/F09）
-> 文档版本：0.4.5
+> 文档版本：0.4.6
 > 修订日期：2026-12-01
 > 状态：DRAFT / REVIEW_REQUESTED；原版 Source Bundle、OAS3 Consumer、Compiler 外部引用与 Codec 产品均未完成产品验收
 > 全局评审范围：继承根目录 Agent.md 的 review_scope
@@ -126,7 +126,7 @@ Skill 的 `Contract.capabilities[]` 直接引用版本化 `standardRef` 字符�
 
 ### 8.3 三个独立实现维度与 Agent 暴露
 
-Standard Operation Binding Package 为 provider-neutral：实现包与 Callable 发布包分别 pin，二者可以相同也可以不同；CA Client Tools Generic SBI Provider 不得被强行记为 OpenAMSM Owner。每个 standardRef 最终只允许一个公开 Callable，仍由同一个 Capability Link Resolver 解析。
+Standard Operation Binding Package 为 provider-neutral：实现包与 Callable 发布包分别 pin，二者可以相同也可以不同；CA Client Tools Generic SBI Provider 不得被强行记为 OpenAMSM Owner。每个 standardRef 最终只允许一个公开 Callable，仍由同一个 Capability Link Resolver 解析。CA Inventory Schema v2 只定义可演进字段结构和状态不变量，不得把当前 Provider Catalog v3、0 个 Binding 或 NOT_RUN 写成 schema const；未来状态（包括 AVAILABLE）必须可表示，但 Inventory Package 本身仍保持 non-executable。
 
 每条标准 Operation 分别登记三个互不替代的维度：
 
@@ -168,3 +168,4 @@ MAS Owner Package `urn:openamsm:mas:tool-contracts` v1.6.0 有 22 个公开 Capa
 | 2026-12-01 | 0.4.3 | ChatGPT / GPT-6.2 | §8.2、MAS Owner 基线 | 修正 MAS Owner 22 项分类口径：Owner namespace 不等于扩展结论；逐项标准等价性待相关 TS 盘点和语义复核 | 避免未覆盖 TS29.512/Charging/PFCP/UECM 等相关标准时误判为 OpenAMSM Extension | IR-009；SR-038 v0.1.7；Issue #177；PR #184 |
 | 2026-12-01 | 0.4.4 | ChatGPT / GPT-6.2 | §8.3～8.4 | 将 OpenAMSM source-side implementation、CA Client Tools operation-specific SBI client binding、Agent exposure 拆分为三个独立维度；记录 Generic SBI foundation 与 0/40 production binding，并同步 Nnrf R3 route/FSM 纠偏 | 防止把通用 Executor 当作逐项客户端实现，也防止把服务端实现误报为 Agent 可调用 | IR-009；SR-038 v0.1.8；Issue #177；ca-schemas PR #2 R4 |
 | 2026-12-01 | 0.4.5 | ChatGPT / GPT-6.2 | §8.3～8.4 | 将标准实现绑定包改为 provider-neutral；同步 Nsmf 16 项 static_audit_passed、Nnrf/Namf candidate 等级和 GetNFInstance 只读 Pilot / 307-308 redirect 前置条件 | 避免把 CA Client Tools Callable 误归属 OpenAMSM，并使静态核验等级与 Inventory v2 一致 | IR-009；SR-038 v0.1.9；Issue #177；ca-schemas PR #2 R4 |
+| 2026-12-01 | 0.4.6 | ChatGPT / GPT-6.2 | §8.3～8.4 | 明确 Inventory Schema v2 的 future-state extensibility；纠正 GetNFInstance NFProfile 在 TS 29.510 本地定义、嵌套类型引用 TS 29.571 CommonData 的边界 | 防止把快照事实固化为 Schema 常量，保证 Pilot 的 OAS3 跨文件引用准确 | IR-009；SR-038 v0.1.10；Issue #177；ca-schemas PR #2 R5 |
