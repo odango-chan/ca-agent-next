@@ -1,7 +1,7 @@
 # IR 总登记册
 
 > 文档类型：需求项（IR）权威记录\
-> 文档版本：0.1.67
+> 文档版本：0.1.68
 > 修订日期：2026-12-01
 > 状态：10 项 IR（含 IR-009 3GPP 公共 Schema、IR-010 UE 意图交互与处理）；IR-008 为 CA-SL 1.6.0 Capability-first 严格一对一且无旧版兼容；IR-006/008 含 SR-030 Host Context Schema-only Publisher；IR-009 的 SR-031 原版 OpenAPI Source Bundle 与 SR-038 Source/Operation Catalog 设计待独立评审，产品仍 NOT_RUN / BLOCKED。
 > 全局评审范围：继承根目录 Agent.md 的 review_scope\
@@ -139,7 +139,7 @@ IR-009 的目录扩展进一步明确：Schema Source Catalog 与 Capability Cat
 
 **UE 意图交互与处理**
 
-UE 将 UTF-8 自然语言意图经修改版 Open5GS AMF 转交给 CA Agent。首期只有一个业务 Intent file_transfer，通过五种 Operation（send、accept、reject、acceleration_accept、acceleration_reject）区分交互。根 Intent Understanding Skill 是普通 Skill，由可信入口 Event type 的 when 确定性选择；LLM 理解后才产生 IntentDraft 中的业务 Intent / Operation，未理解时不注入 Intent、不生成 ProducedGoal。Host 只校验结构、原文证据和 actor 来源，不查询“小王”等外部业务实体或网站状态；ProducedGoal 保留未解析 mention，由 F02 选择的业务 Skill 通过 Procedure 调用已准入 READ Tool 解析实体和查询权威传输状态。只有接收方已接受且明确同意加速、并由 Skill 通过权威 Tool 验证后，Agent 才委派 SR-036 准备最小额外 5GC 加速网络资源。网站先计算文件大小再启动分块上传，上传启动后弹窗通知；接受后网站普通传输与加速询问并行。Agent 不提供 transfer.start、不计算文件大小 / 预计耗时、不发送通知、不准备普通基础网络、不处理文件字节；不执行 UE Registration。
+UE 将 UTF-8 自然语言意图经修改版 Open5GS AMF 转交给 CA Agent。首期只有一个业务 Intent file_transfer，通过五种 Operation（start、accept、reject、accelerate_accept、accelerate_reject）区分交互。根 Intent Understanding Skill 是普通 Skill，由可信入口 Event type 的 when 确定性选择；LLM 理解后才产生 IntentDraft 中的业务 Intent / Operation，未理解时不注入 Intent、不生成 ProducedGoal。Host 只校验结构、原文证据和 actor 来源，不查询“小王”等外部业务实体或网站状态；ProducedGoal 保留未解析 mention，由 F02 选择的业务 Skill 通过 Procedure 调用已准入 READ Tool 解析实体和查询权威传输状态。只有接收方已接受且明确同意加速、并由 Skill 通过权威 Tool 验证后，Agent 才委派 SR-036 准备最小额外 5GC 加速网络资源。网站先计算文件大小再启动分块上传，上传启动后弹窗通知；接受后网站普通传输与加速询问并行。Agent 不提供独立的网站上传启动操作、不计算文件大小 / 预计耗时、不发送通知、不准备普通基础网络、不处理文件字节；不执行 UE Registration。
 
 - 协作设计 Issue：[Next #168](https://github.com/odango-chan/ca-agent-next/issues/168)（IR-010 / F10 五项 SR 的中央设计追踪；不代表目标仓实施授权）。
 - 中央设计 PR：[Next #170](https://github.com/odango-chan/ca-agent-next/pull/170)（DRAFT；五项 SR 拆分与设计基线）。
@@ -160,10 +160,11 @@ UE 将 UTF-8 自然语言意图经修改版 Open5GS AMF 转交给 CA Agent。首
 - 当前状态：SR-033～SR-037 均 DRAFT；本轮只完成中央 SR 拆分，不创建目标仓实施 Issue，不授权产品代码实施；产品验收 NOT_RUN。
 **IR-010 CA-SL 1.6.0 作者边界与业务 READ 依赖（2026-11-30）：**已发布的 CA-SL 1.6.0 §6 只允许 precondition / operation / observation / postcondition，Operation 仅可执行业务 Capability 或纯本地 Script，禁止嵌套 Procedure / Skill Call、wait/await 或随意 return Node。File Transfer Business Skill 通过已准入 READ Tool 查询“小王”与网站传输请求，正常 Skill Result 回复 Host；Host 验证业务 Result 的可信 Runtime 来源后，才使用同一个 F02 Resolver 在精确后继范围顺序启动 SR-036。业务 Skill 已终结，不待恢复。当前 F03.05 盘点的 SMF Context / NF Metrics READ 不能代替目录/文件网站的权威 READ；需要正式 Owner / Provider Schema、Capability↔Callable 严格一对一发布身份。业务 Skill 的 Result projection，以及 F02 内部 ProducedGoal typed input 和 CA-SL 1.6.0 §9 `input` 当前规范化 Event payload 的兼容性，是两项 P1 待核对；INV-01～20 均仅为设计验收矩阵，产品 NOT_RUN。
 
-**IR-010 Host Goal 与 CA-SL G.4 Schema Profile 分离（2026-11-30）：**Host canonical ProducedGoal 使用完整 JSON Schema Draft 2020-12，具有 `$defs` / `oneOf` / `pattern`，不能直接当成正式 CA-SL 1.6.0 本地 G.4 `requestSchema`。F02 只可消费 Host 校验 Goal 后生成的最小只读选择投影 `{intent, operation}`，由目标 Skill 自有的封闭 G.4 `schemas/*.schema.yaml` 定义；完整 Goal/mention/actor provenance 通过正式 Host Context Schema-only 契约及 `Procedure.inputs → context.*` 最小授权投影进入执行期。**最小 Schema 形状合法不等于内部 ProducedGoal 值已被正式 Publisher / Compiler / Runtime 绑定给 `when.input`**，后者与已验证 Procedure Result projection 仍是 SR-035 的两项 P1；不得构造第二个外部 Event 或悄然修改 CA-SL 1.6.0。权威设计见 SR-035 v0.5.11、F02 v0.4.12、SR-034 v0.8.9、F10 v0.4.9。
+**IR-010 Host Goal 与 CA-SL G.4 Schema Profile 分离（2026-11-30）：**Host canonical ProducedGoal 使用完整 JSON Schema Draft 2020-12，具有 `$defs` / `oneOf` / `pattern`，不能直接当成正式 CA-SL 1.6.0 本地 G.4 `requestSchema`。F02 只可消费 Host 校验 Goal 后生成的最小只读选择投影 `{intent, operation}`，由目标 Skill 自有的封闭 G.4 `schemas/*.schema.yaml` 定义；完整 Goal/mention/actor provenance 通过正式 Host Context Schema-only 契约及 `Procedure.inputs → context.*` 最小授权投影进入执行期。**最小 Schema 形状合法不等于内部 ProducedGoal 值已被正式 Publisher / Compiler / Runtime 绑定给 `when.input`**，后者与已验证 Procedure Result projection 仍是 SR-035 的两项 P1；不得构造第二个外部 Event 或悄然修改 CA-SL 1.6.0。权威设计见 SR-035 v0.6.0、F02 v0.4.12、SR-034 v0.9.0、F10 v0.4.10。
 
 **IR-010 Skill Result 返回决议（2026-11-30）：**Skill 的正常结果通过发起该 Skill Invocation 的同一个 Request 直接返回调用方；根 Intent Skill 返回 IntentDraft 给 Host 校验后才形成 ProducedGoal，业务 Skill / SR-036 返回 Host 或父 Skill。最外层 AMF/UE Request 仍由 Host 通过 F05/SR-037 履行唯一 response obligation。Skill Result 不是 Action Proposal，也不新增独立结果通道；SR-002 早期 ModelProposal-only API 不代表完整调用返回已实施。原新增 Skill Result 通道的 P1 设计要求取消，但 Invocation 的真实接入与回归验收保持 NOT_RUN。SR-035 已将父子委派固定为 Host 普通 Child Skill Request/Result，经同一 F02 Resolver 于精确 child candidate scope 选择；不采用 host.skill.delegate system Capability、ModelProposal Action 包装或第二套 Router；INV-01～INV-16 为待执行验收矩阵。
 
+**IR-010 独立复评整改（2026-12-01，PR #170）：**按独立复评 #6128570142 完成七项文档整改：① Operation 统一为 `start` / `accept` / `reject` / `accelerate_accept` / `accelerate_reject`，同步 IR-010、SR-034～SR-037、F10、三个 Schema、fixtures 与 when 示例；② SR-033 冻结可执行 Manifest、requestSchema / responseSchema、两个 Artifact slot、完整 normalized Event、`externalRequestId` 省略规则与二进制 `delivery.dispatch` 映射；③ SR-033 明确断连只释放本地 waiter、Host Run 继续、迟到 Delivery 丢弃回 `unknown` 且禁止重放；④ 空请求体按 F05 确定性拒绝（HTTP 400、无 Event / Run），`required` 不等于 `allow-empty`；⑤ SR-037 交付版本化响应 Schema、UTF-8 JSON Profile / 媒体类型、五种 Operation outcome 映射、receiver 级加速结果、Host Result → UE Response 映射与 10 正 / 10 反 fixtures；⑥ SR-035 以 ca-skills `ca-sl-1.6.0`（`ce6301f`）、Compiler `/2`、Runtime 固定契约复核，两项接口 P1 为 **NOT DEFINED / BLOCKED_EXTERNAL_INPUT**，用户目录与网站 READ Tool 为 **NOT PUBLISHED / MISSING_PUBLISHED_READ_CONTRACT**，不虚构 Capability / Callable ID；⑦ 修复本册被转义的字面换行序列、被空行拆断的修订表与 0.1.51 五列行。以上仅为设计整改，SR-033～SR-037 仍 DRAFT；INV / AC 产品证据 NOT_RUN。
 ## 修订记录
 
 | 日期 | 版本 | 修订者/模型 | 章节 | 修改内容 | 原因 | 关联 |
@@ -226,22 +227,16 @@ UE 将 UTF-8 自然语言意图经修改版 Open5GS AMF 转交给 CA Agent。首
 | 2026-11-30 | 0.1.48 | GPT-6.2（ChatGPT） | IR-010 | 明确 F02 先依据可信入口 Event type 确定性选择 Intent Skill，选中后再加载完整 SKILL.md 并理解自然语言 | 固定根 Skill 入口选择与按需加载顺序，避免路由前加载全部 Skill 内容或让 Plugin 解析 opaque payload | Issue #174；F10；SR-034/035；PR #170 |
 | 2026-11-30 | 0.1.49 | GPT-6.2（ChatGPT） | IR-010 | 将 sender SUPI 与 ProducedGoal 分离：Goal 只保留 current_requesting_ue 逻辑引用，实际 SUPI 由 Host-owned Context 最小授权传给业务 Skill | 避免敏感身份标识进入模型输入或业务 Goal | Issue #174；SR-034/035；F05；F10；PR #170 |
 | 2026-11-30 | 0.1.50 | GPT-6.2（ChatGPT） | IR-010 | 明确 Intent Skill 模型只返回 IntentDraft，Host 校验后构造 canonical ProducedGoal，再通过唯一 F02 Resolver 委派；登记 F01/F04 Skill Result 返回边界待冻结 | 固定 Goal 发布权与 F02 子 Skill 选择输入，避免模型输出直接驱动执行 | Issue #174；F01/F04；F02；F10；SR-034/035；PR #170 |
-| 2026-11-30 | 0.1.51 | 补充历史决策说明：Intent Skill 统一抽象后，Goal 发布权进一步明确归 Host；模型只返回 IntentDraft，Host 校验后生成 canonical ProducedGoal | 保持 IR 历史记录与当前 SR-034 / F10 责任边界一致 | Issue #174；F10；SR-034/035；PR #170 |
+| 2026-11-30 | 0.1.51 | 未记录（历史资料未提供） | IR-010 | 补充历史决策说明：Intent Skill 统一抽象后，Goal 发布权进一步明确归 Host；模型只返回 IntentDraft，Host 校验后生成 canonical ProducedGoal | 保持 IR 历史记录与当前 SR-034 / F10 责任边界一致 | Issue #174；F10；SR-034/035；PR #170 |
 | 2026-11-30 | 0.1.52 | GPT-6.2（ChatGPT） | IR-010 | 将首期业务更新为三种 Intent 家族，明确 transfer.start、上传 / 接收方交互并行、逐接收方接受与可选加速、普通传输不等待加速；同步 SR-034～SR-037 边界 | 对齐用户确认的完整首期交互，同时保持 Agent 只负责网络侧协同 | Issue #174；F10；SR-034～SR-037；PR #170 |
 | 2026-11-30 | 0.1.53 | GPT-6.2（ChatGPT） | IR-010 | 将网站确定为文件业务流程 Owner；撤回 Agent transfer.start；SR-036 收缩为接收方明确同意后的可选加速网络资源准备 | 对齐网站先算大小再上传、上传后弹窗、接受后普通分块传输并同步询问加速的实际时序 | Issue #174；F10 v0.4.0；SR-034～SR-037；PR #170 |
 | 2026-11-30 | 0.1.54 | GPT-6.2（ChatGPT） | IR-010 | 明确 SR-036 只在已接受且明确同意加速后执行；普通基础网络不进入 SR-036；Registration 只在加速 Callable 契约要求时只读核验 | 避免把旧 Skill 的 UE Registration 前置流程和普通网络准备照搬进首期 | Issue #174；F10 v0.4.1；SR-034～SR-037；PR #170 |
 | 2026-11-30 | 0.1.55 | GPT-6.2（ChatGPT） | IR-010 | 明确加速 Intent 由接收者经现有 Intent ingress 提交，网站只负责弹窗询问；Agent 结果走既有 UE 响应路径，不假设网站直接回调 Host | 避免在网站与 Agent 之间凭空新增直接 API / 回调 | Issue #174；F10 v0.4.2；SR-034～SR-037；PR #170 |
-
 | 2026-11-30 | 0.1.56 | GPT-6.2（ChatGPT） | IR-010、修订记录 | 将三种 Intent 家族收敛为唯一 file_transfer + 五种 Operation；根 Skill 使用可信 Event type 的 when；Host 不解析外部实体，业务 Skill 通过 READ Tool 解析“小王”并查询业务状态 | 修正 Host 业务信息不可见却被要求校验 / 查询的架构错误；明确 LLM 未理解时不注入 Intent、不产生 Goal | Issue #168/#174；F02；F10；SR-033～SR-037；PR #170 |
-
 | 2026-11-30 | 0.1.57 | GPT-6.2（ChatGPT） | IR-010 Skill Result 返回方案、版本索引与状态 | Skill Result 直接回复原 Skill Request，取消独立 Result 通道 P1；区分内部 IntentDraft、业务 Skill Result 和 UE 最终 Response，保留现有接口实测门槛 | 按最新用户裁定收敛设计，不虚报完整 Invocation 已实施或产品已验收 | IR-010；F01/F04/F10；SR-034/035/037；PR #170 |
-
 | 2026-11-30 | 0.1.58 | GPT-6.2（ChatGPT） | IR-010 Request/Result 与 SR-035 版本同步 | 委派使用 Host 普通 Child Skill Request/Result；INV-01～16 仍待测试；不创建 Action 包装 | 明确设计契约不代表 Host Invocation 产品实现通过 | IR-010；F01/F02/F04/F10；SR-034/035；PR #170 |
-
 | 2026-11-30 | 0.1.59 | GPT-6.2（ChatGPT） | IR-010 CA-SL 作者语法 / 网站 READ 业务依赖、修订记录 | 纠正旧子 Skill 嵌套调用假设：Host 在已结束业务 Skill 的 Result 后顺序启动 SR-036；用户目录/网站状态必须是已发布 READ Tool，不可由 Host 查询；列出两项 P1 和 INV-01～20 | 遵循已发布 CA-SL 1.6.0，无新 return/delegate/wait Node，产品验收未执行 | IR-010；F01/F02/F03.05/F10；SR-034～SR-037；PR #170 |
-
 | 2026-11-30 | 0.1.60 | GPT-6.2（ChatGPT） | IR-010 Goal / G.4 选择投影与 Host Context | Host ProducedGoal 完整 Draft 2020-12 Schema 不直接作为 CA-SL 1.6.0 G.4 requestSchema；F02 仅使用 intent+operation 最小投影，业务执行数据另经 Host Context；内部 when 输入来源和 Result projection 仍 P1 | 避免把静态 G.4 类型合法误报为 Runtime/Compiler 互操作通过 | IR-010；SR-030/034/035；F01/F02/F10；PR #170 |
-
 | 2026-12-01 | 0.1.61 | GPT-6.2（ChatGPT） | IR-009 / SR-038 | 增加 Schema Source Catalog 与 3GPP Standard Operation Catalog；明确标准直接引用、实现/Agent 暴露分离、MAS Owner-defined IDs（标准等价/扩展分类待核验）与 Provider Candidate 边界 | 将 3GPP 标准库、OpenAMSM 实现和自有扩展分开管理，防止版本混用及误报可调用 | Issue #177；SR-038；SR-031/025/026/027；ca-client-tools PR #48 |
 | 2026-12-01 | 0.1.62 | GPT-6.2（ChatGPT） | IR-009 / SR-038 | 补充 CA-SL `Contract.capabilities[]` 可承载标准引用、MAS Owner 1.6.0 `^mas\.` 限制、独立 Standard Operation Binding Package 与单一 Link Resolver 约束 | 保护现有 MAS Owner 1.6.0 契约，避免标准引用进入错误的 Owner namespace 或造成 Callable 双重绑定 | Issue #177；SR-038；CA-SL Contract Schema Blob `d3521f4`；MAS CapabilityContracts Schema Blob `3a6a904e` |
 
@@ -251,3 +246,4 @@ UE 将 UTF-8 自然语言意图经修改版 Open5GS AMF 转交给 CA Agent。首
 | 2026-12-01 | 0.1.65 | GPT-6.2（ChatGPT） | IR-009 / SR-038 implementation axes | 将 OpenAMSM source-side implementation、CA Client Tools operation-specific SBI client binding、Agent exposure 分为三个维度；同步 OpenAMSM 19/34、CA Client Tools 0/40 和 13 callback N/A 基线 | 避免将服务端实现、通用 SBI Executor 与逐项客户端 Binding 混为一谈 | Issue #177；SR-038 v0.1.8；ca-schemas PR #2 R4 |
 | 2026-12-01 | 0.1.66 | GPT-6.2（ChatGPT） | IR-009 / SR-038 provider-neutral binding | 明确 implementation package 与 callable publishing package 可分离；对齐 Nsmf 16 项 static_audit_passed 的实际 Inventory；登记 GetNFInstance 只读 Pilot 和 307/308 redirect 前置条件 | 避免将 Client Tools Callable 误归属 OpenAMSM，并避免 3GPP redirect 被误判为协议错误 | Issue #177；SR-038 v0.1.9；ca-schemas PR #2 R4；ca-client-tools@950067ba |
 | 2026-12-01 | 0.1.67 | GPT-6.2（ChatGPT） | IR-009 / SR-038 Inventory future-state | 同步 ca-schemas PR #2 R5：Inventory Schema v2 可表示未来 Binding 与 AVAILABLE；纠正 GetNFInstance NFProfile 本地定义及 CommonData 跨文件引用 | 避免快照常量锁死未来实施，准确描述首批 Pilot 的 Schema 闭包 | Issue #177；SR-038 v0.1.10；ca-schemas PR #2 R5 |
+| 2026-12-01 | 0.1.68 | DeepSeek Harness（lead） | IR-010、修订记录 | 回填 PR #170 独立复评整改：Operation 统一、SR-033 Event/Manifest/二进制 Delivery/断连/空 Body、SR-037 响应 Schema 与 fixtures、SR-035 已发布契约阻塞、本册 Markdown/修订表修复 | 关闭 P0=0/P1=8/P2=2 中的文档整改项，并如实登记外部阻塞 | IR-010；SR-033～SR-037；F10；Review #6128570142；PR #170 |

@@ -1,0 +1,313 @@
+{
+  "fixture_version": "ue-intent-response-fixtures/v1",
+  "schema": "docs/SR/schemas/ue-intent-response-v1.schema.json",
+  "media_type": "application/vnd.ca-agent.ue-intent-response.v1+json",
+  "notes": [
+    "Design fixtures, not product test results.",
+    "valid=true cases MUST validate against the Draft 2020-12 schema; valid=false cases MUST be rejected.",
+    "receiverRef / transferRef are Host-generated opaque values and must never be SUPI, IMSI, phone number or e-mail.",
+    "The Plugin transports these bytes opaquely; it must not parse or reinterpret this payload."
+  ],
+  "cases": [
+    {
+      "case_id": "R1-start-understood",
+      "valid": true,
+      "payload": {
+        "schemaVersion": "1.0",
+        "intent": "file_transfer",
+        "operation": "start",
+        "outcome": "understood",
+        "message": "已理解你要发送文件；请在网站选择文件并上传。",
+        "nextAction": "open_website"
+      }
+    },
+    {
+      "case_id": "R2-start-needs-clarification",
+      "valid": true,
+      "payload": {
+        "schemaVersion": "1.0",
+        "intent": "file_transfer",
+        "operation": "start",
+        "outcome": "needs_clarification",
+        "reasonCode": "RECIPIENT_AMBIGUOUS",
+        "message": "找到多个可能的接收方，请补充更精确的姓名。",
+        "nextAction": "choose_recipient"
+      }
+    },
+    {
+      "case_id": "R3-accept-understood",
+      "valid": true,
+      "payload": {
+        "schemaVersion": "1.0",
+        "intent": "file_transfer",
+        "operation": "accept",
+        "outcome": "understood",
+        "message": "已理解你的接受操作；传输状态以网站为准。",
+        "transferRef": "xfer_0123456789abcdef"
+      }
+    },
+    {
+      "case_id": "R4-reject-understood",
+      "valid": true,
+      "payload": {
+        "schemaVersion": "1.0",
+        "intent": "file_transfer",
+        "operation": "reject",
+        "outcome": "understood",
+        "message": "已理解你的拒绝操作；网站将管理后续状态。",
+        "transferRef": "xfer_0123456789abcdef"
+      }
+    },
+    {
+      "case_id": "R5-accelerate-accept-preparing",
+      "valid": true,
+      "payload": {
+        "schemaVersion": "1.0",
+        "intent": "file_transfer",
+        "operation": "accelerate_accept",
+        "outcome": "acceleration_preparing",
+        "message": "已收到加速同意，正在准备最小额外网络资源。",
+        "transferRef": "xfer_0123456789abcdef",
+        "receivers": [
+          {
+            "receiverRef": "rcv_0123456789abcdef",
+            "acceleration": {
+              "decision": "accepted",
+              "preparation": "preparing"
+            }
+          }
+        ],
+        "nextAction": "wait"
+      }
+    },
+    {
+      "case_id": "R6-accelerate-accept-active",
+      "valid": true,
+      "payload": {
+        "schemaVersion": "1.0",
+        "intent": "file_transfer",
+        "operation": "accelerate_accept",
+        "outcome": "acceleration_active",
+        "message": "加速网络资源已生效；网站普通分块传输继续。",
+        "transferRef": "xfer_0123456789abcdef",
+        "receivers": [
+          {
+            "receiverRef": "rcv_0123456789abcdef",
+            "acceleration": {
+              "decision": "accepted",
+              "preparation": "active"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "R7-accelerate-accept-not-authorized",
+      "valid": true,
+      "payload": {
+        "schemaVersion": "1.0",
+        "intent": "file_transfer",
+        "operation": "accelerate_accept",
+        "outcome": "not_authorized",
+        "reasonCode": "ACTOR_NOT_RECIPIENT",
+        "message": "当前用户不是该传输请求的接收方，未准备加速资源。",
+        "receivers": [
+          {
+            "receiverRef": "rcv_0123456789abcdef",
+            "acceleration": {
+              "decision": "unknown",
+              "preparation": "not_started"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "R8-accelerate-reject-declined",
+      "valid": true,
+      "payload": {
+        "schemaVersion": "1.0",
+        "intent": "file_transfer",
+        "operation": "accelerate_reject",
+        "outcome": "understood",
+        "message": "已记录拒绝加速；网站普通传输不受影响。",
+        "receivers": [
+          {
+            "receiverRef": "rcv_0123456789abcdef",
+            "acceleration": {
+              "decision": "declined",
+              "preparation": "not_started"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "R9-start-unsupported",
+      "valid": true,
+      "payload": {
+        "schemaVersion": "1.0",
+        "intent": "file_transfer",
+        "operation": "start",
+        "outcome": "unsupported",
+        "reasonCode": "OPERATION_NOT_SUPPORTED",
+        "message": "当前没有可用的 Skill 处理该请求。"
+      }
+    },
+    {
+      "case_id": "R10-accelerate-accept-failed",
+      "valid": true,
+      "payload": {
+        "schemaVersion": "1.0",
+        "intent": "file_transfer",
+        "operation": "accelerate_accept",
+        "outcome": "acceleration_failed",
+        "reasonCode": "NETWORK_PREPARATION_FAILED",
+        "message": "加速网络资源准备失败；网站普通传输继续。",
+        "receivers": [
+          {
+            "receiverRef": "rcv_0123456789abcdef",
+            "acceleration": {
+              "decision": "accepted",
+              "preparation": "failed",
+              "reasonCode": "NETWORK_PREPARATION_FAILED"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "RN1-old-operation-send",
+      "valid": false,
+      "expected_error": "operation enum",
+      "payload": {
+        "schemaVersion": "1.0",
+        "intent": "file_transfer",
+        "operation": "send",
+        "outcome": "understood"
+      }
+    },
+    {
+      "case_id": "RN2-start-with-acceleration-outcome",
+      "valid": false,
+      "expected_error": "allOf operation/outcome mapping",
+      "payload": {
+        "schemaVersion": "1.0",
+        "intent": "file_transfer",
+        "operation": "start",
+        "outcome": "acceleration_active"
+      }
+    },
+    {
+      "case_id": "RN3-accelerate-accept-missing-receivers",
+      "valid": false,
+      "expected_error": "accelerate_accept requires receivers",
+      "payload": {
+        "schemaVersion": "1.0",
+        "intent": "file_transfer",
+        "operation": "accelerate_accept",
+        "outcome": "acceleration_preparing"
+      }
+    },
+    {
+      "case_id": "RN4-extra-supi-field",
+      "valid": false,
+      "expected_error": "additionalProperties",
+      "payload": {
+        "schemaVersion": "1.0",
+        "intent": "file_transfer",
+        "operation": "start",
+        "outcome": "understood",
+        "supi": "imsi-001010000000001"
+      }
+    },
+    {
+      "case_id": "RN5-transfer-ref-looks-like-imsi",
+      "valid": false,
+      "expected_error": "transferRef pattern",
+      "payload": {
+        "schemaVersion": "1.0",
+        "intent": "file_transfer",
+        "operation": "start",
+        "outcome": "understood",
+        "transferRef": "imsi-001010000000001"
+      }
+    },
+    {
+      "case_id": "RN6-receiver-ref-looks-like-imsi",
+      "valid": false,
+      "expected_error": "receiverRef pattern",
+      "payload": {
+        "schemaVersion": "1.0",
+        "intent": "file_transfer",
+        "operation": "accelerate_accept",
+        "outcome": "acceleration_preparing",
+        "receivers": [
+          {
+            "receiverRef": "imsi-001010000000001",
+            "acceleration": {
+              "decision": "accepted",
+              "preparation": "preparing"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "RN7-clarification-missing-reason",
+      "valid": false,
+      "expected_error": "reasonCode required for needs_clarification",
+      "payload": {
+        "schemaVersion": "1.0",
+        "intent": "file_transfer",
+        "operation": "start",
+        "outcome": "needs_clarification",
+        "message": "请补充接收方。"
+      }
+    },
+    {
+      "case_id": "RN8-wrong-schema-version",
+      "valid": false,
+      "expected_error": "schemaVersion const",
+      "payload": {
+        "schemaVersion": "0.9",
+        "intent": "file_transfer",
+        "operation": "start",
+        "outcome": "understood"
+      }
+    },
+    {
+      "case_id": "RN9-accelerate-reject-bad-outcome",
+      "valid": false,
+      "expected_error": "accelerate_reject outcome enum",
+      "payload": {
+        "schemaVersion": "1.0",
+        "intent": "file_transfer",
+        "operation": "accelerate_reject",
+        "outcome": "acceleration_failed",
+        "reasonCode": "NETWORK_PREPARATION_FAILED",
+        "receivers": [
+          {
+            "receiverRef": "rcv_0123456789abcdef",
+            "acceleration": {
+              "decision": "declined",
+              "preparation": "not_started"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "RN10-empty-message",
+      "valid": false,
+      "expected_error": "message minLength",
+      "payload": {
+        "schemaVersion": "1.0",
+        "intent": "file_transfer",
+        "operation": "start",
+        "outcome": "understood",
+        "message": ""
+      }
+    }
+  ]
+}
