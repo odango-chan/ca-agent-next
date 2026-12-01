@@ -1,7 +1,7 @@
 # 3GPP 公共 OpenAPI 原版引用与 Skill 分阶段消费设计说明书
 
 > 文档类型：功能设计说明书（EC01.3GPP；关联 EC03/F02/F06/F08/F09）
-> 文档版本：0.4.1
+> 文档版本：0.4.2
 > 修订日期：2026-12-01
 > 状态：DRAFT / REVIEW_REQUESTED；原版 Source Bundle、OAS3 Consumer、Compiler 外部引用与 Codec 产品均未完成产品验收
 > 全局评审范围：继承根目录 Agent.md 的 review_scope
@@ -136,9 +136,9 @@ OpenAMSM 2.8.0 当前 `standard/` 树的 PostSmContexts 选定闭包仍为 TS 29
 
 MAS Owner Package `urn:openamsm:mas:tool-contracts` v1.6.0 有 22 个公开 Capability / 22 个 Callable、1 个 internal-only `MAS.RECONCILE`、2 个退役 N1 Parser 和 7 个不发布的历史 OES Callable。22 个 MAS 条目先保持 Owner-defined extension 身份；`mas.sc.context.create` 等名称与 3GPP Operation 相似，不足以证明语义、输入、输出、方向和副作用等价。逐项证明前只能保留相关标准引用，不建立直接绑定。
 
-TS 29.502 V19.5.0 的 16 个 `operationId` 已形成 SR-038 初始清单：8 个初步实现候选、8 个初步未实现候选；其中 6 个是 inbound callback，必须与 outbound service operation 分开。8/8 是源码盘点候选，不是 Runtime 验收。NAS 0xD1 Codec 的 Provider 2.0.0-rc.1 目前只有 PR #48 的 `TEST_FIXTURE_ONLY` Package Candidate，Compiler /2 正式 Build/Verify、Provider Release 和 Host E2E 仍 NOT_RUN。
+当前四文件 Source Bundle 的 53 个 `operationId` 已形成 SR-038 全量初始清单：TS 29.502 16、TS 29.510 14、TS 29.518 23、TS 29.571 0；初步 18 个实现候选、35 个未实现候选，其中 40 个 Service Operation 与 13 个 callback 分开登记。静态源码候选不等于 Runtime 验收。NAS 0xD1 Codec 的 Provider 2.0.0-rc.1 目前只有 PR #48 的 `TEST_FIXTURE_ONLY` Package Candidate，Compiler /2 正式 Build/Verify、Provider Release 和 Host E2E 仍 NOT_RUN。
 
-详细来源、16 Operation 清单、22 MAS 对照和 AC 见 [SR-038](../../SR/SR-038-3GPP标准Operation目录与OpenAMSM实现映射.md)。SR-031/025/026/027 继续各自负责真实 Publisher/Package；SR-038 负责目录、标准引用和映射规则，不把设计登记当作产品发布。
+详细来源、53 Operation 清单、22 MAS 对照和 AC 见 [SR-038](../../SR/SR-038-3GPP标准Operation目录与OpenAMSM实现映射.md)。SR-031/025/026/027 继续各自负责真实 Publisher/Package；SR-038 负责目录、标准引用和映射规则，不把设计登记当作产品发布。
 
 ## 修订记录
 
@@ -153,3 +153,4 @@ TS 29.502 V19.5.0 的 16 个 `operationId` 已形成 SR-038 初始清单：8 个
 | 2026-11-27 | 0.3.4 | ChatGPT / GPT-6.2 | §2、§4 | 将 SBI Ingress Consumer 摘要补齐 N2 Ext1 原始 bytes staging，与三组 Content-ID 映射对齐 | 避免汇总表遗漏第三个二进制槽 | Issue #47；SR-010/031；F03.05/F06 |
 | 2026-12-01 | 0.4.0 | ChatGPT / GPT-6.2 | §3、§8 | 增加 Schema Source Catalog 与 Standard Operation Catalog；冻结 3GPP 标准直接引用、实现/Agent 暴露分离、MAS Owner 扩展边界及 Provider Candidate 状态 | 防止把标准 Operation 重新包装成 OpenAMSM Capability，或把实现误报为 Agent 可调用 | IR-009；SR-038；Issue #177；ca-client-tools PR #48 |
 | 2026-12-01 | 0.4.1 | ChatGPT / GPT-6.2 | §8.2 | 明确 CA-SL 1.6.0 Contract 可直接承载标准引用字符串，但 MAS Owner 1.6.0 的 `^mas\.` / 22 条 Schema 不承载标准引用；新增独立 Standard Operation Binding Package 要求 | 保留已发布 MAS Owner 契约，避免双重 Capability 身份与 Callable 复用 | IR-009；SR-038；Issue #177；CA-SL Contract Schema Blob `d3521f4`；MAS CapabilityContracts Schema Blob `3a6a904e` |
+| 2026-12-01 | 0.4.2 | ChatGPT / GPT-6.2 | §8、SR-038 导航 | 将标准 Operation 导航从 TS 29.502 单文件 16 项更新为四文件 Source Bundle 53 项，并同步 18/35 初步实现候选、40/13 Service/Callback 分类 | 使 EC01 Source Catalog 与 Capability Catalog 覆盖当前选定四文件的完整 Operation 清单 | IR-009；SR-038 v0.1.6；Issue #177；PR #184 |
