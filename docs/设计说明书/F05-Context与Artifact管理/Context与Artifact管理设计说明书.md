@@ -1,7 +1,7 @@
 # Context 与 Artifact 管理设计说明书
 
 > 文档类型：机制设计说明书  
-> 文档版本：0.4.21
+> 文档版本：0.4.22
 > 状态：ca-host.artifact-store/v1 保留为历史冻结契约（要求 SHA-256，Provider v1.2.0 已消费）；新 1.6.0 Demo 目标为 ca-host.artifact-store/v2（无 hash，Next 中央设计已固定）；Next Python Host / ArtifactStore / v2 Channel 的 AC-010-01～05 模块已实现并合入 main（PR #126 merge `f23c7e7`），并经 PR #131（merge `131290b`）完成复核整改与 4 轮复评（最终 APPROVE），正式 Provider 2.0.0 互操作与系统 E2E 仍 NOT_RUN。SR-011 的 Host response/delivery 生命周期模块已实现（§11.1）；AC-011-05 系统组合与真实 OpenAMSM E2E 仍 NOT_RUN。
 > 功能归属：F05 — Context 与 Artifact 管理  
 > 关联 SR：SR-009；交叉 SR：SR-007、SR-010、SR-011、SR-015、SR-017、SR-030、SR-032\
@@ -343,13 +343,13 @@ Host 在 §11 唯一三元权威表之上维护请求级状态机；该层不复
 
 失败与最终责任：投递失败、TTL 过期、旧 generation 或 channel 关闭必须在 Host 侧 fail-closed；无法完成的 ACTIVE 义务必须撤销，不能留下孤儿。执行失败时 Host 生成最终失败 Response 并尝试写入 waiter；即使写入成功，请求仍记 `FAILED` 且 Goal outcome 不变。`GoalOutcome` 只能由 Host 业务执行边界/Owner 证据显式写入，Delivery 路径无权变更。
 
-TTL 与异步等待：生命周期提供显式 `expire()`；它把到期义务迁为 `EXPIRED`，并把对应 `WAITING`/`RESPONSE_READY` 请求收敛为 `FAILED`、唤醒 `wait_for_response` 等待者。到期清理必须非阻塞：当 registry 正被 in-flight dispatch（channel 写入）持有锁时立即返回，由后续调用或等待轮询重试，不得让诊断/清理路径阻塞在 channel 上。
+TTL 与异步等待：生命周期提供显式 `expire()`；它把到期义务迁为 `EXPIRED`，并把对应 `WAITING`/`RESPONSE_READY` 请求收敛为 `FAILED`、唤醒 `wait_for_response` 等待者。TTL 的判定时间域是 **registry 自己的 clock**（`created_at`/`expires_at` 由 registry clock 计算）：生命周期未显式注入 clock 时必须复用 registry 时间域，不得用另一 clock domain 的 `now` 判定过期。清理必须非阻塞：当 registry 正被 in-flight dispatch（channel 写入）持有锁时立即返回，由后续调用或等待轮询重试，不得让诊断/清理路径阻塞在 channel 上。到期清理是惰性的：`wait_for_response` 轮询会触发，`accept`/`record_skill_result`/`deliver`/`fail` 也会顺带触发；若部署长时间不再调用任何生命周期入口，embedder 必须自行周期性调用 `expire()` 以收敛未决请求。
 
 锁边界与 clock：生命周期在调用唯一 registry 或读取注入 clock 时**不得**持有生命周期锁，避免 `registry lock ↔ lifecycle lock` 锁序环（channel waiter 回调可重入生命周期 API）。clock 故障必须在任何状态迁移之前暴露；deliver/fail 的异常路径以 registry 真实终态收敛请求并撤销仍 ACTIVE 的义务，不得遗留永久 `DELIVERING` 或孤儿义务；shutdown 允许以 wall clock 兜底时间戳但仍必须完成撤销。
 
 投递内容边界：Host 在记录 Skill Result 时深拷贝 body、headers 只读；每个投递/重放边界再生成独立内容副本，投递适配器对 receipt 的写入不得改写 Host 权威 Response 或后续 replay 内容。
 
-模型边界：ModelProposal 不得携带 Run/delivery/response obligation/channel 身份，也不得声明 Host 已完成响应；Host 生命周期只接受 Host 构造的 Skill Result，不从 ModelProposal 推断完成。对 proposal 的递归扫描本身失败（hostile/有状态 Mapping）同样按无效 proposal fail-closed。
+模型边界：ModelProposal 不得携带 Run/delivery/response obligation/channel 身份，也不得声明 Host 已完成响应；Host 生命周期只接受 Host 构造的 Skill Result，不从 ModelProposal 推断完成。Host-owned 身份检查必须与 JSON 值校验在**同一次遍历**中完成：仅做两次独立遍历时，有状态 `Mapping` 可在两次遍历之间切换内容从而隐藏 Host 身份，因此该实现方式不得采用。
 
 实现入口（模块级）：`src/ca_agent_next/host.py` 的 `HostResponseLifecycle`、`SkillResult`、`HostResponse`、`DeliveryResult`、`RequestState`；测试 `tests/test_host_response_lifecycle.py`。该模块 PASS 不等于 AC-011-05 系统组合或真实 OpenAMSM E2E。
 
@@ -478,3 +478,4 @@ Demo 必须具备：本地 Host-owned ArtifactStore、精确 slot、相对路径
 | 2026-11-29 | 0.4.19 | DeepSeek Harness / deepseek-v4.1-flash-1017 | 文档头、§6.2、§14、§16、修订记录 | 登记 PR #131 复核整改完成与最终 APPROVE；§14 两行状态补复核结论；§16 改为异常路径已收敛、deadline 覆盖 finish/fsync | 使实现审计、验收门槛与 SR-010 回填一致 | Issue #94；SR-010；PR #126/#131 |
 | 2026-12-01 | 0.4.20 | DeepSeek Harness / deepseek-v4.1-flash-1017 | 文档头、§11.1、修订记录 | 增加 Host Request → Skill Result → Response → Delivery 生命周期、请求状态机、失败/异常终止最终责任、重放与模型完成声明边界，并复用唯一三元 registry | 为 SR-011 的 Host response obligation 生命周期模块提供中央设计落点；不提升 AC-011-05 系统组合或真实 E2E | Issue #149；SR-011 |
 | 2026-12-01 | 0.4.21 | DeepSeek Harness（lead） | 文档头、§11.1、修订记录 | 补充 TTL/`expire()` 非阻塞到期语义、lifecycle↔registry 锁边界与 clock 故障收敛规则、投递/重放内容副本边界、模型 hostile Mapping fail-closed | 把 Round 2 独立评审暴露的中央设计约束写回 F05，避免实现与证据声明超出规范；系统 E2E 状态不变 | Issue #149；PR #182；SR-011 v0.3.13 |
+| 2026-12-01 | 0.4.22 | DeepSeek Harness（lead） | 文档头、§11.1、修订记录 | 明确 TTL 判定使用 registry clock 时间域、惰性到期需 embedder 调度 `expire()`、模型 Host 身份检查必须与 JSON 校验单次遍历 | 关闭 Round 3 独立评审的跨 clock domain 与两次遍历绕过风险，避免实现/证据超出规范 | Issue #149；PR #182；SR-011 v0.3.14 |

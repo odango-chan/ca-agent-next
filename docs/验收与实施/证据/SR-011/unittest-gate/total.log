@@ -300,6 +300,7 @@ test_model_cannot_declare_host_identities_or_completion (test_host_response_life
 test_model_cannot_hide_host_identities_with_separators (test_host_response_lifecycle.ProposedHostCompletionTests.test_model_cannot_hide_host_identities_with_separators) ... ok
 test_model_kind_cannot_be_host_completion (test_host_response_lifecycle.ProposedHostCompletionTests.test_model_kind_cannot_be_host_completion) ... ok
 test_normal_proposal_remains_valid (test_host_response_lifecycle.ProposedHostCompletionTests.test_normal_proposal_remains_valid) ... ok
+test_stateful_mapping_cannot_hide_host_identity (test_host_response_lifecycle.ProposedHostCompletionTests.test_stateful_mapping_cannot_hide_host_identity) ... ok
 test_duplicate_active_request_identity_is_rejected (test_host_response_lifecycle.RejectionAndDuplicateTests.test_duplicate_active_request_identity_is_rejected) ... ok
 test_duplicate_and_late_delivery_write_once (test_host_response_lifecycle.RejectionAndDuplicateTests.test_duplicate_and_late_delivery_write_once) ... ok
 test_duplicate_skill_result_is_rejected_without_mutation (test_host_response_lifecycle.RejectionAndDuplicateTests.test_duplicate_skill_result_is_rejected_without_mutation) ... ok
@@ -327,7 +328,9 @@ test_delivery_success_keeps_goal_outcome_unknown (test_host_response_lifecycle.S
 test_outcome_is_not_derived_from_http_status (test_host_response_lifecycle.SuccessAndGoalSeparationTests.test_outcome_is_not_derived_from_http_status) ... ok
 test_expire_does_not_block_while_dispatch_holds_registry (test_host_response_lifecycle.TtlExpiryTests.test_expire_does_not_block_while_dispatch_holds_registry) ... ok
 test_expire_is_idempotent (test_host_response_lifecycle.TtlExpiryTests.test_expire_is_idempotent) ... ok
+test_injected_lifecycle_clock_does_not_expire_registry_ttl (test_host_response_lifecycle.TtlExpiryTests.test_injected_lifecycle_clock_does_not_expire_registry_ttl) ... ok
 test_skill_result_after_expiry_is_rejected_without_response (test_host_response_lifecycle.TtlExpiryTests.test_skill_result_after_expiry_is_rejected_without_response) ... ok
+test_ttl_uses_registry_clock_domain_when_lifecycle_clock_defaults (test_host_response_lifecycle.TtlExpiryTests.test_ttl_uses_registry_clock_domain_when_lifecycle_clock_defaults) ... ok
 test_wait_for_response_wakes_on_expiry (test_host_response_lifecycle.TtlExpiryTests.test_wait_for_response_wakes_on_expiry) ... ok
 test_constructor_configuration_is_validated (test_host_response_lifecycle.ValidationTests.test_constructor_configuration_is_validated) ... ok
 test_error_messages_are_safe (test_host_response_lifecycle.ValidationTests.test_error_messages_are_safe) ... ok
@@ -754,6 +757,6 @@ test_valid_immutable_head_and_tree (test_trusted_provenance.TrustedSR003Provenan
 test_wrong_git_tree_rejected (test_trusted_provenance.TrustedSR003ProvenanceTests.test_wrong_git_tree_rejected) ... ok
 
 ----------------------------------------------------------------------
-Ran 752 tests in 39.300s
+Ran 755 tests in 46.262s
 
 OK

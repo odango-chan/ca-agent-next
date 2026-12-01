@@ -1697,9 +1697,16 @@ class ProposedHostCompletionTests(unittest.TestCase):
         self.assertEqual(fake.calls, 1)
 
     def test_hostile_mapping_scan_failure_is_proposal_invalid(self) -> None:
-        # 第二次遍历才抛异常的 Mapping 不能逃逸成 RuntimeError/HOST_INTERNAL_ERROR。
+        # 遍历时抛异常的 Mapping 不能逃逸成 RuntimeError/HOST_INTERNAL_ERROR。
         self.assert_invalid(
             ModelProposal(kind="skill.echo", payload=FlakyMapping())  # type: ignore[arg-type]
+        )
+
+    def test_stateful_mapping_cannot_hide_host_identity(self) -> None:
+        # 单次遍历校验：第一次遍历隐藏、第二次才暴露 Host 身份的 Mapping 也必须
+        # 在唯一一次遍历中被拒绝（否则可绕过 Host 完成声明门禁）。
+        self.assert_invalid(
+            ModelProposal(kind="skill.echo", payload=LyingMapping())  # type: ignore[arg-type]
         )
 
 
@@ -1766,15 +1773,28 @@ class Round2ClockFaultTests(unittest.TestCase):
             make_event(), run_id="run-1", channel=channel, request_id="req-1"
         )
         registry.close_channel(accepted.response_channel_id)
-        # fail 的第一次 clock 读取成功；其后的到期清理读取 clock 失败但必须被
-        # best-effort 吞掉，dispatch 错误路径不得再读 clock 或跳过撤销。
-        clock.fail_at = clock.calls + 2
+        # fail 的 pre-read clock 故障：状态必须保持 WAITING、义务 ACTIVE；
+        # clock 恢复后重试必须收敛为 FAILED 且不留下孤儿义务。
+        clock.fail_at = clock.calls + 1
+        with self.assertRaises(HostResponseError) as ctx:
+            lifecycle.fail(accepted.request_id)
+        self.assertEqual(
+            ctx.exception.code, HostResponseErrorCode.CONFIGURATION_INVALID
+        )
+        record = lifecycle.get(accepted.request_id)
+        assert record is not None
+        self.assertIs(record.state, RequestState.WAITING)
+        self.assertEqual(lifecycle.stats()["activeObligations"], 1)
+        self.assertEqual(channel.writes, 0)
+
+        clock.fail_at = None
         result = lifecycle.fail(accepted.request_id)
         self.assertIs(result.disposition, DeliveryDisposition.FAILED)
         record = lifecycle.get(accepted.request_id)
         assert record is not None
         self.assertIs(record.state, RequestState.FAILED)
         self.assertEqual(lifecycle.stats()["activeObligations"], 0)
+        self.assertEqual(channel.writes, 0)
         self.assertGreaterEqual(clock.failures, 1)
 
     def test_shutdown_with_clock_fault_still_aborts_and_revokes(self) -> None:
@@ -1906,6 +1926,60 @@ class TtlExpiryTests(unittest.TestCase):
         self.assertFalse(thread.is_alive())
         self.assertIs(results[0].disposition, DeliveryDisposition.DELIVERED)
 
+    def test_ttl_uses_registry_clock_domain_when_lifecycle_clock_defaults(
+        self,
+    ) -> None:
+        clock = ManualClock(value=1000.0)
+        registry = ResponseObligationRegistry(
+            clock=clock, default_ttl_seconds=DEFAULT_TTL
+        )
+        # 未显式注入 lifecycle clock：必须复用 registry 时间域，不能立即误判过期。
+        lifecycle = HostResponseLifecycle(registry=registry)
+        accepted = lifecycle.accept(
+            make_event(),
+            run_id="run-1",
+            channel=RecordingChannel(),
+            request_id="req-1",
+            ttl_seconds=60.0,
+        )
+        lifecycle.record_skill_result(skill_result())
+        self.assertIs(
+            lifecycle.get(accepted.request_id).state,  # type: ignore[union-attr]
+            RequestState.RESPONSE_READY,
+        )
+        self.assertEqual(lifecycle.expire(), 0)
+        clock.advance(70.0)
+        self.assertEqual(lifecycle.expire(), 1)
+        record = lifecycle.get(accepted.request_id)
+        assert record is not None
+        self.assertIs(record.state, RequestState.FAILED)
+        self.assertEqual(record.terminal_reason, "ttl expired")
+
+    def test_injected_lifecycle_clock_does_not_expire_registry_ttl(self) -> None:
+        registry_clock = ManualClock(value=1000.0)
+        registry = ResponseObligationRegistry(
+            clock=registry_clock, default_ttl_seconds=DEFAULT_TTL
+        )
+        # lifecycle 使用完全不同时间域：TTL 判定仍必须由 registry clock 决定。
+        lifecycle = HostResponseLifecycle(
+            registry=registry, clock=ManualClock(value=1_700_000_000.0)
+        )
+        accepted = lifecycle.accept(
+            make_event(),
+            run_id="run-1",
+            channel=RecordingChannel(),
+            request_id="req-1",
+            ttl_seconds=60.0,
+        )
+        lifecycle.record_skill_result(skill_result())
+        self.assertEqual(lifecycle.expire(), 0)
+        self.assertIs(
+            lifecycle.get(accepted.request_id).state,  # type: ignore[union-attr]
+            RequestState.RESPONSE_READY,
+        )
+        registry_clock.advance(70.0)
+        self.assertEqual(lifecycle.expire(), 1)
+
 
 class DeliveryBoundaryCopyTests(LifecycleTestBase):
     """投递适配器与 replay 不得改写 Host 权威内容。"""
@@ -1947,6 +2021,32 @@ class FlakyMapping(Mapping[str, Any]):
 
     def __len__(self) -> int:
         return 1
+
+
+class LyingMapping(Mapping[str, Any]):
+    """首次遍历暴露 Host 身份、后续遍历隐藏的 Mapping。
+
+    旧实现先做一次 JSON 校验、再做一次 Host 身份扫描；这种 Mapping 会在两次
+    遍历之间切换内容从而绕过门禁。单次遍历校验必须在唯一一次遍历中看到
+    ``deliveryId`` 并拒绝。
+    """
+
+    def __init__(self) -> None:
+        self.calls = 0
+
+    def __getitem__(self, key: str) -> Any:
+        if key == "deliveryId":
+            return "forged-delivery"
+        return "ok"
+
+    def __iter__(self):
+        self.calls += 1
+        if self.calls == 1:
+            return iter(("deliveryId", "message"))
+        return iter(("message",))
+
+    def __len__(self) -> int:
+        return 2
 
 
 if __name__ == "__main__":

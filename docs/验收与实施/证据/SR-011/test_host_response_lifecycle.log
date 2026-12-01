@@ -77,6 +77,8 @@ test_model_kind_cannot_be_host_completion (test_host_response_lifecycle.Proposed
 not_be_host_completion) ... ok
 test_normal_proposal_remains_valid (test_host_response_lifecycle.ProposedHostCompletionTests.test_normal_proposal_remai
 ns_valid) ... ok
+test_stateful_mapping_cannot_hide_host_identity (test_host_response_lifecycle.ProposedHostCompletionTests.test_stateful
+_mapping_cannot_hide_host_identity) ... ok
 test_duplicate_active_request_identity_is_rejected (test_host_response_lifecycle.RejectionAndDuplicateTests.test_duplic
 ate_active_request_identity_is_rejected) ... ok
 test_duplicate_and_late_delivery_write_once (test_host_response_lifecycle.RejectionAndDuplicateTests.test_duplicate_and
@@ -130,8 +132,12 @@ s_not_derived_from_http_status) ... ok
 test_expire_does_not_block_while_dispatch_holds_registry (test_host_response_lifecycle.TtlExpiryTests.test_expire_does_
 not_block_while_dispatch_holds_registry) ... ok
 test_expire_is_idempotent (test_host_response_lifecycle.TtlExpiryTests.test_expire_is_idempotent) ... ok
+test_injected_lifecycle_clock_does_not_expire_registry_ttl (test_host_response_lifecycle.TtlExpiryTests.test_injected_l
+ifecycle_clock_does_not_expire_registry_ttl) ... ok
 test_skill_result_after_expiry_is_rejected_without_response (test_host_response_lifecycle.TtlExpiryTests.test_skill_res
 ult_after_expiry_is_rejected_without_response) ... ok
+test_ttl_uses_registry_clock_domain_when_lifecycle_clock_defaults (test_host_response_lifecycle.TtlExpiryTests.test_ttl
+_uses_registry_clock_domain_when_lifecycle_clock_defaults) ... ok
 test_wait_for_response_wakes_on_expiry (test_host_response_lifecycle.TtlExpiryTests.test_wait_for_response_wakes_on_exp
 iry) ... ok
 test_constructor_configuration_is_validated (test_host_response_lifecycle.ValidationTests.test_constructor_configuratio
@@ -152,6 +158,6 @@ test_invalid_wait_timeout_is_rejected (test_host_response_lifecycle.ValidationTe
 ed) ... ok
 
 ----------------------------------------------------------------------
-Ran 75 tests in 0.097s
+Ran 78 tests in 0.126s
 
 OK

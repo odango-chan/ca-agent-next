@@ -86,6 +86,6 @@ test_unknown_head_commit (test_review_context.TestGitFailures.test_unknown_head_
 test_validation_failure_writes_no_artifact (test_review_context.TestGitFailures.test_validation_failure_writes_no_artifact) ... ok
 
 ----------------------------------------------------------------------
-Ran 86 tests in 4.068s
+Ran 86 tests in 4.211s
 
 OK
