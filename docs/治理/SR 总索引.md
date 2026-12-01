@@ -1,8 +1,8 @@
 # SR 总索引
 
 > 文档类型：软件需求索引  
-> 文档版本：0.3.118
-> 状态：31 项 SR：4 VERIFIED（SR-001/002/003/024 限定模块）、2 IMPLEMENTED（SR-015 设计移交 / SR-028 uv 主干实现）、25 DRAFT、0 IN_PROGRESS。PR #115 已合入受保护 main（最终受审 Head `041e21ac8a4c99b509b09c809c156ed528455899`，merge `574ca51122b49e48be20fadedca225b5fad3137c`）；原作者/源 PR 的 CLOSED/superseded 不等于独立 MERGED。AC-028-01～10 原始证据见 Issue #96，合并后的 main SHA 产品独立复验仍待执行，不能升级 VERIFIED/RELEASED。 CI 和后续 PR 的最新状态必须按 GitHub 实时查询。
+> 文档版本：0.3.119
+> 状态：32 项 SR：4 VERIFIED（SR-001/002/003/024 限定模块）、2 IMPLEMENTED（SR-015 设计移交 / SR-028 uv 主干实现）、26 DRAFT、0 IN_PROGRESS。PR #115 已合入受保护 main（最终受审 Head `041e21ac8a4c99b509b09c809c156ed528455899`，merge `574ca51122b49e48be20fadedca225b5fad3137c`）；原作者/源 PR 的 CLOSED/superseded 不等于独立 MERGED。AC-028-01～10 原始证据见 Issue #96，合并后的 main SHA 产品独立复验仍待执行，不能升级 VERIFIED/RELEASED。 CI 和后续 PR 的最新状态必须按 GitHub 实时查询。
 > 修订日期：2026-11-30\
 > 权威规则：[SR 管理规范](../规范/SR%20管理规范.md)  
 > 全局评审范围：继承根目录 Agent.md 的 review_scope
@@ -17,7 +17,7 @@
 - 状态变化先更新 SR 文件，再更新本索引和[实施状态总览](实施状态总览.md)。
 - 正式独立评审必须在 GitHub PR Review/Issue comment 留存完整 SHA 和逐 SR/AC 结果；独立性由评审模型/上下文判定，同一 GitHub 账号不构成否定理由。模型结论与平台 Review event 分开记录，详见[SR 管理规范 §8.3](../规范/SR%20管理规范.md#83-正式评审结果必须持久化到-github)。
 - ca-agent-next PR #1 是文档/设计基线 PR，不是任何 SR 的实现 PR。
-- PR #1/#32/#34/#115 均已合并（各自独立范围）；31 项 SR 现为 4 VERIFIED、2 IMPLEMENTED、25 DRAFT，0 IN_PROGRESS；SR-028 的 VERIFIED 门槛见 #96。
+- PR #1/#32/#34/#115 均已合并（各自独立范围）；32 项 SR 现为 4 VERIFIED、2 IMPLEMENTED、26 DRAFT，0 IN_PROGRESS；SR-028 的 VERIFIED 门槛见 #96。
 
 ## 2. SR 清单
 
@@ -52,8 +52,9 @@
 | [SR-028](../SR/SR-028-Python工程工具链与uv环境管理.md) | [IR-007](../IR/IR%20总登记册.md#ir-007) | Python 工程工具链与 uv 环境管理 | IMPLEMENTED（PR #115 已合入 main；#96 AC 原始证据已归档，main SHA 复验待办） |
 | [SR-029](../SR/SR-029-Capability-first-Skill作者接口与Callable一对一绑定.md) | [IR-008](../IR/IR%20总登记册.md#ir-008)（关联 IR-003） | CA-SL 1.6.0 Capability-first 作者模型与 Callable 双向一对一；完全无旧版兼容 | **DRAFT（设计待评审，非实施 READY）** |
 | [SR-030](../SR/SR-030-Host%20Context%201.6.0%20Schema-only%20Interface%20Package%20Publisher.md) | [IR-006](../IR/IR%20总登记册.md#ir-006) | Host Context 1.6.0 Schema-only Interface Package Publisher | DRAFT |
-| [SR-031](../SR/SR-031-3GPP公共Schema-only-Publisher.md) | [IR-009](../IR/IR%20总登记册.md#ir-009) | OpenAMSM 3GPP OpenAPI 原版 Source Bundle 原样代发布（当前 PostSmContexts requestBody 选定闭包 4 文件 / 102 Schema Component） | **DRAFT（增量设计待评审、Publisher / Consumer 产品 NOT_RUN）** |
+| [SR-031](../SR/SR-031-3GPP公共Schema-only-Publisher.md) | [IR-009](../IR/IR%20总登记册.md#ir-009) | 3GPP Original / CA-derived OpenAPI Source Bundle 分族发布（Create / Modify / Release 4 文件 / 119 Component） | **DRAFT（增量设计待评审、Publisher / Consumer 产品 NOT_RUN）** |
 | [SR-032](../SR/SR-032-SKILL作者规范与Node设计原则.md) | [IR-008](../IR/IR%20总登记册.md#ir-008) | CA-SL 1.6.0 SKILL 作者规范、Node 拆分与注释原则；共享 Package 资源、Script Registry 与 Host system Capability | **DRAFT（PR #115 集成独立终审已完成并合入 main；产品/发布验收仍 NOT_RUN）** |
+| [SR-033](../SR/SR-033-3GPP-API-Capability-Inventory与OpenAMSM实现覆盖.md) | [IR-009](../IR/IR%20总登记册.md#ir-009) | 3GPP API Operation Capability Inventory 与 OpenAMSM 实现覆盖（TS 29.502 R19 16 operations；8 implemented / 8 NO_IMPLEMENTATION） | **DRAFT / REVIEW_REQUESTED（Issue #177；静态盘点 PASS，Runtime / Product NOT_RUN）** |
 
 
 **五项 SR 的阶段专项记录（以下为阶段 READY/REVIEW_REQUESTED，不提升整项主状态）：**
@@ -66,7 +67,9 @@
 | [SR-018](../SR/SR-018-业务所有者设计移交.md) | 阶段 READY（AC-018-01/02/04 设计移交；AC-018-03 BLOCKED） | AC-018-01～04、历史 UE-requested Release | 当前 main 设计独立复评 APPROVE_FOR_READY（0 P0/0 P1/6 P2，Comment 7259236174）；AC-018-04 静态 PASS；AC-018-01/02 设计 READY、实现/运行仍 FAIL/NOT_RUN；AC-018-03 BLOCKED_EXTERNAL_INPUT；历史 Owner/隔离 Release E2E 限定 PASS；env-openamsm PR #29 MERGED（20 patch/59 publish/142 Python/5 C suites 本地 PASS）；真实 PFCP E2E 与 AC-018-01/02 仍 NOT_RUN，AC-018-03 BLOCKED。 | [#80](https://github.com/odango-chan/ca-agent-next/issues/80)；[#104](https://github.com/odango-chan/ca-agent-next/issues/104)；[env-openamsm#28](https://github.com/odango-chan/env-openamsm/issues/28) |
 | [SR-019](../SR/SR-019-仿真对端设计移交.md) | 阶段 READY；AC-019-02/03 模块 PASS（PR #87/#91 MERGED） | AC-019-01～04 固定源静态移交 + AC-019-02 联合 fixture + AC-019-03 进程生命周期 | 固定输入 `env-5gc-sim@6ba1dc4`，AC-019-02 受审 Head `5202638`/merge `0bc541e`（CI `46292253753`）；AC-019-03 由 PR #91 merge `e3d1542` 覆盖进程启动/health/reset/优雅关闭（CI `46339407315`、main `46339605575`）；peer ↔ Plugin Create 跨进程组合见 SR-019 §10（plugin PR #6 merge `821e6fa`，CI `46340524001`）；正向 Update/continuation 组合 BLOCKED_EXTERNAL_INPUT（`ca-client-tools#44`），真实 NF/E2E NOT_RUN。 | [#81](https://github.com/odango-chan/ca-agent-next/issues/81#issuecomment-7210443123)；[#95](https://github.com/odango-chan/ca-agent-next/issues/95)；[#105](https://github.com/odango-chan/ca-agent-next/issues/105) |
 
-**IR-009 增量设计（独立于 PR #46 原 24 项评议）：**新增 [SR-031](../SR/SR-031-3GPP公共Schema-only-Publisher.md) 与 [EC01.3GPP 原版 OpenAPI 引用设计](../设计说明书/EC01-3GPP公共Schema/3GPP公共Schema发布与Skill分阶段消费设计说明书.md)。当前 `PostSmContexts.requestBody` 选定闭包为四份原版 YAML / 102 个 Schema Component；原件 byte-for-byte 不变，Plugin 原生 OAS3 multipart，Compiler 直接引用 pin 后 `components/schemas`，NAS/NGAP Codec Output 独立发布。SR-031 产品 AC 全部 NOT_RUN；新增 AC 不继承 PR #46 原 24 项设计评议。
+**IR-009 增量设计（独立于 PR #46 原 24 项评议）：**新增 [SR-031](../SR/SR-031-3GPP公共Schema-only-Publisher.md) 与 [EC01.3GPP 原版 OpenAPI 引用设计](../设计说明书/EC01-3GPP公共Schema/3GPP公共Schema发布与Skill分阶段消费设计说明书.md)。ca-schemas 分开登记 3GPP Original、CA RATTYPE-001 derived Source Bundle、MAS Owner Contract Bundle 与 CA 3GPP Operation Capability Inventory；Source Bundle Create / Modify / Release 选定闭包为 4 文件 / 119 Component，Plugin 原生 OAS3 multipart，Compiler 直接引用 pin 后 `components/schemas`，NAS/NGAP Codec Output 独立发布。SR-031 OAS3 dialect / Compiler / Studio 产品 AC 仍 NOT_RUN。
+
+**IR-009 / SR-033 增量设计：**新增 [SR-033](../SR/SR-033-3GPP-API-Capability-Inventory与OpenAMSM实现覆盖.md)，将 TS 29.502 V19.5.0 的 16 个 Nsmf operationId 全部登记为 CA-owned 非可执行 Capability Inventory；OpenAMSM 2.8.0 固定源码快照静态盘点 8 implemented / 8 `[NO_IMPLEMENTATION]`。Capability ID 不编码状态，状态只体现在 displayName；所有 Inventory entry 均 `runtimeEligible=false`、无 Callable，不改变 CA-SL Capability ↔ Callable 双向一对一。详细跟踪见 [Issue #177](https://github.com/odango-chan/ca-agent-next/issues/177)；产品 / Runtime 验收仍 NOT_RUN。
 
 **IR-008 / SR-032 增量设计（独立于 PR #46 原 24 项评议）：**新增 [SR-032](../SR/SR-032-SKILL作者规范与Node设计原则.md)、[SKILL 作者规范](../规范/SKILL作者规范.md) 和 EC01 历史作者源归档。Skill Package 根目录共享 `schemas/`、`scripts/`、`references/`、`assets/` 与可选 `assurance/` 分离；Host Resource Read / Script Runner 复用唯一 Host / Plugin Manager 边界。PR #52 固定 Head `2dada9b` 第四轮复评 0 P0 / 0 P1 / 2 非阻断 P2；P2-03 活动引用和 P2-04 SchemaReference LSP 已由 PR #115 Head `84c66b7` 收编，PR #115 独立复评待完成；外部产品实施和 CA-SL 1.6.0 Release 仍 NOT_RUN。
 
@@ -379,3 +382,4 @@
 | 2026-11-30 | 0.3.116 | DeepSeek Harness（lead） | §2 阶段专项、修订记录 | 回填 SR-017 AC-017-02 目标仓独立验收 PASS（模块/test-Host）、plugin main `fc0eacf` 与 Next Host 阻塞 | 关闭目标 AC，同时保持 Next/系统/生产/Package 未声明 | Issue #103；Comment 7260277702；plugin main fc0eacf |
 | 2026-11-30 | 0.3.117 | DeepSeek Harness（lead） | §2 阶段专项、§2.4、§3.1、修订记录 | 回填 SR-019 AC-019-02 模块 fixture PASS：PR #87 merge `0bc541e`、CI Run `46292253753`（verify/windows SUCCESS、17 packages ok）、Round 2 独立评审 0 P0/0 P1/0 open P2；后续 main `7fec434`（#88 竞态由 #89 修复）全绿；AC-019-03 保持 NOT_RUN | 关闭 AC-019-02 证据链，同时不把模块 PASS 提升为整项 VERIFIED 或真实 E2E | Issue #105；PR #87/#89；env-5gc-sim#73/#88 |
 | 2026-11-30 | 0.3.118 | DeepSeek Harness（lead） | §2 阶段专项、§2.4、§3.1、修订记录 | 回填 SR-019 AC-019-03 模块/进程 PASS（env-5gc-sim PR #91 merge `e3d1542`，CI `46339407315`/`46339605575`）与 peer ↔ Plugin Create 跨进程组合 PASS（plugin PR #6 merge `821e6fa`，CI `46340524001`/`46340838773`）；登记路径改写部署前提与正向 Update/continuation 的 `BLOCKED_EXTERNAL_INPUT` | 完成可执行的组合子集并精确记录不可执行部分，不提升真实 NF/系统 E2E | Issue #90；PR #91；ca-openamsm-plugin PR #6；SR-011 |
+| 2026-12-01 | 0.3.119 | GPT-6.2（ChatGPT） | 文档头、§2、IR-009 增量设计、修订记录 | 登记 SR-033 与 Issue #177；将 SR-031 改为 Original / CA-derived 分族发布；SR 总数由 31 更新为 32，DRAFT 由 25 更新为 26 | 将 3GPP API implementation inventory 纳入正式 SR 治理，并保持其非可执行边界 | Issue #177；SR-031/033；ca-schemas PR #2；CI #46570364277 |
