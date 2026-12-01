@@ -261,6 +261,8 @@ class AllScenarioHostE2ETests(unittest.TestCase):
                 "ingress.ack",
                 "delivery.dispatch",
                 "delivery.result",
+                "host.shutdown",
+                "plugin.stopped",
             ],
         )
         _check_ok(guide, "wrong-correlation probe code")
