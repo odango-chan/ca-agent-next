@@ -1,0 +1,7 @@
+{
+  "schemaVersion": 1,
+  "description": "SR-008 SKILL.md-only Echo 部署位置事实夹具。它是 SR-006 阶段 RunFactSource 的本地注入值，不是 Compiler 产物、Assurance Artifact 或正式 1.6.0 Echo Bundle 身份。",
+  "artifactRef": "echo://skill-only/echo-guide",
+  "nodePosition": "node-guide",
+  "waitPosition": null
+}

@@ -7,7 +7,10 @@
    只有 LLM-guided。
 2. 同一个 Go Plugin（或其测试替身）经**唯一** ``PluginManager`` 暴露
    Event ingress、Tool 与 Delivery 身份边界。Event 由该插件产出，Delivery
-   也回到同一 ``plugin_id``。
+   也回到同一 ``plugin_id``。真实 Host 组合入口 ``examples.echo.run`` 把
+   F01 :class:`~ca_agent_next.host.Host` 注入本类：Resolver 先绑定 Run，再
+   经 Host 的 ``run_id_factory`` 把同一 Run 身份交给 Host，由 Host 完成唯一
+   一次模型执行；本类不复制 Host 逻辑，也不在 Core 增加 Echo 分支。
 3. 模型只能提出两类结果：指导文本（``echo.guidance``）或业务 Capability
    Action（``echo.action``）。业务 Action 必须经过
    :class:`ca_agent_next.runtime.ActionBoundary`；SKILL.md-only Skill 的业务
@@ -21,8 +24,10 @@
 - 不实现 AC-008-02 / AC-008-03 的正式 1.6.0 Echo Assurance Bundle、
   Deterministic 模式或 Compiler Verify；
 - 不调用 Compiler，不导入 Assurance 作者源；
-- 不声明 AC-008-05 / EX-17 系统 E2E；本模块**不是** ``examples.echo.run``
-  独立进程启动器，也不替代正式 Echo Interface / 发布 Skill 包；
+- 不声明 AC-008-05 / EX-17 系统 E2E；本模块本身不是独立进程启动器。真实
+  Host 组合入口在 :mod:`examples.echo.run`，它只组合本模块、真实 Host、
+  唯一 PluginManager 与真实 Go Plugin 子进程，不替代正式 Echo Interface /
+  发布 Skill 包；
 - 不实现 SR-007 的完整 Action Boundary、Owner Receipt/Commit Proof、
   UNKNOWN、Reconcile 或 Host system Capability 执行。
 
@@ -32,19 +37,21 @@ Catalog 或 Resolver。
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 
 from ca_agent_next.contracts import (
     Context,
     Event,
     HostError,
+    HostResult,
     JSONValue,
     ModelProposal,
     ModelRequest,
     Run,
     is_json_value,
 )
+from ca_agent_next.host import Host
 from ca_agent_next.model_client import ModelClient
 from ca_agent_next.model_loop import AgentLoop
 from ca_agent_next.plugins import DeliveryOutcome, PluginError, PluginManager
@@ -71,6 +78,7 @@ __all__ = [
     "ECHO_GUIDANCE_KIND",
     "EchoCode",
     "EchoDeliveryAttempt",
+    "EchoHostFactory",
     "EchoOutcome",
     "EchoSkillOnlyVertical",
     "EchoStatus",
@@ -81,11 +89,17 @@ ECHO_ACTION_KIND = "echo.action"
 
 ECHO_DELIVERY_RESPONSES = "event.delivery"
 
+#: 真实 Host 注入端口：给出 Resolver 已绑定的 Run ID，返回 F01 ``Host``。
+#: Host 必须用同一 Run ID 创建 :class:`ca_agent_next.contracts.Run`，否则本类
+#: 以 ``ECHO_HOST_RESULT_MISMATCH`` 拒绝，避免两份 Run 身份分叉。
+EchoHostFactory = Callable[[str], Host]
+
 
 class EchoStatus:
     """垂直切片对外可见的结果状态。"""
 
     DELIVERED = "delivered"
+    RESULT_READY = "result-ready"
     OBSERVATION = "observation"
     REJECTED = "rejected"
     CLARIFICATION = "clarification"
@@ -95,6 +109,7 @@ class EchoCode:
     """垂直切片的稳定结果码（只作为字符串常量集合）。"""
 
     TEXT_DELIVERED = "ECHO_TEXT_DELIVERED"
+    RESULT_READY = "ECHO_RESULT_READY"
     REQUEST_INVALID = "ECHO_REQUEST_INVALID"
     EVENT_TYPE_MISMATCH = "ECHO_EVENT_TYPE_MISMATCH"
     EVENT_ARTIFACT_UNSUPPORTED = "ECHO_EVENT_ARTIFACT_UNSUPPORTED"
@@ -111,6 +126,7 @@ class EchoCode:
     RESPONSE_LATE_AFTER_CANCEL = "ECHO_RESPONSE_LATE_AFTER_CANCEL"
     RESPONSE_CORRELATION_MISMATCH = "ECHO_RESPONSE_CORRELATION_MISMATCH"
     RESPONSE_RUN_NOT_FOUND = "ECHO_RESPONSE_RUN_NOT_FOUND"
+    HOST_RESULT_MISMATCH = "ECHO_HOST_RESULT_MISMATCH"
 
 
 class _ObligationState:
@@ -143,7 +159,12 @@ class _RunSession:
 
 @dataclass(frozen=True)
 class EchoOutcome:
-    """一次 Event 的垂直结果。``replayed`` 只表示同 ID 同内容命中原 Run。"""
+    """一次 Event 的垂直结果。``replayed`` 只表示同 ID 同内容命中原 Run。
+
+    ``proposal`` 是真实 Host 实际返回的模型提议（未执行）；``None`` 表示该
+    结果在任何模型调用之前已拒绝。它只用于把执行事实回传给上层，不是新的
+    授权或副作用。
+    """
 
     status: str
     code: str
@@ -154,6 +175,7 @@ class EchoOutcome:
     delivery: DeliveryOutcome | None = None
     detail: str | None = None
     replayed: bool = False
+    proposal: ModelProposal | None = None
 
 
 @dataclass(frozen=True)
@@ -178,6 +200,7 @@ def _rejected(
     skill_id: str | None = None,
     action: ActionOutcome | None = None,
     detail: str | None = None,
+    proposal: ModelProposal | None = None,
 ) -> EchoOutcome:
     return EchoOutcome(
         status=EchoStatus.REJECTED,
@@ -186,6 +209,7 @@ def _rejected(
         skill_id=skill_id,
         action=action,
         detail=detail,
+        proposal=proposal,
     )
 
 
@@ -200,7 +224,9 @@ class EchoSkillOnlyVertical:
 
     __slots__ = (
         "_boundary",
+        "_defer_response",
         "_event_type",
+        "_host_factory",
         "_loop",
         "_manager",
         "_model",
@@ -218,6 +244,8 @@ class EchoSkillOnlyVertical:
         plugin_id: str,
         event_type: str = "echo.request",
         capability_bindings: Mapping[str, str] | None = None,
+        host_factory: EchoHostFactory | None = None,
+        defer_response: bool = False,
     ) -> None:
         if type(resolver) is not SkillResolver:
             raise ValueError("echo vertical requires a SkillResolver")
@@ -227,11 +255,17 @@ class EchoSkillOnlyVertical:
             raise ValueError("echo vertical requires a non-empty plugin ID")
         if not _non_blank(event_type):
             raise ValueError("echo vertical requires a non-empty event type")
+        if host_factory is not None and not callable(host_factory):
+            raise ValueError("echo vertical host factory must be callable")
+        if type(defer_response) is not bool:
+            raise ValueError("echo vertical defer_response must be a bool")
         self._resolver = resolver
         self._model = model
         self._manager = plugin_manager
         self._plugin_id = plugin_id
         self._event_type = event_type
+        self._host_factory = host_factory
+        self._defer_response = defer_response
         self._loop = AgentLoop(model)
         self._boundary = ActionBoundary(
             plugin_manager,
@@ -248,13 +282,28 @@ class EchoSkillOnlyVertical:
     def event_type(self) -> str:
         return self._event_type
 
+    def outcome(self, run_id: str) -> EchoOutcome | None:
+        """当前 Run 的最新垂直结果；未知 Run 返回 ``None``。
+
+        仅供组合根在显式响应阶段之后读取已补齐的终态（例如
+        ``result-ready`` → ``delivered``）；不触发任何执行或副作用。
+        """
+        session = self._sessions.get(run_id)
+        return None if session is None else session.outcome
+
     def handle_event(
         self,
         envelope: EventEnvelope,
         *,
         response_channel_id: str,
     ) -> EchoOutcome:
-        """跑一次 Event → Resolver → Run → 文本 Delivery（或越权拒绝）。"""
+        """跑一次 Event → Resolver → Run → 文本 Delivery（或越权拒绝）。
+
+        ``defer_response`` 为真时，指导文本只产生 ``result-ready`` 结果并保留
+        显式 :meth:`deliver` 的响应阶段。该模式供真实 Host 启动器使用：Event
+        ingress 线程不得同步等待同一个 IPC reader 上的 Delivery 回复，否则会
+        自锁。
+        """
         if type(envelope) is not EventEnvelope:
             return _rejected(
                 EchoCode.REQUEST_INVALID,
@@ -338,7 +387,7 @@ class EchoSkillOnlyVertical:
         )
 
         try:
-            proposal = self._loop.run_once(request)
+            proposal = self._propose(run, request)
         except HostError as exc:
             return self._finish(
                 session,
@@ -347,6 +396,18 @@ class EchoSkillOnlyVertical:
                     run_id=run.run_id,
                     skill_id=run.skill_id,
                     detail=exc.safe_message,
+                ),
+            )
+        if proposal is None:
+            # 真实 Host 的 Run 身份/结果与 Resolver 绑定不一致：不得继续执行，
+            # 也不得把不匹配的 HostResult 当作本 Run 的模型结果。
+            return self._finish(
+                session,
+                _rejected(
+                    EchoCode.HOST_RESULT_MISMATCH,
+                    run_id=run.run_id,
+                    skill_id=run.skill_id,
+                    detail="host result does not match the resolver-bound run",
                 ),
             )
 
@@ -358,6 +419,7 @@ class EchoSkillOnlyVertical:
                     run_id=run.run_id,
                     skill_id=run.skill_id,
                     detail="the model response arrived after the response deadline",
+                    proposal=proposal,
                 ),
             )
         if obligation.state == _ObligationState.CANCELLED:
@@ -368,6 +430,7 @@ class EchoSkillOnlyVertical:
                     run_id=run.run_id,
                     skill_id=run.skill_id,
                     detail="the model response arrived after cancellation",
+                    proposal=proposal,
                 ),
             )
 
@@ -382,8 +445,35 @@ class EchoSkillOnlyVertical:
                 run_id=run.run_id,
                 skill_id=run.skill_id,
                 detail="only echo.guidance and echo.action are supported",
+                proposal=proposal,
             ),
         )
+
+    def _propose(
+        self,
+        run: ResolverRun,
+        request: ModelRequest,
+    ) -> ModelProposal | None:
+        """执行唯一一次模型调用；真实 Host 是唯一执行入口。
+
+        未注入 ``host_factory`` 时（SR-008 模块切片）沿用进程内
+        ``AgentLoop``；注入后必须使用 F01 ``Host``，并以 Resolver 已绑定的
+        Run ID 作为 Host 的 ``run_id_factory`` 结果。返回 ``None`` 表示
+        HostResult 与本 Run 身份不一致。
+        """
+        factory = self._host_factory
+        if factory is None:
+            return self._loop.run_once(request)
+
+        host = factory(run.run_id)
+        if type(host) is not Host:
+            return None
+        result = host.handle_event(request.event)
+        if type(result) is not HostResult:
+            return None
+        if result.run != request.run:
+            return None
+        return result.proposal
 
     def deliver(
         self,
@@ -475,12 +565,23 @@ class EchoSkillOnlyVertical:
                 detail=outcome.status,
             )
         obligation.state = _ObligationState.DELIVERED
-        return EchoDeliveryAttempt(
+        delivered = EchoDeliveryAttempt(
             delivered=True,
             code=EchoCode.TEXT_DELIVERED,
             run_id=run_id,
             delivery=outcome,
         )
+        # 延迟响应模式下，执行结果先以 ``result-ready`` 对外；响应完成后把同一
+        # session 的原结果补齐为已交付，使后续同 Event 重放返回真实的终态而不
+        # 重新调用模型或重复 Delivery。
+        if session.outcome is not None and session.outcome.status == EchoStatus.RESULT_READY:
+            session.outcome = replace(
+                session.outcome,
+                status=EchoStatus.DELIVERED,
+                code=EchoCode.TEXT_DELIVERED,
+                delivery=outcome,
+            )
+        return delivered
 
     def cancel(self, run_id: str) -> None:
         """标记当前 Run 的响应义务为已取消；之后的响应不再交付。"""
@@ -515,6 +616,21 @@ class EchoSkillOnlyVertical:
                     run_id=run.run_id,
                     skill_id=run.skill_id,
                     detail="echo.guidance requires a non-empty text",
+                    proposal=proposal,
+                ),
+            )
+        if self._defer_response:
+            # 响应阶段由组合根在 Event ingress 返回之后执行，避免在同一个
+            # Plugin IPC reader 线程内同步等待 Delivery 回复。
+            return self._finish(
+                session,
+                EchoOutcome(
+                    status=EchoStatus.RESULT_READY,
+                    code=EchoCode.RESULT_READY,
+                    run_id=run.run_id,
+                    skill_id=run.skill_id,
+                    text=text,
+                    proposal=proposal,
                 ),
             )
         attempt = self.deliver(
@@ -531,6 +647,7 @@ class EchoSkillOnlyVertical:
                     run_id=run.run_id,
                     skill_id=run.skill_id,
                     detail=attempt.detail,
+                    proposal=proposal,
                 ),
             )
         return self._finish(
@@ -542,6 +659,7 @@ class EchoSkillOnlyVertical:
                 skill_id=run.skill_id,
                 text=text,
                 delivery=attempt.delivery,
+                proposal=proposal,
             ),
         )
 
@@ -562,6 +680,7 @@ class EchoSkillOnlyVertical:
                     run_id=run.run_id,
                     skill_id=run.skill_id,
                     detail="echo.action requires capabilityId and JSON arguments",
+                    proposal=proposal,
                 ),
             )
         scope = ActionScope.for_skill(run, skill)
@@ -585,6 +704,7 @@ class EchoSkillOnlyVertical:
                     run_id=run.run_id,
                     skill_id=run.skill_id,
                     action=action,
+                    proposal=proposal,
                 ),
             )
         return self._finish(
@@ -595,6 +715,7 @@ class EchoSkillOnlyVertical:
                 skill_id=run.skill_id,
                 action=action,
                 detail=action.detail,
+                proposal=proposal,
             ),
         )
 
