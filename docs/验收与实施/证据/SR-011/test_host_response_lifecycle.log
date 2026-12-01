@@ -1,0 +1,165 @@
+﻿.\.venv\Scripts\python.exe : test_delivery_adapter_failure_marks_request_failed (test_host_response_lifecycle.AsyncAndF
+ailureTests.test_delivery_adapter_failure_marks_request_failed) ... ok
+所在位置 行:1 字符: 159
++ ... 证据/SR-011"; .\.venv\Scripts\python.exe -m unittest discover -s tests  ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (test_delivery_a..._failed) ... ok:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+test_delivery_before_skill_result_is_rejected_without_write (test_host_response_lifecycle.AsyncAndFailureTests.test_del
+ivery_before_skill_result_is_rejected_without_write) ... ok
+test_execution_failure_after_response_is_rejected (test_host_response_lifecycle.AsyncAndFailureTests.test_execution_fai
+lure_after_response_is_rejected) ... ok
+test_execution_failure_still_writes_host_failure_response (test_host_response_lifecycle.AsyncAndFailureTests.test_execu
+tion_failure_still_writes_host_failure_response) ... ok
+test_skill_result_can_arrive_after_async_wait (test_host_response_lifecycle.AsyncAndFailureTests.test_skill_result_can_
+arrive_after_async_wait) ... ok
+test_wait_for_response_reports_timeout_without_mutation (test_host_response_lifecycle.AsyncAndFailureTests.test_wait_fo
+r_response_reports_timeout_without_mutation) ... ok
+test_waiter_wakes_on_abort (test_host_response_lifecycle.AsyncAndFailureTests.test_waiter_wakes_on_abort) ... ok
+test_waiter_wakes_when_skill_result_arrives (test_host_response_lifecycle.AsyncAndFailureTests.test_waiter_wakes_when_s
+kill_result_arrives) ... ok
+test_delivery_result_has_no_owner_or_goal_surface (test_host_response_lifecycle.BoundaryTests.test_delivery_result_has_
+no_owner_or_goal_surface) ... ok
+test_host_response_is_not_delivery_and_has_no_goal (test_host_response_lifecycle.BoundaryTests.test_host_response_is_no
+t_delivery_and_has_no_goal) ... ok
+test_lifecycle_delegates_all_triples_to_single_registry (test_host_response_lifecycle.BoundaryTests.test_lifecycle_dele
+gates_all_triples_to_single_registry) ... ok
+test_model_proposal_is_not_a_skill_result (test_host_response_lifecycle.BoundaryTests.test_model_proposal_is_not_a_skil
+l_result) ... ok
+test_skill_result_binds_exact_request_and_does_not_touch_another (test_host_response_lifecycle.BoundaryTests.test_skill
+_result_binds_exact_request_and_does_not_touch_another) ... ok
+test_skill_result_is_addressed_to_request_not_delivery (test_host_response_lifecycle.BoundaryTests.test_skill_result_is
+_addressed_to_request_not_delivery) ... ok
+test_concurrent_duplicate_delivery_writes_exactly_once (test_host_response_lifecycle.ChannelBindingTests.test_concurren
+t_duplicate_delivery_writes_exactly_once) ... ok
+test_delivering_state_is_observable_and_blocks_duplicate_and_abort (test_host_response_lifecycle.ChannelBindingTests.te
+st_delivering_state_is_observable_and_blocks_duplicate_and_abort) ... ok
+test_delivery_failure_restores_terminal_failed_state (test_host_response_lifecycle.ChannelBindingTests.test_delivery_fa
+ilure_restores_terminal_failed_state) ... ok
+test_each_request_uses_only_its_bound_channel (test_host_response_lifecycle.ChannelBindingTests.test_each_request_uses_
+only_its_bound_channel) ... ok
+test_reentrant_abort_is_rejected_while_delivering (test_host_response_lifecycle.ChannelBindingTests.test_reentrant_abor
+t_is_rejected_while_delivering) ... ok
+test_reentrant_duplicate_delivery_is_rejected_without_failure (test_host_response_lifecycle.ChannelBindingTests.test_re
+entrant_duplicate_delivery_is_rejected_without_failure) ... ok
+test_clock_fault_before_delivery_keeps_request_ready (test_host_response_lifecycle.ClockFaultTests.test_clock_fault_bef
+ore_delivery_keeps_request_ready) ... ok
+test_clock_fault_in_fail_keeps_request_waiting (test_host_response_lifecycle.ClockFaultTests.test_clock_fault_in_fail_k
+eeps_request_waiting) ... ok
+test_channel_mutation_cannot_corrupt_authoritative_or_replay (test_host_response_lifecycle.DeliveryBoundaryCopyTests.te
+st_channel_mutation_cannot_corrupt_authoritative_or_replay) ... ok
+test_abort_winning_the_fail_race_leaves_no_attached_response (test_host_response_lifecycle.FailRaceConsistencyTests.tes
+t_abort_winning_the_fail_race_leaves_no_attached_response) ... ok
+test_event_to_run_skill_result_response_and_delivery (test_host_response_lifecycle.HostLocalEndToEndTests.test_event_to
+_run_skill_result_response_and_delivery) ... ok
+test_replay_does_not_re_execute_model_or_skill (test_host_response_lifecycle.HostLocalEndToEndTests.test_replay_does_no
+t_re_execute_model_or_skill) ... ok
+test_host_response_headers_are_read_only (test_host_response_lifecycle.ImmutabilityTests.test_host_response_headers_are
+_read_only) ... ok
+test_host_response_snapshots_caller_mutation (test_host_response_lifecycle.ImmutabilityTests.test_host_response_snapsho
+ts_caller_mutation) ... ok
+test_uncoercible_body_mapping_is_rejected (test_host_response_lifecycle.ImmutabilityTests.test_uncoercible_body_mapping
+_is_rejected) ... ok
+test_channel_callback_does_not_deadlock_with_concurrent_accept (test_host_response_lifecycle.LockOrderingTests.test_cha
+nnel_callback_does_not_deadlock_with_concurrent_accept) ... ok
+test_host_rejects_completion_declaring_proposal (test_host_response_lifecycle.ProposedHostCompletionTests.test_host_rej
+ects_completion_declaring_proposal) ... ok
+test_hostile_kind_and_key_subclasses_fail_closed (test_host_response_lifecycle.ProposedHostCompletionTests.test_hostile
+_kind_and_key_subclasses_fail_closed) ... ok
+test_hostile_mapping_scan_failure_is_proposal_invalid (test_host_response_lifecycle.ProposedHostCompletionTests.test_ho
+stile_mapping_scan_failure_is_proposal_invalid) ... ok
+test_hostile_strip_on_kind_fails_closed (test_host_response_lifecycle.ProposedHostCompletionTests.test_hostile_strip_on
+_kind_fails_closed) ... ok
+test_model_cannot_declare_host_identities_or_completion (test_host_response_lifecycle.ProposedHostCompletionTests.test_
+model_cannot_declare_host_identities_or_completion) ... ok
+test_model_cannot_hide_host_identities_with_separators (test_host_response_lifecycle.ProposedHostCompletionTests.test_m
+odel_cannot_hide_host_identities_with_separators) ... ok
+test_model_kind_cannot_be_host_completion (test_host_response_lifecycle.ProposedHostCompletionTests.test_model_kind_can
+not_be_host_completion) ... ok
+test_normal_proposal_remains_valid (test_host_response_lifecycle.ProposedHostCompletionTests.test_normal_proposal_remai
+ns_valid) ... ok
+test_stateful_mapping_cannot_hide_host_identity (test_host_response_lifecycle.ProposedHostCompletionTests.test_stateful
+_mapping_cannot_hide_host_identity) ... ok
+test_duplicate_active_request_identity_is_rejected (test_host_response_lifecycle.RejectionAndDuplicateTests.test_duplic
+ate_active_request_identity_is_rejected) ... ok
+test_duplicate_and_late_delivery_write_once (test_host_response_lifecycle.RejectionAndDuplicateTests.test_duplicate_and
+_late_delivery_write_once) ... ok
+test_duplicate_skill_result_is_rejected_without_mutation (test_host_response_lifecycle.RejectionAndDuplicateTests.test_
+duplicate_skill_result_is_rejected_without_mutation) ... ok
+test_replay_before_completion_is_rejected (test_host_response_lifecycle.RejectionAndDuplicateTests.test_replay_before_c
+ompletion_is_rejected) ... ok
+test_replay_failure_does_not_change_original_delivery (test_host_response_lifecycle.RejectionAndDuplicateTests.test_rep
+lay_failure_does_not_change_original_delivery) ... ok
+test_replay_while_another_retry_is_active_is_rejected (test_host_response_lifecycle.RejectionAndDuplicateTests.test_rep
+lay_while_another_retry_is_active_is_rejected) ... ok
+test_unknown_request_is_rejected_everywhere (test_host_response_lifecycle.RejectionAndDuplicateTests.test_unknown_reque
+st_is_rejected_everywhere) ... ok
+test_clock_fault_after_fail_pre_read_leaves_no_orphan (test_host_response_lifecycle.Round2ClockFaultTests.test_clock_fa
+ult_after_fail_pre_read_leaves_no_orphan) ... ok
+test_deliver_success_is_not_reported_as_clock_failure (test_host_response_lifecycle.Round2ClockFaultTests.test_deliver_
+success_is_not_reported_as_clock_failure) ... ok
+test_fail_with_closed_channel_never_leaves_orphan_obligation (test_host_response_lifecycle.Round2ClockFaultTests.test_f
+ail_with_closed_channel_never_leaves_orphan_obligation) ... ok
+test_shutdown_with_clock_fault_still_aborts_and_revokes (test_host_response_lifecycle.Round2ClockFaultTests.test_shutdo
+wn_with_clock_fault_still_aborts_and_revokes) ... ok
+test_abort_finalizes_waiting_request_without_delivery (test_host_response_lifecycle.StateMachineTests.test_abort_finali
+zes_waiting_request_without_delivery) ... ok
+test_abort_is_idempotent_only_for_aborted (test_host_response_lifecycle.StateMachineTests.test_abort_is_idempotent_only
+_for_aborted) ... ok
+test_accept_rejects_stale_generation_before_mutation (test_host_response_lifecycle.StateMachineTests.test_accept_reject
+s_stale_generation_before_mutation) ... ok
+test_closed_channel_fails_request_and_revokes_orphan (test_host_response_lifecycle.StateMachineTests.test_closed_channe
+l_fails_request_and_revokes_orphan) ... ok
+test_expired_obligation_fails_request_and_revokes_orphan (test_host_response_lifecycle.StateMachineTests.test_expired_o
+bligation_fails_request_and_revokes_orphan) ... ok
+test_fail_after_abort_or_delivery_is_rejected (test_host_response_lifecycle.StateMachineTests.test_fail_after_abort_or_
+delivery_is_rejected) ... ok
+test_goal_outcome_rejected_after_abort (test_host_response_lifecycle.StateMachineTests.test_goal_outcome_rejected_after
+_abort) ... ok
+test_goal_outcome_transitions_and_immutability (test_host_response_lifecycle.StateMachineTests.test_goal_outcome_transi
+tions_and_immutability) ... ok
+test_record_skill_result_after_abort_is_rejected (test_host_response_lifecycle.StateMachineTests.test_record_skill_resu
+lt_after_abort_is_rejected) ... ok
+test_shutdown_aborts_all_non_terminal_requests_and_closes (test_host_response_lifecycle.StateMachineTests.test_shutdown
+_aborts_all_non_terminal_requests_and_closes) ... ok
+test_stale_generation_is_rejected_without_polluting_new_run (test_host_response_lifecycle.StateMachineTests.test_stale_
+generation_is_rejected_without_polluting_new_run) ... ok
+test_delivered_response_can_carry_not_satisfied_goal (test_host_response_lifecycle.SuccessAndGoalSeparationTests.test_d
+elivered_response_can_carry_not_satisfied_goal) ... ok
+test_delivery_success_keeps_goal_outcome_unknown (test_host_response_lifecycle.SuccessAndGoalSeparationTests.test_deliv
+ery_success_keeps_goal_outcome_unknown) ... ok
+test_outcome_is_not_derived_from_http_status (test_host_response_lifecycle.SuccessAndGoalSeparationTests.test_outcome_i
+s_not_derived_from_http_status) ... ok
+test_expire_does_not_block_while_dispatch_holds_registry (test_host_response_lifecycle.TtlExpiryTests.test_expire_does_
+not_block_while_dispatch_holds_registry) ... ok
+test_expire_is_idempotent (test_host_response_lifecycle.TtlExpiryTests.test_expire_is_idempotent) ... ok
+test_injected_lifecycle_clock_does_not_expire_registry_ttl (test_host_response_lifecycle.TtlExpiryTests.test_injected_l
+ifecycle_clock_does_not_expire_registry_ttl) ... ok
+test_skill_result_after_expiry_is_rejected_without_response (test_host_response_lifecycle.TtlExpiryTests.test_skill_res
+ult_after_expiry_is_rejected_without_response) ... ok
+test_ttl_uses_registry_clock_domain_when_lifecycle_clock_defaults (test_host_response_lifecycle.TtlExpiryTests.test_ttl
+_uses_registry_clock_domain_when_lifecycle_clock_defaults) ... ok
+test_wait_for_response_wakes_on_expiry (test_host_response_lifecycle.TtlExpiryTests.test_wait_for_response_wakes_on_exp
+iry) ... ok
+test_constructor_configuration_is_validated (test_host_response_lifecycle.ValidationTests.test_constructor_configuratio
+n_is_validated) ... ok
+test_error_messages_are_safe (test_host_response_lifecycle.ValidationTests.test_error_messages_are_safe) ... ok
+test_event_external_request_id_requires_exact_str (test_host_response_lifecycle.ValidationTests.test_event_external_req
+uest_id_requires_exact_str) ... ok
+test_invalid_channel_and_error_token_are_stable (test_host_response_lifecycle.ValidationTests.test_invalid_channel_and_
+error_token_are_stable) ... ok
+test_invalid_event_is_rejected_before_any_record (test_host_response_lifecycle.ValidationTests.test_invalid_event_is_re
+jected_before_any_record) ... ok
+test_invalid_request_identity_and_generation_are_rejected (test_host_response_lifecycle.ValidationTests.test_invalid_re
+quest_identity_and_generation_are_rejected) ... ok
+test_invalid_skill_result_fields_are_rejected (test_host_response_lifecycle.ValidationTests.test_invalid_skill_result_f
+ields_are_rejected) ... ok
+test_invalid_ttl_is_rejected (test_host_response_lifecycle.ValidationTests.test_invalid_ttl_is_rejected) ... ok
+test_invalid_wait_timeout_is_rejected (test_host_response_lifecycle.ValidationTests.test_invalid_wait_timeout_is_reject
+ed) ... ok
+
+----------------------------------------------------------------------
+Ran 79 tests in 0.104s
+
+OK
