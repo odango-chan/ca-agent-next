@@ -1,7 +1,7 @@
 # 3GPP 公共 OpenAPI 原版引用与 Skill 分阶段消费设计说明书
 
 > 文档类型：功能设计说明书（EC01.3GPP；关联 EC03/F02/F06/F08/F09）
-> 文档版本：0.4.0
+> 文档版本：0.4.1
 > 修订日期：2026-12-01
 > 状态：DRAFT / REVIEW_REQUESTED；原版 Source Bundle、OAS3 Consumer、Compiler 外部引用与 Codec 产品均未完成产品验收
 > 全局评审范围：继承根目录 Agent.md 的 review_scope
@@ -120,7 +120,7 @@ Schema Source Catalog 只登记独立发布的来源包及其 provenance / versi
 
 3GPP 是标准库。对标准已经定义的 Operation，目录主身份是精确版本化的 `standardRef`，至少锁定 TS 编号 / Release / TS 版本、Source Package、文件与 Git Blob、HTTP method、path 或 callback expression、Operation Object JSON Pointer。`operationId` 是检索/展示别名，不单独承担跨版本稳定身份。
 
-Skill 对标准操作直接引用该 `standardRef`；如果 OpenAMSM 实现它，OpenAMSM/Provider 的实现绑定指向该引用，不另造语义相同的 `openamsm.*` Capability ID。这里不声称 3GPP 定义了 CA-SL Capability 对象，而是将标准 Operation 作为可解析的外部标准引用。若 CA-SL 1.6.0 当前机器契约无法表达该引用，应明确阻塞并修订正式 Publisher/Compiler 契约，不得使用未发布语法或私有别名绕过。
+Skill 的 `Contract.capabilities[]` 直接引用版本化 `standardRef` 字符串，例如 `3gpp:TS29502_Nsmf_PDUSession@V19.5.0#/paths/~1sm-contexts/post`；这是 CA 的标准定位字符串，不声称是 3GPP 官方 URI。已核对 CA-SL 1.6.0 `contract.schema.json`（Blob `d3521f4042dfdc7c805ffa6714f3f1a20c23290b`），该字段是非空 string，无需修改 CA-SL 语言版本或作者 Schema。\n\n但现有 MAS Owner 1.6.0 `CapabilityContracts` Schema（Blob `3a6a904eb77f6c841dcc67d9cd2991866a16d831`）把 ID 限定为 `^mas\\.` 且固定 22 条，不能承载 `3gpp:` 引用。不得放宽或污染已发布 MAS Owner Package。需要单独的 Standard Operation Implementation Binding Package / Schema，以 `standardRef` 为键绑定一个且仅一个公开 Callable；Compiler 的同一个 Capability Link Resolver 解析 `3gpp:` 标准引用和 `mas.*` Owner 扩展，不增加第二套 Router。若既有 MAS Callable 被证明与标准 Operation 完全等价，必须在新 Owner package version 中显式迁移公开身份，禁止同一个 Callable 同时以 `mas.*` 和 `3gpp:*` 两个 ID 发布。
 
 ### 8.3 实现与 Agent 暴露是两个状态
 
@@ -150,3 +150,4 @@ TS 29.502 V19.5.0 的 16 个 `operationId` 已形成 SR-038 初始清单：8 个
 | 2026-11-27 | 0.3.3 | ChatGPT / GPT-6.2 | DS-3GPP-03 | 将未引用 part 的处理收敛为 Codec 隔离，额外 part 策略交由 ingress profile | 避免把 OpenAPI Schema 未声明的额外 part 一概判为非法 | Issue #47；SR-010/031；F06 |
 | 2026-11-27 | 0.3.4 | ChatGPT / GPT-6.2 | §2、§4 | 将 SBI Ingress Consumer 摘要补齐 N2 Ext1 原始 bytes staging，与三组 Content-ID 映射对齐 | 避免汇总表遗漏第三个二进制槽 | Issue #47；SR-010/031；F03.05/F06 |
 | 2026-12-01 | 0.4.0 | ChatGPT / GPT-6.2 | §3、§8 | 增加 Schema Source Catalog 与 Standard Operation Catalog；冻结 3GPP 标准直接引用、实现/Agent 暴露分离、MAS Owner 扩展边界及 Provider Candidate 状态 | 防止把标准 Operation 重新包装成 OpenAMSM Capability，或把实现误报为 Agent 可调用 | IR-009；SR-038；Issue #177；ca-client-tools PR #48 |
+| 2026-12-01 | 0.4.1 | ChatGPT / GPT-6.2 | §8.2 | 明确 CA-SL 1.6.0 Contract 可直接承载标准引用字符串，但 MAS Owner 1.6.0 的 `^mas\\.` / 22 条 Schema 不承载标准引用；新增独立 Standard Operation Binding Package 要求 | 保留已发布 MAS Owner 契约，避免双重 Capability 身份与 Callable 复用 | IR-009；SR-038；Issue #177；CA-SL Contract Schema Blob `d3521f4`；MAS CapabilityContracts Schema Blob `3a6a904e` |
