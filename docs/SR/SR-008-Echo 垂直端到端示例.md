@@ -114,7 +114,7 @@ scenarios/model.json 是 SR-008 将交付的本地脚本夹具，按场景给出
 | delivery-failure | PASS（异常） | test-only `wrong-delivery-id` 故障，Delivery 收敛为 `unknown`，不伪造成功；Plugin 退出码与临时目录回收均有记录 |
 
 证据（受测 Base `2ec7389` + 本 PR Head；Windows 11 / Python 3.14.6 / Go 1.26.6）：
-- `python -m unittest discover -s tests -p test_echo_host.py -v`：8/8 PASS，skip=0（Host E2E）；`test_echo.py`：20/20 PASS（模块 + Host 注入/延迟响应）；全量 `scripts/unittest_gate.py` 结果见验收报告。
+- `python -m unittest discover -s tests -p test_echo_host.py -v`：8/8 PASS，skip=0（Host E2E）；`test_echo.py`：20/20 PASS（模块 + Host 注入/延迟响应）；全量 `scripts/unittest_gate.py` 在双平台 CI **689/689 PASS**（failures/errors/skipped=0）。
 - `python -m examples.echo.run --scenario all --model-fixture examples/echo/scenarios/model.json --plugin examples/echo/plugin/plugin.yaml --skills examples/echo/skills --timeout 30`：退出码 0；每场景记录 Host PID、Plugin PID、全部 IPC 帧、`ingress.ack`、Run、Delivery 与计数。
 - 详细证据与复现命令：[SR-008 SKILL.md-only Host E2E 验收证据](../验收与实施/证据/SR-008-AC008-01-04-Host-E2E.md)。
 
@@ -137,7 +137,7 @@ scenarios/model.json 是 SR-008 将交付的本地脚本夹具，按场景给出
 | 实施 PR | [#147](https://github.com/odango-chan/ca-agent-next/pull/147) MERGED（模块；受审 Head `0ae32ec`、merge `5863eb9`）；[#179](https://github.com/odango-chan/ca-agent-next/pull/179)（SKILL.md-only 真实 Host E2E） |
 | Commit | `2c98ef2`/`2448e05`/`f039546`（模块 + 测试），`0ae32ec`（main sync）；`3d6426a`（Host E2E 实现与测试），文档回填随后提交 |
 | 实施状态 | 模块 + SKILL.md-only 真实 Host E2E IMPLEMENTED（AC-008-01/04 限定）；AC-008-02/03/05 与 EX-17 BLOCKED/NOT_RUN；整项仍 DRAFT |
-| 验收证据 | test_echo 20/20；test_echo_host 8/8；`examples.echo.run --scenario all` 六场景 PASS（真实 Host + Go Plugin 子进程）；全量 gate、compileall 与双平台 CI 见本批 PR。模块 PR #147 Round 1/2 独立评审 APPROVE_FOR_READY（0 P0/0 P1，6 P2 非阻断）[#7256475371](https://github.com/odango-chan/ca-agent-next/pull/147#issuecomment-7256475371)、[#7256579792](https://github.com/odango-chan/ca-agent-next/pull/147#issuecomment-7256579792) |
+| 验收证据 | test_echo 20/20；test_echo_host 8/8；`examples.echo.run --scenario all` 六场景 PASS（真实 Host + Go Plugin 子进程）；双平台 CI gate **689/689**（failures/errors/skipped=0）与 compileall exit 0。模块 PR #147 Round 1/2 独立评审 APPROVE_FOR_READY（0 P0/0 P1，6 P2 非阻断）[#7256475371](https://github.com/odango-chan/ca-agent-next/pull/147#issuecomment-7256475371)、[#7256579792](https://github.com/odango-chan/ca-agent-next/pull/147#issuecomment-7256579792) |
 
 ca-agent-next PR #1 是设计基线 PR，不是本 SR 的实现 PR。PR #147 只完成 SKILL.md-only 模块切片；AC-008-02/03/05、正式 Bundle/Compiler Verify 与独立进程 EX-17 仍未运行，整项不升级 VERIFIED。
 
