@@ -2,7 +2,7 @@
 
 > Demo 限制：本 SR 只定义可发布、可导入、可解析的目录与引用契约；不引入签名、Trust Registry、TLS/OAuth、安全准入、额外 Hash 校验或生产级安全体系。Git 源提交与既有 Git Blob 身份只用于来源追溯，不改变 Demo no-hash Artifact Channel。
 > 文档类型：软件需求（SR）
-> 文档版本：0.1.1
+> 文档版本：0.1.2
 > 修订日期：2026-12-01
 > 状态：DRAFT / 待独立设计评审；未授权目标仓实施、正式发布或产品验收
 > 上游：[IR-009](../IR/IR%20总登记册.md#ir-009)、[Issue #177](https://github.com/odango-chan/ca-agent-next/issues/177)
@@ -126,11 +126,40 @@ NAS/NGAP 规范来源另行登记：NAS TS 24.501 R19.6.2 Word 源、NGAP TS 38.
 
 Skill 对标准操作直接引用该 `standardRef`，不得再命名一个语义相同的 `openamsm.*` Capability ID。目录采用 CA 定义的定位字符串格式（不是声称 3GPP 官方发布了 URI），例如 `3gpp:TS29502_Nsmf_PDUSession@V19.5.0#/paths/~1sm-contexts/post`；其中 TS / 文件 / TS 版本 / RFC 6901 JSON Pointer 固定标准 Operation，`operationId` 仅作为展示别名。Source Catalog 的 package lock 另行 pin 实际文件 blob 和 `$ref` 闭包。
 
-已核对 ca-skills 当前 CA-SL 1.6.0 `contract.schema.json`：`capabilities[]` 的 item 为 `string`、`minLength: 1`、`uniqueItems: true`，没有阻止该定位字符串的 pattern（Blob `d3521f4042dfdc7c805ffa6714f3f1a20c23290b`）。因此无需修改 CA-SL 1.6.0 语言版本或 Schema：Skill 的 `Contract.capabilities[]` 可以直接填入标准引用字符串；OpenAMSM Owner 的 `CapabilityContracts.spec.capabilities[].id` 使用完全相同的字符串，再由其唯一 Callable 实现。Compiler / Publisher 必须解析并验证该引用与锁定 Source Package、Operation Pointer、公开 Callable 的一致性。若没有精确匹配的单一公开 Callable，或者实现尚未暴露，则不得产生可调用绑定，保持 `NOT_EXPOSED` / `BLOCKED`。
+已核对 ca-skills 当前 CA-SL 1.6.0 `contract.schema.json`：`capabilities[]` 的 item 为 `string`、`minLength: 1`、`uniqueItems: true`，没有阻止该定位字符串的 pattern（Blob `d3521f4042dfdc7c805ffa6714f3f1a20c23290b`）。因此无需修改 CA-SL 1.6.0 语言版本或 Skill 作者 Schema：`Contract.capabilities[]` 可以直接填入标准引用字符串。\n\n但不能把该字符串直接写进现有 MAS Owner 1.6.0 `CapabilityContracts`：其专属 Schema（Blob `3a6a904eb77f6c841dcc67d9cd2991866a16d831`）把 `spec.capabilities[].id` 限定为 `^mas\\.`，并固定 22 个条目。不得放宽、覆盖或污染已发布的 MAS Owner 契约。\n\n因此必须在 Capability Catalog 内单独发布 Standard Operation Implementation Binding Package / Schema（候选 kind：`StandardOperationBindings`），以 `standardRef` 为键，绑定一个且仅一个公开 Callable；该 Binding Package 的 schema 独立于 MAS Owner `CapabilityContracts`，并锁定 Source Package、Operation Pointer、owner、callable id、effect 和 package version。Compiler 的现有 Capability Link Resolver 按引用身份解析：`3gpp:` 标准引用走 Standard Operation Catalog + Binding Package，`mas.*` 扩展走 MAS Owner Contract；这是同一个 Link Resolver，不增加第二套 Router。\n\n若某个既有 MAS Callable 经证明与一个 3GPP Operation 完全等价，不得让同一个 Callable 同时挂在 `mas.*` 和 `3gpp:*` 两个公开 Capability 下。必须通过新的 Owner package version 将身份迁移为标准引用，或证明原 `mas.*` 是语义不同的扩展并继续独立保留。没有唯一公开 Callable、Binding Package 或完整验证时，标准引用仍可被发现，但 `agentExposure` 必须保持 `NOT_EXPOSED` / `BLOCKED`。
 
 这并不声称 3GPP 定义了 CA-SL Capability 对象；它表示 CA-SL Capability ID 直接采用标准 Operation 的版本化引用作为身份，不再复制一个 OpenAMSM 同义名称。
 
-### 4.2 实现状态和 Agent 暴露状态分开
+### 4.2 Standard Operation Implementation Binding
+
+标准引用与实际执行绑定分开发布。标准 Operation Catalog 负责标准身份、Schema 与方向；Standard Operation Implementation Binding Package 负责证明某个 OpenAMSM 实现能够以一个公开 Callable 完整履行该标准 Operation。
+
+候选 package shape（字段语义为本 SR 的设计要求，最终 schema 由本 SR 评审冻结）：
+
+```yaml
+apiVersion: connectionagent.io/standard-operation-bindings/1
+kind: StandardOperationBindings
+spec:
+  bindings:
+    - standardRef: "3gpp:TS29502_Nsmf_PDUSession@V19.5.0#/paths/~1sm-contexts/post"
+      callable:
+        owner: openamsm
+        id: "<published-callable-id>"
+        kind: operation
+        effect: MUTATION
+```
+
+约束：
+
+1. `standardRef` 是唯一标准身份，不额外生成 `openamsm.*` 同义 Capability ID。
+2. 每个 AVAILABLE 标准引用恰好绑定一个公开 Callable；同一个公开 Callable 不得再绑定另一个 Capability ID。
+3. 内部实现可以由多个函数/步骤组成，但对外必须由一个稳定的 Callable wrapper 承担 CA-SL 1.6.0 的一对一契约。
+4. 未实现、未发布或未验证的标准 Operation 不生成 Binding Package entry；其 Catalog entry 仍保留。
+5. inbound callback 不创建 Skill-facing Binding，保持 `NOT_APPLICABLE`。
+6. MAS Owner 1.6.0 现有 `^mas\\.` Schema 和 22/22 契约不变；Standard Operation Binding 使用独立 schema/package/version。
+7. 如果一个 MAS Owner capability 被正式认定为标准 Operation 的精确等价项，新的 Owner 发布必须显式迁移其公开身份，禁止同一个 Callable 双重公开。
+
+### 4.3 实现状态和 Agent 暴露状态分开
 
 每条标准 Operation 必须分别记录：
 
@@ -148,7 +177,7 @@ Skill 对标准操作直接引用该 `standardRef`，不得再命名一个语义
 4. 未实现的标准 Operation 仍必须登记，保持原始标准引用不变；状态用 metadata 表达。Skill Studio 可显示 `NOT_IMPLEMENTED` 等状态徽标/展示后缀，但不得把状态写进标准引用或 Capability ID。
 5. OpenAPI callback Operation 必须额外标记 `direction=INBOUND_CALLBACK`。它可以由 OpenAMSM 实现并登记，但不是 Skill 可主动调用的入口，Agent exposure 应为 `NOT_APPLICABLE`，不能因为存在 handler 就标为 AVAILABLE。
 
-### 4.3 TS 29.502 R19 初始 16 Operation 清单
+### 4.4 TS 29.502 R19 初始 16 Operation 清单
 
 来源：`TS29502_Nsmf_PDUSession.yaml`，TS 29.502 V19.5.0，OpenAPI `info.version=1.4.0`，Blob `3572be0315a782691ce8b5546b7bc1d5b22fcd64`。下表是固定源文件的 16 个 `operationId` 全量清单；实现列是初步源码盘点候选，不是最终独立验收结论。
 
@@ -194,14 +223,14 @@ Skill 对标准操作直接引用该 `standardRef`，不得再命名一个语义
 | OpenAMSM product baseline | 2.8.0 |
 | Upstream archive commit | `c27e1761ae09957a474cc2b0208d227cde64aabf` |
 | Publication schema | `openamsm.mas-publication/v2` |
-| CapabilityContracts | `connectionagent.io/capability-contracts/2` |
+| CapabilityContracts | `connectionagent.io/capability-contracts/2` |\n| CapabilityContracts Schema | Blob `3a6a904eb77f6c841dcc67d9cd2991866a16d831`；`id` pattern `^mas\\.`，固定 22 条 |
 | ToolCatalog | `connectionagent.io/toolcatalog/2` |
 | Public surface | 22 Capability / 22 Callable，严格双向 1:1 |
 | Internal-only | `MAS.RECONCILE`，不进入 Skill-facing CapabilityContracts |
 | Retired from public | `SSM.PARSE_N1_MODIFY`、`SSM.PARSE_N1_RELEASE` |
 | Not published legacy | 7 个历史 OES Callable |
 
-MAS Owner package version 1.6.0 与 OpenAMSM product version 2.8.0 是不同版本轴，必须分别登记。Owner package 的正式发布不等于 3GPP Source Bundle、Provider、Compiler 或整个 CA-SL 1.6.0 产品已发布。
+MAS Owner package version 1.6.0 与 OpenAMSM product version 2.8.0 是不同版本轴，必须分别登记。Owner package 的正式发布不等于 3GPP Source Bundle、Provider、Compiler 或整个 CA-SL 1.6.0 产品已发布。现有 MAS Owner `CapabilityContracts` Schema 只接受 `mas.*` 且固定 22 条；它不承载 `3gpp:` 标准引用。标准引用的执行绑定必须使用独立 Standard Operation Binding Package，不得修改已发布 Owner 1.6.0。
 
 ### 5.3 22 个公开 MAS Capability 的初步分类
 
@@ -252,7 +281,7 @@ NAS/NGAP 的标准协议定义、OpenAMSM 生成代码、Provider Codec 实现�
 1. Skill Studio 可浏览 Source Catalog，按来源族、版本、可见性、发布状态区分 3GPP 原始来源、OpenAMSM 实际来源、CA overlay、MAS Owner Contract 和 Provider Codec Output；原始标准包只读。
 2. Skill Studio 导入时保留 package identity、version、source provenance、visibility 和 dependency pin；不得将多个来源合并成一个“最新 Schema”。
 3. Compiler 能从锁定的 Source Catalog Package 解析精确的标准 Operation 引用及 OAS3 Schema Component；构建时不依赖动态 latest 或任意网络 URL。
-4. 对已实现且有单一公开 Callable 的标准 Operation，Skill 的 `Contract.capabilities[]` 直接填写版本化 `standardRef` 字符串；Owner `CapabilityContracts` 的 `id` 使用相同字符串，Callable 是实现绑定；不再要求 Skill 复制一份同义的 `openamsm.*` Capability ID。
+4. 对已实现且有单一公开 Callable 的标准 Operation，Skill 的 `Contract.capabilities[]` 直接填写版本化 `standardRef` 字符串；Compiler 的同一个 Capability Link Resolver 从独立 Standard Operation Binding Package 找到唯一 Callable；不把标准引用塞入 `mas.*` Owner Package。
 5. 对未实现 Operation，Compiler/Studio 可以发现和显示状态，但不得生成可调用 Binding，不得让 Runtime 选择或执行。
 6. 对 inbound callback，Runtime 不得将其当作 Agent 发起的 Skill action。
 7. OpenAMSM extension 使用 Owner 已发布的 Capability ID 和 Contract；CA-SL 1.6.0 的 Capability↔Callable 一对一约束保持不变。
@@ -271,7 +300,7 @@ NAS/NGAP 的标准协议定义、OpenAMSM 生成代码、Provider Codec 实现�
 | AC-038-07 | 只有语义、输入、输出、方向、行为和副作用完全等价时，才建立 Standard Operation ↔ Implementation Binding；不强制 Operation↔Callable 1:1 | NOT_RUN |
 | AC-038-08 | Skill Studio 能导入/浏览各独立来源族并显示状态；Compiler 能 pin 并解析直接标准引用；Runtime 只执行 AVAILABLE 且通过正式 Binding 的项 | NOT_RUN |
 | AC-038-09 | 0xD1 Provider Candidate 正确登记为 TEST_FIXTURE_ONLY / CANDIDATE，不误报正式 Release、Compiler /2 或 Host E2E PASS | NOT_RUN |
-| AC-038-10 | CA-SL 1.6.0 `Contract.capabilities[]` 直接接受版本化标准引用字符串；Compiler / Owner Publisher 对同一 `CapabilityContracts.id` 与唯一 Callable 做 Link / Verify；不修改 CA-SL 语言版本 | Schema 静态支持已核对（Blob `d3521f4`）；Compiler / Publisher Golden NOT_RUN |
+| AC-038-10 | CA-SL 1.6.0 `Contract.capabilities[]` 可直接承载标准引用字符串；现有 MAS Owner Schema `^mas\\.` / 22 条限制保持不变；独立 Standard Operation Binding Package / Schema 绑定一个且仅一个 Callable；Compiler 单一 Link Resolver 完成 Link / Verify | 两个现有 Schema 静态边界已核对；新 Binding Schema / Compiler Golden NOT_RUN |
 
 ## 9. 依赖与实施边界
 
@@ -290,4 +319,4 @@ NAS/NGAP 的标准协议定义、OpenAMSM 生成代码、Provider Codec 实现�
 | 日期 | 版本 | 修订者/模型 | 章节 | 修改内容 | 原因 | 关联 |
 |---|---|---|---|---|---|---|
 | 2026-12-01 | 0.1.0 | ChatGPT / GPT-6.2 | 全文 | 建立 Schema Source Catalog 与 3GPP Standard Operation Catalog；冻结标准直接引用、实现/Agent 暴露分离、MAS 22 项保留 Owner 身份和 0xD1 Candidate 边界 | 将 3GPP 标准库、OpenAMSM 实现库和 OpenAMSM 自有扩展分层，避免重复定义和误报可调用 | IR-009；Issue #177；SR-031/025/026/027/029；ca-client-tools PR #48 |
-| 2026-12-01 | 0.1.1 | ChatGPT / GPT-6.2 | §3.4、§4.1、§5.2、§7、§8 | 明确 CA-SL 1.6.0 `capabilities[]` 可直接承载版本化 3GPP 标准引用字符串；增加标准引用定位格式、Source Catalog 可见性和 MAS 内部发布状态 | 已核对 CA-SL 1.6.0 Contract Schema 为非空字符串，无需另造 Capability 名称或升级语言版本 | IR-009；Issue #177；SR-038；ca-skills contract.schema.json Blob `d3521f4` |
+| 2026-12-01 | 0.1.1 | ChatGPT / GPT-6.2 | §3.4、§4.1、§5.2、§7、§8 | 明确 CA-SL 1.6.0 `capabilities[]` 可直接承载版本化 3GPP 标准引用字符串；增加标准引用定位格式、Source Catalog 可见性和 MAS 内部发布状态 | 已核对 CA-SL 1.6.0 Contract Schema 为非空字符串，无需另造 Capability 名称或升级语言版本 | IR-009；Issue #177；SR-038；ca-skills contract.schema.json Blob `d3521f4` |\n| 2026-12-01 | 0.1.2 | ChatGPT / GPT-6.2 | §4.1～4.3、§5.2、§7、§8 | 修正 Owner Binding 边界：MAS Owner 1.6.0 的 `^mas\\.` / 22 条 Schema 不承载标准引用；新增独立 Standard Operation Binding Package 要求，保持单一 Link Resolver 与 Capability↔Callable 1:1 | 直接标准引用可进入 CA-SL Contract，但必须通过独立标准实现绑定发布，不能污染既有 MAS Owner package | IR-009；Issue #177；SR-038；ca-skills contract.schema.json Blob `d3521f4`；env-openamsm capability-contracts.schema.json Blob `3a6a904e` |
