@@ -85,7 +85,6 @@ ID 不包含 `implemented`、`noimplementation` 或版本号。ID 一旦发布�
 
 来源：`3gpp.5gc.sm-lifecycle.r19@0.1.0` 的原始 `standard/TS29502_Nsmf_PDUSession.yaml`。固定 OpenAMSM 源码快照为 `env-openamsm@989e064cc02d4851d1e334a226bbcfd37524d5a3`。
 
-<text> </text>
 
 | # | operationId | HTTP method / path 或 callback | 当前 OpenAMSM 状态 | 源码证据 |
 |---:|---|---|---|---|
