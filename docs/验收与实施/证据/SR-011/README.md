@@ -1,12 +1,12 @@
 # SR-011 Host response/delivery 生命周期模块证据
 
-> 文档版本：0.1.3
+> 文档版本：0.1.4
 > 全局评审范围：继承根目录 Agent.md 的 review_scope
 > 本文局部非目标：不声明 AC-011-05 系统组合或真实 OpenAMSM/Provider/Owner E2E；详见文末「非声明」。
 
 - 任务：Issue [#149](https://github.com/odango-chan/ca-agent-next/issues/149) 的 Host response obligation 增量（Request → Skill Result → Response → Delivery）。
 - 性质：**Host 模块前置证据**。不证明 AC-011-05 系统组合、真实 OpenAMSM/Provider/Owner E2E 或 SR-011 整项 PASS。
-- 设计依据：F05 v0.4.22 §9、§11、§11.1；SR-011 v0.3.14 §5.2。
+- 设计依据：F05 v0.4.23 §9、§11、§11.1；SR-011 v0.3.15 §5.2。
 - 实施 PR：[#182](https://github.com/odango-chan/ca-agent-next/pull/182)。
 
 ## 受测范围
@@ -39,7 +39,7 @@ uv run --no-sync --locked --group dev --extra plugins python scripts/unittest_ga
 # [host] discovered=52 tests_run=52 passed=52 ... exit_code=0
 # [plugin] discovered=93 tests_run=93 passed=93 ... exit_code=0
 # [review-context] discovered=86 tests_run=86 passed=86 ... exit_code=0
-# [total] discovered=755 tests_run=755 passed=755 failures=0 errors=0 skipped=0 ... exit_code=0
+# [total] discovered=756 tests_run=756 passed=756 failures=0 errors=0 skipped=0 ... exit_code=0
 # overall_exit_code=0
 ```
 
@@ -50,10 +50,10 @@ uv run --no-sync --locked --group dev --extra plugins python scripts/unittest_ga
 # COMPILE_EXIT=0
 
 .venv\Scripts\python.exe -m unittest discover -s tests -p test_host_response_lifecycle.py -v
-# Ran 78 tests ... OK
+# Ran 79 tests ... OK
 
 .venv\Scripts\python.exe -m unittest tests.test_host tests.test_host_obligation tests.test_host_response_lifecycle -v
-# Ran 171 tests ... OK
+# Ran 172 tests ... OK
 ```
 
 宿主 Windows 全量 gate 的已知环境限制：既有 `test_importer.PathSafetyTests` 三个 symlink 用例需要 `SeCreateSymbolicLinkPrivilege`，在无该特权的宿主上会报 `WinError 1314`；该限制与本次变更无关，权威全量结果取环境 A。
@@ -62,11 +62,11 @@ uv run --no-sync --locked --group dev --extra plugins python scripts/unittest_ga
 
 | 文件 | 内容 |
 |---|---|
-| `test_host_response_lifecycle.log` | 78/78 生命周期测试原始输出 |
-| `host-regression.log` | host + obligation + lifecycle 171/171 |
+| `test_host_response_lifecycle.log` | 79/79 生命周期测试原始输出 |
+| `host-regression.log` | host + obligation + lifecycle 172/172 |
 | `compileall.log` | compileall 输出与退出码 |
 | `unittest-gate/summary.json` | 本地 Ubuntu 26.04 全量 gate 汇总 |
-| `unittest-gate/total.log` | 全量 755 项测试原始输出 |
+| `unittest-gate/total.log` | 全量 756 项测试原始输出 |
 | `unittest-gate/{host,plugin,review-context}.{json,log}` | 各分范围 gate 原始输出 |
 
 ## 非声明

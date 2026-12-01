@@ -1,7 +1,7 @@
 ﻿.\.venv\Scripts\python.exe : test_no_business_specific_domains (tests.test_host.BusinessNeutralityTests.test_no_busines
 s_specific_domains) ... ok
-所在位置 行:1 字符: 362
-+ ... TEXITCODE"; .\.venv\Scripts\python.exe -m unittest tests.test_host te ...
+所在位置 行:1 字符: 325
++ ... cycle.log"; .\.venv\Scripts\python.exe -m unittest tests.test_host te ...
 +                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
     + CategoryInfo          : NotSpecified: (test_no_busines...domains) ... ok:String) [], RemoteException
     + FullyQualifiedErrorId : NativeCommandError
@@ -213,6 +213,8 @@ test_clock_fault_in_fail_keeps_request_waiting (tests.test_host_response_lifecyc
 fail_keeps_request_waiting) ... ok
 test_channel_mutation_cannot_corrupt_authoritative_or_replay (tests.test_host_response_lifecycle.DeliveryBoundaryCopyTe
 sts.test_channel_mutation_cannot_corrupt_authoritative_or_replay) ... ok
+test_abort_winning_the_fail_race_leaves_no_attached_response (tests.test_host_response_lifecycle.FailRaceConsistencyTes
+ts.test_abort_winning_the_fail_race_leaves_no_attached_response) ... ok
 test_event_to_run_skill_result_response_and_delivery (tests.test_host_response_lifecycle.HostLocalEndToEndTests.test_ev
 ent_to_run_skill_result_response_and_delivery) ... ok
 test_replay_does_not_re_execute_model_or_skill (tests.test_host_response_lifecycle.HostLocalEndToEndTests.test_replay_d
@@ -322,6 +324,6 @@ test_invalid_wait_timeout_is_rejected (tests.test_host_response_lifecycle.Valida
 rejected) ... ok
 
 ----------------------------------------------------------------------
-Ran 171 tests in 0.294s
+Ran 172 tests in 0.261s
 
 OK

@@ -49,6 +49,8 @@ test_clock_fault_in_fail_keeps_request_waiting (test_host_response_lifecycle.Clo
 eeps_request_waiting) ... ok
 test_channel_mutation_cannot_corrupt_authoritative_or_replay (test_host_response_lifecycle.DeliveryBoundaryCopyTests.te
 st_channel_mutation_cannot_corrupt_authoritative_or_replay) ... ok
+test_abort_winning_the_fail_race_leaves_no_attached_response (test_host_response_lifecycle.FailRaceConsistencyTests.tes
+t_abort_winning_the_fail_race_leaves_no_attached_response) ... ok
 test_event_to_run_skill_result_response_and_delivery (test_host_response_lifecycle.HostLocalEndToEndTests.test_event_to
 _run_skill_result_response_and_delivery) ... ok
 test_replay_does_not_re_execute_model_or_skill (test_host_response_lifecycle.HostLocalEndToEndTests.test_replay_does_no
@@ -158,6 +160,6 @@ test_invalid_wait_timeout_is_rejected (test_host_response_lifecycle.ValidationTe
 ed) ... ok
 
 ----------------------------------------------------------------------
-Ran 78 tests in 0.126s
+Ran 79 tests in 0.104s
 
 OK

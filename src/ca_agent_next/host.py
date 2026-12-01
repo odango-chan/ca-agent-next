@@ -1726,6 +1726,9 @@ class HostResponseLifecycle:
             raise
         with self._lock:
             if record.state is not RequestState.WAITING:
+                # 并发 abort/其他终态在本函数期间胜出：不得把 Host 失败响应
+                # 附加到已被他人收敛的请求上，保持终态快照一致。
+                record.response = None
                 raise HostResponseError(
                     HostResponseErrorCode.REQUEST_TERMINAL
                 )

@@ -24,6 +24,7 @@ import unittest
 from collections.abc import Mapping
 from dataclasses import fields
 from typing import Any
+from unittest import mock
 
 from ca_agent_next.contracts import (
     Context,
@@ -2047,6 +2048,45 @@ class LyingMapping(Mapping[str, Any]):
 
     def __len__(self) -> int:
         return 2
+
+
+class FailRaceConsistencyTests(unittest.TestCase):
+    """fail() 组装失败响应期间被并发 abort 抢占时，终态快照必须一致。"""
+
+    def test_abort_winning_the_fail_race_leaves_no_attached_response(self) -> None:
+        from ca_agent_next import host as host_module
+
+        clock = ManualClock()
+        registry = ResponseObligationRegistry(
+            clock=clock, default_ttl_seconds=DEFAULT_TTL
+        )
+        lifecycle = HostResponseLifecycle(registry=registry, clock=clock)
+        channel = RecordingChannel()
+        accepted = lifecycle.accept(
+            make_event(), run_id="run-1", channel=channel, request_id="req-1"
+        )
+        original = host_module._detached_response
+
+        def abort_then_copy(response: Any) -> Any:
+            lifecycle.abort(accepted.request_id, reason="concurrent abort")
+            return original(response)
+
+        with mock.patch.object(
+            host_module, "_detached_response", abort_then_copy
+        ):
+            with self.assertRaises(HostResponseError) as ctx:
+                lifecycle.fail(accepted.request_id)
+        self.assertEqual(
+            ctx.exception.code, HostResponseErrorCode.REQUEST_TERMINAL
+        )
+        record = lifecycle.get(accepted.request_id)
+        assert record is not None
+        self.assertIs(record.state, RequestState.ABORTED)
+        self.assertEqual(record.terminal_reason, "concurrent abort")
+        self.assertIsNone(record.response)
+        self.assertIsNone(record.delivery)
+        self.assertEqual(channel.writes, 0)
+        self.assertEqual(lifecycle.stats()["activeObligations"], 0)
 
 
 if __name__ == "__main__":

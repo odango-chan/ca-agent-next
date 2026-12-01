@@ -286,6 +286,7 @@ test_reentrant_duplicate_delivery_is_rejected_without_failure (test_host_respons
 test_clock_fault_before_delivery_keeps_request_ready (test_host_response_lifecycle.ClockFaultTests.test_clock_fault_before_delivery_keeps_request_ready) ... ok
 test_clock_fault_in_fail_keeps_request_waiting (test_host_response_lifecycle.ClockFaultTests.test_clock_fault_in_fail_keeps_request_waiting) ... ok
 test_channel_mutation_cannot_corrupt_authoritative_or_replay (test_host_response_lifecycle.DeliveryBoundaryCopyTests.test_channel_mutation_cannot_corrupt_authoritative_or_replay) ... ok
+test_abort_winning_the_fail_race_leaves_no_attached_response (test_host_response_lifecycle.FailRaceConsistencyTests.test_abort_winning_the_fail_race_leaves_no_attached_response) ... ok
 test_event_to_run_skill_result_response_and_delivery (test_host_response_lifecycle.HostLocalEndToEndTests.test_event_to_run_skill_result_response_and_delivery) ... ok
 test_replay_does_not_re_execute_model_or_skill (test_host_response_lifecycle.HostLocalEndToEndTests.test_replay_does_not_re_execute_model_or_skill) ... ok
 test_host_response_headers_are_read_only (test_host_response_lifecycle.ImmutabilityTests.test_host_response_headers_are_read_only) ... ok
@@ -757,6 +758,6 @@ test_valid_immutable_head_and_tree (test_trusted_provenance.TrustedSR003Provenan
 test_wrong_git_tree_rejected (test_trusted_provenance.TrustedSR003ProvenanceTests.test_wrong_git_tree_rejected) ... ok
 
 ----------------------------------------------------------------------
-Ran 755 tests in 46.262s
+Ran 756 tests in 46.883s
 
 OK

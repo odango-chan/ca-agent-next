@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-01T06:13:16.789716+00:00",
+  "generated_at": "2026-12-01T06:25:00.527087+00:00",
   "repo_root": "/tmp/ca-agent-next-sr011-src",
   "python_version": "3.14.6",
   "python_executable": "/tmp/ca-agent-next-sr011-src/.venv/bin/python",
@@ -52,9 +52,9 @@
     "total": {
       "suite": "total",
       "pattern": "test*.py",
-      "discovered": 755,
-      "tests_run": 755,
-      "passed": 755,
+      "discovered": 756,
+      "tests_run": 756,
+      "passed": 756,
       "failures": 0,
       "errors": 0,
       "skipped": 0,

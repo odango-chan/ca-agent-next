@@ -52,6 +52,6 @@ test_invalid_factory_results_map_to_host_internal_error (test_host.RunIdFactoryT
 test_test_module_is_real (test_host.TestDiscoverySanityTests.test_test_module_is_real) ... ok
 
 ----------------------------------------------------------------------
-Ran 52 tests in 0.024s
+Ran 52 tests in 0.028s
 
 OK
