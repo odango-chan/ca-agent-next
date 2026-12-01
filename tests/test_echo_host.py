@@ -1,10 +1,10 @@
 """SR-008 SKILL.md-only Echo 真实 Host E2E（AC-008-01 / AC-008-04 限定）。
 
-所有用例都通过独立启动器进程 ``python -m examples.echo.run`` 运行：
+所有用例都通过 ``python -m examples.echo.run`` 启动器运行：
 
-- 真实 ``examples.echo.run`` Host 进程（``Host`` / ``SkillResolver`` /
-  ``PluginManager``）＋真实 Go Echo Plugin 子进程；
-- 每个场景启动新的 Host 与 Plugin（``--scenario all``）；
+- ``--scenario all`` 使用一个 launcher 进程顺序执行六个场景；
+- 每个场景重新创建 Catalog、Resolver、垂直组合与唯一 PluginManager，并启动新的 Go Echo Plugin 子进程；
+- F01 ``Host`` 对象仅在场景实际需要模型提议时由 ``host_factory`` 创建；
 - 模型只来自 ``examples/echo/scenarios/model.json`` 的有序脚本；
 - 不使用 Compiler、正式 Assurance Bundle 或 Echo Interface Package。
 
@@ -147,7 +147,7 @@ class AllScenarioHostE2ETests(unittest.TestCase):
         cls.result = _run_launcher(_base_arguments("all"))
         cls.evidence = _evidence(cls.result)
 
-    def test_all_scenarios_pass_with_fresh_host_and_plugin_processes(self) -> None:
+    def test_all_scenarios_pass_with_fresh_runtime_compositions_and_plugin_processes(self) -> None:
         self.assertEqual(self.result.returncode, 0, self.result.stderr)
         evidence = self.evidence
         self.assertEqual(evidence["status"], "PASS")
@@ -165,15 +165,31 @@ class AllScenarioHostE2ETests(unittest.TestCase):
                 cleanup = item["cleanup"]
                 self.assertTrue(cleanup["tempDirRemoved"])
                 self.assertTrue(cleanup["pluginExited"])
-                self.assertEqual(cleanup["pluginExitCode"], 0)
                 plugin = item["plugin"]
+                handshake = cleanup["shutdownHandshake"]
+                if item["scenario"] == "delivery-failure":
+                    self.assertIsNotNone(cleanup["pluginExitCode"])
+                    self.assertEqual(cleanup["terminationMode"], "request-timeout-abort")
+                    self.assertEqual(handshake["requestCount"], 0)
+                    self.assertEqual(handshake["replyCount"], 0)
+                    self.assertFalse(handshake["correlationMatched"])
+                    self.assertIn(
+                        "PROCESS_ABORTED request timeout (delivery.dispatch)",
+                        plugin["diagnostics"],
+                    )
+                else:
+                    self.assertEqual(cleanup["pluginExitCode"], 0)
+                    self.assertEqual(cleanup["terminationMode"], "graceful-shutdown")
+                    self.assertEqual(handshake["requestCount"], 1)
+                    self.assertEqual(handshake["replyCount"], 1)
+                    self.assertTrue(handshake["correlationMatched"])
                 self.assertNotEqual(plugin["pid"], cleanup["hostPid"])
                 self.assertEqual(item["counts"]["mutationDispatches"], 0)
 
         pids = [item["plugin"]["pid"] for item in scenarios]
         self.assertEqual(len(set(pids)), len(SCENARIOS), "each scenario needs a fresh plugin")
         host_pids = {item["cleanup"]["hostPid"] for item in scenarios}
-        self.assertEqual(len(host_pids), 1, "one launcher Host process runs all scenarios")
+        self.assertEqual(len(host_pids), 1, "one launcher process runs all scenario compositions")
 
     def test_guide_covers_request_selection_execution_result_response(self) -> None:
         guide = _scenario(self.evidence, "guide")

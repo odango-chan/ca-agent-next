@@ -726,6 +726,24 @@ def _run_scenario(
             cleanup["pluginState"] = process.state.value
             cleanup["pendingOperations"] = process.pending_count
             cleanup["shutdownInFlight"] = process.shutdown_in_flight
+            shutdown = _shutdown_handshake_summary(process)
+            cleanup["shutdownHandshake"] = shutdown
+            diagnostics = list(process.diagnostics)
+            if shutdown["correlationMatched"]:
+                cleanup["terminationMode"] = "graceful-shutdown"
+            elif any(
+                item == "PROCESS_ABORTED request timeout (delivery.dispatch)"
+                for item in diagnostics
+            ):
+                cleanup["terminationMode"] = "request-timeout-abort"
+            else:
+                cleanup["terminationMode"] = "unconfirmed"
+            plugin_evidence = evidence.get("plugin")
+            if isinstance(plugin_evidence, dict):
+                # Include shutdown frames and post-timeout diagnostics, not only
+                # the frames observed before the cleanup phase.
+                plugin_evidence["frames"] = _frame_summary(process)
+                plugin_evidence["diagnostics"] = diagnostics[-8:]
         shutil.rmtree(work_dir, ignore_errors=True)
         cleanup["tempDirRemoved"] = not work_dir.exists()
         evidence["cleanup"] = cleanup
@@ -735,14 +753,35 @@ def _run_scenario(
                "plugin process exited")
         record(bool(evidence["cleanup"].get("tempDirRemoved")),
                "temporary work directory removed")
+        handshake = evidence["cleanup"].get("shutdownHandshake", {})
         if name == "delivery-failure":
             record(evidence["cleanup"].get("pluginExitCode") is not None,
                    "faulted plugin has a recorded exit code",
                    evidence["cleanup"].get("pluginExitCode"))
+            record(evidence["cleanup"].get("terminationMode") == "request-timeout-abort",
+                   "delivery timeout uses the request-timeout abort path",
+                   evidence["cleanup"].get("terminationMode"))
+            record(
+                handshake.get("requestCount") == 0
+                and handshake.get("replyCount") == 0
+                and not handshake.get("correlationMatched"),
+                "delivery timeout is not reported as a graceful shutdown handshake",
+                handshake,
+            )
         else:
             record(evidence["cleanup"].get("pluginExitCode") == 0,
                    "plugin exit code is 0",
                    evidence["cleanup"].get("pluginExitCode"))
+            record(evidence["cleanup"].get("terminationMode") == "graceful-shutdown",
+                   "plugin completed graceful shutdown",
+                   evidence["cleanup"].get("terminationMode"))
+            record(
+                handshake.get("requestCount") == 1
+                and handshake.get("replyCount") == 1
+                and handshake.get("correlationMatched"),
+                "host.shutdown is acknowledged by correlated plugin.stopped",
+                handshake,
+            )
         record(all(item["ok"] for item in checks), "all scenario checks passed")
 
     evidence["status"] = (
@@ -888,6 +927,35 @@ def _go_version() -> str | None:
     except (OSError, subprocess.SubprocessError):
         return None
     return completed.stdout.strip() or None
+
+
+def _shutdown_handshake_summary(process: PluginProcess) -> dict[str, Any]:
+    """从真实 IPC 帧核对 host.shutdown 与 plugin.stopped 的关联。"""
+    frames = process.frames
+    requests = [
+        record.frame
+        for record in frames
+        if record.direction == "host->plugin"
+        and record.frame.get("type") == "host.shutdown"
+    ]
+    replies = [
+        record.frame
+        for record in frames
+        if record.direction == "plugin->host"
+        and record.frame.get("type") == "plugin.stopped"
+    ]
+    matched = any(
+        reply.get("correlationId") == request.get("messageId")
+        for request in requests
+        for reply in replies
+    )
+    return {
+        "requestCount": len(requests),
+        "replyCount": len(replies),
+        "correlationMatched": matched,
+        "requestMessageIds": [item.get("messageId") for item in requests],
+        "replyCorrelationIds": [item.get("correlationId") for item in replies],
+    }
 
 
 def _tested_sha() -> str | None:
