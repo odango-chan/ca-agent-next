@@ -1,12 +1,12 @@
 # SR-008：Echo 垂直端到端示例
 
 > 文档类型：软件需求（SR）  
-> SR 版本：0.2.5\
-> 状态：整项 DRAFT；AC-008-01/04 **模块 PASS**（PR #147 MERGED）；AC-008-02/03/05 与 EX-17 BLOCKED/NOT_RUN。  
-> 下一步：正式 1.6.0 Echo Assurance Bundle、Compiler Verify 与独立进程 Host+Go Plugin 组合；AC-008-02/03/05 未运行。  
+> SR 版本：0.2.7\
+> 状态：整项 DRAFT；AC-008-01 **PASS（PR #179 候选证据，待合入）**（SKILL.md-only 模块 + 真实 Host 与 Go Plugin 子进程 E2E）；AC-008-04 **PASS（模块已合入，Host E2E 补充证据在 PR #179 待合入）**（模块重放/冲突/超时取消/旧 Artifact，Host E2E 覆盖错 correlation 与 Delivery 故障）；AC-008-02/03/05 与 EX-17 BLOCKED/NOT_RUN。  
+> 下一步：正式 1.6.0 Echo Assurance Bundle 与 Echo Interface Package（SR-027）发布后运行 deterministic/guided；AC-008-05/EX-17 需独立进程组合取证。  
 > 阶段依据：[独立评审 #72](https://github.com/odango-chan/ca-agent-next/issues/72#issuecomment-7210341882)，评审 Head `ee73ad48f9cf4132561f7a72065086ef00bb3606`；本轮登记与实施入口见 [SR 总索引 §2.4](../治理/SR%20总索引.md)。
 > 创建日期：2026-11-25  
-> 修订日期：2026-11-29\
+> 修订日期：2026-12-01\
 > 所属阶段：Phase F  
 > 上游需求：[IR-004](../IR/IR%20总登记册.md#ir-004)  
 > 设计依据：[演示验收基线](../验收与实施/演示验收基线.md) v0.3.24 §1～6；[实施路线与阶段门槛](../验收与实施/实施路线与阶段门槛.md) v0.2.16 §6\
@@ -62,13 +62,13 @@
 
 ### 5.1 实现落点、运行和取证
 
-**独立进程入口（SR-008 拟交付）**。当前 Next CLI 仅提供 `--smoke`。在 Example 中交付通用 Host 的薄启动器 `examples.echo.run`，使用真实 Host、Catalog、Plugin Manager 和子进程，Fake Model 只用于可重复选择。启动器不得在 Core 增加 Echo 分支。命令均从 Next 仓根执行。
+**独立进程入口（SKILL.md-only 子集已交付）**。Next CLI 仍只提供 `--smoke`；本 SR 在 Example 中交付通用 Host 的薄启动器 `examples.echo.run`，使用真实 Host、Catalog、Plugin Manager 和 Go Plugin 子进程。`ScenarioModel` 是本地有序脚本模型夹具，同时为 Resolver 提供 Skill 选择决策、为 F01 `Host` 提供模型响应；不使用真实 Provider 或网络。一个 `--scenario all` launcher 进程顺序执行六个场景；每个场景重新创建 Catalog、Resolver、垂直组合与唯一 PluginManager，并启动新的 Go Plugin 子进程。F01 `Host` 对象仅在该场景实际需要模型提议时由 `host_factory` 创建。启动器不得在 Core 增加 Echo 分支。命令均从 Next 仓根执行。`deterministic` / `guided` 依赖正式 1.6.0 Echo Assurance Bundle 与 Echo Interface Package（SR-027），当前显式返回 BLOCKED，见 §5.3。
 
 | 步骤 | 命令或判据 |
 |---|---|
 | 构建插件 | 使用 Go 1.26.6（模块 go 1.24），记录 go version。Bash 设置 `export GOWORK=off`，PowerShell 设置 `$env:GOWORK='off'`。从仓根运行 `go -C examples/echo/plugin build -trimpath -o bin/echo-plugin .`，Windows 输出改为 bin/echo-plugin.exe。 |
-| 部署与启动 | 启动器的 --skills 指向本批包父目录，--interface 指向同批正式 Echo Interface 解包根。按 Plugin manifest 声明的包身份核对导出及唯一 Binding。三个 --scenario 值和命令见下文；all 必须逐个启动新的 Host 和 Go Plugin。 |
-| 就绪与取证 | 每场景记录实际 Host/Plugin PID、Skill/Artifact 身份、模式、模型 fixture 消费记录、Run、Invocation、dispatch、Delivery、退出码及临时目录回收。5 秒内收到匹配的 plugin.ready，30 秒内完成每场景；任何缺项返回 1。 |
+| 部署与启动 | 启动器的 --skills 指向本批包父目录，--interface 指向同批正式 Echo Interface 解包根。按 Plugin manifest 声明的包身份核对导出及唯一 Binding。三个 --scenario 值和命令见下文；all 在同一 launcher 进程内逐场景创建新的 Host runtime composition/PluginManager，并启动新的 Go Plugin 子进程；F01 Host 对象按模型执行需要创建。 |
+| 就绪与取证 | 每场景记录 launcher PID、F01 Host 实例身份（如创建）、Plugin PID、Skill/Artifact 身份、模式、模型 fixture 消费记录、Run、Invocation、dispatch、Delivery、退出码、shutdown 握手及临时目录回收。5 秒内收到匹配的 plugin.ready，30 秒内完成每场景；任何缺项返回 1。 |
 | 退出 | 全部必需断言通过且 Plugin 正常关闭返回 0；运行错误、超时或证据缺失返回 1，非法 CLI 返回 2。所有分支回收子进程及临时目录。 |
 
 **启动器参数与受测场景（待 SR-008 实施）**。从仓根新建 venv。令 ECHO_SKILLS 指向本次解包后的父目录，ECHO_INTERFACE 指向生产者交付的正式 Interface 根。以下相对部署位置由验收者从同批发布物物化。
@@ -100,16 +100,46 @@ scenarios/model.json 是 SR-008 将交付的本地脚本夹具，按场景给出
 - 单元 fixture 仅验证本模块行为。Assurance 两种模式及 EX-17 使用同批 SR-027 Bundle 和 Echo Interface；READ 取证使用原始 Observation、Invocation 和 Delivery。
 - 每项 AC 单独记录受测代码 SHA、设计 Head、外部 Package/Schema/API 版本、命令、环境、测试数量、预期/实测、失败诊断与证据路径。未执行始终 NOT_RUN；输入缺失标记 BLOCKED；系统 EX/OM 必须用独立组合证据交付。
 
+### 5.2 SKILL.md-only 真实 Host E2E 实施与证据（2026-12-01）
+
+`examples.echo.run` 已按 §5.1 交付 SKILL.md-only 子集：真实 `SkillImporter` → `SkillCatalog` → `SkillResolver`、F01 `Host`、唯一 `PluginManager` 与真实 Go Echo Plugin 子进程。Resolver 先绑定 Run，再把同一 Run ID 经 Host 的 `run_id_factory` 注入 Host；Host 不增加 Echo 分支。Event ingress 回调内完成选择与执行，Response（Delivery）在 ingress 返回后显式执行，避免在同一个 Plugin IPC reader 线程等待 `delivery.result` 而自锁。本地有序脚本模型夹具 `examples/echo/scenarios/model.json` 同时提供 Resolver 的 Skill 选择决策与 F01 Host 的模型响应；不使用真实 Provider 或网络。Run 位置事实来自 `run-facts.json`，是 SR-006 阶段 `RunFactSource` 的本地注入值，不是 Compiler 产物或 Assurance Artifact。
+
+| --scenario | 结果 | 关键断言 |
+|---|---|---|
+| guide | PASS | 真实插件 ingress `evt1`/`text=hello` → 唯一选择 `echo-guide` → Host 一次模型调用 → `result-ready` → 错 correlation 探针 IPC=0 → 恰好一次 `delivery.dispatch`/`delivery.result`，`{"text":"hello"}`、200；Tool dispatch=0、mutation=0、新 Run=1、Compiler 启动=0 |
+| denied | PASS（业务拒绝） | 模型提议 `echo.write`，`CAPABILITY_OUT_OF_SCOPE`，Tool IPC=0、Delivery=0，`ingress.ack=accepted` |
+| unsupported | PASS（拒绝） | 模型返回 `echo.mutation`，`ECHO_MODEL_PROPOSAL_UNSUPPORTED`，Delivery=0 |
+| exhausted | PASS（异常） | 模型脚本耗尽，Host `MODEL_CLIENT_FAILED`，`ingress.ack=rejected`，Delivery=0 |
+| selection-outside-candidates | PASS（异常） | 选择返回候选集外 Skill，`RESOLVER_MODEL_SELECTION_OUTSIDE_CANDIDATES`，模型执行=0、新 Run=0 |
+| delivery-failure | PASS（异常） | test-only `wrong-delivery-id` 故障，Delivery 收敛为 `unknown`，不伪造成功；Plugin 走 Delivery 请求超时 abort 路径，明确记录无 graceful shutdown 握手；退出码仅作进程证据，临时目录回收有记录 |
+
+**进程与关闭证据：**`--scenario all` 使用一个 launcher 进程，因此各场景记录的 launcher PID 相同；每个场景重建 Host runtime composition/PluginManager，且 Go Plugin PID 各不相同。F01 `Host` 是运行时对象，不应与 launcher 进程 PID 混为一谈。guide、denied、unsupported、exhausted、selection-outside-candidates 均须记录一条 `host.shutdown` 和一条 correlation 匹配的 `plugin.stopped`。delivery-failure 因 `delivery.dispatch` 请求超时走 abort 路径，不应出现 graceful shutdown 握手；进程退出码为 0（若发生）也不能替代握手证据。
+
+证据（受测 Base `2ec7389` + 本 PR Head；Windows 11 / Python 3.14.6 / Go 1.26.6）：
+- `python -m unittest discover -s tests -p test_echo_host.py -v`：8/8 PASS，skip=0（Host E2E）；`test_echo.py`：20/20 PASS（模块 + Host 注入/延迟响应）；全量 `scripts/unittest_gate.py` 在双平台 CI **689/689 PASS**（failures/errors/skipped=0）。
+- `python -m examples.echo.run --scenario all --model-fixture examples/echo/scenarios/model.json --plugin examples/echo/plugin/plugin.yaml --skills examples/echo/skills --timeout 30`：退出码 0；每场景记录 Host PID、Plugin PID、全部 IPC 帧、`ingress.ack`、Run、Delivery 与计数。
+- 详细证据与复现命令：[SR-008 SKILL.md-only Host E2E 验收证据](../验收与实施/证据/SR-008-AC008-01-04-Host-E2E.md)。
+
+**AC 边界：**AC-008-01/04 的 SKILL.md-only 范围在上述模块与真实 Host E2E 基础上为 PASS；重放、同 ID 异内容冲突、超时/取消与旧 Artifact 导入仍只由模块测试覆盖，Host E2E 补充错 correlation 与 Delivery 故障。AC-008-05/EX-17 仍需独立进程组合证据，整项保持 DRAFT，模块 PASS 不提升整项 VERIFIED。
+
+### 5.3 独立阻塞登记
+
+| ID | 阻塞项 | 影响 | 解除条件 |
+|---|---|---|---|
+| BLOCKER-SR008-ASSURANCE-01 | 正式 1.6.0 Echo Assurance Bundle 与 Echo Interface Package 未发布（SR-027 交付物） | AC-008-02/03 的 Deterministic 与 LLM-guided 正式 Binding 无法运行；AC-008-05/EX-17 不可组合 | SR-027 发布同批 Bundle 与 Interface Package，并给出 Compiler Verify 证据 |
+
+该阻塞按 §4 分阶段门槛独立记录；本轮不生成 Bundle、不调用 Compiler、不以 SKILL.md-only 结果替代 Assurance 验收。
+
 ## 6. 实施关联
 
 | 项目 | 当前值 |
 |---|---|
 | 实施仓库 | ca-agent-next |
 | GitHub Issue | [#145](https://github.com/odango-chan/ca-agent-next/issues/145) |
-| 实施 PR | [#147](https://github.com/odango-chan/ca-agent-next/pull/147) MERGED（受审 Head `0ae32ec`、merge `5863eb9`） |
-| Commit | `2c98ef2`/`2448e05`/`f039546`（模块 + 测试），`0ae32ec`（main sync） |
-| 实施状态 | 模块 IMPLEMENTED（AC-008-01/04，顺序/单 channel 范围）；整项仍 DRAFT |
-| 验收证据 | test_echo 16/16；catalog 52/52；resolver 53/53；importer 124/124；gate 636/636 两次；Round 1/2 独立评审 APPROVE_FOR_READY（0 P0/0 P1），6 项非阻断 P2）[#7256475371](https://github.com/odango-chan/ca-agent-next/pull/147#issuecomment-7256475371)、[#7256579792](https://github.com/odango-chan/ca-agent-next/pull/147#issuecomment-7256579792) |
+| 实施 PR | [#147](https://github.com/odango-chan/ca-agent-next/pull/147) MERGED（模块；受审 Head `0ae32ec`、merge `5863eb9`）；[#179](https://github.com/odango-chan/ca-agent-next/pull/179)（SKILL.md-only 真实 Host E2E） |
+| Commit | `2c98ef2`/`2448e05`/`f039546`（模块 + 测试），`0ae32ec`（main sync）；`3d6426a`（Host E2E 实现与测试），文档回填随后提交 |
+| 实施状态 | 模块 IMPLEMENTED（PR #147 MERGED）；SKILL.md-only 真实 Host E2E 候选实现与验收证据 PASS（PR #179 OPEN / 待合入，尚未进入 main）；AC-008-02/03/05 与 EX-17 BLOCKED/NOT_RUN；整项仍 DRAFT |
+| 验收证据 | test_echo 20/20；test_echo_host 8/8；`examples.echo.run --scenario all` 六场景 PASS（真实 Host + Go Plugin 子进程）；双平台 CI gate **689/689**（failures/errors/skipped=0）与 compileall exit 0。模块 PR #147 Round 1/2 独立评审 APPROVE_FOR_READY（0 P0/0 P1，6 P2 非阻断）[#7256475371](https://github.com/odango-chan/ca-agent-next/pull/147#issuecomment-7256475371)、[#7256579792](https://github.com/odango-chan/ca-agent-next/pull/147#issuecomment-7256579792) |
 
 ca-agent-next PR #1 是设计基线 PR，不是本 SR 的实现 PR。PR #147 只完成 SKILL.md-only 模块切片；AC-008-02/03/05、正式 Bundle/Compiler Verify 与独立进程 EX-17 仍未运行，整项不升级 VERIFIED。
 
@@ -148,3 +178,5 @@ ca-agent-next PR #1 是设计基线 PR，不是本 SR 的实现 PR。PR #147 只
 | 2026-11-27 | 0.2.3 | GPT-6（ChatGPT） | 文档头、设计依据、修订记录 | 将实施路线版本更新至 v0.2.16，删除重复的 0.1.1 历史修订行 | 处理独立模型 Review #6082541121 的 R3-SR008-01/02，保持修订账本唯一且引用当前权威版本 | Issue #12；PR #46；Review #6082541121 |
 | 2026-11-27 | 0.2.4 | Codex / GPT-6 | 文档头 | 登记限定设计已认可，等待直接依赖及 AC 范围 | 按单项独立评审推进 | Issue #12、#72；PR #46 |
 | 2026-11-29 | 0.2.5 | DeepSeek Harness（lead） | 文档头、§6、修订记录 | 回填 PR #147 合并、AC-008-01/04 模块证据与非阻断 P2；保持 02/03/05/EX-17 BLOCKED | 完成模块合入后回填，不把模块 PASS 提升整项 | Issue #145；PR #147；merge 5863eb9 |
+| 2026-12-01 | 0.2.6 | DeepSeek Harness（lead） | 文档头、§5.1～5.3、§6、修订记录 | 交付 `examples.echo.run` SKILL.md-only 真实 Host E2E：真实 Host/Go Plugin 子进程、六场景正反例、BLOCKED 独立登记；AC-008-01/04 限定 PASS，02/03/05/EX-17 不变 | 完成 SKILL.md-only 最小真实端到端取证，不伪造 Assurance 产物 | Issue #145；PR #179 |
+| 2026-12-01 | 0.2.7 | GPT-6.2（ChatGPT） | 文档头、§5.1～5.2、§6、修订记录 | 修正候选 PR 的 IMPLEMENTED/已合入状态误报；澄清脚本模型同时承担 Resolver 选择与 Host 模型响应；区分 launcher PID、Host runtime composition 与 Plugin PID；补充 shutdown 握手和超时 abort 证据 | 对齐 SR 管理规范 §6 的集成状态定义，避免用进程退出码替代 IPC 关闭确认 | Issue #145；PR #179；Review #6124902542 |
