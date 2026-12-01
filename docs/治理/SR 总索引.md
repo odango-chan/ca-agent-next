@@ -1,7 +1,7 @@
 # SR 总索引
 
 > 文档类型：软件需求索引  
-> 文档版本：0.3.144
+> 文档版本：0.3.145
 > 状态：37 项 SR：4 VERIFIED（SR-001/002/003/024 限定模块）、2 IMPLEMENTED（SR-015 设计移交 / SR-028 uv 主干实现）、31 DRAFT、0 IN_PROGRESS。PR #115 已合入受保护 main（最终受审 Head `041e21ac8a4c99b509b09c809c156ed528455899`，merge `574ca51122b49e48be20fadedca225b5fad3137c`）；原作者/源 PR 的 CLOSED/superseded 不等于独立 MERGED。AC-028-01～10 原始证据见 Issue #96，合并后的 main SHA 产品独立复验仍待执行，不能升级 VERIFIED/RELEASED。 CI 和后续 PR 的最新状态必须按 GitHub 实时查询。
 > 修订日期：2026-11-30\
 > 权威规则：[SR 管理规范](../规范/SR%20管理规范.md)  
@@ -59,7 +59,7 @@
 | [SR-035](../SR/SR-035-5GCIntent路由与Skill选择.md) | [IR-010](../IR/IR%20总登记册.md#ir-010) | Business Skill 先通过正式业务 READ Tool 查询并正常 Result 返回 Host；Host 才按条件经同一个 F02 Resolver 选择 SR-036 后继 Skill Request，已结束前驱不恢复 | DRAFT（v0.5.11；INV-01～20 均 NOT_RUN；业务 Result projection 与内部 typed when input 两项 P1；网站/目录 READ Publisher 合同待核对） |
 | [SR-036](../SR/SR-036-5GC文件传输网络资源准备Skill.md) | [IR-010](../IR/IR%20总登记册.md#ir-010) | 只有已接受且明确同意加速、业务 Result 具可信 READ 来源时，Host 顺序发起独立 SR-036；SR-036 Procedure 在 Mutation 前再次按正式网站 READ 合同验证业务前置条件 | DRAFT（v0.3.4；网站业务 READ / 网络最小 Capability、Owner、Callable、Observation 正式合同待核对；目标 ca-skills） |
 | [SR-037](../SR/SR-037-UE响应语义与Payload契约.md) | [IR-010](../IR/IR%20总登记册.md#ir-010) | 唯一 file_transfer Intent 的五种 Operation；每个内部 Skill Result 都直接返回 Host，原 AMF/UE Request 只由 Host/F05 一次响应 | DRAFT（v0.3.4；UE Response Schema 待专项评审；目标 ca-agent-next） |
-| [SR-038](../SR/SR-038-3GPP标准Operation目录与OpenAMSM实现映射.md) | [IR-009](../IR/IR%20总登记册.md#ir-009) | Schema Source Catalog + 3GPP Standard Operation / Capability Catalog；标准直接引用、独立 Standard Operation Binding Package、实现/Agent 暴露分离、MAS Owner 22/22 扩展分类 | DRAFT（v0.1.3；中央设计待独立评审；Publisher/Compiler/Studio/Runtime 产品 NOT_RUN） |
+| [SR-038](../SR/SR-038-3GPP标准Operation目录与OpenAMSM实现映射.md) | [IR-009](../IR/IR%20总登记册.md#ir-009) | Schema Source Catalog + 3GPP Standard Operation / Capability Catalog；标准直接引用、独立 Standard Operation Binding Package、实现/Agent 暴露分离、MAS Owner 22/22 扩展分类 | DRAFT（v0.1.4；中央设计待独立评审；Publisher/Compiler/Studio/Runtime 产品 NOT_RUN） |
 
 
 **五项 SR 的阶段专项记录（以下为阶段 READY/REVIEW_REQUESTED，不提升整项主状态）：**
@@ -428,3 +428,5 @@
 | 2026-12-01 | 0.3.143 | GPT-6.2（ChatGPT） | IR-009 / SR-038 Binding 契约 | 更新 SR-038 至 v0.1.2；明确 CA-SL 1.6.0 Contract 可承载标准引用，但 MAS Owner 1.6.0 `^mas\.` / 22 条 Schema 不承载；新增独立 Standard Operation Binding Package 要求 | 保持 MAS Owner 既有命名空间和 Capability↔Callable 1:1，避免 Callable 双重公开 | IR-009；SR-038；Issue #177；CA-SL Contract Schema Blob `d3521f4`；MAS CapabilityContracts Schema Blob `3a6a904e` |
 
 | 2026-12-01 | 0.3.144 | GPT-6.2（ChatGPT） | SR-038 / MAS Owner manifest inventory | 更新 SR-038 至 v0.1.3，逐项登记 7 个 notPublished legacy Callable；保留 22/22 public、2 retired Parser、1 internal-only Reconcile | 避免只记录总数而遗漏实际未发布操作身份 | IR-009；SR-038；Issue #177；env-openamsm owner-mas-1.6.0 manifest Blob `7128c13` |
+
+| 2026-12-01 | 0.3.145 | GPT-6.2（ChatGPT） | SR-038 formal header | 更新 SR-038 至 v0.1.4，补齐 review_scope 继承和局部非目标声明，恢复 Review Context 正式文档头部校验资格 | 满足治理规范 §11.7，避免正式 SR 在 Review Context 生成阶段被拒绝 | SR-038；Issue #177；PR #184 |
