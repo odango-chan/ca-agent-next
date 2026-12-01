@@ -1,7 +1,7 @@
 # 3GPP 公共 OpenAPI 原版引用与 Skill 分阶段消费设计说明书
 
 > 文档类型：功能设计说明书（EC01.3GPP；关联 EC03/F02/F06/F08/F09）
-> 文档版本：0.4.3
+> 文档版本：0.4.4
 > 修订日期：2026-12-01
 > 状态：DRAFT / REVIEW_REQUESTED；原版 Source Bundle、OAS3 Consumer、Compiler 外部引用与 Codec 产品均未完成产品验收
 > 全局评审范围：继承根目录 Agent.md 的 review_scope
@@ -124,11 +124,19 @@ Skill 的 `Contract.capabilities[]` 直接引用版本化 `standardRef` 字符�
 
 但现有 MAS Owner 1.6.0 `CapabilityContracts` Schema（Blob `3a6a904eb77f6c841dcc67d9cd2991866a16d831`）把 ID 限定为 `^mas\.` 且固定 22 条，不能承载 `3gpp:` 引用。不得放宽或污染已发布 MAS Owner Package。需要单独的 Standard Operation Implementation Binding Package / Schema，以 `standardRef` 为键绑定一个且仅一个公开 Callable；Compiler 的同一个 Capability Link Resolver 解析 `3gpp:` 标准引用和 `mas.*` Owner-defined IDs；由语义分类决定其保持扩展身份或在新 Owner package version 中迁移为标准引用，不增加第二套 Router。若既有 MAS Callable 被证明与标准 Operation 完全等价，必须在新 Owner package version 中显式迁移公开身份，禁止同一个 Callable 同时以 `mas.*` 和 `3gpp:*` 两个 ID 发布。
 
-### 8.3 实现与 Agent 暴露是两个状态
+### 8.3 三个独立实现维度与 Agent 暴露
 
-每条标准 Operation 分别登记 `implementationStatus`（`NOT_ASSESSED` / `IMPLEMENTED` / `PARTIAL` / `NOT_IMPLEMENTED`）和 `agentExposure`（`AVAILABLE` / `NOT_EXPOSED` / `BLOCKED` / `NOT_APPLICABLE`）。实现代码存在不等于 Agent 可调用；必须有兼容的公开契约、Runtime Binding、Compiler/Studio 消费和所需 Golden，才能标记 AVAILABLE。未实现项仍进入目录，状态可在 Studio 展示为 `NOT_IMPLEMENTED`，但不能把状态编码进标准引用或 Capability ID。
+每条标准 Operation 分别登记三个互不替代的维度：
 
-OpenAPI callback 另标 `direction=INBOUND_CALLBACK`。它可以是 OpenAMSM 已实现的协议入口，但不是 Skill 可主动调用的 action，Agent exposure 为 NOT_APPLICABLE。不得把 3GPP Operation 与 MAS Callable 强制一对一；CA-SL 已发布的 Skill-facing Capability ↔ Callable 仍严格双向一对一。
+1. **OpenAMSM source-side implementation**：OpenAMSM 2.8.0 固定源码中作为 SBI server endpoint、outbound SBI/callback 或双向交互的实现状态、role、验证等级与源码证据。
+2. **CA Client Tools operation-specific SBI client binding**：CA 是否能以明确的标准引用、HTTP method/path、request/response/error mapping 和生产 Callable 调用该标准 Operation。共享 transport 或 Generic SBI Executor 仅是基础设施，不是逐项 Binding。
+3. **Agent exposure**：只有兼容的公开契约、唯一 Callable、Runtime Binding、Compiler/Studio 消费和所需 Golden 均通过后，才能标记 AVAILABLE。
+
+当前固定 CA Client Tools 快照为 `ca-client-tools@950067baee55e32ef7f57c92518ee6163bd8f333`，Provider Catalog v3 Blob `49e5884d6cdef10f3b24eae57ee17ba437e1f17f`。共享 h2c SBI Transport 与 Generic SBI Executor 已实现，但 production `genericSBI` Binding 数量为 0；Catalog 的三个公开 Callable（MAS context read、NF metrics、NAS Codec READ）均未逐项映射到这 53 个 3GPP standardRef。因此 40 个 Service Operation 当前为 **0/40 operation-specific client binding implemented**，13 个 callback 对 outbound SBI client 为 `NOT_APPLICABLE`。OpenAMSM 侧静态分类为 19/53 implemented、34/53 not_implemented（17/23 Service Operation、2/11 callback）；该分类不代表 Runtime 验收。
+
+`source.operationKind` 必须根据标准引用 JSON Pointer 判定：包含 `/callbacks/` 为 `CALLBACK_OPERATION`，否则为 `SERVICE_OPERATION`；不能仅依据 `source.direction` 统计，因为 callback 可能同时具有 OpenAMSM 双向行为。Callback receiver 若需由 CA 提供，属于 Host/Ingress 或专门的 callback server 责任，不得推定为 CA Client Tools outbound client 能力。Callback 不是 Skill 主动调用入口，Agent exposure 为 NOT_APPLICABLE。
+
+未实现项仍进入目录，状态可在 Studio 展示，但不能把状态编码进标准引用或 Capability ID。不得把 3GPP Operation 与 MAS Callable 强制一对一；CA-SL 已发布的 Skill-facing Capability ↔ Callable 仍严格双向一对一。
 
 ### 8.4 当前固定样本与 MAS 边界
 
@@ -136,7 +144,7 @@ OpenAMSM 2.8.0 当前 `standard/` 树的 PostSmContexts 选定闭包仍为 TS 29
 
 MAS Owner Package `urn:openamsm:mas:tool-contracts` v1.6.0 有 22 个公开 Capability / 22 个 Callable、1 个 internal-only `MAS.RECONCILE`、2 个退役 N1 Parser 和 7 个不发布的历史 OES Callable。22 个 MAS 条目先保持 Owner-defined public identities；`mas.*` namespace 不等于已经证明“没有 3GPP 标准等价项”。当前四文件 Bundle 未覆盖所有相关 TS（例如 SM Policy、Charging、PFCP、UECM、事件服务），逐项分类前必须保持 `CLASSIFICATION_PENDING`。`mas.sc.context.create` 等名称与 3GPP Operation 相似，不足以证明语义、输入、输出、方向和副作用等价；若证明精确等价，必须在新 Owner package version 中迁移身份，禁止双重 Callable 绑定。
 
-当前四文件 Source Bundle 的 53 个 `operationId` 已形成 SR-038 全量初始清单：TS 29.502 16、TS 29.510 14、TS 29.518 23、TS 29.571 0；初步 18 个实现候选、35 个未实现候选，其中 40 个 Service Operation 与 13 个 callback 分开登记。静态源码候选不等于 Runtime 验收。NAS 0xD1 Codec 的 Provider 2.0.0-rc.1 目前只有 PR #48 的 `TEST_FIXTURE_ONLY` Package Candidate，Compiler /2 正式 Build/Verify、Provider Release 和 Host E2E 仍 NOT_RUN。
+当前四文件 Source Bundle 的 53 个 `operationId` 已形成 SR-038 全量清单：TS 29.502 16、TS 29.510 14、TS 29.518 23、TS 29.571 0；40 个 Service Operation 与 13 个 callback 分开登记。OpenAMSM 侧静态分类为 19/34（17/23 Service Operation、2/11 callback）；CA Client Tools 侧为 0/40 Service Operation production client binding，13 个 callback 对 outbound client 为 NOT_APPLICABLE。Generic SBI transport/executor 已实现但没有 production genericSBI Binding，静态源码候选不等于 Runtime 验收。NAS 0xD1 Codec 的 Provider 2.0.0-rc.1 目前只有 PR #48 的 `TEST_FIXTURE_ONLY` Package Candidate，Compiler /2 正式 Build/Verify、Provider Release 和 Host E2E 仍 NOT_RUN.
 
 详细来源、53 Operation 清单、22 MAS 对照和 AC 见 [SR-038](../../SR/SR-038-3GPP标准Operation目录与OpenAMSM实现映射.md)。SR-031/025/026/027 继续各自负责真实 Publisher/Package；SR-038 负责目录、标准引用和映射规则，不把设计登记当作产品发布。
 
@@ -156,3 +164,4 @@ MAS Owner Package `urn:openamsm:mas:tool-contracts` v1.6.0 有 22 个公开 Capa
 | 2026-12-01 | 0.4.2 | ChatGPT / GPT-6.2 | §8、SR-038 导航 | 将标准 Operation 导航从 TS 29.502 单文件 16 项更新为四文件 Source Bundle 53 项，并同步 18/35 初步实现候选、40/13 Service/Callback 分类 | 使 EC01 Source Catalog 与 Capability Catalog 覆盖当前选定四文件的完整 Operation 清单 | IR-009；SR-038 v0.1.6；Issue #177；PR #184 |
 
 | 2026-12-01 | 0.4.3 | ChatGPT / GPT-6.2 | §8.2、MAS Owner 基线 | 修正 MAS Owner 22 项分类口径：Owner namespace 不等于扩展结论；逐项标准等价性待相关 TS 盘点和语义复核 | 避免未覆盖 TS29.512/Charging/PFCP/UECM 等相关标准时误判为 OpenAMSM Extension | IR-009；SR-038 v0.1.7；Issue #177；PR #184 |
+| 2026-12-01 | 0.4.4 | ChatGPT / GPT-6.2 | §8.3～8.4 | 将 OpenAMSM source-side implementation、CA Client Tools operation-specific SBI client binding、Agent exposure 拆分为三个独立维度；记录 Generic SBI foundation 与 0/40 production binding，并同步 Nnrf R3 route/FSM 纠偏 | 防止把通用 Executor 当作逐项客户端实现，也防止把服务端实现误报为 Agent 可调用 | IR-009；SR-038 v0.1.8；Issue #177；ca-schemas PR #2 R4 |

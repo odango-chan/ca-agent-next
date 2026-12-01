@@ -2,7 +2,7 @@
 
 > Demo 限制：本 SR 只定义可发布、可导入、可解析的目录与引用契约；不引入签名、Trust Registry、TLS/OAuth、安全准入、额外 Hash 校验或生产级安全体系。Git 源提交与既有 Git Blob 身份只用于来源追溯，不改变 Demo no-hash Artifact Channel。
 > 文档类型：软件需求（SR）
-> 文档版本：0.1.7
+> 文档版本：0.1.8
 > 修订日期：2026-12-01
 > 状态：DRAFT / 待独立设计评审；未授权目标仓实施、正式发布或产品验收
 > 全局评审范围：继承根目录 Agent.md 的 review_scope。
@@ -167,25 +167,35 @@ spec:
 6. MAS Owner 1.6.0 现有 `^mas\.` Schema 和 22/22 契约不变；Standard Operation Binding 使用独立 schema/package/version。
 7. 如果一个 MAS Owner capability 被正式认定为标准 Operation 的精确等价项，新的 Owner 发布必须显式迁移其公开身份，禁止同一个 Callable 双重公开。
 
-### 4.3 实现状态和 Agent 暴露状态分开
+### 4.3 三个独立维度：OpenAMSM、CA Client Tools 与 Agent 暴露
 
-每条标准 Operation 必须分别记录：
+每条标准 Operation 必须分别记录三个维度，不得用一个 `implemented` 字段代表整个 CA 生态：
 
-| 维度 | 状态 |
-|---|---|
-| 标准定义 | `STANDARD`（标准 Operation 存在于锁定的 TS/OpenAPI 来源） |
-| OpenAMSM 实现 | `NOT_ASSESSED` / `IMPLEMENTED` / `PARTIAL` / `NOT_IMPLEMENTED` |
-| Agent 暴露 | `AVAILABLE` / `NOT_EXPOSED` / `BLOCKED` / `NOT_APPLICABLE` |
+| 维度 | 责任对象 | 记录内容 |
+|---|---|---|
+| `openamsmImplementation` | OpenAMSM 2.8.0 固定源码 | OpenAMSM 的 SBI server endpoint、outbound SBI/callback、双向行为是否存在；记录 role、状态、验证等级和源码证据 |
+| `caClientToolsImplementation` | CA Client Tools | CA 是否有针对该版本化标准 Operation 的逐项 outbound SBI client binding；记录 typed / generic_sbi / none、状态、Catalog 证据 |
+| `agentExposure` | Host / Runtime / Compiler / Studio | 是否已经形成正式 Skill-facing Callable、Runtime Binding 和可执行资格 |
 
-约束：
+**CA Client Tools 当前固定核查结果：**
 
-1. 标准定义存在，不代表 OpenAMSM 已实现。
-2. OpenAMSM 已实现，不代表已经发布 Provider/Callable，也不代表 Agent 可以调用。
-3. 只有标准引用、实现证据、兼容的公开契约、Runtime Binding、Compiler/Studio 消费与必要 Golden 均通过后，Agent 暴露状态才能是 `AVAILABLE`。
-4. 未实现的标准 Operation 仍必须登记，保持原始标准引用不变；状态用 metadata 表达。Skill Studio 可显示 `NOT_IMPLEMENTED` 等状态徽标/展示后缀，但不得把状态写进标准引用或 Capability ID。
-5. OpenAPI callback Operation 必须额外标记 `direction=INBOUND_CALLBACK`。它可以由 OpenAMSM 实现并登记，但不是 Skill 可主动调用的入口，Agent exposure 应为 `NOT_APPLICABLE`，不能因为存在 handler 就标为 AVAILABLE。
+- 固定源码：`odango-chan/ca-client-tools@950067baee55e32ef7f57c92518ee6163bd8f333`。
+- Provider Catalog v3：`contracts/provider-bindings/v3/provider-bindings.yaml`，Git Blob `49e5884d6cdef10f3b24eae57ee17ba437e1f17f`。
+- 共享 h2c SBI Transport 与 Generic SBI Executor 已实现，支持通用请求执行基础；但 Catalog v3 中 **production Generic SBI binding = 0**，没有任何 typed Callable 将这 53 个版本化 `3gpp:` standardRef 逐项绑定。
+- 现有三个公开 Callable 分别为自有 MAS context read、NF metrics、NAS Codec READ；MAS context query 使用 OpenAMSM 自有 `Nsmf_MasContextQuery.yaml`，不是 TS 29.502 的标准 Operation。Metrics 与 NAS Codec 也不是 SBI service client。
+- 因此 **40 个 Service Operation 的 CA Client Tools operation-specific binding 当前为 0/40 implemented、40/40 not_implemented**。这是逐项生产 Binding 状态，不是否认底层通用执行器已经实现。
+- 13 个 callback Operation 对 CA Client Tools 的 outbound SBI client 维度为 `NOT_APPLICABLE`；callback receiver 如需由 CA 提供，应由 Host/Ingress 或专门的 callback server 组件单独登记，不得假定 Client Tools 已实现。
 
-### 4.4 TS 29.502 R19 16 Operation 全量清单
+分类规则：
+
+1. 标准定义存在，不代表 OpenAMSM 已实现，也不代表 CA Client Tools 已有客户端 Binding。
+2. OpenAMSM 服务端实现、OpenAMSM outbound callback/client 行为、CA Client Tools outbound SBI client binding 必须分别记录；一个方向的证据不得替代另一个方向。
+3. 共享 HTTP/2 transport、通用 Executor、Codec、MAS 自有查询 API 均不能自动计为某个 3GPP Operation 的逐项 Client Binding。只有明确的 operation mapping、request/response/error 处理、Callable/Binding 和测试证据才可标记为 `IMPLEMENTED`。
+4. `source.operationKind` 必须从标准引用 JSON Pointer 判定：包含 `/callbacks/` 为 `CALLBACK_OPERATION`，否则为 `SERVICE_OPERATION`。不得仅依据 `source.direction` 统计 callback；例如某些 callback 在 OpenAMSM 内部同时具有双向行为。
+5. 未实现的标准 Operation 仍必须登记，保持原始标准引用不变；状态只写在 metadata。Skill Studio 可展示各实现维度状态，但不得把状态写进标准引用或 Capability ID。
+6. Callback Operation 不是 Skill 主动调用入口，Agent exposure 应为 `NOT_APPLICABLE`。普通 Service Operation 即使 OpenAMSM 或 Client Tools 有实现，也必须完成正式 Binding、Runtime、Compiler/Studio 和必要 Golden 验收后才能 `AVAILABLE`。
+
+## 4.4 TS 29.502 R19 16 Operation 全量清单
 
 来源：`TS29502_Nsmf_PDUSession.yaml`，TS 29.502 V19.5.0，OpenAPI `info.version=1.4.0`，Blob `3572be0315a782691ce8b5546b7bc1d5b22fcd64`。下表是固定源文件的 16 个 `operationId` 全量清单；实现列是初步源码盘点候选，不是最终独立验收结论。
 
@@ -232,7 +242,7 @@ spec:
 | `GetNFInstance` | GET | `/nf-instances/{nfInstanceID}` | SERVICE_OPERATION | IMPLEMENTATION_CANDIDATE：`nrf_nnrf_handle_nf_profile_retrieval`（L1005） | NOT_EXPOSED |
 | `RegisterNFInstance` | PUT | `/nf-instances/{nfInstanceID}` | SERVICE_OPERATION | IMPLEMENTATION_CANDIDATE：`nrf_nnrf_handle_nf_register`（L37） | NOT_EXPOSED |
 | `UpdateNFInstance` | PATCH | `/nf-instances/{nfInstanceID}` | SERVICE_OPERATION | IMPLEMENTATION_CANDIDATE：`nrf_nnrf_handle_nf_update`（L300） | NOT_EXPOSED |
-| `DeregisterNFInstance` | DELETE | `/nf-instances/{nfInstanceID}` | SERVICE_OPERATION | NOT_IMPLEMENTED_CANDIDATE：上述 update handler 仅处理 PUT/PATCH，无 DELETE 分支 | BLOCKED |
+| `DeregisterNFInstance` | DELETE | `/nf-instances/{nfInstanceID}` | SERVICE_OPERATION | IMPLEMENTED_STATIC_AUDIT：`nrf_state_operational` → `nrf_nf_state_registered` 的 DELETE 分支，返回 204 并进入 de-registered | NOT_EXPOSED |
 | `GetSharedDataCollection` | GET | `/shared-data` | SERVICE_OPERATION | NOT_IMPLEMENTED_CANDIDATE | BLOCKED |
 | `GetSharedData` | GET | `/shared-data/{sharedDataId}` | SERVICE_OPERATION | NOT_IMPLEMENTED_CANDIDATE | BLOCKED |
 | `RegisterSharedData` | PUT | `/shared-data/{sharedDataId}` | SERVICE_OPERATION | NOT_IMPLEMENTED_CANDIDATE | BLOCKED |
@@ -242,7 +252,7 @@ spec:
 | `UpdateSubscription` | PATCH | `/subscriptions/{subscriptionID}` | SERVICE_OPERATION | IMPLEMENTATION_CANDIDATE：`nrf_nnrf_handle_nf_status_update`（L727） | NOT_EXPOSED |
 | `RemoveSubscription` | DELETE | `/subscriptions/{subscriptionID}` | SERVICE_OPERATION | IMPLEMENTATION_CANDIDATE：`nrf_nnrf_handle_nf_status_unsubscribe`（L893） | NOT_EXPOSED |
 
-该文件初步盘点为 7 个实现候选、7 个未实现候选。另有 `nrf_nnrf_handle_nf_discover`，但它属于独立的 Nnrf_NFDiscovery 服务，不在本次四文件 Source Bundle 的 Nnrf_NFManagement 文件内，不计入本表。以上均是固定源码快照的静态候选，不等同于接口级 E2E 或 Agent 可调用验收。
+该文件当前盘点为 **8 个已实现分类、6 个未实现分类**：7 项仍是 static_candidate，`DeregisterNFInstance` 已由 R3 补充 route/FSM 正向静态审计。固定证据：`src/nrf/nrf-sm.c` Blob `3cefec969fd8bfc6123f0d3666f1316d4b30813b` 的 `nrf_state_operational` 将已存在 NF Instance 请求分发给 per-NF FSM；`src/nrf/nf-sm.c` Blob `dab999bb4669648cd9594470a4bdf9b11ef02efd` 的 `nrf_nf_state_registered` 对 DELETE 返回 HTTP 204 并转入 `nrf_nf_state_de_registered`。不得只检查 `nnrf-handler.c` 中是否存在同名函数来判定未实现。另有 `nrf_nnrf_handle_nf_discover`，但它属于独立的 Nnrf_NFDiscovery 服务，不在本次四文件 Source Bundle 的 Nnrf_NFManagement 文件内，不计入本表。以上仍是固定源码快照的静态分类，不等同于接口级 E2E 或 Agent 可调用验收。
 
 ### 4.6 TS 29.518 R19 Namf_Communication：23 Operation
 
@@ -292,7 +302,9 @@ OpenAMSM 2.8.0 的初步源码盘点为 3 个 Service Operation 实现候选、1
 | `TS29571_CommonData.yaml` | TS 29.571 V19.6.0 | 1.6.1 | 0 | Common Schema / data type only |
 | **合计** | 4 个独立标准版本 | 各自独立 | **53** | 40 Service Operation + 13 callback |
 
-当前固定源码的初步静态盘点为 **18 个实现候选、35 个未实现候选**；其中 16 个 Service Operation 实现候选、24 个 Service Operation 未实现候选、2 个 callback 实现候选、11 个 callback 未实现候选。所有 40 个 Service Operation 当前 Agent exposure 均不是 AVAILABLE（候选实现为 NOT_EXPOSED，未实现候选为 BLOCKED）；13 个 callback 均 NOT_APPLICABLE。该计数覆盖本 SR 选定的四文件 Source Bundle，不声称覆盖全部 3GPP TS。后续新增 TS / API 文件必须以新的独立 Source Package 扩展目录，不得把不同版本并入当前包。
+当前固定源码的 OpenAMSM 侧静态分类为 **19 项 implemented、34 项 not_implemented**：其中 17 个 Service Operation implemented / 23 个 not_implemented，2 个 callback implemented / 11 个 not_implemented。按 TS 分别为 Nsmf 8/8、Nnrf 8/6、Namf 3/20；其中 Nnrf 的 1 项为 route/FSM static_audit_passed，其余 Nnrf/Namf 分类仍含 static_candidate，不能把 19 项都描述成同等级审计 PASS。
+
+CA Client Tools 侧：40 个 Service Operation 当前 **0/40 有逐项 production client binding**，40/40 为 not_implemented；13 个 callback 对 outbound SBI client 为 NOT_APPLICABLE。共享 h2c transport / Generic SBI Executor 已实现，但 Provider Catalog v3 production genericSBI binding 为 0。Agent 当前仍 **0/40 Service Operation AVAILABLE**，13 个 callback 为 NOT_APPLICABLE；任何静态实现均不代表 Runtime / Compiler / Studio 验收。该计数覆盖本 SR 选定的四文件 Source Bundle，不声称覆盖全部 3GPP TS。后续新增 TS / API 文件必须以新的独立 Source Package 扩展目录，不得把不同版本并入当前包。
 
 ## 5. MAS Owner Capability Catalog 与标准等价性分类
 
@@ -387,14 +399,15 @@ NAS/NGAP 的标准协议定义、OpenAMSM 生成代码、Provider Codec 实现�
 | AC-038-01 | Schema Source Catalog 能分别登记 3GPP 标准原始来源、OpenAMSM `standard/`、`patched/`、`modified/`、CA overlay、MAS Owner Contract、Provider Codec Output；来源、版本、visibility、provenance 不混装 | NOT_RUN |
 | AC-038-02 | 每个 Source Package 的 TS Release/version、OpenAPI `info.version`、OpenAMSM product/source commit、Owner/Provider package version 独立记录；不存在 latest 或跨 commit 混源 | NOT_RUN |
 | AC-038-03 | 当前四文件 Source Bundle 的 53/53 Operation 完整登记：TS 29.502 16、TS 29.510 14、TS 29.518 23、TS 29.571 0；每条记录含 method、path/callback expression、source file/blob、Operation JSON Pointer 和原始 operationId；无遗漏/重复 | 53 个 operationId 与固定 YAML 静态清单已核对；Catalog Golden NOT_RUN |
-| AC-038-04 | 53 项逐项登记源码状态：TS 29.502 为 8/8、TS 29.510 为 7/7、TS 29.518 为 3/20 初步实现/未实现候选；每个实现候选固定 handler/builder evidence，callback 与 Service Operation 区分 | 18/35 静态候选清单已建立；逐项独立实现复核与测试 NOT_RUN |
-| AC-038-05 | 40 个 Service Operation 未取得正式 Agent Binding 前不得 AVAILABLE；实现候选保持 NOT_EXPOSED、未实现候选 BLOCKED；13 个 inbound callback 为 NOT_APPLICABLE | 静态分类已登记；Runtime / Compiler enforcement NOT_RUN |
+| AC-038-04 | OpenAMSM 侧 53 项逐项登记 source-side implementation 与 role：TS 29.502 为 8/8、TS 29.510 为 8/6、TS 29.518 为 3/20；总计 19/34，其中 17/23 Service Operation、2/11 callback；每个已实现分类固定 handler/builder/route/FSM evidence | 19/34 源码分类已登记；Nnrf DeregisterNFInstance route/FSM 静态审计已补齐；Nnrf/Namf 全量语义复核、接口级测试与产品验收 NOT_RUN |
+| AC-038-05 | CA Client Tools 与 Agent Exposure 独立：40 个 Service Operation 必须逐项检查 CA Client Tools outbound SBI binding；13 个 callback 对 outbound client 为 NOT_APPLICABLE；任何一侧实现均不得自动提升 Agent Exposure | 已核对 Client Tools Provider Catalog v3：0/40 production operation binding；共享 transport / Generic SBI Executor 已实现但不是逐项 Binding；Agent 仍 0/40 AVAILABLE；Runtime / Compiler enforcement NOT_RUN |
 | AC-038-06 | MAS Owner 1.6.0 的 22/22 Capability↔Callable、1 internal-only Reconcile、2 retired parser、7 not-published legacy 与实际发布文件一致；22 个 Owner ID 不得仅凭 `mas.*` namespace 一律归为 Extension，标准等价性逐项分类 | Owner Package 已发布；中央逐项映射独立复核 NOT_RUN |
 | AC-038-07 | 只有语义、输入、输出、方向、行为和副作用完全等价时才建立绑定；每个公开 standardRef 恰好绑定一个 Callable，Callable 不得被另一个 Capability ID 复用；内部多步骤可由单一 wrapper 承担 | NOT_RUN |
 | AC-038-08 | Skill Studio 能导入/浏览各独立来源族并显示状态；Compiler 能 pin 并解析直接标准引用；Runtime 只执行 AVAILABLE 且通过正式 Binding 的项 | NOT_RUN |
 | AC-038-09 | 0xD1 Provider Candidate 正确登记为 TEST_FIXTURE_ONLY / CANDIDATE，不误报正式 Release、Compiler /2 或 Host E2E PASS | NOT_RUN |
 | AC-038-10 | CA-SL 1.6.0 `Contract.capabilities[]` 可直接承载标准引用字符串；现有 MAS Owner Schema `^mas\.` / 22 条限制保持不变；独立 Standard Operation Binding Package / Schema 绑定一个且仅一个 Callable；Compiler 单一 Link Resolver 完成 Link / Verify | 两个现有 Schema 静态边界已核对；新 Binding Schema / Compiler Golden NOT_RUN |
 | AC-038-11 | 22 个 MAS Owner ID 逐项分类为 `STANDARD_EQUIVALENT`、`OPENAMSM_EXTENSION`、`OWNER_INTERNAL` 或 `CLASSIFICATION_PENDING`；未完成相关 TS 盘点时不得一律标为扩展；标准等价项必须在新 Owner package version 迁移且禁止双重 Callable 绑定 | NOT_RUN |
+| AC-038-12 | CA Client Tools 的通用 SBI transport / Generic SBI Executor 与逐项 Operation Binding 明确分离；对固定 Provider Catalog v3，40 个 Service Operation 均有可复核的无 production binding 目录证据，13 个 callback 标记为 outbound client NOT_APPLICABLE；后续新增 Binding 必须有标准引用、HTTP method/path、request/response/error mapping、Callable 和测试证据 | 固定快照已完成静态 Catalog 审计；当前 0/40 production genericSBI binding；产品级调用验收 NOT_RUN |
 
 ## 9. 依赖与实施边界
 
@@ -421,3 +434,4 @@ NAS/NGAP 的标准协议定义、OpenAMSM 生成代码、Provider Codec 实现�
 | 2026-12-01 | 0.1.5 | ChatGPT / GPT-6.2 | §4.4～4.7、§8 | 将标准 Operation 清单从 TS 29.502 扩展为四文件 Source Bundle 的 53 项完整清单；新增 TS 29.510 14 项、TS 29.518 23 项及代码实现候选证据 | 完整覆盖当前四个独立版本源文件，区分 40 Service Operation 与 13 callback，避免误称仅有 16 项 | IR-009；Issue #177；env-openamsm source snapshot `989e064`；TS29510 Blob `59d115e`；TS29518 Blob `b695453` |
 | 2026-12-01 | 0.1.6 | ChatGPT / GPT-6.2 | §4.4 | 为 TS 29.502 的 8 个实现候选补充 AMF/SMF builder 与 handler 的固定源码 Blob、行号和 operation 对应关系；状态仍保持 candidate | 让 18 个实现候选均有明确源代码入口，同时不把静态符号存在误报为 Runtime/Agent 可用 | IR-009；Issue #177；OpenAMSM 2.8.0 source snapshot `989e064`；src/amf/sbi-path.c Blob `3cd1bd4`；src/smf/nsmf-handler.c Blob `3de7404`；src/smf/nsmf-build.c Blob `e37a35c` |
 | 2026-12-01 | 0.1.7 | ChatGPT / GPT-6.2 | §4.1、§5.1～5.3、§8 | 修正 MAS Owner 22 项分类：`mas.*` 是 Owner namespace，不等于已证明的 OpenAMSM Extension；增加 22 项标准等价性分类门槛和 AC-038-11 | 防止未覆盖 TS29.512/Charging/PFCP/UECM 等相关标准时，把所有 MAS Owner ID 先验归类为扩展 | IR-009；Issue #177；SR-038；MAS Owner 1.6.0 manifest / CapabilityContracts |
+| 2026-12-01 | 0.1.8 | ChatGPT / GPT-6.2 | §4.3～4.7、§8 | 将单一实现状态拆分为 OpenAMSM source-side implementation、CA Client Tools operation-specific SBI client binding、Agent exposure 三个独立维度；核对 Provider Catalog v3 的 Generic SBI foundation 与 0/40 production binding；修正 Nnrf DeregisterNFInstance 的 route/FSM 实现证据与 19/34 统计 | 防止将服务端实现、客户端能力、通用执行器和 Agent 可调用状态混为一谈；避免因未检查 FSM 或仅检查 transport 而误判 Operation 状态 | IR-009；Issue #177；ca-schemas PR #2 R4；ca-client-tools@950067ba；OpenAMSM@989e064 |

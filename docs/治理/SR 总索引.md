@@ -1,7 +1,7 @@
 # SR 总索引
 
 > 文档类型：软件需求索引  
-> 文档版本：0.3.147
+> 文档版本：0.3.148
 > 状态：37 项 SR：4 VERIFIED（SR-001/002/003/024 限定模块）、2 IMPLEMENTED（SR-015 设计移交 / SR-028 uv 主干实现）、31 DRAFT、0 IN_PROGRESS。PR #115 已合入受保护 main（最终受审 Head `041e21ac8a4c99b509b09c809c156ed528455899`，merge `574ca51122b49e48be20fadedca225b5fad3137c`）；原作者/源 PR 的 CLOSED/superseded 不等于独立 MERGED。AC-028-01～10 原始证据见 Issue #96，合并后的 main SHA 产品独立复验仍待执行，不能升级 VERIFIED/RELEASED。 CI 和后续 PR 的最新状态必须按 GitHub 实时查询。
 > 修订日期：2026-11-30\
 > 权威规则：[SR 管理规范](../规范/SR%20管理规范.md)  
@@ -59,7 +59,7 @@
 | [SR-035](../SR/SR-035-5GCIntent路由与Skill选择.md) | [IR-010](../IR/IR%20总登记册.md#ir-010) | Business Skill 先通过正式业务 READ Tool 查询并正常 Result 返回 Host；Host 才按条件经同一个 F02 Resolver 选择 SR-036 后继 Skill Request，已结束前驱不恢复 | DRAFT（v0.5.11；INV-01～20 均 NOT_RUN；业务 Result projection 与内部 typed when input 两项 P1；网站/目录 READ Publisher 合同待核对） |
 | [SR-036](../SR/SR-036-5GC文件传输网络资源准备Skill.md) | [IR-010](../IR/IR%20总登记册.md#ir-010) | 只有已接受且明确同意加速、业务 Result 具可信 READ 来源时，Host 顺序发起独立 SR-036；SR-036 Procedure 在 Mutation 前再次按正式网站 READ 合同验证业务前置条件 | DRAFT（v0.3.4；网站业务 READ / 网络最小 Capability、Owner、Callable、Observation 正式合同待核对；目标 ca-skills） |
 | [SR-037](../SR/SR-037-UE响应语义与Payload契约.md) | [IR-010](../IR/IR%20总登记册.md#ir-010) | 唯一 file_transfer Intent 的五种 Operation；每个内部 Skill Result 都直接返回 Host，原 AMF/UE Request 只由 Host/F05 一次响应 | DRAFT（v0.3.4；UE Response Schema 待专项评审；目标 ca-agent-next） |
-| [SR-038](../SR/SR-038-3GPP标准Operation目录与OpenAMSM实现映射.md) | [IR-009](../IR/IR%20总登记册.md#ir-009) | Schema Source Catalog + 3GPP Standard Operation / Capability Catalog；标准直接引用、独立 Standard Operation Binding Package、实现/Agent 暴露分离、MAS Owner 22/22 Owner-defined IDs；标准等价/扩展分类待逐项核验 | DRAFT（v0.1.6；中央设计待独立评审；53 Operation 初始清单完成；Publisher/Compiler/Studio/Runtime 产品 NOT_RUN） |
+| [SR-038](../SR/SR-038-3GPP标准Operation目录与OpenAMSM实现映射.md) | [IR-009](../IR/IR%20总登记册.md#ir-009) | Schema Source Catalog + 3GPP Standard Operation Catalog；OpenAMSM source-side implementation、CA Client Tools operation-specific SBI client binding、Agent exposure 三轴分离；MAS Owner 22/22 标准等价/扩展分类待核验 | DRAFT（v0.1.8；53 Operation 清单完成；OpenAMSM 19/34 静态分类、CA Client Tools 0/40 逐项 Binding；Publisher/Compiler/Studio/Runtime 产品 NOT_RUN） |
 
 
 **五项 SR 的阶段专项记录（以下为阶段 READY/REVIEW_REQUESTED，不提升整项主状态）：**
@@ -434,3 +434,4 @@
 | 2026-12-01 | 0.3.146 | GPT-6.2（ChatGPT） | SR-038 53 Operation inventory | 将 SR-038 更新至 v0.1.6；纳入 TS 29.510 / 29.518 全量 Operation 清单，当前四文件 Source Bundle 共 53 项、40 Service Operation + 13 callback，初步 18/35 实现候选 | 避免把 TS 29.502 的 16 项误作整个已选 Source Bundle 的全部标准能力 | IR-009；SR-038；Issue #177；OpenAMSM source snapshot `989e064`；TS29510/29518 Blob |
 
 | 2026-12-01 | 0.3.147 | GPT-6.2（ChatGPT） | SR-038 MAS classification | 将 MAS Owner 22/22 从“扩展分类”修正为“Owner-defined IDs，标准等价/扩展分类待逐项核验”；同步 SR-038 v0.1.7 / AC-038-11 | 避免因 `mas.*` namespace 或当前四文件覆盖范围不足而先验认定全部 Owner 能力都是扩展 | IR-009；SR-038；Issue #177；PR #184 |
+| 2026-12-01 | 0.3.148 | GPT-6.2（ChatGPT） | SR-038 implementation axes | 同步 SR-038 v0.1.8：OpenAMSM 19/34 source-side 分类、CA Client Tools 0/40 逐项 SBI client binding、13 callbacks 对 outbound client N/A；记录 Generic SBI executor 仅为共享基础设施 | 将服务端实现、客户端 Binding 和 Agent exposure 分开，避免通用执行器被误报为 3GPP Operation 已实现 | IR-009；SR-038；Issue #177；ca-schemas PR #2 R4 |
