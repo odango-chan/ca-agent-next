@@ -1,9 +1,9 @@
 # SR 总索引
 
 > 文档类型：软件需求索引  
-> 文档版本：0.3.122
+> 文档版本：0.3.123
 > 状态：31 项 SR：4 VERIFIED（SR-001/002/003/024 限定模块）、2 IMPLEMENTED（SR-015 设计移交 / SR-028 uv 主干实现）、25 DRAFT、0 IN_PROGRESS。PR #115 已合入受保护 main（最终受审 Head `041e21ac8a4c99b509b09c809c156ed528455899`，merge `574ca51122b49e48be20fadedca225b5fad3137c`）；原作者/源 PR 的 CLOSED/superseded 不等于独立 MERGED。AC-028-01～10 原始证据见 Issue #96，合并后的 main SHA 产品独立复验仍待执行，不能升级 VERIFIED/RELEASED。 CI 和后续 PR 的最新状态必须按 GitHub 实时查询。
-> 修订日期：2026-11-30\
+> 修订日期：2026-12-01\
 > 权威规则：[SR 管理规范](../规范/SR%20管理规范.md)  
 > 全局评审范围：继承根目录 Agent.md 的 review_scope
 > 本文局部非目标：以本文范围与非目标章节为准；无额外扩展
@@ -87,7 +87,7 @@
 | SR-005 | APPROVE_FOR_READY（限定） | Catalog 原子激活/热路径；AC-005-06 需区分 Importer 与 Catalog 证据归属 | DRAFT |
 | SR-006 | APPROVE_FOR_READY（限定） | 直接文本、when 三态、幂等冲突与原代际 Continuation | DRAFT |
 | SR-007 | CHANGES_REQUESTED | P1：AC-007-05 缺 Owner Proof 完整身份字段与同 ID Proof 负例 | DRAFT |
-| SR-008 | APPROVE_FOR_READY（限定） | 三场景静态设计；真实 Echo 运行仍阻塞 | DRAFT |
+| SR-008 | APPROVE_FOR_READY（限定） | SKILL.md-only 真实 Host E2E 已交付；Assurance 双模式仍依赖 SR-027 正式包 | DRAFT（AC-008-01/04 SKILL.md-only PASS；02/03/05/EX-17 BLOCKED/NOT_RUN） |
 | SR-009 | #116 固定 Head `ba5354c` 限定 APPROVE_FOR_READY（0 P0 / 0 P1 / 11 P2）；当前增量待独立复评 | SR-009 v0.2.16、F05 v0.4.15、F06 v0.3.10、IPC v0.2.8 只选择性吸收契约修订；#117 Head `64ee3c7` 的独立复评 4 P1 / 9 P2 NEEDS_REVISION，不能整分支覆盖；生产 AC-009-04 classifier 依赖 ca-client-tools#44，BLOCKED_EXTERNAL_INPUT，新增 Ext1/Host 三元产品子项 NOT_RUN | DRAFT（仅限定设计阶段候选） |
 | SR-010 | APPROVE_FOR_READY（限定；模块已实现） | Host ArtifactStore/Channel 与 06A；AC-010-01～05 模块已合入 main（PR #126 merge `f23c7e7`）并完成合并后复核整改（PR #131 merge `131290b`；4 轮复核最终 APPROVE_FOR_READY，0 P0/0 P1）；AC-010-03 fail-closed 边界恢复 PASS；104 项模块测试/391 gate；AC-010-01/02/04（限定触发项）/05 模块 PASS；AC-010-06a/06b/07/08/09/10 与系统 E2E 仍 NOT_RUN/BLOCKED | DRAFT（AC-010-01～05 模块 IMPLEMENTED） |
 | SR-011 | CHANGES_REQUESTED | P1：AC-011-04 缺 N1/N2 乱序、交错、多事务与旧代际断言 | DRAFT |
@@ -155,7 +155,7 @@
 | [SR-004](../SR/SR-004-已发布技能包导入.md) | 阶段 READY（本仓 Skill 链路） | AC-004-01/02/05/06A | SKILL.md-only 导入与旧作者源/旧包拒绝。03/04/06B 等 Compiler 与正式 Bundle。 | [#68](https://github.com/odango-chan/ca-agent-next/issues/68#issuecomment-7209411777) |
 | [SR-005](../SR/SR-005-技能目录与条件程序消费.md) | 模块 PASS（PR #135 MERGED） | AC-005-01/03/04/06 | 不可变 Catalog、原子激活、generation 与直注 candidate 拒绝已合入 main（受审 Head `a86222b`、merge `938e866`；36/36、gate 551/551；Round 3 独立评审 0 P0/0 P1/2 P2）。02/05 与 Schema-only 等正式 1.6.0 CheckedExpr/DescriptorSet 仍 BLOCKED；整项 DRAFT。 | [#69](https://github.com/odango-chan/ca-agent-next/issues/69#issuecomment-7209428208)；[PR #135](https://github.com/odango-chan/ca-agent-next/pull/135) |
 | [SR-006](../SR/SR-006-技能解析器与续跑选择.md) | 模块 PASS（PR #139 MERGED） | AC-006-01～04/06/07 | Skill-first 选择、Schema 先于 when、when 三值、精确集合消歧与 continuation 原 Run 恢复已合入 main（受审 Head `5a45a68`、merge `f2fd853`；resolver 43/43、gate 601/601；Round 1 独立评审 0 P0/0 P1/3 P2）。AC-006-05 正式 typed-input/CEL/DescriptorSet 与 Host Runtime 接入仍 BLOCKED；整项 DRAFT。 | [#70](https://github.com/odango-chan/ca-agent-next/issues/70#issuecomment-7209449444)；[PR #139](https://github.com/odango-chan/ca-agent-next/pull/139) |
-| [SR-008](../SR/SR-008-Echo%20垂直端到端示例.md) | 模块 PASS（PR #147 MERGED） | AC-008-01/04（SKILL.md-only） | 真实 Importer/Catalog/Resolver + Fake Model/文本 Delivery/重放/越权拒绝已合入 main（受审 Head `0ae32ec`、merge `5863eb9`；test_echo 16/16、gate 636/636）；AC-008-02/03/05 与 EX-17 BLOCKED/NOT_RUN，整项 DRAFT。 | [#72](https://github.com/odango-chan/ca-agent-next/issues/72#issuecomment-7210341882)；[PR #147](https://github.com/odango-chan/ca-agent-next/pull/147) |
+| [SR-008](../SR/SR-008-Echo%20垂直端到端示例.md) | 模块 + SKILL.md-only 真实 Host E2E PASS（#147 MERGED；本批 PR） | AC-008-01/04（SKILL.md-only） | SKILL.md-only 子集已交付真实 `SkillImporter→Catalog→Resolver`、F01 `Host`、唯一 `PluginManager` 与 Go Plugin 子进程；`examples.echo.run --scenario all` 六场景 PASS（含越权拒绝、模型失败/候选越界、Delivery 故障），test_echo 20/20、test_echo_host 8/8；AC-008-02/03/05 与 EX-17 仍 BLOCKED/NOT_RUN（BLOCKER-SR008-ASSURANCE-01），整项 DRAFT。 | [#72](https://github.com/odango-chan/ca-agent-next/issues/72#issuecomment-7210341882)；[PR #147](https://github.com/odango-chan/ca-agent-next/pull/147)；[Host E2E 证据](../验收与实施/证据/SR-008-AC008-01-04-Host-E2E.md) |
 | [SR-009](../SR/SR-009-OpenAMSM%20SBI%20事件插件与二进制产物交接.md) | #116 旧快照限定批准；本版增量待复评 | AC-009-01/02/03/05/06 已批准子集 + AC-009-04 Event mapping/Schema/test-double；新增 Ext1/Host 三元验证 NOT_RUN，生产 T0 classifier BLOCKED | ca-openamsm-plugin Issue #2 / PR #3 实施候选 OPEN，模块 CI #46141123128（新 Head `4232b20`，Ubuntu/Windows SUCCESS）；#117 源 PR 仍不满足复评门槛，不能覆盖 #115；SR-011 管系统联调，Next AC/OM/E2E 未验收 | [#116](https://github.com/odango-chan/ca-agent-next/issues/116)；[PR #117](https://github.com/odango-chan/ca-agent-next/pull/117)；[Plugin PR #3](https://github.com/odango-chan/ca-openamsm-plugin/pull/3) |
 | [SR-010](../SR/SR-010-OpenAMSM%20工具插件与按需编解码集成.md) | AC-010-01～05 模块 PASS（复核整改完成） | AC-010-01～05 | PR #126 MERGED（受审 Head `bfc4972`、merge `f23c7e7`）；PR #131 MERGED（受审 Head `20b4b09`、merge `131290b`，4 轮独立复核最终 APPROVE_FOR_READY，0 P0/0 P1）；104 项 `test_artifact_channel.py` 与 gate 391/391 PASS；AC-010-06a/06b/07/08/09/10 与正式 Provider 2.0.0 互操作仍 NOT_RUN/BLOCKED，整项 DRAFT。 | [#94](https://github.com/odango-chan/ca-agent-next/issues/94)；[PR #126](https://github.com/odango-chan/ca-agent-next/pull/126)；[PR #131](https://github.com/odango-chan/ca-agent-next/pull/131) |
 | [SR-011](../SR/SR-011-真实%20OpenAMSM%20创建修改释放端到端验证.md) | AC-011-05 Host 模块前置 PASS（PR #150 MERGED） | AC-011-05 Host 模块；AC-011-06 静态架构断言 | Host response obligation 三元权威表已合入 main（受审 Head `0c85ddf`、merge `4578073`；41/41、gate 677/677）；系统 E2E、AC-011-01～04/06 与真实 OpenAMSM/Provider/Owner 仍 BLOCKED/NOT_RUN，整项 DRAFT。 | [#75](https://github.com/odango-chan/ca-agent-next/issues/75#issuecomment-7210271472)；[#149](https://github.com/odango-chan/ca-agent-next/issues/149)；[PR #150](https://github.com/odango-chan/ca-agent-next/pull/150) |
@@ -383,3 +383,4 @@
 | 2026-12-01 | 0.3.120 | DeepSeek Harness（lead） | SR-013 行、修订记录 | 将 AC-013-02 时点更新为“第五轮复评后待第六轮独立确认”，与 SR-013 v0.2.53 一致 | 关闭 R5-P2-01 的状态时点不一致 | Compiler #63；SR-013 v0.2.53；Review 2026-12-01 |
 | 2026-12-01 | 0.3.121 | DeepSeek Harness（lead） | SR-013 行、修订记录 | 第六轮复评确认 Runtime P1 关闭；SR-013 概览行统一为“待第七轮定向复评确认”，与 SR-013 v0.2.54 一致 | 关闭第六轮 Next 评审 P2-02 的旧轮次残留 | Compiler #63；SR-013 v0.2.54；Review 2026-12-01 |
 | 2026-12-01 | 0.3.122 | DeepSeek Harness（lead） | SR-013 行、修订记录 | 第七轮复评 0 P1；SR-013 概览行更新为“Runtime P1 已关闭，剩余文档 P2 已整改，待最终定向确认”，与 SR-013 v0.2.55 一致 | 关闭第七轮 Next 评审的轮次与 AC 状态残留 | Compiler #63；SR-013 v0.2.55；Review 2026-12-01 |
+| 2026-12-01 | 0.3.123 | DeepSeek Harness（lead） | §2 阶段专项、§3.1、修订记录 | 回填 SR-008 SKILL.md-only 真实 Host E2E：`examples.echo.run` 六场景 PASS、test_echo 20/20、test_echo_host 8/8；AC-008-02/03/05/EX-17 保持 BLOCKED/NOT_RUN | 完成最小真实端到端取证，不把模块/组合 PASS 提升整项 | Issue #145；本批 PR；BLOCKER-SR008-ASSURANCE-01 |
