@@ -1,12 +1,12 @@
 # SR-013 Compiler 已检查 when 与发布产物
 
-> 文档版本：0.2.55\
-> 状态：整项 DRAFT；阶段 READY（中央只读核验，仅 AC-013-01 历史隔离 PoC/归档完整性范围）；AC-013-01 固定归档完整性与历史 PoC 独立复验 PASS（Issue #102；PR #110 修复快照 `39ccb00be8d14f7f1be7b02061454e9b927471b8`）；`vet.log` NOT_ARCHIVED / NOT_INDEPENDENTLY_VERIFIABLE；**AC-013-02 实现完成、待独立复评（Script Registry + Predicate Evidence guarantee 已在 Compiler PR #65 实施；不自称 PASS）**；AC-013-03 候选未冻结（`contextBindings[]`、`scripts[]`、`evidenceGuarantees[]` 为 additive candidate）；AC-013-04、AC-013-06 PARTIAL；AC-013-05、AC-013-07 BLOCKED；when 唯一来自 assurance/contract.yaml。
-> 下一步：等待 Compiler PR #65 的独立复评（Script Registry / Evidence guarantee 字段与语法边界），并按本 SR 已冻结的 CA-SL 1.6.0 / Compiler 3.0.0 / API /2 契约推进 AC-013-03～07 的正式输入与独立评审；AC-013-01 仅为历史隔离 PoC/归档完整性 PASS，不授权 Compiler 产品实现、发布或 Next Runtime 验收。
+> 文档版本：0.2.59\
+> 状态：整项 DRAFT；阶段 READY（中央只读核验，仅 AC-013-01 历史隔离 PoC/归档完整性范围）；AC-013-01 固定归档完整性与历史 PoC 独立复验 PASS（Issue #102；PR #110 修复快照 `39ccb00be8d14f7f1be7b02061454e9b927471b8`）；`vet.log` NOT_ARCHIVED / NOT_INDEPENDENTLY_VERIFIABLE；**AC-013-02 实现完成、待独立复评（Script Registry + Predicate Evidence guarantee 已在 Compiler PR #65 实施；不自称 PASS）**；AC-013-03 候选未冻结（`contextBindings[]`、`scripts[]`、`evidenceGuarantees[]` 为 additive candidate）；AC-013-04、AC-013-06 PARTIAL（AC-013-06 的外部 OAS3 requestSchema 根别名与 07d CEL 输入类型推导已由 Compiler #66 实现、待独立复评）；AC-013-05、AC-013-07 BLOCKED（AC-013-07 的 07c/07d/07f/07h/07i/07j 实现切片已落地，07a/07b/07g 仍待 SR-031 正式 Source Bundle）；when 唯一来自 assurance/contract.yaml。
+> 下一步：等待 Compiler PR #65（Script Registry / Evidence guarantee）与 PR #66（外部 OAS3 requestSchema / 07d 输入类型推导）的独立复评，并按本 SR 已冻结的 CA-SL 1.6.0 / Compiler 3.0.0 / API /2 契约推进 AC-013-03～07 的正式输入与独立评审；AC-013-01 仅为历史隔离 PoC/归档完整性 PASS，不授权 Compiler 产品实现、发布或 Next Runtime 验收。
 > 阶段依据：[独立评审 #77](https://github.com/odango-chan/ca-agent-next/issues/77#issuecomment-7209276846)，评审 Head `42a7fe2ce7826b7cda74110e843f39401571299c`；本轮登记与实施入口见 [SR 总索引 §2.4](../治理/SR%20总索引.md)。  
 > 工作项：[阶段工作项 #95](https://github.com/odango-chan/ca-agent-next/issues/95)。
 > 创建日期：2026-11-25  
-> 修订日期：2026-11-30\
+> 修订日期：2026-12-01\
 > 全局评审范围：继承根目录 Agent.md 的 review_scope  
 > 本文局部非目标：Next 消费端实现、生产准入、Owner Trust 治理、自动发布及真实 5GC/MAS 资格。
 
@@ -60,7 +60,7 @@ Owner 1.6.0 Contract Package 亦已正式发布：`env-openamsm` Release [`owner
 | 合并 / 发布 | 必须单独授权；本轮不包含 |
 | 规范门槛 | **部分满足**：CA-SL 1.6.0 语言/机器标识与 MAS Owner 1:1 Package 已正式发布；Provider 1:1/Codec READ、Compiler `/2` DTO/Manifest 与产品 Golden 仍缺，不得启动 G1 产品发布；历史 v1alpha5 不可替代 |
 | PoC | [修复后固定归档](../参考与审计/fixtures/ac-013-01/isolated-poc)；PR #110 合并至专用证据分支 `docs/ac-013-01-poc-evidence` @ `39ccb00be8d14f7f1be7b02061454e9b927471b8`；Issue #102 独立 detached checkout 复验 58/58、SHA256SUMS、audit_evidence.py、Python 18/18 PASS；`vet.log` NOT_ARCHIVED |
-| 产品实施 | AC-013-02 PARTIAL（第七轮 0 P1；Runtime P1 已关闭；待最终定向确认，不自称 PASS）；AC-013-03 候选未冻结；AC-013-04、AC-013-06 PARTIAL；AC-013-05、AC-013-07 BLOCKED；证据见 Compiler #63 与 `docs/design/compiler-3.0.0-ac-evidence-20261130.zh-CN.md` |
+| 产品实施 | AC-013-02 实现完成、待独立复评（PR #65 已实施 Script Registry / Evidence guarantee；第七轮 0 P1；不自称 PASS）；AC-013-03 候选未冻结；AC-013-04、AC-013-06 PARTIAL；AC-013-05、AC-013-07 BLOCKED；证据见 Compiler #63、#65、#66 与 `docs/design/compiler-3.0.0-ac-evidence-20261130.zh-CN.md` |
 
 SR-013 整体仍为 DRAFT。AC-013-01 的隔离 PoC 完成不自动把 SR-013 提升为 READY，也不授权修改 Compiler 主线、合并 PR 或发布 Release。
 
@@ -69,10 +69,10 @@ SR-013 整体仍为 DRAFT。AC-013-01 的隔离 PoC 完成不自动把 SR-013 �
 | AC-013-01 | PASS（固定归档完整性及历史隔离 PoC 独立复验，2026-11-28） | #110 完整 59 Blob 归档树（58 个清单覆盖文件 + SHA256SUMS）；专用证据分支 merge `39ccb00be8d14f7f1be7b02061454e9b927471b8`；58/58 清单、独立 checksum、audit_evidence.py、Python 18/18；`vet.log` NOT_ARCHIVED；不代表产品 Build/Verify |
 | AC-013-02 | **实现完成、待独立复评（Script Registry + Predicate Evidence guarantee 已实施；不自称 PASS）** | 编译器仓 `internal/sl16` 已实现 Contract/Procedure/Predicates 解析、when 静态编译、G.4 闭包、nullable lowering、参数与 Predicate 签名语义；第四轮复评 R4-P1-01～03 已整改，第五轮补齐 Runtime 重复输入 fail-closed，第七轮确认 0 P1。PR #65 进一步实现：`scripts/manifest.yaml` 结构 / file / entrypoint / purpose / inputSchema / outputSchema 校验；`operation.script`→transform、Predicate `evaluator.script`→predicate 引用绑定；transform arguments 绑定 inputSchema；Predicate Script inputSchema 的 business + `evidence` projection 契约；`evidence.requires` → 声明依赖唯一 `evidenceGuarantee` export（owner / sourcePath / pinned snapshot）链接。AC-013-02 的剩余项转为独立复评与正式发布证据，不再写成“未实现” | 独立复评尚未进行；Host Script 执行与 Evidence Descriptor 业务语义不在 Compiler |
 | AC-013-03 | 候选（`contextBindings[]`、`scripts[]`、`evidenceGuarantees[]` 为 additive 设计候选，未冻结） | 按 §5.3 / §5.5 冻结 Manifest 字段前，需 ca-runtime 仓真实集成与独立复评；Compiler 仓 `tests/runtime` 已提供 Artifact 字节 + pinned snapshot 的 dialect / schemaPath / pointer 复核；PR #65 追加 Script 源文件 / G.4 Schema 闭包、evidence guarantee binding 与 dependency evidence export；仍不得宣称 Artifact /2 已冻结 |
-| AC-013-04 | PARTIAL（API /2 Build / Verify + Go/Python + Native/WASM/Chromium 已实际执行） | OAS3 用例仍 BLOCKED_SR031；真实 Provider 2.0.0 Package 未发布 |
+| AC-013-04 | PARTIAL（API /2 Build / Verify + Go/Python + Native/WASM/Chromium 已实际执行） | 外部 OAS3 根/输入型 when 的 Build/Verify 正反向已执行（TEST_FIXTURE_ONLY，含 `check` 三宿主一致）；正式 SR-031 OAS3 Golden 仍 BLOCKED_SR031；真实 Provider 2.0.0 Package 未发布 |
 | AC-013-05 | BLOCKED（依赖 AC-013-01～04、AC-013-06 和发布授权） | 经授权发布 Compiler Release 并记录资产和 smoke 证据 |
-| AC-013-06 | PARTIAL（Host Context fixture）/ BLOCKED（正式 Package 与 3GPP Common） | Host Context：Context → 精确 Schema export → 完整 `$ref` 闭包 → Procedure.inputs；3GPP Common external requestSchema 拆到 Compiler #64；SR-030 正式 Host Context Package 未发布 |
-| AC-013-07 | BLOCKED（SR-031 Source Bundle 未发布） | 外部 OAS3 在本地路径显式 fail-closed；跨文件 fragment 仅在声明文件与 pinned 闭包内解析 |
+| AC-013-06 | PARTIAL（Host Context fixture + 外部 OAS3 根实现）/ BLOCKED（正式 Package 与 3GPP Common） | Host Context：Context → 精确 Schema export → 完整 `$ref` 闭包 → Procedure.inputs；Skill-owned `requestSchema` 纯 `$ref` 别名 → 已声明依赖 alias → 精确 `openapi-3.0` Schema export → pinned snapshot 内 OAS 3.0 闭包已由 Compiler #66 实现（作者拼写 `<alias>::<exportId>` 仍待独立复评确认）；SR-030 正式 Host Context Package、SR-031 正式 3GPP Common Package 未发布，正式正例仍 TEST_FIXTURE_ONLY |
+| AC-013-07 | BLOCKED（SR-031 Source Bundle 未发布；实现切片已前移） | 外部 OAS3 在本地路径显式 fail-closed；跨文件 fragment 仅在声明文件与 pinned 闭包内解析；Compiler #66 已实现别名导入、OAS 3.0 keyword 闭包校验、**07d CEL 输入类型推导（anyOf/oneOf 交集、allOf 组合、optional 守卫、nullable 三态、歧义/递归 fail-closed）**、07f 失败隔离、07h optional enum fixture、07i 开放对象、07j Artifact dialect closure 与 Runtime pinned 恢复；**07a/07b/07g 仍待 SR-031 正式 Source Bundle**，跨方言 CEL 输入的类型化只在 pinned snapshot 可用时执行（snapshot-less Check 报显式边界） |
 
 ## 3. AC-013-01：Schema-aware Go/Python 隔离 PoC
 
@@ -338,6 +338,9 @@ ca-skills 的 Skill Bundle 组装与发布由 SR-027 负责；Next 导入与运�
 | 依赖快照夹带未声明文件 | `manifest.files[]` 未列出某文件，但 snapshot 携带且 Context Schema `$ref` 指向它 | `DEPENDENCY_FILE_UNEXPECTED` fail-closed；该文件不得被解析 |
 | Context 重复 Schema / 非法指针 | 两个 Context name 指向同一 schemaId，或 pointer 含非法 `~` escape | `CONTEXT_SCHEMA_MISMATCH`；Build 失败 |
 | 跨文件 OAS3 fragment | `$ref: common.yaml#/components/schemas/X`，common.yaml 已声明并入 pin 闭包 | 精确解析并纳入 Schema closure；未声明 / 越界则拒绝 |
+| 外部 OAS3 requestSchema 根别名（正例） | Skill `requestSchema: schemas/req.schema.yaml` 只含 `$ref: <declared-alias>::<export-id>`；依赖包 export 该 `openapi-3.0` Schema，Pointer 精确 | 校验 OAS 3.0 闭包；Artifact 记 `rootDialect=openapi-3.0` + `rootLocation` + `resources[]` 的 pinned 引用；原件 bytes 不进入 outputFiles；closure 含全部可达 exports，零 Capability / Callable |
+| 外部 OAS3 requestSchema 根别名（负例） | 未声明 alias、未知 export id、非 OAS3 target、dangling pointer、别名文件含兄弟关键字、`$ref` 逃逸 / 指向未声明文件 / 循环、重复 pinned alias | `SCHEMA_INVALID` / `SCHEMA_MISSING` / `DEPENDENCY_*` fail-closed；无部分 Artifact |
+| 外部 OAS3 根 + 输入型 when | `when` 读取 `input.*` 而 requestSchema 为外部 OAS3 根；pinned snapshot 提供 OAS 3.0 闭包 | 按 07d 对 pinned 闭包类型化（组合交集/并集、optional `has()` 守卫、nullable 三态、歧义/递归 fail-closed）；snapshot-less `Check` 报显式边界，Build / `check` 在 snapshot 下类型化；类型化失败无部分 Artifact，不得近似类型化 |
 | 旧版或不匹配语言 | v1alpha5 / Development v1alpha1、错误 languageTarget、未知 Package Schema | 明确拒绝；无转换、fallback 或混合 Catalog |
 
 ### 8.3 证据与跨宿主要求
@@ -346,6 +349,7 @@ ca-skills 的 Skill Bundle 组装与发布由 SR-027 负责；Next 导入与运�
 - 同一固定输入在 Go Native、WASM Worker 与 Chromium Worker 得到一致的 Link / Build / Verify 结果和诊断。
 - 记录 Compiler 受测 SHA、正式 Package Schema / Golden SHA、命令、环境、输入 ZIP / Lock、预期与实测、Artifact 输出和日志位置。
 - AC-013-06 在 Compiler Owner 未冻结 Schema / DTO / Golden 前保持 BLOCKED / NOT_RUN；不得用 SR-024 历史 v1alpha5 Publisher 或 synthetic Package 代替正式新版正例。
+- Compiler #66（分支 `feat/compiler-sl16-oas3-request-schema-20261201`，代码 Head `6014959`）已实施 §8.2 的外部 OAS3 requestSchema 根别名正负例，含 Compiler 侧 `tests/runtime` pinned 恢复与 Native/WASM/Chromium parity；但正例全部为 TEST_FIXTURE_ONLY，作者拼写 `<alias>::<exportId>` 待独立复评确认，因此 AC-013-06 仍为 PARTIAL，不得因实现或 CI PASS 升级状态。
 
 ## 9. 依赖、实施顺序与停止条件
 
@@ -455,6 +459,8 @@ OpenAPI operation / multipart ingress 验证由 SR-010 负责；Compiler 负责 
 
 **产品门槛**：正式 Source Bundle dependency kind、URI / JSON Pointer wire 表示、Resolver / Validator 版本、Build DTO / Lock 字段和 Golden 未冻结前，`AC-013-07=BLOCKED/NOT_RUN`。SR-031 byte-compare 可独立验收，不得升级 Compiler AC。
 
+**当前实现切片（Compiler #66，待独立复评）**：已实现 07c（纯 `$ref` 别名与 OAS 3.0 dialect 边界）、**07d（CEL 输入类型推导）**、07f（别名与闭包失败隔离）、**07h（3GPP optional-field CEL fixture）**、07i（省略 `additionalProperties` 保持开放）、07j（Artifact dialect closure，pinned dependency/sourceFile/pointer，原件不计入 outputFiles）与 Compiler 侧 Runtime pinned 恢复；**07a/07b/07g 依赖 SR-031 正式 Source Bundle，仍未实现**。因此 AC-013-07 仍为 BLOCKED / NOT_RUN，不因实现或 CI PASS 升级。07d 边界需独立复评：可满足分支按"所有分支均可满足"处理、开放对象不暴露未声明字段、递归 OAS3 Schema fail-closed。
+
 ## 修订记录
 
 | 日期 | 版本 | 修订者/模型 | 章节 | 修订内容 | 原因 | 关联 |
@@ -532,3 +538,6 @@ OpenAPI operation / multipart ingress 验证由 SR-010 负责；Compiler 负责 
 | 2026-12-01 | 0.2.54 | DeepSeek Harness | 文档头、§2 AC 表、修订记录 | 第六轮复评确认 Runtime P1 关闭；时点统一为“待第七轮定向复评”；设计依据 EC02 引用更新为 v0.2.28 | 关闭第六轮 Next 评审 P2-02/P2-03 的旧轮次与旧版本引用 | EC02 v0.2.28；Compiler #63；Review 2026-12-01 |
 | 2026-12-01 | 0.2.55 | DeepSeek Harness | 文档头、§2 AC 表、修订记录 | 把 AC-013-02 的状态与证据列拆开：第七轮复评 0 P1、Runtime 重复输入 P1 已关闭；PARTIAL 原因明确为 Script Registry 输入绑定与 Evidence guarantee 归属未实现；时点改为待最终定向确认 | 第七轮 Next 评审 P2-02 指出 AC 表仍写 Runtime P1 未确认，与已关闭状态矛盾 | Compiler #63；Review 2026-12-01 |
 | 2026-12-01 | 0.2.56 | DeepSeek Harness | 文档头、§0.A、§2 AC 表、修订记录 | 同步 Compiler PR #65：AC-013-02 的 Script Registry 输入绑定与 Predicate Evidence guarantee 归属已实现、待独立复评；AC-013-03 记录 `scripts[]` / `evidenceGuarantees[]` / `evidenceGuaranteeExports[]` 为 additive candidate；不再把 AC-013-02 写成“未实现” | 实施状态与 SR 表一致，且不把实现当成独立复评 PASS；字段冻结仍需评审 | Compiler #65；Issue #62；Review 2026-12-01 |
+| 2026-12-01 | 0.2.57 | DeepSeek Harness | 文档头、§2 AC 表、§8.1～§8.3、§13、修订记录 | 同步 Compiler #66：外部 OAS3 requestSchema 根别名（`<alias>::<exportId>`）已实现、待独立复评；新增 §8.2 外部根正负例与输入型 when 验收行；§8.3/§13 记录已实现切片与未实现项（07a/07b/07d/07g/07h）；AC-013-06 保持 PARTIAL、AC-013-07 保持 BLOCKED/NOT_RUN | 中央设计必须与 Compiler 实现状态一致，且不得把实现切片或 CI PASS 写成 AC PASS | Compiler #64/#66；Issue #62；Review 2026-12-01 |
+| 2026-12-01 | 0.2.58 | DeepSeek Harness | 文档头、§2 AC 表、§8.2、§13、修订记录 | Compiler #66 追加 07d CEL 输入类型推导：AC-013-07 行的未实现项收敛为 07a/07b/07g；§8.2 输入型 when 验收行改为"pinned snapshot 下类型化"；记录 07d 的复核边界（分支可满足性、开放对象、递归 Schema） | 07d 实现后中央设计不得继续写"未实现"，同时仍不得升级 AC-013-07 | Compiler #64/#66；SR-013 v0.2.58；Issue #62 |
+| 2026-12-01 | 0.2.59 | DeepSeek Harness | §2 AC 表、修订记录 | 同步 Compiler #66 自评审后证据：AC-013-04 的 OAS3 用例改为"外部 OAS3 根/输入型 when 的 Build/Verify 正反向已执行（TEST_FIXTURE_ONLY）"，正式 SR-031 Golden 仍 BLOCKED；AC 状态不变 | 实现已覆盖 OAS3 fixture 正反向，中央设计不得继续写"OAS3 用例仍 BLOCKED"，但也不得把 fixture 证据写成正式 Golden | Compiler #64/#66；SR-013 v0.2.59；Issue #62 |
