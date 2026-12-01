@@ -116,6 +116,60 @@ class BlockingChannel(RecordingChannel):
         super().deliver(receipt)
 
 
+class BlockingCallbackChannel(RecordingChannel):
+    """在 channel 写入期间阻塞，并在放行后执行 waiter 回调的替身。"""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.entered = threading.Event()
+        self.release = threading.Event()
+        self.on_deliver: Any = None
+        self.callback_error: BaseException | None = None
+
+    def deliver(self, receipt: Any) -> None:
+        self.entered.set()
+        if not self.release.wait(5):
+            raise RuntimeError("blocking channel was never released")
+        super().deliver(receipt)
+        callback = self.on_deliver
+        if callback is None:
+            return
+        self.on_deliver = None
+        try:
+            callback()
+        except BaseException as exc:  # noqa: BLE001 - 测试收集回调异常
+            self.callback_error = exc
+
+
+class ArmedClock(ManualClock):
+    """下一次调用抛错的时钟替身，用于验证 clock 故障不留半迁移状态。"""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.fail_next = False
+
+    def __call__(self) -> float:
+        if self.fail_next:
+            self.fail_next = False
+            raise RuntimeError("clock exploded")
+        return super().__call__()
+
+
+class SignalClock(ManualClock):
+    """在指定调用上发出信号的时钟替身，用于构造锁序竞争。"""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.armed = False
+        self.called = threading.Event()
+
+    def __call__(self) -> float:
+        if self.armed:
+            self.armed = False
+            self.called.set()
+        return super().__call__()
+
+
 class ReenteringChannel(RecordingChannel):
     """写入期间从 waiter 边界重入生命周期的 channel 替身。"""
 
@@ -1170,6 +1224,139 @@ class ImmutabilityTests(LifecycleTestBase):
             self.lifecycle.get(accepted.request_id).state,  # type: ignore[union-attr]
             RequestState.WAITING,
         )
+
+
+class ClockFaultTests(unittest.TestCase):
+    def _build(self) -> tuple[
+        ArmedClock, ResponseObligationRegistry, HostResponseLifecycle
+    ]:
+        clock = ArmedClock()
+        registry = ResponseObligationRegistry(
+            clock=clock, default_ttl_seconds=DEFAULT_TTL
+        )
+        lifecycle = HostResponseLifecycle(registry=registry, clock=clock)
+        return clock, registry, lifecycle
+
+    def test_clock_fault_before_delivery_keeps_request_ready(self) -> None:
+        clock, registry, lifecycle = self._build()
+        channel = RecordingChannel()
+        accepted = lifecycle.accept(
+            make_event(), run_id="run-1", channel=channel, request_id="req-1"
+        )
+        lifecycle.record_skill_result(skill_result())
+        clock.fail_next = True
+        with self.assertRaises(HostResponseError) as ctx:
+            lifecycle.deliver(accepted.request_id)
+        self.assertEqual(
+            ctx.exception.code, HostResponseErrorCode.CONFIGURATION_INVALID
+        )
+        record = lifecycle.get(accepted.request_id)
+        assert record is not None
+        self.assertIs(record.state, RequestState.RESPONSE_READY)
+        obligation = registry.get(accepted.response_obligation_id)
+        assert obligation is not None
+        self.assertIs(obligation.state, ResponseObligationState.ACTIVE)
+        self.assertEqual(channel.writes, 0)
+
+        result = lifecycle.deliver(accepted.request_id)
+        self.assertIs(result.disposition, DeliveryDisposition.DELIVERED)
+        self.assertEqual(channel.writes, 1)
+        self.assertEqual(lifecycle.stats()["delivering"], 0)
+
+    def test_clock_fault_in_fail_keeps_request_waiting(self) -> None:
+        clock, registry, lifecycle = self._build()
+        channel = RecordingChannel()
+        accepted = lifecycle.accept(
+            make_event(), run_id="run-1", channel=channel, request_id="req-1"
+        )
+        clock.fail_next = True
+        with self.assertRaises(HostResponseError) as ctx:
+            lifecycle.fail(accepted.request_id)
+        self.assertEqual(
+            ctx.exception.code, HostResponseErrorCode.CONFIGURATION_INVALID
+        )
+        record = lifecycle.get(accepted.request_id)
+        assert record is not None
+        self.assertIs(record.state, RequestState.WAITING)
+        self.assertIsNone(record.response)
+        self.assertIsNone(record.delivery)
+        obligation = registry.get(accepted.response_obligation_id)
+        assert obligation is not None
+        self.assertIs(obligation.state, ResponseObligationState.ACTIVE)
+        self.assertEqual(channel.writes, 0)
+
+
+class LockOrderingTests(unittest.TestCase):
+    def test_channel_callback_does_not_deadlock_with_concurrent_accept(
+        self,
+    ) -> None:
+        clock = SignalClock()
+        registry = ResponseObligationRegistry(
+            clock=clock, default_ttl_seconds=DEFAULT_TTL
+        )
+        lifecycle = HostResponseLifecycle(registry=registry, clock=clock)
+        channel = BlockingCallbackChannel()
+        first = lifecycle.accept(
+            make_event(), run_id="run-1", channel=channel, request_id="req-1"
+        )
+        lifecycle.record_skill_result(skill_result())
+
+        dispatch_results: list[DeliveryResult] = []
+        dispatch_errors: list[BaseException] = []
+
+        def dispatch_first() -> None:
+            try:
+                dispatch_results.append(lifecycle.deliver(first.request_id))
+            except BaseException as exc:  # noqa: BLE001 - 测试收集并发异常
+                dispatch_errors.append(exc)
+
+        dispatch_thread = threading.Thread(target=dispatch_first)
+        dispatch_thread.start()
+        # registry 锁在 channel 写入期间被持有。
+        self.assertTrue(channel.entered.wait(5))
+
+        accepted: list[RequestRecord] = []
+        accept_errors: list[BaseException] = []
+
+        def accept_second() -> None:
+            try:
+                accepted.append(
+                    lifecycle.accept(
+                        make_event(
+                            event_id="event-2", external_request_id="req-2"
+                        ),
+                        run_id="run-2",
+                        channel=RecordingChannel(),
+                        request_id="req-2",
+                    )
+                )
+            except BaseException as exc:  # noqa: BLE001 - 测试收集并发异常
+                accept_errors.append(exc)
+
+        clock.armed = True
+        accept_thread = threading.Thread(target=accept_second)
+        accept_thread.start()
+        # accept 已持有生命周期锁并刚读取 clock；此时它若继续持锁调用
+        # registry.create，就会与下方回调形成锁序环。
+        self.assertTrue(clock.called.wait(5))
+
+        channel.on_deliver = lambda: lifecycle.get(first.request_id)
+        channel.release.set()
+
+        dispatch_thread.join(timeout=5)
+        accept_thread.join(timeout=5)
+        self.assertFalse(dispatch_thread.is_alive(), "dispatch deadlocked")
+        self.assertFalse(accept_thread.is_alive(), "accept deadlocked")
+        self.assertEqual(dispatch_errors, [])
+        self.assertEqual(accept_errors, [])
+        self.assertIsNone(channel.callback_error)
+        self.assertEqual(len(dispatch_results), 1)
+        self.assertIs(
+            dispatch_results[0].disposition, DeliveryDisposition.DELIVERED
+        )
+        self.assertEqual(len(accepted), 1)
+        self.assertIs(accepted[0].state, RequestState.WAITING)
+        self.assertEqual(channel.writes, 1)
 
 
 class ValidationTests(LifecycleTestBase):

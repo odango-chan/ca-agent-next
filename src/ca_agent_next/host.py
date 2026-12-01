@@ -1356,6 +1356,8 @@ class HostResponseLifecycle:
             request = uuid.uuid4().hex
         ttl = None if ttl_seconds is None else _request_ttl(ttl_seconds)
 
+        # 锁边界规则：调用 registry 时绝不持有生命周期锁，避免与 channel
+        # waiter 回调形成 registry lock ↔ lifecycle lock 的锁序环。
         with self._lock:
             if self._closed:
                 raise HostResponseError(
@@ -1367,48 +1369,57 @@ class HostResponseLifecycle:
                 )
             # 先读取 clock；clock 失败时不得留下已创建但无请求记录的孤儿义务。
             now = self._now_locked()
-            try:
-                obligation = self._registry.create(
-                    run_id=run,
-                    generation=request_generation,
-                    event_id=event.event_id,
-                    ingress_id=event.ingress_id,
-                    event_type=event.event_type,
-                    request_id=request,
-                    channel=channel,
-                    ttl_seconds=ttl,
-                    delivery_id=delivery_id,
-                    response_obligation_id=response_obligation_id,
-                    response_channel_id=response_channel_id,
-                )
-            except ResponseObligationError as exc:
-                raise HostResponseError(
-                    HostResponseErrorCode.OBLIGATION_REJECTED,
-                    cause_code=exc.code,
-                ) from None
-            record = _RequestRecord(
-                request_id=request,
+        try:
+            obligation = self._registry.create(
                 run_id=run,
                 generation=request_generation,
                 event_id=event.event_id,
                 ingress_id=event.ingress_id,
                 event_type=event.event_type,
-                response_obligation_id=obligation.response_obligation_id,
-                response_channel_id=obligation.response_channel_id,
-                delivery_id=obligation.delivery_id,
+                request_id=request,
+                channel=channel,
                 ttl_seconds=ttl,
-                state=RequestState.WAITING,
-                goal_outcome=GoalOutcome.UNKNOWN,
-                response=None,
-                delivery=None,
-                replays=0,
-                replay_failures=0,
-                created_at=now,
-                updated_at=now,
-                terminal_reason=None,
+                delivery_id=delivery_id,
+                response_obligation_id=response_obligation_id,
+                response_channel_id=response_channel_id,
             )
-            self._requests[request] = record
-            return _request_snapshot(record)
+        except ResponseObligationError as exc:
+            raise HostResponseError(
+                HostResponseErrorCode.OBLIGATION_REJECTED,
+                cause_code=exc.code,
+            ) from None
+        record = _RequestRecord(
+            request_id=request,
+            run_id=run,
+            generation=request_generation,
+            event_id=event.event_id,
+            ingress_id=event.ingress_id,
+            event_type=event.event_type,
+            response_obligation_id=obligation.response_obligation_id,
+            response_channel_id=obligation.response_channel_id,
+            delivery_id=obligation.delivery_id,
+            ttl_seconds=ttl,
+            state=RequestState.WAITING,
+            goal_outcome=GoalOutcome.UNKNOWN,
+            response=None,
+            delivery=None,
+            replays=0,
+            replay_failures=0,
+            created_at=now,
+            updated_at=now,
+            terminal_reason=None,
+        )
+        with self._lock:
+            closed = self._closed
+            conflict = request in self._requests
+            if not closed and not conflict:
+                self._requests[request] = record
+                return _request_snapshot(record)
+        # 并发 accept 同一 request，或期间已 shutdown：锁外撤销本次新义务。
+        self._revoke_quietly(obligation.response_obligation_id)
+        if closed:
+            raise HostResponseError(HostResponseErrorCode.LIFECYCLE_CLOSED)
+        raise HostResponseError(HostResponseErrorCode.REQUEST_CONFLICT)
 
     def record_skill_result(self, result: SkillResult) -> HostResponse:
         """把 SDK 结果直接绑定回其 Request，组装唯一最终 Response。
@@ -1480,8 +1491,9 @@ class HostResponseLifecycle:
                 raise HostResponseError(
                     HostResponseErrorCode.GOAL_OUTCOME_IMMUTABLE
                 )
+            now = self._now_locked()
             record.goal_outcome = outcome
-            record.updated_at = self._now_locked()
+            record.updated_at = now
             return _request_snapshot(record)
 
     def wait_for_response(
@@ -1544,8 +1556,11 @@ class HostResponseLifecycle:
             delivery_id = record.delivery_id
             response_obligation_id = record.response_obligation_id
             response_channel_id = record.response_channel_id
+            # 先读 clock 再改状态：clock 故障必须发生在任何状态迁移之前，
+            # 否则请求会被永久留在 DELIVERING。
+            now = self._now_locked()
             record.state = RequestState.DELIVERING
-            record.updated_at = self._now_locked()
+            record.updated_at = now
         try:
             result, state, reason = self._dispatch_unlocked(
                 delivery_id=delivery_id,
@@ -1556,26 +1571,21 @@ class HostResponseLifecycle:
                 terminal_reason_on_success=None,
             )
         except BaseException:
+            # 以 registry 真实终态收敛 Request；registry 查询必须在生命周期
+            # 锁外执行（锁边界规则）。
+            fallback_state, fallback_reason = self._terminal_after_exception(
+                response_obligation_id,
+                fallback=RequestState.RESPONSE_READY,
+                fallback_reason=None,
+            )
             with self._lock:
                 if record.state is RequestState.DELIVERING:
-                    # clock/内部异常时 registry 可能已结清或已失败；以 registry
-                    # 真实终态收敛 Request，绝不把已结清义务退回可投递状态。
-                    snapshot = self._registry.get(response_obligation_id)
-                    if snapshot is not None and (
-                        snapshot.state is ResponseObligationState.SETTLED
-                    ):
-                        record.state = RequestState.DELIVERED
-                        record.terminal_reason = "delivered"
-                    elif snapshot is not None and (
-                        snapshot.state is ResponseObligationState.FAILED
-                    ):
-                        record.state = RequestState.FAILED
-                        record.terminal_reason = (
-                            ResponseObligationErrorCode.DELIVERY_FAILED
-                        )
-                    else:
-                        record.state = RequestState.RESPONSE_READY
-                    record.updated_at = self._now_locked()
+                    record.state = fallback_state
+                    record.terminal_reason = fallback_reason
+                    try:
+                        record.updated_at = self._now_locked()
+                    except HostResponseError:
+                        pass
             raise
         with self._lock:
             record.delivery = result
@@ -1642,7 +1652,10 @@ class HostResponseLifecycle:
                 if record.state is RequestState.DELIVERING:
                     record.state = RequestState.FAILED
                     record.terminal_reason = "execution failed"
-                    record.updated_at = self._now_locked()
+                    try:
+                        record.updated_at = self._now_locked()
+                    except HostResponseError:
+                        pass
                     record.ready_event.set()
             raise
         with self._lock:
@@ -1674,13 +1687,15 @@ class HostResponseLifecycle:
                     HostResponseErrorCode.DELIVERY_IN_PROGRESS
                 )
             now = self._now_locked()
-            # 尚未投递（WAITING/RESPONSE_READY）时撤销 obligation；不投递半成品。
-            self._revoke_if_active_locked(record.response_obligation_id)
             record.state = RequestState.ABORTED
             record.terminal_reason = reason_value
             record.updated_at = now
             record.ready_event.set()
-            return _request_snapshot(record)
+            snapshot = _request_snapshot(record)
+            response_obligation_id = record.response_obligation_id
+        # 锁外撤销：不持有生命周期锁调用 registry。
+        self._revoke_if_active(response_obligation_id)
+        return snapshot
 
     def shutdown(self) -> int:
         """关闭生命周期并把未开始投递的请求转为 ABORTED，返回处理数量。
@@ -1694,19 +1709,20 @@ class HostResponseLifecycle:
         with self._lock:
             self._closed = True
             aborted = 0
+            to_revoke: list[str] = []
             for record in self._requests.values():
                 if record.state.terminal or record.state is RequestState.DELIVERING:
                     continue
-                try:
-                    self._registry.revoke(record.response_obligation_id)
-                except ResponseObligationError:
-                    pass
+                to_revoke.append(record.response_obligation_id)
                 record.state = RequestState.ABORTED
                 record.terminal_reason = "lifecycle shutdown"
                 record.updated_at = self._now_locked()
                 record.ready_event.set()
                 aborted += 1
-            return aborted
+        # 锁外撤销：不持有生命周期锁调用 registry。
+        for obligation_id in to_revoke:
+            self._revoke_quietly(obligation_id)
+        return aborted
 
     def replay(
         self,
@@ -1738,34 +1754,43 @@ class HostResponseLifecycle:
                 raise HostResponseError(
                     HostResponseErrorCode.REPLAY_NOT_ALLOWED
                 )
-            try:
-                now = self._now_locked()
-                replay_obligation = self._registry.create(
-                    run_id=record.run_id,
-                    generation=record.generation,
-                    event_id=record.event_id,
-                    ingress_id=record.ingress_id,
-                    event_type=record.event_type,
-                    request_id=record.request_id,
-                    channel=channel,
-                    ttl_seconds=record.ttl_seconds,
-                    delivery_id=delivery_id,
-                    response_obligation_id=response_obligation_id,
-                    response_channel_id=response_channel_id,
-                )
-            except ResponseObligationError as exc:
-                raise HostResponseError(
-                    HostResponseErrorCode.REPLAY_NOT_ALLOWED,
-                    cause_code=exc.code,
-                ) from None
-            rebound = HostResponse(
-                request_id=record.request_id,
-                response_obligation_id=replay_obligation.response_obligation_id,
-                status_code=record.response.status_code,
-                headers=record.response.headers,
-                body=record.response.body,
-                created_at=now,
+            original = record.response
+            run_id = record.run_id
+            record_generation = record.generation
+            event_id = record.event_id
+            ingress_id = record.ingress_id
+            record_event_type = record.event_type
+            record_request_id = record.request_id
+            record_ttl = record.ttl_seconds
+        # registry.create 在生命周期锁外执行（锁边界规则）。
+        try:
+            now = self._now_locked()
+            replay_obligation = self._registry.create(
+                run_id=run_id,
+                generation=record_generation,
+                event_id=event_id,
+                ingress_id=ingress_id,
+                event_type=record_event_type,
+                request_id=record_request_id,
+                channel=channel,
+                ttl_seconds=record_ttl,
+                delivery_id=delivery_id,
+                response_obligation_id=response_obligation_id,
+                response_channel_id=response_channel_id,
             )
+        except ResponseObligationError as exc:
+            raise HostResponseError(
+                HostResponseErrorCode.REPLAY_NOT_ALLOWED,
+                cause_code=exc.code,
+            ) from None
+        rebound = HostResponse(
+            request_id=original.request_id,
+            response_obligation_id=replay_obligation.response_obligation_id,
+            status_code=original.status_code,
+            headers=original.headers,
+            body=original.body,
+            created_at=now,
+        )
         # replay 的 waiter 同样可能在 channel 回调内重入；dispatch 不持有
         # 生命周期锁，避免与 registry 的锁顺序形成环。
         try:
@@ -1779,9 +1804,7 @@ class HostResponseLifecycle:
             )
         except BaseException:
             # clock/内部异常的兜底：不得遗留新 ACTIVE 义务。
-            self._revoke_if_active_locked(
-                replay_obligation.response_obligation_id
-            )
+            self._revoke_if_active(replay_obligation.response_obligation_id)
             raise
         with self._lock:
             record.updated_at = result.attempted_at
@@ -1789,16 +1812,41 @@ class HostResponseLifecycle:
                 record.replays += 1
             else:
                 record.replay_failures += 1
-                # 预检失败（例如 channel 已关闭）时 registry 义务仍是 ACTIVE；
-                # 必须撤销，避免留下第二套无人完成的义务。
-                self._revoke_if_active_locked(
-                    replay_obligation.response_obligation_id
-                )
+        if result.disposition is not DeliveryDisposition.DELIVERED:
+            # 预检失败（例如 channel 已关闭）时 registry 义务仍是 ACTIVE；
+            # 锁外撤销，避免留下第二套无人完成的义务。
+            self._revoke_if_active(replay_obligation.response_obligation_id)
         return result
 
     # -- internal ---------------------------------------------------------
 
-    def _revoke_if_active_locked(self, response_obligation_id: str) -> None:
+    def _terminal_after_exception(
+        self,
+        response_obligation_id: str,
+        *,
+        fallback: RequestState,
+        fallback_reason: str | None,
+    ) -> tuple[RequestState, str | None]:
+        """以 registry 真实终态收敛 Request；必须在生命周期锁外调用。"""
+
+        try:
+            snapshot = self._registry.get(response_obligation_id)
+        except ResponseObligationError:
+            return fallback, fallback_reason
+        if snapshot is None:
+            return fallback, fallback_reason
+        if snapshot.state is ResponseObligationState.SETTLED:
+            return RequestState.DELIVERED, "delivered"
+        if snapshot.state is ResponseObligationState.FAILED:
+            return (
+                RequestState.FAILED,
+                ResponseObligationErrorCode.DELIVERY_FAILED,
+            )
+        return fallback, fallback_reason
+
+    def _revoke_if_active(self, response_obligation_id: str) -> None:
+        """撤销仍 ACTIVE 的义务；必须在生命周期锁外调用。"""
+
         try:
             snapshot = self._registry.get(response_obligation_id)
             if (
@@ -1806,6 +1854,14 @@ class HostResponseLifecycle:
                 and snapshot.state is ResponseObligationState.ACTIVE
             ):
                 self._registry.revoke(response_obligation_id)
+        except ResponseObligationError:
+            pass
+
+    def _revoke_quietly(self, response_obligation_id: str) -> None:
+        """无条件尽力撤销；必须在生命周期锁外调用。"""
+
+        try:
+            self._registry.revoke(response_obligation_id)
         except ResponseObligationError:
             pass
 
@@ -1872,7 +1928,7 @@ class HostResponseLifecycle:
                 return result, RequestState.DELIVERED, "delivered"
             # 该义务已经无法完成（过期、channel 关闭、旧 generation 等）；
             # 若 registry 仍为 ACTIVE，必须撤销，避免请求 FAILED 后留下孤儿义务。
-            self._revoke_if_active_locked(response_obligation_id)
+            self._revoke_if_active(response_obligation_id)
             result = DeliveryResult(
                 request_id=response.request_id,
                 delivery_id=delivery_id,
