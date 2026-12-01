@@ -6,6 +6,12 @@
 > 阶段依据：[独立评审 #77](https://github.com/odango-chan/ca-agent-next/issues/77#issuecomment-7209276846)，评审 Head `42a7fe2ce7826b7cda74110e843f39401571299c`；本轮登记与实施入口见 [SR 总索引 §2.4](../治理/SR%20总索引.md)。  
 > 工作项：[阶段工作项 #95](https://github.com/odango-chan/ca-agent-next/issues/95)。
 
+> 创建日期：2026-11-25  
+> 修订日期：2026-12-01\
+> 全局评审范围：继承根目录 Agent.md 的 review_scope  
+> 本文局部非目标：Next 消费端实现、生产准入、Owner Trust 治理、自动发布及真实 5GC/MAS 资格。
+
+
 ## 0.B 2026-12-01 收尾证据索引（0.2.61）
 
 本注记只做证据导航，不改变任何 AC 状态与本文既有历史记录：
@@ -17,11 +23,6 @@
 | AC-013-03 字段冻结评审输入 | `ca-skill-compiler:docs/design/ac-013-03-field-freeze-input-20261201.zh-CN.md` | A 组建议冻结 + 8 个待裁决问题；B 组 additive |
 | 七项授权决策卷宗 | `ca-skill-compiler:docs/design/api2-authorization-decision-dossier-20261201.zh-CN.md` | 每项 Gate 的决策/证据/动作/风险 |
 | 各仓发布就绪资料 | `ca-client-tools:docs/provider-2.0.0-release-readiness.md`；`ca-skills:docs/releases/sr-031-source-bundle-release-readiness.md`；`ca-runtime:docs/design/runtime-api2-wiring-plan-20261201.zh-CN.md`；`ca-skill-studio-demo:docs/design/ca-sl-1.6.0-api2-migration-checklist.md` | 发布与实施前置条件 |
-
-> 创建日期：2026-11-25  
-> 修订日期：2026-12-01\
-> 全局评审范围：继承根目录 Agent.md 的 review_scope  
-> 本文局部非目标：Next 消费端实现、生产准入、Owner Trust 治理、自动发布及真实 5GC/MAS 资格。
 
 上游 [IR-003](../IR/IR%20总登记册.md#ir-003)。功能归属：EC02 Compiler、F08 技能编译与发布；消费端关联 F02。设计依据：[EC02 Compiler 设计说明书](../设计说明书/EC02-Compiler/Compiler设计说明书.md) v0.2.28、[F08 技能编译与发布设计说明书](../设计说明书/F08-技能编译与发布/技能编译与发布设计说明书.md) v0.3.36、[F02 Skill 管理与选择设计说明书](../设计说明书/F02-Skill管理与选择/Skill管理与选择设计说明书.md) v0.4.4、[CA-SL 1.6.0 中央语言设计](../规范/CA-SL%201.6.0完整语言规范.md) v0.2.14（语言 Release 已发布，规范语义未变）、[SKILL 作者规范](../规范/SKILL作者规范.md) v0.2.5。
 
