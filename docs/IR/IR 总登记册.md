@@ -1,7 +1,7 @@
 # IR 总登记册
 
 > 文档类型：需求项（IR）权威记录\
-> 文档版本：0.1.63
+> 文档版本：0.1.64
 > 修订日期：2026-12-01
 > 状态：10 项 IR（含 IR-009 3GPP 公共 Schema、IR-010 UE 意图交互与处理）；IR-008 为 CA-SL 1.6.0 Capability-first 严格一对一且无旧版兼容；IR-006/008 含 SR-030 Host Context Schema-only Publisher；IR-009 的 SR-031 原版 OpenAPI Source Bundle 与 SR-038 Source/Operation Catalog 设计待独立评审，产品仍 NOT_RUN / BLOCKED。
 > 全局评审范围：继承根目录 Agent.md 的 review_scope\
@@ -124,7 +124,7 @@ Next 的 Python 项目需要统一依赖声明、版本锁定、解释器选择�
 IR-009 的目录扩展进一步明确：Schema Source Catalog 与 Capability Catalog 独立管理。3GPP 标准 Operation 使用锁定到 TS Release/version、源文件、method/path 或 callback expression、JSON Pointer 的直接标准引用；OpenAMSM 实现状态与 Agent exposure 分离。标准已定义但未实现的 Operation 仍进入目录，不能被调用；已实现但无正式 Runtime Binding 的 Operation 仍为 NOT_EXPOSED。3GPP 未定义或语义不等价于单一标准 Operation 的能力，由 OpenAMSM/MAS 自己发布。CA-SL 1.6.0 `Contract.capabilities[]` 可直接承载版本化 `3gpp:` 引用字符串；但现有 MAS Owner 1.6.0 `CapabilityContracts` Schema 限定 `^mas\.` 且固定 22 项，不能承载标准引用。SR-038 因此要求独立 Standard Operation Implementation Binding Package / Schema，以标准引用为键绑定唯一 Callable；MAS Owner 1.6.0 不变，Compiler 仍使用同一个 Capability Link Resolver。
 
 - 增量设计与分解：[SR-038](../SR/SR-038-3GPP标准Operation目录与OpenAMSM实现映射.md)；协作 Issue：[Next #177](https://github.com/odango-chan/ca-agent-next/issues/177)。其实现绑定包与 MAS Owner Package 分离，禁止同一 Callable 双重 Capability 身份。
-- 已核实样本：OpenAMSM 2.8.0 / upstream commit `c27e1761ae09957a474cc2b0208d227cde64aabf`；`env-openamsm@owner-mas-1.6.0` snapshot `989e064cc02d4851d1e334a226bbcfd37524d5a3`；当前四文件 Source Bundle 共 53 个 Operation：TS 29.502 16、TS 29.510 14、TS 29.518 23、TS 29.571 0；初步 18 个实现候选 / 35 个未实现候选；MAS Owner 1.6.0 保留 22/22 Owner 扩展 Capability/Callable。Runtime/Agent exposure 验收仍 NOT_RUN。
+- 已核实样本：OpenAMSM 2.8.0 / upstream commit `c27e1761ae09957a474cc2b0208d227cde64aabf`；`env-openamsm@owner-mas-1.6.0` snapshot `989e064cc02d4851d1e334a226bbcfd37524d5a3`；当前四文件 Source Bundle 共 53 个 Operation：TS 29.502 16、TS 29.510 14、TS 29.518 23、TS 29.571 0；初步 18 个实现候选 / 35 个未实现候选；MAS Owner 1.6.0 保留 22/22 Owner-defined public Capability/Callable IDs；标准等价/扩展分类待逐项核验。Runtime/Agent exposure 验收仍 NOT_RUN。
 - Provider 0xD1：ca-client-tools PR #48 已有 Provider 2.0.0-rc.1 `TEST_FIXTURE_ONLY` Package Candidate，Compiler /2 正式 Build/Verify、Provider Release 与 Host E2E 未通过；不得登记为正式 Provider Release。
 - 目录记录的 public/internal/candidate visibility 和各来源版本独立；不合并 3GPP 原件、OpenAMSM patched/modified、CA overlay、MAS Owner Contract 或 Codec Output。
 
@@ -242,7 +242,9 @@ UE 将 UTF-8 自然语言意图经修改版 Open5GS AMF 转交给 CA Agent。首
 
 | 2026-11-30 | 0.1.60 | GPT-6.2（ChatGPT） | IR-010 Goal / G.4 选择投影与 Host Context | Host ProducedGoal 完整 Draft 2020-12 Schema 不直接作为 CA-SL 1.6.0 G.4 requestSchema；F02 仅使用 intent+operation 最小投影，业务执行数据另经 Host Context；内部 when 输入来源和 Result projection 仍 P1 | 避免把静态 G.4 类型合法误报为 Runtime/Compiler 互操作通过 | IR-010；SR-030/034/035；F01/F02/F10；PR #170 |
 
-| 2026-12-01 | 0.1.61 | GPT-6.2（ChatGPT） | IR-009 / SR-038 | 增加 Schema Source Catalog 与 3GPP Standard Operation Catalog；明确标准直接引用、实现/Agent 暴露分离、MAS Owner 扩展与 Provider Candidate 边界 | 将 3GPP 标准库、OpenAMSM 实现和自有扩展分开管理，防止版本混用及误报可调用 | Issue #177；SR-038；SR-031/025/026/027；ca-client-tools PR #48 |
+| 2026-12-01 | 0.1.61 | GPT-6.2（ChatGPT） | IR-009 / SR-038 | 增加 Schema Source Catalog 与 3GPP Standard Operation Catalog；明确标准直接引用、实现/Agent 暴露分离、MAS Owner-defined IDs（标准等价/扩展分类待核验）与 Provider Candidate 边界 | 将 3GPP 标准库、OpenAMSM 实现和自有扩展分开管理，防止版本混用及误报可调用 | Issue #177；SR-038；SR-031/025/026/027；ca-client-tools PR #48 |
 | 2026-12-01 | 0.1.62 | GPT-6.2（ChatGPT） | IR-009 / SR-038 | 补充 CA-SL `Contract.capabilities[]` 可承载标准引用、MAS Owner 1.6.0 `^mas\.` 限制、独立 Standard Operation Binding Package 与单一 Link Resolver 约束 | 保护现有 MAS Owner 1.6.0 契约，避免标准引用进入错误的 Owner namespace 或造成 Callable 双重绑定 | Issue #177；SR-038；CA-SL Contract Schema Blob `d3521f4`；MAS CapabilityContracts Schema Blob `3a6a904e` |
 
 | 2026-12-01 | 0.1.63 | GPT-6.2（ChatGPT） | IR-009 / SR-038 Operation inventory | 将标准操作样本从 TS 29.502 单文件 16 项扩展为当前四文件 Source Bundle 53 项；同步 18/35 初步实现候选与 40/13 Service/Callback 分类 | 让中央需求覆盖当前 Source Catalog 的完整 Operation 范围，避免误将 16 项作为全部 3GPP 操作 | Issue #177；SR-038 v0.1.6；TS29510/29518 Blob；PR #184 |
+
+| 2026-12-01 | 0.1.64 | GPT-6.2（ChatGPT） | IR-009 / SR-038 MAS classification | 将 MAS Owner 22/22 从 Owner 扩展结论修正为 Owner-defined IDs、标准等价/扩展分类待逐项核验；同步 AC-038-11 | 避免未覆盖所有相关 3GPP TS 时先验认定 MAS 能力均为扩展 | Issue #177；SR-038 v0.1.7；PR #184 |
