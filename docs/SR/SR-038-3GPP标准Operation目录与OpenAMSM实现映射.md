@@ -2,9 +2,11 @@
 
 > Demo 限制：本 SR 只定义可发布、可导入、可解析的目录与引用契约；不引入签名、Trust Registry、TLS/OAuth、安全准入、额外 Hash 校验或生产级安全体系。Git 源提交与既有 Git Blob 身份只用于来源追溯，不改变 Demo no-hash Artifact Channel。
 > 文档类型：软件需求（SR）
-> 文档版本：0.1.3
+> 文档版本：0.1.4
 > 修订日期：2026-12-01
 > 状态：DRAFT / 待独立设计评审；未授权目标仓实施、正式发布或产品验收
+> 全局评审范围：继承根目录 Agent.md 的 review_scope。
+> 本文局部非目标：本 SR 不修改 3GPP 原始 Schema、不修改已发布 MAS Owner 1.6.0、不实施 Publisher/Compiler/Skill Studio/Provider/Runtime，也不发布正式 Package。
 > 上游：[IR-009](../IR/IR%20总登记册.md#ir-009)、[Issue #177](https://github.com/odango-chan/ca-agent-next/issues/177)
 > 设计依据：[EC01.3GPP 公共 OpenAPI 原版引用与 Skill 分阶段消费](../设计说明书/EC01-3GPP公共Schema/3GPP公共Schema发布与Skill分阶段消费设计说明书.md)、[IR-009](../IR/IR%20总登记册.md#ir-009)
 > 关联 SR：[SR-031](SR-031-3GPP公共Schema-only-Publisher.md)、[SR-025](SR-025-MAS%20Owner%20Interface%20Package%20Publisher.md)、[SR-026](SR-026-Codec公开工具发布.md)、[SR-027](SR-027-技能Bundle构建与发布.md)、[SR-029](SR-029-Capability-first-Skill作者接口与Callable一对一绑定.md)、[SR-010](SR-010-OpenAMSM%20工具插件与按需编解码集成.md)、[SR-013](SR-013-Compiler已检查when与发布产物.md)
@@ -329,3 +331,5 @@ NAS/NGAP 的标准协议定义、OpenAMSM 生成代码、Provider Codec 实现�
 | 2026-12-01 | 0.1.1 | ChatGPT / GPT-6.2 | §3.4、§4.1、§5.2、§7、§8 | 明确 CA-SL 1.6.0 `capabilities[]` 可直接承载版本化 3GPP 标准引用字符串；增加标准引用定位格式、Source Catalog 可见性和 MAS 内部发布状态 | 已核对 CA-SL 1.6.0 Contract Schema 为非空字符串，无需另造 Capability 名称或升级语言版本 | IR-009；Issue #177；SR-038；ca-skills contract.schema.json Blob `d3521f4` |
 | 2026-12-01 | 0.1.2 | ChatGPT / GPT-6.2 | §4.1～4.3、§5.2、§7、§8 | 修正 Owner Binding 边界：MAS Owner 1.6.0 的 `^mas\.` / 22 条 Schema 不承载标准引用；新增独立 Standard Operation Binding Package 要求，保持单一 Link Resolver 与 Capability↔Callable 1:1 | 直接标准引用可进入 CA-SL Contract，但必须通过独立标准实现绑定发布，不能污染既有 MAS Owner package | IR-009；Issue #177；SR-038；ca-skills contract.schema.json Blob `d3521f4`；env-openamsm capability-contracts.schema.json Blob `3a6a904e` |
 | 2026-12-01 | 0.1.3 | ChatGPT / GPT-6.2 | §5.2 | 从 MAS Owner `manifest.json` 精确回填 7 个 notPublished legacy Callable，保留 2 个 retired N1 Parser 与 1 个 internal-only Reconcile 的边界 | 让 MAS 22/22 公共接口与所有未发布/退役/内部项都有明确目录身份 | IR-009；Issue #177；env-openamsm owner-mas-1.6.0 manifest Blob `7128c13` |
+
+| 2026-12-01 | 0.1.4 | ChatGPT / GPT-6.2 | 文档头部 | 补齐全局 review_scope 继承声明与唯一局部非目标声明，满足治理规范 §11.7 | 修复 Review Context formal-header validation，避免正式需求文档缺少必需元数据 | Issue #177；PR #184；治理规范 §11.7 |
