@@ -1,8 +1,8 @@
 {
-  "generated_at": "2026-12-01T05:23:01.586518+00:00",
-  "repo_root": "/tmp/ca-agent-next-sr011",
+  "generated_at": "2026-12-01T05:35:25.026501+00:00",
+  "repo_root": "/tmp/ca-agent-next-sr011-src",
   "python_version": "3.14.6",
-  "python_executable": "/tmp/ca-agent-next-sr011/.venv/bin/python",
+  "python_executable": "/tmp/ca-agent-next-sr011-src/.venv/bin/python",
   "suites": {
     "host": {
       "suite": "host",
@@ -52,9 +52,9 @@
     "total": {
       "suite": "total",
       "pattern": "test*.py",
-      "discovered": 739,
-      "tests_run": 739,
-      "passed": 739,
+      "discovered": 742,
+      "tests_run": 742,
+      "passed": 742,
       "failures": 0,
       "errors": 0,
       "skipped": 0,

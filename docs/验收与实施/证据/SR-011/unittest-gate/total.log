@@ -283,11 +283,14 @@ test_delivery_failure_restores_terminal_failed_state (test_host_response_lifecyc
 test_each_request_uses_only_its_bound_channel (test_host_response_lifecycle.ChannelBindingTests.test_each_request_uses_only_its_bound_channel) ... ok
 test_reentrant_abort_is_rejected_while_delivering (test_host_response_lifecycle.ChannelBindingTests.test_reentrant_abort_is_rejected_while_delivering) ... ok
 test_reentrant_duplicate_delivery_is_rejected_without_failure (test_host_response_lifecycle.ChannelBindingTests.test_reentrant_duplicate_delivery_is_rejected_without_failure) ... ok
+test_clock_fault_before_delivery_keeps_request_ready (test_host_response_lifecycle.ClockFaultTests.test_clock_fault_before_delivery_keeps_request_ready) ... ok
+test_clock_fault_in_fail_keeps_request_waiting (test_host_response_lifecycle.ClockFaultTests.test_clock_fault_in_fail_keeps_request_waiting) ... ok
 test_event_to_run_skill_result_response_and_delivery (test_host_response_lifecycle.HostLocalEndToEndTests.test_event_to_run_skill_result_response_and_delivery) ... ok
 test_replay_does_not_re_execute_model_or_skill (test_host_response_lifecycle.HostLocalEndToEndTests.test_replay_does_not_re_execute_model_or_skill) ... ok
 test_host_response_headers_are_read_only (test_host_response_lifecycle.ImmutabilityTests.test_host_response_headers_are_read_only) ... ok
 test_host_response_snapshots_caller_mutation (test_host_response_lifecycle.ImmutabilityTests.test_host_response_snapshots_caller_mutation) ... ok
 test_uncoercible_body_mapping_is_rejected (test_host_response_lifecycle.ImmutabilityTests.test_uncoercible_body_mapping_is_rejected) ... ok
+test_channel_callback_does_not_deadlock_with_concurrent_accept (test_host_response_lifecycle.LockOrderingTests.test_channel_callback_does_not_deadlock_with_concurrent_accept) ... ok
 test_host_rejects_completion_declaring_proposal (test_host_response_lifecycle.ProposedHostCompletionTests.test_host_rejects_completion_declaring_proposal) ... ok
 test_hostile_kind_and_key_subclasses_fail_closed (test_host_response_lifecycle.ProposedHostCompletionTests.test_hostile_kind_and_key_subclasses_fail_closed) ... ok
 test_hostile_strip_on_kind_fails_closed (test_host_response_lifecycle.ProposedHostCompletionTests.test_hostile_strip_on_kind_fails_closed) ... ok
@@ -741,6 +744,6 @@ test_valid_immutable_head_and_tree (test_trusted_provenance.TrustedSR003Provenan
 test_wrong_git_tree_rejected (test_trusted_provenance.TrustedSR003ProvenanceTests.test_wrong_git_tree_rejected) ... ok
 
 ----------------------------------------------------------------------
-Ran 739 tests in 53.405s
+Ran 742 tests in 41.257s
 
 OK

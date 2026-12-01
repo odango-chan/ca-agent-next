@@ -1,9 +1,9 @@
 {
   "suite": "total",
   "pattern": "test*.py",
-  "discovered": 739,
-  "tests_run": 739,
-  "passed": 739,
+  "discovered": 742,
+  "tests_run": 742,
+  "passed": 742,
   "failures": 0,
   "errors": 0,
   "skipped": 0,

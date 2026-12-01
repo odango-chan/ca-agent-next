@@ -22,6 +22,8 @@
 | 失败与最终责任 | 执行失败写最终失败 Response 并记 FAILED；投递失败/过期/关闭 channel/旧 generation fail-closed 并撤销孤儿义务；shutdown 覆盖非终态请求 |
 | 进行中投递 | `DELIVERING` 在 channel 写入期间可观测；并发/重入重复投递返回 `DELIVERY_IN_PROGRESS`，abort 同样被拒，且不产生二次写入或状态回退 |
 | 权威内容不可变 | Response body 记录时深拷贝、headers 只读；无法安全分离的 body（如 mappingproxy）按非法结果拒绝；调用方事后修改自己的 SkillResult 不影响最终投递 |
+| 锁边界 | 生命周期路径调用 `ResponseObligationRegistry` 时绝不持有生命周期锁；channel waiter 回调与并发 accept/abort/shutdown/replay 不形成锁序环（回归测试会确定性复现旧死锁） |
+| clock 故障 | deliver/fail 在读 clock 失败时保持原状态，不遗留永久 `DELIVERING` 或孤儿 ACTIVE 义务 |
 | 重放 | 只允许对 DELIVERED 发起；新三元、原义务不变、不重新执行 Skill；重放失败不改变原投递 |
 | 模型边界 | ModelProposal 携带 Host 身份或声明 Host 完成时 `MODEL_PROPOSAL_INVALID`；生命周期不接受 ModelProposal 作为 Skill Result |
 | 单一权威 | 不新增第二套 Response Router/三元表；统计直接来自唯一 registry |
@@ -36,7 +38,7 @@ uv run --no-sync --locked --group dev --extra plugins python scripts/unittest_ga
 # [host] discovered=52 tests_run=52 passed=52 ... exit_code=0
 # [plugin] discovered=93 tests_run=93 passed=93 ... exit_code=0
 # [review-context] discovered=86 tests_run=86 passed=86 ... exit_code=0
-# [total] discovered=739 tests_run=739 passed=739 failures=0 errors=0 skipped=0 ... exit_code=0
+# [total] discovered=742 tests_run=742 passed=742 failures=0 errors=0 skipped=0 ... exit_code=0
 # overall_exit_code=0
 ```
 
@@ -47,10 +49,10 @@ uv run --no-sync --locked --group dev --extra plugins python scripts/unittest_ga
 # COMPILE_EXIT=0
 
 .venv\Scripts\python.exe -m unittest discover -s tests -p test_host_response_lifecycle.py -v
-# Ran 62 tests ... OK
+# Ran 65 tests ... OK
 
 .venv\Scripts\python.exe -m unittest tests.test_host tests.test_host_obligation tests.test_host_response_lifecycle -v
-# Ran 155 tests ... OK
+# Ran 158 tests ... OK
 ```
 
 宿主 Windows 全量 gate 的已知环境限制：既有 `test_importer.PathSafetyTests` 三个 symlink 用例需要 `SeCreateSymbolicLinkPrivilege`，在无该特权的宿主上会报 `WinError 1314`；该限制与本次变更无关，权威全量结果取环境 A。
@@ -59,11 +61,11 @@ uv run --no-sync --locked --group dev --extra plugins python scripts/unittest_ga
 
 | 文件 | 内容 |
 |---|---|
-| `test_host_response_lifecycle.log` | 62/62 生命周期测试原始输出 |
-| `host-regression.log` | host + obligation + lifecycle 155/155 |
+| `test_host_response_lifecycle.log` | 65/65 生命周期测试原始输出 |
+| `host-regression.log` | host + obligation + lifecycle 158/158 |
 | `compileall.log` | compileall 输出与退出码 |
 | `unittest-gate/summary.json` | 权威全量 gate 汇总（Ubuntu 26.04） |
-| `unittest-gate/total.log` | 全量 739 项测试原始输出 |
+| `unittest-gate/total.log` | 全量 742 项测试原始输出 |
 | `unittest-gate/{host,plugin,review-context}.{json,log}` | 各分范围 gate 原始输出 |
 
 ## 非声明
