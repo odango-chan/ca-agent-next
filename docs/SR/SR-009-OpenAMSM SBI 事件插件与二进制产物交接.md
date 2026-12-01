@@ -96,9 +96,9 @@ AC-009-01/02/03/05/06 仅依赖测试 Host、协议 fixture 和计数 peer。AC-
 |---|---|
 | 实施仓库 | ca-openamsm-plugin |
 | GitHub Issue | [ca-openamsm-plugin #2](https://github.com/odango-chan/ca-openamsm-plugin/issues/2) 已存在；只承接独立 Plugin 模块，不代表 Next/系统 E2E PASS |
-| 实施 PR | [ca-openamsm-plugin #3](https://github.com/odango-chan/ca-openamsm-plugin/pull/3) OPEN、非 Draft、未合并；当前集成候选 Head `4232b20da09d54d88711523e02994c185573a963`，继承 PR #1 设计 `8fc1cd2`；Go/Schema/Test 40 Blob 与原受测源码保持不变 |
-| Commit | 外部源模块代码/固定历史受测 Head `161ffe6344baa325f004899718392dfa49cce97e`；后续 docs-only、双父设计对账 Head `4232b20da09d54d88711523e02994c185573a963`，不在 Next 源码树 |
-| 实施状态 | 外部模块候选已经提交，未合并；本版中央增量仍需复评；Next 集成 NOT_RUN |
+| 实施 PR | [ca-openamsm-plugin #1/#3/#7](https://github.com/odango-chan/ca-openamsm-plugin/pull/7) 均 MERGED；生产 classifier 绑定 PR #7 merge `c821f4e027a1ac0dff599367e0b694a577d8f25b` |
+| Commit | 上游 `ca-client-tools v1.3.0` tag 指向 `30b01a4bb442c1714edf06e8da3fa3d1945a7ee3`；消费者受审 Head `37e48dba27554e831ba2380703ea0d2c94b601ad`，merge `c821f4e027a1ac0dff599367e0b694a577d8f25b`，merge tree 与受审 Head 一致 |
+| 实施状态 | AC-009-04 生产 classifier module binding 已合入 Plugin main，post-merge Linux/Windows CI PASS；Next Host/Host obligation/真实系统 E2E NOT_RUN |
 | 验收证据 | 历史 Plugin PR #3 CI [#46141123128](https://github.com/odango-chan/ca-openamsm-plugin/actions/runs/46141123128) 仅为早期模块证据；当前 T0 API [ca-client-tools v1.3.0 Release](https://github.com/odango-chan/ca-client-tools/releases/tag/v1.3.0) 与 Plugin PR #7 merge `c821f4e` 已完成，PR CI #46572587169、post-merge CI #46572841200 Linux/Windows SUCCESS（Linux race）；仍**不能证明** Host 非空错误 obligation 的权威三元判定、Next Host、continuation Ext1、正式系统 E2E PASS |
 
 ca-openamsm-plugin PR #1 已合并（merge `4232b20`），PR #3 Go 模块已合并（merge `b09fe12`），PR #7 生产 classifier v1.3.0 绑定已合并（merge `c821f4e`）；当前 Plugin 主干已有生产共享 classifier 模块实现与双平台 CI 证据。旧 #117 原 4 P1 不得以整树 merge 覆盖 #115；其中 Host opaque obligation 权威错配验证固定归 F05 v0.4.15 / SR-011 AC-011-05，当前 NOT_RUN。
