@@ -1,13 +1,13 @@
 # SR-030：Host Context 1.6.0 Schema-only Interface Package Publisher
 
 > 文档类型：软件需求（SR）
-> SR 版本：0.1.19
+> SR 版本：0.1.20
 > 状态：整项 DRAFT；阶段 READY（中央只读核验）。AC-030-01 固定源，06/07 设计约束。  
 > 下一步：AC-030-01 固定源及 06/07 静态约束已有限定证据；02～05、Publisher 实现与发布等待 Compiler 1.6.0 Interface Package/Build DTO **正式 Schema、Manifest Golden、可消费 Package API/Release** 及 Package identity/SemVer；CA-SL 1.6.0 语言 Schema/Profile/Golden 已由 ca-skills 发布。Next 已冻结 `languageTarget=connectionagent.io/v1.6.0`，不再将机器标识选择列为未决问题。  
 > 阶段依据：[独立评审 #91](https://github.com/odango-chan/ca-agent-next/issues/91#issuecomment-7209340753)，评审 Head `42a7fe2ce7826b7cda74110e843f39401571299c`；本轮登记与实施入口见 [SR 总索引 §2.4](../治理/SR%20总索引.md)。  
 > 工作项：[阶段工作项 #95](https://github.com/odango-chan/ca-agent-next/issues/95)。[本轮固定源静态核验报告](../issue-95-fixed-source-handoff/SR-030.md)；历史首批证据见 [Issue #95 评论](https://github.com/odango-chan/ca-agent-next/issues/95#issuecomment-7210746570)。
 > 创建日期：2026-11-26
-> 修订日期：2026-11-28
+> 修订日期：2026-12-01
 > 上游需求：[IR-006](../IR/IR%20总登记册.md#ir-006)；关联需求：[IR-008](../IR/IR%20总登记册.md#ir-008)、[IR-003](../IR/IR%20总登记册.md#ir-003)
 > 功能：F09.06 — Host Context Interface Package Publisher
 > 目标仓：odango-chan/ca-agent-demo
@@ -116,7 +116,8 @@ Compiler 只负责 Package 身份、Schema export 指针对、可达闭包与 So
 **实施依赖：**
 - 固定 Compiler Owner 正式公布的 1.6.0 Package Schema、BuildRequest / DependencyInspection 与 Schema-only Link 规则的版本、SHA、Golden 和来源。机器契约可独立于 Compiler 二进制发行；契约尚未公布时，不得生成候选。
 - 按正式契约从固定源生成真实 Publisher 候选，记录生产者 SHA、命令、样本与输出。先验 AC-030-03 的包结构，再将同一份候选交给 AC-013-06 检查 Context Schema closure 和零 Capability roots。候选生成不等待 AC-013-05；Compiler Release、Publisher 正式发布和 Studio 导入分别记录。
-- ca-skills / Compiler 按已冻结的 `connectionagent.io/v1.6.0` 正式发布可消费的 Schema、Golden、Package API / Release；不得将机器标识重新作为实施待选择项；
+- CA-SL 1.6.0 语言 Schema/Profile/Golden（`languageTarget=connectionagent.io/v1.6.0`）已由 ca-skills 正式发布，是本 SR 可直接消费的现成输入；本 Publisher 不负责重新发布这些语言资产，也不得将其列为待发布项。
+- Compiler Owner 必须正式发布本 SR 尚缺的 Compiler 1.6.0 Interface Package Schema、Build DTO Schema（包括 BuildRequest / DependencyInspection 等正式 DTO）、Manifest Golden、可消费 Package API / Release，并固定 Package identity / SemVer。这些是独立于已发布 CA-SL 语言资产的 Compiler 交付物；正式契约未发布前，不得生成 Publisher 候选。
 - ca-agent-demo 新实施 Issue 在本设计独立评审通过后创建，并固定设计 SHA。
 
 在上述机器契约未发布前，SR-030 可进行设计评审，但实现状态 BLOCKED / NOT_STARTED，所有产品 AC NOT_RUN。不得向 DeepSeek Harness 提供猜测 Package 字段的实施提示词。
@@ -155,3 +156,4 @@ Compiler 只负责 Package 身份、Schema export 指针对、可达闭包与 So
 | 2026-12-01 | 0.1.17 | DeepSeek Harness | 设计依据、修订记录 | 引用同步 EC02 v0.2.28 / SR-013 v0.2.53；Host Context 仍未发布，AC-030-08 仍 NOT_RUN | 第五轮复评 R5-P2-02 要求区分已发布的 Owner Package 与未发布的 Host Context Package，本 SR 保持后者未发布口径 | EC02 §10.6；SR-013 §0.A/§5.5；Compiler #63 |
 | 2026-12-01 | 0.1.18 | DeepSeek Harness | 设计依据、修订记录 | 引用同步 SR-013 v0.2.54 | 保持 Publisher 设计依据与 SR-013 最新状态一致；AC-030-08 仍 NOT_RUN | SR-013 §2/§5.5；Compiler #63 |
 | 2026-12-01 | 0.1.19 | DeepSeek Harness | 文档头、§3、设计依据、修订记录 | 区分 CA-SL 1.6.0 语言 Schema/Profile/Golden（已由 ca-skills 发布）与 Compiler 1.6.0 Interface Package/Build DTO Schema、Manifest Golden、可消费 Package API/Release（未发布） | 第七轮 Next 评审 P2 指出 SR-030 将两类 Schema/Golden 合并表述，Host Context Publisher 不能据此误判输入已发布 | SR-013 v0.2.55；Compiler #63 |
+| 2026-12-01 | 0.1.20 | GPT-6.2（ChatGPT） | §6 实施依赖、文档头、修订记录 | 明确 CA-SL 1.6.0 语言 Schema/Profile/Golden 已发布并作为现成输入；将待发布责任精确限定为 Compiler Owner 的 Interface Package / Build DTO Schema、Manifest Golden、Package API/Release 与 Package identity/SemVer | 最终定向复评发现 §6 仍使用 ca-skills / Compiler 合并主语，未与 §3 的发布对象拆分保持一致 | SR-013 v0.2.55；Compiler #63 |
