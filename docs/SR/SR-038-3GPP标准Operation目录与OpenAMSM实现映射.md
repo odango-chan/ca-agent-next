@@ -2,7 +2,7 @@
 
 > Demo 限制：本 SR 只定义可发布、可导入、可解析的目录与引用契约；不引入签名、Trust Registry、TLS/OAuth、安全准入、额外 Hash 校验或生产级安全体系。Git 源提交与既有 Git Blob 身份只用于来源追溯，不改变 Demo no-hash Artifact Channel。
 > 文档类型：软件需求（SR）
-> 文档版本：0.1.5
+> 文档版本：0.1.6
 > 修订日期：2026-12-01
 > 状态：DRAFT / 待独立设计评审；未授权目标仓实施、正式发布或产品验收
 > 全局评审范围：继承根目录 Agent.md 的 review_scope。
@@ -208,7 +208,18 @@ spec:
 | `RetrievePduSession` | POST | `/pdu-sessions/{pduSessionRef}/retrieve` | SERVICE_OPERATION | NOT_IMPLEMENTED_CANDIDATE | BLOCKED |
 | `TransferMoData` | POST | `/pdu-sessions/{pduSessionRef}/transfer-mo-data` | SERVICE_OPERATION | NOT_IMPLEMENTED_CANDIDATE | BLOCKED |
 
-初步源码盘点为 8 个实现候选、8 个未实现候选。后续必须逐项固定 handler/builder symbol、文件、源 commit、调用方向和测试证据，才能将候选状态升级为正式 `IMPLEMENTED` 或 `NOT_IMPLEMENTED`。其中 callback 与 outbound service operation 必须分开，不得把 inbound callback 暴露成 Skill action。
+初步源码盘点为 8 个实现候选、8 个未实现候选。已固定的候选源码证据如下（均来自 OpenAMSM 2.8.0 固定源码快照；仅证明存在 handler/builder 路径，不等于 Runtime E2E 或 Agent exposure）：
+
+- `PostSmContexts`：`src/amf/sbi-path.c` Blob `3cd1bd4b3bd8b85137a8a65028f83e763f1cc469` L645（AMF client builder）；`src/smf/nsmf-handler.c` Blob `3de740448ba0ac4a0419fd1f51d12cae347feee3` L69（SMF handler）。
+- `UpdateSmContext`：`src/amf/sbi-path.c` L741；`src/smf/nsmf-handler.c` L770。
+- `ReleaseSmContext`：`src/amf/sbi-path.c` L857；`src/smf/nsmf-handler.c` L1359。
+- `PostPduSessions`：`src/smf/nsmf-build.c` Blob `e37a35cf8d6cbff1f6b966c12cc07dac51a1b448` L23（create-data builder）；`src/smf/nsmf-handler.c` L1441 / L1889（create-data handlers）。
+- `NotifyStatus`：`src/smf/nsmf-build.c` L856（status builder）。
+- `ModifyPduSession`：`src/smf/nsmf-build.c` L339 / L500（H-SMF/V-SMF update-data builders）；`src/smf/nsmf-handler.c` L2340 / L2549（update-data handlers）。
+- `UpdatePduSession`：同一组 H-SMF/V-SMF update-data builder 路径（`src/smf/nsmf-build.c` L339 / L500）。
+- `ReleasePduSession`：`src/smf/nsmf-build.c` L775（release-data builder）；`src/smf/nsmf-handler.c` L2916（release-data handler）。
+
+上述 8 项仍是 `IMPLEMENTATION_CANDIDATE`，须进一步做 operation-to-handler 语义、HTTP method/path、输入输出、方向、副作用和测试证据复核。callback 与 Service Operation 必须分开，不得把 inbound callback 暴露成 Skill action。
 
 ### 4.5 TS 29.510 R19 Nnrf_NFManagement：14 Operation
 
@@ -407,3 +418,4 @@ NAS/NGAP 的标准协议定义、OpenAMSM 生成代码、Provider Codec 实现�
 
 | 2026-12-01 | 0.1.4 | ChatGPT / GPT-6.2 | 文档头部 | 补齐全局 review_scope 继承声明与唯一局部非目标声明，满足治理规范 §11.7 | 修复 Review Context formal-header validation，避免正式需求文档缺少必需元数据 | Issue #177；PR #184；治理规范 §11.7 |
 | 2026-12-01 | 0.1.5 | ChatGPT / GPT-6.2 | §4.4～4.7、§8 | 将标准 Operation 清单从 TS 29.502 扩展为四文件 Source Bundle 的 53 项完整清单；新增 TS 29.510 14 项、TS 29.518 23 项及代码实现候选证据 | 完整覆盖当前四个独立版本源文件，区分 40 Service Operation 与 13 callback，避免误称仅有 16 项 | IR-009；Issue #177；env-openamsm source snapshot `989e064`；TS29510 Blob `59d115e`；TS29518 Blob `b695453` |
+| 2026-12-01 | 0.1.6 | ChatGPT / GPT-6.2 | §4.4 | 为 TS 29.502 的 8 个实现候选补充 AMF/SMF builder 与 handler 的固定源码 Blob、行号和 operation 对应关系；状态仍保持 candidate | 让 18 个实现候选均有明确源代码入口，同时不把静态符号存在误报为 Runtime/Agent 可用 | IR-009；Issue #177；OpenAMSM 2.8.0 source snapshot `989e064`；src/amf/sbi-path.c Blob `3cd1bd4`；src/smf/nsmf-handler.c Blob `3de7404`；src/smf/nsmf-build.c Blob `e37a35c` |
