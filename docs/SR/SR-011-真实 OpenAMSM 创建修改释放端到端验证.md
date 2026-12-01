@@ -1,15 +1,15 @@
 # SR-011：真实 OpenAMSM 创建修改释放端到端验证
 
 > 文档类型：软件需求（SR）  
-> SR 版本：0.3.15\
-> 状态：整项 DRAFT；AC-011-05 **Host 模块前置 PASS**（PR #150 MERGED）；Host response/delivery 生命周期模块 IMPLEMENTED + 四轮独立评审（Round 3 APPROVE_FOR_READY、Round 4 approved held，0 P0/0 P1）（PR #182 OPEN，等待合并授权）；系统组合与 AC-011-01～04/06 仍 BLOCKED/NOT_RUN。
+> SR 版本：0.3.16\
+> 状态：整项 DRAFT；AC-011-05 **Host 模块前置 PASS**（PR #150 MERGED）；Host response/delivery 生命周期模块 IMPLEMENTED + 四轮独立评审（Round 3/4 APPROVE_FOR_READY，0 P0/0 P1）；最新受测 Head `ca335bf` 双平台全量 CI 771/771 PASS；系统组合与 AC-011-01～04/06 仍 BLOCKED/NOT_RUN。
 > 下一步：真实隔离环境、同批 1.6.0 Bundle/Provider/Owner Package 与 Host response-obligation 生产接线；系统 E2E 未运行。  
 > 阶段依据：[独立评审 #75](https://github.com/odango-chan/ca-agent-next/issues/75#issuecomment-7210271472)，评审 Head `ee73ad48f9cf4132561f7a72065086ef00bb3606`；本轮登记与实施入口见 [SR 总索引 §2.4](../治理/SR%20总索引.md)。
 > 创建日期：2026-11-25  
 > 修订日期：2026-12-01\
 > 所属阶段：Phase H  
 > 上游需求：[IR-005](../IR/IR%20总登记册.md#ir-005)  
-> 设计依据：[业务接入与OpenAMSM集成设计说明书](../设计说明书/F06-业务接入与集成/业务接入与OpenAMSM集成设计说明书.md) v0.3.18 §4.1、§4.2、§5～10；[Context与Artifact管理设计说明书](../设计说明书/F05-Context与Artifact管理/Context与Artifact管理设计说明书.md) v0.4.23 §2～12（含 §11.1）；[演示验收基线](../验收与实施/演示验收基线.md) v0.3.29 §2～10\
+> 设计依据：[业务接入与OpenAMSM集成设计说明书](../设计说明书/F06-业务接入与集成/业务接入与OpenAMSM集成设计说明书.md) v0.3.18 §4.1、§4.2、§5～10；[Context与Artifact管理设计说明书](../设计说明书/F05-Context与Artifact管理/Context与Artifact管理设计说明书.md) v0.4.24 §2～12（含 §11.1）；[演示验收基线](../验收与实施/演示验收基线.md) v0.3.29 §2～10\
 > Acceptance：EX-20、OM-09、OM-11、OM-12（见[演示验收基线](../验收与实施/演示验收基线.md)）  
 > 全局评审范围：继承根目录 Agent.md 的 review_scope  
 > 本文局部非目标：见第 3 节
@@ -90,13 +90,15 @@
 | Channel 绑定 | 所有三元创建/校验/dispatch 委托唯一 `ResponseObligationRegistry`；不新增第二套 Response Router 或三元表 |
 | 成功/失败/拒绝/异步等待 | `WAITING → RESPONSE_READY → DELIVERING → DELIVERED`；未就绪投递拒绝，执行失败写入最终失败 Response 并记 FAILED，投递失败/过期/关闭 channel 撤销孤儿义务 |
 | 重复投递与重放 | 重复/迟到 dispatch 只返回 REJECTED 且错误流写入=0；进行中重复投递返回 `DELIVERY_IN_PROGRESS`，waiter 回调重入不产生二次写入或状态回退；已完成 Response 可重放到新三元，原义务不变且不重新执行 Skill |
-| 权威内容不可变 | Host Response 的 body 在记录时深拷贝、headers 只读；每个投递/重放边界再生成独立副本，投递适配器篡改不影响权威内容或后续 replay |
-| 锁边界与 clock | 生命周期调用 registry 或读取注入 clock 时绝不持有生命周期锁；clock 读取先于状态迁移，故障不遗留永久 `DELIVERING` 或孤儿 ACTIVE 义务；shutdown 以 wall clock 兜底仍完成撤销 |
+| 权威内容不可变 | Host Response 的 body 在记录时深拷贝、headers 只读；`record_skill_result()` 返回值与 `get()`/`wait_for_response()` 等 RequestRecord.response 快照均为独立副本；修改公开对象不影响权威内容或后续 deliver/replay |
+| 公开快照隔离 | `record_skill_result()`、`get()`、`wait_for_response()` 与 `abort()` 的公开 Response body 均不与生命周期内部权威对象共享可变引用 |
+| 锁边界与 clock | 生命周期调用 registry 或读取注入 clock 时绝不持有生命周期锁；clock 读取先于状态迁移；abort clock 故障使用 wall-clock fallback，仍完成 ABORTED 和 obligation 撤销；shutdown 仍完成撤销 |
+| Replay × shutdown | replay 在锁内与 `_closed` 检查原子登记 in-flight；shutdown 关闭新入口并等待已登记 replay 收敛，返回后不会出现迟到 replay dispatch；channel callback 不得调用 replay/shutdown |
 | TTL 到期 | `expire()` 把到期义务转 EXPIRED，并把请求收敛为 FAILED/ttl expired、唤醒等待者；TTL 判定使用 registry 自己的 clock 时间域；清理非阻塞，dispatch 持 registry 锁时不阻塞；accept/record/deliver/fail/wait 会顺带 best-effort 清理 |
-| 异常终止 | `abort` 与 `shutdown` 把非终态请求转为 ABORTED/撤销 ACTIVE 义务，保证无孤儿 |
+| 异常终止 | `abort` 与 `shutdown` 把非终态请求转为 ABORTED/撤销 ACTIVE 义务，保证无孤儿；abort 注入 clock 故障时 wall-clock fallback 仍完成状态迁移与撤销 |
 | 模型边界 | ModelProposal 携带 Host 身份或声明 Host 完成时按 `MODEL_PROPOSAL_INVALID` fail-closed；Host 身份检查与 JSON 校验在同一次遍历完成（有状态 Mapping 不能跨遍历隐藏身份）；生命周期只接受 Host 构造的 SkillResult |
 
-测试入口：`python -m unittest discover -s tests -p test_host_response_lifecycle.py -v`（79/79）；宿主回归 `test_host` + `test_host_obligation` + 新测试 172/172；全量 gate（WSL2 Ubuntu 26.04 / Python 3.14.6 / uv 0.13.10）`host 52/52、plugin 93/93、review-context 86/86、total 756/756`，`overall_exit_code=0`；compileall exit 0。**AC-011-05 系统组合、真实 OpenAMSM/Provider/Owner E2E 仍 NOT_RUN。**
+测试入口：`python -m unittest discover -s tests -p test_host_response_lifecycle.py -v`（82/82）；宿主回归 `test_host` + `test_host_obligation` + 生命周期测试 175/175；GitHub Actions [Run 46602221295](https://github.com/odango-chan/ca-agent-next/actions/runs/46602221295)，受测 Head `ca335bf7a442cf34d73656730d1e7fedf6f7c2d8`：Ubuntu Python 3.12.16 与 Windows Python 3.14.6 均 `host 52/52、plugin 93/93、review-context 86/86、total 771/771`，`overall_exit_code=0`；Go Echo Plugin build、compileall 均 PASS；Review Context、Python Toolchain Policy、Trusted SHA provenance 均 SUCCESS。**AC-011-05 系统组合、真实 OpenAMSM/Provider/Owner E2E 仍 NOT_RUN。**
 
 ## 6. 实施关联
 
@@ -104,10 +106,10 @@
 |---|---|
 | 实施仓库 | ca-agent-next（组合验收）。env-5gc-sim 为输入对端，读取已提供的请求/重放 fixture；需要修改对端时另按该仓 SR 登记 |
 | GitHub Issue | [#149](https://github.com/odango-chan/ca-agent-next/issues/149)（AC-011-05 Host 模块前置 + response/delivery 生命周期增量）；[#118](https://github.com/odango-chan/ca-agent-next/issues/118)（系统负例追踪） |
-| 实施 PR | [#150](https://github.com/odango-chan/ca-agent-next/pull/150) MERGED（受审 Head `0c85ddf`、merge `4578073`）；生命周期增量 [#182](https://github.com/odango-chan/ca-agent-next/pull/182) OPEN（等待独立评审与合并授权） |
-| Commit | `fa7ac81`/`027d36f`（Host 模块 + 测试），`aaf6ca9`/`0c85ddf`（P1 整改）；生命周期增量 `5efe292`、`d796fd6`、`268b2f5`、`57044a9` 与本轮 Round 2 整改 Commit |
-| 实施状态 | AC-011-05 Host 模块前置 IMPLEMENTED；Host response/delivery 生命周期模块 IMPLEMENTED + 模块测试 PASS（全量 gate 756/756）；系统 E2E 与 01～04/06 仍 BLOCKED/NOT_RUN |
-| 验收证据 | #150：test_host_obligation 41/41；host+artifact 156/156；gate 677/677；Round 1 NEEDS_REVISION（1 P1/10 P2）→ Round 2 APPROVE_FOR_READY（0 P0/0 P1/6 P2）[#7258062180](https://github.com/odango-chan/ca-agent-next/pull/150#issuecomment-7258062180)。生命周期增量：test_host_response_lifecycle 79/79；宿主回归 172/172；Ubuntu 全量 gate 756/756 exit 0；compileall exit 0；四轮独立评审（Round 1 NEEDS_REVISION → Round 2 整改 → Round 3 APPROVE_FOR_READY → Round 4 复核 approved held，0 P0/0 P1）；原始证据见 `docs/验收与实施/证据/SR-011/` |
+| 实施 PR | [#150](https://github.com/odango-chan/ca-agent-next/pull/150) MERGED（受审 Head `0c85ddf`、merge `4578073`）；生命周期增量 [#182](https://github.com/odango-chan/ca-agent-next/pull/182)（四轮独立评审、最终双平台 CI 771/771） |
+| Commit | `fa7ac81`/`027d36f`（Host 模块 + 测试），`aaf6ca9`/`0c85ddf`（P1 整改）；生命周期增量历史整改链 `5efe292`、`d796fd6`、`268b2f5`、`57044a9`、`111cbdc0`、`c8756014`；本轮 main 同步 `43a39ba`、可靠性整改 `e36ed6d`、复制路径隔离修复 `ca335bf` |
+| 实施状态 | AC-011-05 Host 模块前置 IMPLEMENTED；Host response/delivery 生命周期模块 IMPLEMENTED（生命周期 82/82、宿主回归 175/175、Ubuntu/Windows 全量 gate 各 771/771）；系统 E2E 与 01～04/06 仍 BLOCKED/NOT_RUN |
+| 验收证据 | #150：test_host_obligation 41/41；host+artifact 156/156；gate 677/677；Round 1 NEEDS_REVISION（1 P1/10 P2）→ Round 2 APPROVE_FOR_READY（0 P0/0 P1/6 P2）[#7258062180](https://github.com/odango-chan/ca-agent-next/pull/150#issuecomment-7258062180)。生命周期增量：test_host_response_lifecycle 82/82；宿主回归 175/175；Ubuntu/Windows 全量 gate 各 771/771 exit 0；compileall exit 0；四轮独立评审（Round 1 NEEDS_REVISION → Round 2 整改 → Round 3 APPROVE_FOR_READY → Round 4 APPROVE_FOR_READY，0 P0/0 P1）；最终受测 Head `ca335bf`，CI [46602221295](https://github.com/odango-chan/ca-agent-next/actions/runs/46602221295)；历史原始日志与最新 CI artifact 的区分见 `docs/验收与实施/证据/SR-011/README.md` |
 
 ca-agent-next PR #1 是设计基线 PR，不是本 SR 的实现 PR。PR #150 只完成 AC-011-05 的 Host 模块前置；真实 OpenAMSM、Provider/Owner Package 与系统组合 E2E 仍未运行，整项不升级 VERIFIED。
 
@@ -155,3 +157,4 @@ ca-agent-next PR #1 是设计基线 PR，不是本 SR 的实现 PR。PR #150 只
 | 2026-12-01 | 0.3.12 | DeepSeek Harness / deepseek-v4.1-flash-1017 | §5.2、§6、修订记录 | 登记双平台 CI `Module tests` run 46584333698：Ubuntu/Windows 均 host 52/52、plugin 93/93、review-context 86/86、total 742/742、overall_exit_code=0 | 补齐双平台 CI 证据，模块仍待最终独立复核，系统 E2E 不提升 | Issue #149；PR #182；Head `57044a9` |
 | 2026-12-01 | 0.3.13 | DeepSeek Harness（lead） | 文档头、§5.2、§6、修订记录 | Round 2 独立评审 P1 整改：fail 错误路径不再读 clock 且先撤销孤儿义务、shutdown clock 兜底、TTL 到期接入请求状态机、投递/重放边界内容副本、clock 读取移出生命周期锁、模型 hostile Mapping fail-closed；登记 75/75、168/168、Ubuntu 全量 gate 752/752 | 关闭 Round 2 阻断项并如实刷新证据；系统 E2E 与 AC-011-05 系统组合不提升 | Issue #149；PR #182；Round 2 review report |
 | 2026-12-01 | 0.3.15 | DeepSeek Harness（lead） | 文档头、§5.2、§6、修订记录 | Round 4 独立复核确认 APPROVE_FOR_READY（0 P0/0 P1）并整改剩余 P3：fail 竞态胜出时清除半附着的失败响应、F05 补调用方可见 REJECTED/FAILED 差异说明；登记 79/79、172/172、Ubuntu 全量 gate 756/756 | 关闭最后一轮非阻断项并保持证据一致；系统 E2E 与 AC-011-05 系统组合仍不提升 | Issue #149；PR #182；F05 v0.4.23；Round 4 review report |
+| 2026-12-01 | 0.3.16 | GPT-6.2（ChatGPT） | 文档头、§5.2、§6、修订记录 | 收敛最后三项可靠性整改：公开 HostResponse/RequestRecord 快照隔离、abort clock 故障 wall-clock fallback、replay/shutdown in-flight 同步；修复快照复制与 Delivery 故障注入测试耦合；新增 3 项回归测试，生命周期 82/82、宿主回归 175/175，Ubuntu/Windows 全量 gate 各 771/771 | 完成 Host 模块增量独立复评与双平台验证；不提升 AC-011-05 系统组合、真实 OpenAMSM E2E 或 SR-011 整项状态 | Issue #149；PR #182；Head `ca335bf`；CI #46602221295；F05 v0.4.24 |
