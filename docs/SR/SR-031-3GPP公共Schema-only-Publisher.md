@@ -1,4 +1,4 @@
-# SR-031：OpenAMSM 3GPP OpenAPI Source Bundle 发布
+# SR-031：CA-maintained R19 OpenAPI Source Bundle 发布
 
 > 文档类型：软件需求（SR）
 > SR 版本：0.3.11
