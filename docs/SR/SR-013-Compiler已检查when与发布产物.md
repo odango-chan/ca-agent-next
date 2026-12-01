@@ -1,7 +1,7 @@
 # SR-013 Compiler 已检查 when 与发布产物
 
-> 文档版本：0.2.53\
-> 状态：整项 DRAFT；阶段 READY（中央只读核验，仅 AC-013-01 历史隔离 PoC/归档完整性范围）；AC-013-01 固定归档完整性与历史 PoC 独立复验 PASS（Issue #102；PR #110 修复快照 `39ccb00be8d14f7f1be7b02061454e9b927471b8`）；`vet.log` NOT_ARCHIVED / NOT_INDEPENDENTLY_VERIFIABLE；**AC-013-02 PARTIAL（第五轮复评又发现 Runtime 重复输入缺口，待第六轮独立确认；不自称 PASS）**；AC-013-03 候选未冻结；AC-013-04、AC-013-06 PARTIAL；AC-013-05、AC-013-07 BLOCKED；when 唯一来自 assurance/contract.yaml。
+> 文档版本：0.2.54\
+> 状态：整项 DRAFT；阶段 READY（中央只读核验，仅 AC-013-01 历史隔离 PoC/归档完整性范围）；AC-013-01 固定归档完整性与历史 PoC 独立复验 PASS（Issue #102；PR #110 修复快照 `39ccb00be8d14f7f1be7b02061454e9b927471b8`）；`vet.log` NOT_ARCHIVED / NOT_INDEPENDENTLY_VERIFIABLE；**AC-013-02 PARTIAL（第六轮复评确认 Runtime P1 已关闭；跨仓 P2 整改后待第七轮定向复评确认；不自称 PASS）**；AC-013-03 候选未冻结；AC-013-04、AC-013-06 PARTIAL；AC-013-05、AC-013-07 BLOCKED；when 唯一来自 assurance/contract.yaml。
 > 下一步：按本 SR 已冻结的 CA-SL 1.6.0 / Compiler 3.0.0 / API /2 契约推进 AC-013-02～07 的正式输入与独立评审；AC-013-01 仅为历史隔离 PoC/归档完整性 PASS，不授权 Compiler 产品实现、发布或 Next Runtime 验收。
 > 阶段依据：[独立评审 #77](https://github.com/odango-chan/ca-agent-next/issues/77#issuecomment-7209276846)，评审 Head `42a7fe2ce7826b7cda74110e843f39401571299c`；本轮登记与实施入口见 [SR 总索引 §2.4](../治理/SR%20总索引.md)。  
 > 工作项：[阶段工作项 #95](https://github.com/odango-chan/ca-agent-next/issues/95)。
@@ -10,7 +10,7 @@
 > 全局评审范围：继承根目录 Agent.md 的 review_scope  
 > 本文局部非目标：Next 消费端实现、生产准入、Owner Trust 治理、自动发布及真实 5GC/MAS 资格。
 
-上游 [IR-003](../IR/IR%20总登记册.md#ir-003)。功能归属：EC02 Compiler、F08 技能编译与发布；消费端关联 F02。设计依据：[EC02 Compiler 设计说明书](../设计说明书/EC02-Compiler/Compiler设计说明书.md) v0.2.27、[F08 技能编译与发布设计说明书](../设计说明书/F08-技能编译与发布/技能编译与发布设计说明书.md) v0.3.36、[F02 Skill 管理与选择设计说明书](../设计说明书/F02-Skill管理与选择/Skill管理与选择设计说明书.md) v0.4.4、[CA-SL 1.6.0 中央语言设计](../规范/CA-SL%201.6.0完整语言规范.md) v0.2.14（语言 Release 已发布，规范语义未变）、[SKILL 作者规范](../规范/SKILL作者规范.md) v0.2.5。
+上游 [IR-003](../IR/IR%20总登记册.md#ir-003)。功能归属：EC02 Compiler、F08 技能编译与发布；消费端关联 F02。设计依据：[EC02 Compiler 设计说明书](../设计说明书/EC02-Compiler/Compiler设计说明书.md) v0.2.28、[F08 技能编译与发布设计说明书](../设计说明书/F08-技能编译与发布/技能编译与发布设计说明书.md) v0.3.36、[F02 Skill 管理与选择设计说明书](../设计说明书/F02-Skill管理与选择/Skill管理与选择设计说明书.md) v0.4.4、[CA-SL 1.6.0 中央语言设计](../规范/CA-SL%201.6.0完整语言规范.md) v0.2.14（语言 Release 已发布，规范语义未变）、[SKILL 作者规范](../规范/SKILL作者规范.md) v0.2.5。
 
 目标仓：odango-chan/ca-skill-compiler。实施 Issue：[Compiler #62](https://github.com/odango-chan/ca-skill-compiler/issues/62)。文档刷新 Issue：[Next #14](https://github.com/odango-chan/ca-agent-next/issues/14)。目标代码基线：Compiler v2.1.0，commit 255ab85fa5abb4b0bf36656bf64250cafebf45cb。历史来源：[ca-skills #88](https://github.com/odango-chan/ca-skills/pull/88) 已合并，正式发布身份见 [ca-skills release record](https://github.com/odango-chan/ca-skills/blob/780497a2918ad3e7bdff554ab64b0ba627e867e0/docs/releases/ca-sl-v1alpha5.md)。
 
@@ -60,14 +60,14 @@ Owner 1.6.0 Contract Package 亦已正式发布：`env-openamsm` Release [`owner
 | 合并 / 发布 | 必须单独授权；本轮不包含 |
 | 规范门槛 | **部分满足**：CA-SL 1.6.0 语言/机器标识与 MAS Owner 1:1 Package 已正式发布；Provider 1:1/Codec READ、Compiler `/2` DTO/Manifest 与产品 Golden 仍缺，不得启动 G1 产品发布；历史 v1alpha5 不可替代 |
 | PoC | [修复后固定归档](../参考与审计/fixtures/ac-013-01/isolated-poc)；PR #110 合并至专用证据分支 `docs/ac-013-01-poc-evidence` @ `39ccb00be8d14f7f1be7b02061454e9b927471b8`；Issue #102 独立 detached checkout 复验 58/58、SHA256SUMS、audit_evidence.py、Python 18/18 PASS；`vet.log` NOT_ARCHIVED |
-| 产品实施 | AC-013-02 PARTIAL（待第六轮独立确认，不自称 PASS）；AC-013-03 候选未冻结；AC-013-04、AC-013-06 PARTIAL；AC-013-05、AC-013-07 BLOCKED；证据见 Compiler #63 与 `docs/design/compiler-3.0.0-ac-evidence-20261130.zh-CN.md` |
+| 产品实施 | AC-013-02 PARTIAL（待第七轮定向复评确认，不自称 PASS）；AC-013-03 候选未冻结；AC-013-04、AC-013-06 PARTIAL；AC-013-05、AC-013-07 BLOCKED；证据见 Compiler #63 与 `docs/design/compiler-3.0.0-ac-evidence-20261130.zh-CN.md` |
 
 SR-013 整体仍为 DRAFT。AC-013-01 的隔离 PoC 完成不自动把 SR-013 提升为 READY，也不授权修改 Compiler 主线、合并 PR 或发布 Release。
 
 | AC | 当前状态 | 下一步 |
 |---|---|---|
 | AC-013-01 | PASS（固定归档完整性及历史隔离 PoC 独立复验，2026-11-28） | #110 完整 59 Blob 归档树（58 个清单覆盖文件 + SHA256SUMS）；专用证据分支 merge `39ccb00be8d14f7f1be7b02061454e9b927471b8`；58/58 清单、独立 checksum、audit_evidence.py、Python 18/18；`vet.log` NOT_ARCHIVED；不代表产品 Build/Verify |
-| AC-013-02 | **PARTIAL（第五轮整改完成，待本轮独立复评确认；不自称 PASS）** | 编译器仓 `internal/sl16` 已实现 Contract/Procedure/Predicates 解析、when 静态编译、G.4 闭包、nullable lowering、参数与 Predicate 签名语义；第四轮复评 R4-P1-01～03 已整改（nullable ancestor / 完整 pinned identity / 按 Skill 作用域恢复），第五轮又补齐 Runtime 重复输入 fail-closed，但独立复评尚未确认，不能作为 Ready 依据 |
+| AC-013-02 | **PARTIAL（第六轮复评确认 Runtime P1 已关闭；跨仓 P2 整改后待第七轮定向复评确认；不自称 PASS）** | 编译器仓 `internal/sl16` 已实现 Contract/Procedure/Predicates 解析、when 静态编译、G.4 闭包、nullable lowering、参数与 Predicate 签名语义；第四轮复评 R4-P1-01～03 已整改（nullable ancestor / 完整 pinned identity / 按 Skill 作用域恢复），第五轮又补齐 Runtime 重复输入 fail-closed，但独立复评尚未确认，不能作为 Ready 依据 |
 | AC-013-03 | 候选（`contextBindings[]` 为 additive 设计候选，未冻结） | 按 §5.3 / §5.5 冻结 Manifest 字段前，需 ca-runtime 仓真实集成与独立复评；Compiler 仓 `tests/runtime` 已提供 Artifact 字节 + pinned snapshot 的 dialect / schemaPath / pointer 复核，但仍不得宣称 Artifact /2 已冻结 |
 | AC-013-04 | PARTIAL（API /2 Build / Verify + Go/Python + Native/WASM/Chromium 已实际执行） | OAS3 用例仍 BLOCKED_SR031；真实 Provider 2.0.0 Package 未发布 |
 | AC-013-05 | BLOCKED（依赖 AC-013-01～04、AC-013-06 和发布授权） | 经授权发布 Compiler Release 并记录资产和 smoke 证据 |
@@ -529,3 +529,4 @@ OpenAPI operation / multipart ingress 验证由 SR-010 负责；Compiler 负责 
 | 2026-11-30 | 0.2.51 | DeepSeek Harness | 文档头、§2 AC 表、§4.3、§5.5、修订记录 | 第三轮复评后下调 AC-013-02 为 PARTIAL（待第四轮独立复评确认）；新增 SourcePath presence / OAS3 nullable / 阶段级 Producer / 来源 index / Predicate 本地 G.4 / Evidence / 严格 RFC 6901 / Runtime pinned-export 复核的验收行；AC-013-03 记录 Compiler `tests/runtime` consumer 证据与 ca-runtime 集成门槛；同步 SR-030 AC-030-08 | 第三轮复评 P1-09～P1-13、P2-10～P2-13 要求中央设计与 Compiler 状态一致，且不得在独立复评前把语言语义记为 PASS | EC02 v0.2.26；F08 v0.3.36；SR-030 v0.1.15；Compiler #63；Review 2026-11-30 |
 | 2026-12-01 | 0.2.52 | DeepSeek Harness | 文档头、§2 AC 表、§4.3、§5.5、修订记录 | 修复 R4-P2-01：文档头与产品实施摘要统一为 AC-013-02 PARTIAL；新增 required-but-nullable ancestor 与 Runtime 完整 identity tuple / 按 Skill 作用域恢复的验收行 | 第四轮复评为 NEEDS_REVISION（P1=3/P2=1），文档头不得保留过期 PASS 让下游误放行 | EC02 v0.2.27；Compiler #63；Review 2026-12-01 |
 | 2026-12-01 | 0.2.53 | DeepSeek Harness | 文档头、§2 AC 表、§5.1、§5.5、修订记录 | R5-P2-01：AC-013-02 行更新为第五轮整改完成待本轮确认；R5-P2-02：拆开 CA-SL 1.6.0 语言资产已发布与 Compiler API `/2` 未发布；§5.5 增加恢复入口 Manifest 自校验与重复输入 fail-closed | 第五轮复评为 NEEDS_REVISION（P1=1/P2=2），需消除状态时点与跨文档发布口径矛盾 | EC02 v0.2.28；SR-004/SR-016/SR-030；Compiler #63；Review 2026-12-01 |
+| 2026-12-01 | 0.2.54 | DeepSeek Harness | 文档头、§2 AC 表、修订记录 | 第六轮复评确认 Runtime P1 关闭；时点统一为“待第七轮定向复评”；设计依据 EC02 引用更新为 v0.2.28 | 关闭第六轮 Next 评审 P2-02/P2-03 的旧轮次与旧版本引用 | EC02 v0.2.28；Compiler #63；Review 2026-12-01 |
