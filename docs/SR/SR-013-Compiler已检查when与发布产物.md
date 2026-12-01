@@ -1,14 +1,28 @@
 # SR-013 Compiler 已检查 when 与发布产物
 
-> 文档版本：0.2.60\
-> 状态：整项 DRAFT；阶段 READY（中央只读核验，仅 AC-013-01 历史隔离 PoC/归档完整性范围）；AC-013-01 固定归档完整性与历史 PoC 独立复验 PASS（Issue #102；PR #110 修复快照 `39ccb00be8d14f7f1be7b02061454e9b927471b8`）；`vet.log` NOT_ARCHIVED / NOT_INDEPENDENTLY_VERIFIABLE；**AC-013-02 已合并（Compiler PR #65；独立复评已记录、P2 待整改；不自称 PASS）**；AC-013-03 候选未冻结（`contextBindings[]`、`scripts[]`、`evidenceGuarantees[]` 为 additive candidate）；AC-013-04、AC-013-06 PARTIAL（AC-013-06 的外部 OAS3 requestSchema 根别名与 07d CEL 输入类型推导已由 Compiler #66 合并（merge `0ddfc8b`）、独立复评已记录（P2 待整改））；AC-013-05、AC-013-07 BLOCKED（AC-013-07 的 07c/07d/07f/07h/07i/07j 实现切片已合并；SR-031 发布工具 + interim Schema-only `/2` bridge 已落地（ca-skills #93/#94、Compiler #74），正式 Source Bundle 仍未发布，07a/07b/07g 仍待正式 Bundle）；when 唯一来自 assurance/contract.yaml。
-> 下一步：按本 SR 已冻结的 CA-SL 1.6.0 / Compiler 3.0.0 / API /2 契约推进 AC-013-03～07 的正式输入与独立评审；AC-013-01 仅为历史隔离 PoC/归档完整性 PASS，不授权 Compiler 产品实现、发布或 Next Runtime 验收。
+> 文档版本：0.2.61\
+> 状态：整项 DRAFT；阶段 READY（中央只读核验，仅 AC-013-01 历史隔离 PoC/归档完整性范围）；AC-013-01 固定归档完整性与历史 PoC 独立复验 PASS（Issue #102；PR #110 修复快照 `39ccb00be8d14f7f1be7b02061454e9b927471b8`）；`vet.log` NOT_ARCHIVED / NOT_INDEPENDENTLY_VERIFIABLE；**AC-013-02 已合并（Compiler PR #65；独立复评已记录、P2 待整改；不自称 PASS）**；AC-013-03 候选未冻结（`contextBindings[]`、`scripts[]`、`evidenceGuarantees[]` 为 additive candidate）；AC-013-04、AC-013-06 PARTIAL（AC-013-06 的外部 OAS3 requestSchema 根别名与 07d CEL 输入类型推导已由 Compiler #66 合并（merge `0ddfc8b`）、独立复评已记录（P2 待整改））；AC-013-05、AC-013-07 BLOCKED（AC-013-07 的 07c/07d/07f/07h/07i/07j 实现切片已合并；SR-031 发布工具 + interim Schema-only `/2` bridge 已落地（ca-skills #93/#94、Compiler #74），正式 Source Bundle 仍未发布，07a/07b/07g 仍待正式 Bundle）；when 唯一来自 assurance/contract.yaml。**2026-12-01 收尾状态（0.2.61）**：Compiler 3.0.0 / API `/2` 实现已合并 main `3197573`（#65/#66/#67/#68/#69 及后续收尾均合并，独立复评 0 P1）；AC-013-02 实现完成、仍**非 PASS**；AC-013-03 冻结评审输入包已入仓（`ca-skill-compiler:docs/design/ac-013-03-field-freeze-input-20261201.zh-CN.md`）；Compiler / Publisher / SR-031 三条发布路径均 fail-closed 且 dry-run 已真实执行；Runtime consumer 已消费发布二进制逐字节复现的 handoff fixture；Studio 只读迁移清单已入仓（Issue #308 wait 条件未变）。
+> 下一步：按本 SR 已冻结的 CA-SL 1.6.0 / Compiler 3.0.0 / API `/2` 契约推进 AC-013-03～07 的正式输入与独立评审；AC-013-01 仅为历史隔离 PoC/归档完整性 PASS，不授权 Compiler 产品实现、发布或 Next Runtime 验收。当前收尾需总控/独立复评裁决七项 Gate（AC-013-03 A 组冻结 → `contracts/2` FROZEN → Compiler 3.0.0 发布 → Provider 2.0.0 发布 → SR-031 签认/发布 → Runtime 接线 → Studio 迁移），见 `ca-skill-compiler:docs/design/api2-authorization-decision-dossier-20261201.zh-CN.md`。
 > 阶段依据：[独立评审 #77](https://github.com/odango-chan/ca-agent-next/issues/77#issuecomment-7209276846)，评审 Head `42a7fe2ce7826b7cda74110e843f39401571299c`；本轮登记与实施入口见 [SR 总索引 §2.4](../治理/SR%20总索引.md)。  
 > 工作项：[阶段工作项 #95](https://github.com/odango-chan/ca-agent-next/issues/95)。
+
 > 创建日期：2026-11-25  
 > 修订日期：2026-12-01\
 > 全局评审范围：继承根目录 Agent.md 的 review_scope  
 > 本文局部非目标：Next 消费端实现、生产准入、Owner Trust 治理、自动发布及真实 5GC/MAS 资格。
+
+
+## 0.B 2026-12-01 收尾证据索引（0.2.61）
+
+本注记只做证据导航，不改变任何 AC 状态与本文既有历史记录：
+
+| 证据 | 位置 | 用途 |
+|---|---|---|
+| API `/2` 消费闭环状态矩阵 | `ca-skill-compiler:docs/design/api2-closure-status-20261201.zh-CN.md`（§1 闭环边；§2.1 发布资产独立复核；§2.2 发布二进制跨资产 E2E；§2.3 逐字节复现 Runtime handoff；§2.4 WASM 功能验证） | 判断各闭环边的真实状态与未完成项 |
+| AC 证据矩阵（第 30 轮） | `ca-skill-compiler:docs/design/compiler-3.0.0-ac-evidence-20261130.zh-CN.md` §5.12–§5.13 | 逐 AC 证据与五仓全量验证 |
+| AC-013-03 字段冻结评审输入 | `ca-skill-compiler:docs/design/ac-013-03-field-freeze-input-20261201.zh-CN.md` | A 组建议冻结 + 8 个待裁决问题；B 组 additive |
+| 七项授权决策卷宗 | `ca-skill-compiler:docs/design/api2-authorization-decision-dossier-20261201.zh-CN.md` | 每项 Gate 的决策/证据/动作/风险 |
+| 各仓发布就绪资料 | `ca-client-tools:docs/provider-2.0.0-release-readiness.md`；`ca-skills:docs/releases/sr-031-source-bundle-release-readiness.md`；`ca-runtime:docs/design/runtime-api2-wiring-plan-20261201.zh-CN.md`；`ca-skill-studio-demo:docs/design/ca-sl-1.6.0-api2-migration-checklist.md` | 发布与实施前置条件 |
 
 上游 [IR-003](../IR/IR%20总登记册.md#ir-003)。功能归属：EC02 Compiler、F08 技能编译与发布；消费端关联 F02。设计依据：[EC02 Compiler 设计说明书](../设计说明书/EC02-Compiler/Compiler设计说明书.md) v0.2.28、[F08 技能编译与发布设计说明书](../设计说明书/F08-技能编译与发布/技能编译与发布设计说明书.md) v0.3.36、[F02 Skill 管理与选择设计说明书](../设计说明书/F02-Skill管理与选择/Skill管理与选择设计说明书.md) v0.4.4、[CA-SL 1.6.0 中央语言设计](../规范/CA-SL%201.6.0完整语言规范.md) v0.2.14（语言 Release 已发布，规范语义未变）、[SKILL 作者规范](../规范/SKILL作者规范.md) v0.2.5。
 
@@ -542,3 +556,4 @@ OpenAPI operation / multipart ingress 验证由 SR-010 负责；Compiler 负责 
 | 2026-12-01 | 0.2.58 | DeepSeek Harness | 文档头、§2 AC 表、§8.2、§13、修订记录 | Compiler #66 追加 07d CEL 输入类型推导：AC-013-07 行的未实现项收敛为 07a/07b/07g；§8.2 输入型 when 验收行改为"pinned snapshot 下类型化"；记录 07d 的复核边界（分支可满足性、开放对象、递归 Schema） | 07d 实现后中央设计不得继续写"未实现"，同时仍不得升级 AC-013-07 | Compiler #64/#66；SR-013 v0.2.57；Issue #62 |
 | 2026-12-01 | 0.2.59 | DeepSeek Harness | §2 AC 表、修订记录 | 同步 Compiler #66 自评审后证据：AC-013-04 的 OAS3 用例改为"外部 OAS3 根/输入型 when 的 Build/Verify 正反向已执行（TEST_FIXTURE_ONLY）"，正式 SR-031 Golden 仍 BLOCKED；AC 状态不变 | 实现已覆盖 OAS3 fixture 正反向，中央设计不得继续写"OAS3 用例仍 BLOCKED"，但也不得把 fixture 证据写成正式 Golden | Compiler #64/#66；SR-013 v0.2.58；Issue #62 |
 | 2026-12-01 | 0.2.60 | DeepSeek Harness（lead） | 文档头、§0.A、§2 AC 表、§8.2/§8.3、§13、修订记录 | 同步 Compiler 合并后最终状态：#65 merge `fe0aeb1`、#66 merge `0ddfc8b`（代码 head `f19d724`）且独立复评已记录（0 P1，P2 待整改）；AC-013-07 记录 SR-031 发布工具 + interim Schema-only `/2` bridge（ca-skills #93/#94、Compiler #74）已落地但正式 Bundle 未发布；AC 状态不升级 | 避免中央设计继续写「待独立复评」而与已合并/已复评事实矛盾；同时不把实现或 bridge 写成 AC PASS | Compiler #65/#66/#74；ca-skills #93/#94；Issue #62 |
+| 2026-12-01 | 0.2.61 | DeepSeek Harness（lead） | 文档头、§0.B、修订记录 | 同步 API `/2` 收尾真实状态：Compiler 3.0.0 实现合并 main `3197573`（独立复评 0 P1，AC 不升级）；三条发布路径 fail-closed + dry-run 真实执行；发布二进制逐字节复现 Runtime handoff；WASM 功能验证；新增 §0.B 证据索引（闭环矩阵、AC 证据、冻结输入、七项 Gate 卷宗、各仓 readiness） | 让 SR-013 指向可复核的最终证据与授权入口，同时保持 AC-013-02/03 未 PASS、未发布、未冻结的既有结论 | Compiler #86/#87/#88/#89；Issue #62；Next #95 |
