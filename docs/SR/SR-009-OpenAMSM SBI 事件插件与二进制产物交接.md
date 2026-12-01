@@ -5,7 +5,7 @@
 > 状态：整项仍为 DRAFT；Issue #116 固定旧快照仅对 AC-009-01/02/03/05/06 与 AC-009-04 Event mapping/Schema/test-double 给出限定 `APPROVE_FOR_READY`（0 P0/0 P1/11 P2），不自动扩大原批准。生产 T0 classifier 外部依赖已解除：ca-client-tools v1.3.0 正式发布，ca-openamsm-plugin PR #7 已合并，AC-009-04 生产 classifier 模块绑定及双平台 CI PASS。当前 Ext1/可选 N2、Host 三元义务和 IPC ack 规则仍需独立复评；Next Host/系统 OM/E2E 及 Production 均 NOT_RUN。
 > 下一步：保持 SR-009 整项 DRAFT；在当前 main 上独立复评 Ext1/可选 N2、Host 三元义务与 IPC ack 规则，并继续 Next Host/系统 OM/E2E 验收。T0 classifier 外部 API 阻塞已解除（ca-client-tools v1.3.0 已发布，ca-openamsm-plugin PR #7 MERGED，模块 CI PASS）；这不证明 Next Host 权威 obligation 三元身份或真实系统 E2E PASS。PR #117 是历史关闭未合并分支，不覆盖 #115 主干。
 > 创建日期：2026-11-25  
-> 修订日期：2026-11-29\
+> 修订日期：2026-12-01\
 > 所属阶段：Phase G  
 > 上游需求：[IR-005](../IR/IR%20总登记册.md#ir-005)  
 > 设计依据：[Context与Artifact管理设计说明书](../设计说明书/F05-Context与Artifact管理/Context与Artifact管理设计说明书.md) v0.4.19 §1～13、16；[业务接入与OpenAMSM集成设计说明书](../设计说明书/F06-业务接入与集成/业务接入与OpenAMSM集成设计说明书.md) v0.3.19 §2～5、§4.1、§4.2、§13.7、§14；[插件包与进程通信协议规范](../规范/插件包与进程通信协议规范.md) v0.2.10 §5～6
@@ -113,7 +113,7 @@ ca-openamsm-plugin PR #1 已合并（merge `4232b20`），PR #3 Go 模块已合�
 
 - supersedes：无
 - superseded by：无
-- 影响分析：原模块设计已由独立 Review #73 在旧快照限定批准；本轮 F06 0.3.7 / SR-009 0.2.13 / Plugin PR #1 的增量修改待新的独立复评；生产 T0 classifier 依赖 ca-client-tools#44。
+- 影响分析：原模块设计已由独立 Review #73 在旧快照限定批准；本轮 F06 0.3.7 / SR-009 0.2.13 / Plugin PR #1 的增量修改待新的独立复评；生产 T0 classifier 外部 API 依赖已由 ca-client-tools v1.3.0 正式发布、Plugin PR #7 合并解决；Next Host/Host-owned obligation 与真实系统 E2E 仍 NOT_RUN。
 - 本 SR 的范围和验收条件在进入 READY 后冻结。后续发生语义变化时创建新的 SR 并引用本 SR，不覆盖历史要求。
 
 ### EC04 源仓验收入口
