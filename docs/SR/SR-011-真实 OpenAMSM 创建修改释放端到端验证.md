@@ -1,15 +1,15 @@
 # SR-011：真实 OpenAMSM 创建修改释放端到端验证
 
 > 文档类型：软件需求（SR）  
-> SR 版本：0.3.12\
-> 状态：整项 DRAFT；AC-011-05 **Host 模块前置 PASS**（PR #150 MERGED）；Host response/delivery 生命周期模块 IMPLEMENTED（PR #182；独立评审 P1 已整改，双平台 CI SUCCESS，待最终复核）；系统组合与 AC-011-01～04/06 仍 BLOCKED/NOT_RUN。
+> SR 版本：0.3.13\
+> 状态：整项 DRAFT；AC-011-05 **Host 模块前置 PASS**（PR #150 MERGED）；Host response/delivery 生命周期模块 IMPLEMENTED（PR #182；两轮独立评审 P1 已整改，待最终复核结论）；系统组合与 AC-011-01～04/06 仍 BLOCKED/NOT_RUN。
 > 下一步：真实隔离环境、同批 1.6.0 Bundle/Provider/Owner Package 与 Host response-obligation 生产接线；系统 E2E 未运行。  
 > 阶段依据：[独立评审 #75](https://github.com/odango-chan/ca-agent-next/issues/75#issuecomment-7210271472)，评审 Head `ee73ad48f9cf4132561f7a72065086ef00bb3606`；本轮登记与实施入口见 [SR 总索引 §2.4](../治理/SR%20总索引.md)。
 > 创建日期：2026-11-25  
 > 修订日期：2026-12-01\
 > 所属阶段：Phase H  
 > 上游需求：[IR-005](../IR/IR%20总登记册.md#ir-005)  
-> 设计依据：[业务接入与OpenAMSM集成设计说明书](../设计说明书/F06-业务接入与集成/业务接入与OpenAMSM集成设计说明书.md) v0.3.18 §4.1、§4.2、§5～10；[Context与Artifact管理设计说明书](../设计说明书/F05-Context与Artifact管理/Context与Artifact管理设计说明书.md) v0.4.20 §2～12（含 §11.1）；[演示验收基线](../验收与实施/演示验收基线.md) v0.3.29 §2～10\
+> 设计依据：[业务接入与OpenAMSM集成设计说明书](../设计说明书/F06-业务接入与集成/业务接入与OpenAMSM集成设计说明书.md) v0.3.18 §4.1、§4.2、§5～10；[Context与Artifact管理设计说明书](../设计说明书/F05-Context与Artifact管理/Context与Artifact管理设计说明书.md) v0.4.21 §2～12（含 §11.1）；[演示验收基线](../验收与实施/演示验收基线.md) v0.3.29 §2～10\
 > Acceptance：EX-20、OM-09、OM-11、OM-12（见[演示验收基线](../验收与实施/演示验收基线.md)）  
 > 全局评审范围：继承根目录 Agent.md 的 review_scope  
 > 本文局部非目标：见第 3 节
@@ -90,11 +90,13 @@
 | Channel 绑定 | 所有三元创建/校验/dispatch 委托唯一 `ResponseObligationRegistry`；不新增第二套 Response Router 或三元表 |
 | 成功/失败/拒绝/异步等待 | `WAITING → RESPONSE_READY → DELIVERING → DELIVERED`；未就绪投递拒绝，执行失败写入最终失败 Response 并记 FAILED，投递失败/过期/关闭 channel 撤销孤儿义务 |
 | 重复投递与重放 | 重复/迟到 dispatch 只返回 REJECTED 且错误流写入=0；进行中重复投递返回 `DELIVERY_IN_PROGRESS`，waiter 回调重入不产生二次写入或状态回退；已完成 Response 可重放到新三元，原义务不变且不重新执行 Skill |
-| 权威内容不可变 | Host Response 的 body 在记录时深拷贝、headers 只读；调用方事后再改自己的 SkillResult 不影响最终投递内容 |
+| 权威内容不可变 | Host Response 的 body 在记录时深拷贝、headers 只读；每个投递/重放边界再生成独立副本，投递适配器篡改不影响权威内容或后续 replay |
+| 锁边界与 clock | 生命周期调用 registry 或读取注入 clock 时绝不持有生命周期锁；clock 读取先于状态迁移，故障不遗留永久 `DELIVERING` 或孤儿 ACTIVE 义务；shutdown 以 wall clock 兜底仍完成撤销 |
+| TTL 到期 | `expire()` 把到期义务转 EXPIRED，并把请求收敛为 FAILED/ttl expired、唤醒等待者；清理非阻塞，dispatch 持 registry 锁时不阻塞 |
 | 异常终止 | `abort` 与 `shutdown` 把非终态请求转为 ABORTED/撤销 ACTIVE 义务，保证无孤儿 |
-| 模型边界 | ModelProposal 携带 Host 身份或声明 Host 完成时按 `MODEL_PROPOSAL_INVALID` fail-closed；生命周期只接受 Host 构造的 SkillResult |
+| 模型边界 | ModelProposal 携带 Host 身份或声明 Host 完成时按 `MODEL_PROPOSAL_INVALID` fail-closed；hostile/有状态 Mapping 扫描失败同样 fail-closed；生命周期只接受 Host 构造的 SkillResult |
 
-测试入口：`python -m unittest discover -s tests -p test_host_response_lifecycle.py -v`（65/65）；宿主回归 `test_host` + `test_host_obligation` + 新测试 158/158；全量 gate（WSL2 Ubuntu 26.04 / Python 3.14.6 / uv 0.13.10）`host 52/52、plugin 93/93、review-context 86/86、total 739/739`，`overall_exit_code=0`；compileall exit 0。**AC-011-05 系统组合、真实 OpenAMSM/Provider/Owner E2E 仍 NOT_RUN。**
+测试入口：`python -m unittest discover -s tests -p test_host_response_lifecycle.py -v`（75/75）；宿主回归 `test_host` + `test_host_obligation` + 新测试 168/168；全量 gate（WSL2 Ubuntu 26.04 / Python 3.14.6 / uv 0.13.10）`host 52/52、plugin 93/93、review-context 86/86、total 752/752`，`overall_exit_code=0`；compileall exit 0。**AC-011-05 系统组合、真实 OpenAMSM/Provider/Owner E2E 仍 NOT_RUN。**
 
 ## 6. 实施关联
 
@@ -103,9 +105,9 @@
 | 实施仓库 | ca-agent-next（组合验收）。env-5gc-sim 为输入对端，读取已提供的请求/重放 fixture；需要修改对端时另按该仓 SR 登记 |
 | GitHub Issue | [#149](https://github.com/odango-chan/ca-agent-next/issues/149)（AC-011-05 Host 模块前置 + response/delivery 生命周期增量）；[#118](https://github.com/odango-chan/ca-agent-next/issues/118)（系统负例追踪） |
 | 实施 PR | [#150](https://github.com/odango-chan/ca-agent-next/pull/150) MERGED（受审 Head `0c85ddf`、merge `4578073`）；生命周期增量 [#182](https://github.com/odango-chan/ca-agent-next/pull/182) OPEN（等待独立评审与合并授权） |
-| Commit | `fa7ac81`/`027d36f`（Host 模块 + 测试），`aaf6ca9`/`0c85ddf`（P1 整改）；生命周期增量 `5efe292` |
-| 实施状态 | AC-011-05 Host 模块前置 IMPLEMENTED；Host response/delivery 生命周期模块 IMPLEMENTED + 模块测试 PASS（全量 gate 739/739）；系统 E2E 与 01～04/06 仍 BLOCKED/NOT_RUN |
-| 验收证据 | #150：test_host_obligation 41/41；host+artifact 156/156；gate 677/677；Round 1 NEEDS_REVISION（1 P1/10 P2）→ Round 2 APPROVE_FOR_READY（0 P0/0 P1/6 P2）[#7258062180](https://github.com/odango-chan/ca-agent-next/pull/150#issuecomment-7258062180)。生命周期增量：test_host_response_lifecycle 65/65；宿主回归 158/158；Ubuntu 全量 gate 742/742 exit 0；双平台 CI `Module tests` run [46584333698](https://github.com/odango-chan/ca-agent-next/actions/runs/46584333698) Ubuntu/Windows 均 742/742、`overall_exit_code=0`；compileall exit 0；原始证据见 `docs/验收与实施/证据/SR-011/` |
+| Commit | `fa7ac81`/`027d36f`（Host 模块 + 测试），`aaf6ca9`/`0c85ddf`（P1 整改）；生命周期增量 `5efe292`、`d796fd6`、`268b2f5`、`57044a9` 与本轮 Round 2 整改 Commit |
+| 实施状态 | AC-011-05 Host 模块前置 IMPLEMENTED；Host response/delivery 生命周期模块 IMPLEMENTED + 模块测试 PASS（全量 gate 752/752）；系统 E2E 与 01～04/06 仍 BLOCKED/NOT_RUN |
+| 验收证据 | #150：test_host_obligation 41/41；host+artifact 156/156；gate 677/677；Round 1 NEEDS_REVISION（1 P1/10 P2）→ Round 2 APPROVE_FOR_READY（0 P0/0 P1/6 P2）[#7258062180](https://github.com/odango-chan/ca-agent-next/pull/150#issuecomment-7258062180)。生命周期增量：test_host_response_lifecycle 75/75；宿主回归 168/168；Ubuntu 全量 gate 752/752 exit 0；compileall exit 0；Round 1 独立评审 NEEDS_REVISION（0 P0/1 P1/多个 P2）已在 Round 2 整改；原始证据见 `docs/验收与实施/证据/SR-011/` |
 
 ca-agent-next PR #1 是设计基线 PR，不是本 SR 的实现 PR。PR #150 只完成 AC-011-05 的 Host 模块前置；真实 OpenAMSM、Provider/Owner Package 与系统组合 E2E 仍未运行，整项不升级 VERIFIED。
 
@@ -151,3 +153,4 @@ ca-agent-next PR #1 是设计基线 PR，不是本 SR 的实现 PR。PR #150 只
 | 2026-12-01 | 0.3.10 | DeepSeek Harness（lead） | §5.2、§6、修订记录 | 回填 PR #182、Commit `5efe292` 与全量 gate 证据（host 52/52、plugin 93/93、review-context 86/86、total 739/739、overall_exit_code=0），并指向 `docs/验收与实施/证据/SR-011/` 原始文件 | 使模块证据可追溯且与 PR/Commit 对齐；系统 E2E 与 AC-011-01～04/06 仍 NOT_RUN | Issue #149；PR #182 |
 | 2026-12-01 | 0.3.11 | DeepSeek Harness / deepseek-v4.1-flash-1017 | §5.2、§6、修订记录 | 独立评审 P1 整改：移除 lifecycle/registry 锁序环、clock 故障不再遗留 DELIVERING；新增并发 accept×channel 回调与 clock 故障回归测试；更新 65/65、158/158、Ubuntu 全量 gate 742/742 | 关闭独立评审阻断项并刷新受测证据，不提升 AC-011-05 系统组合或真实 E2E | Issue #149；PR #182；Commit `d796fd6` |
 | 2026-12-01 | 0.3.12 | DeepSeek Harness / deepseek-v4.1-flash-1017 | §5.2、§6、修订记录 | 登记双平台 CI `Module tests` run 46584333698：Ubuntu/Windows 均 host 52/52、plugin 93/93、review-context 86/86、total 742/742、overall_exit_code=0 | 补齐双平台 CI 证据，模块仍待最终独立复核，系统 E2E 不提升 | Issue #149；PR #182；Head `57044a9` |
+| 2026-12-01 | 0.3.13 | DeepSeek Harness（lead） | 文档头、§5.2、§6、修订记录 | Round 2 独立评审 P1 整改：fail 错误路径不再读 clock 且先撤销孤儿义务、shutdown clock 兜底、TTL 到期接入请求状态机、投递/重放边界内容副本、clock 读取移出生命周期锁、模型 hostile Mapping fail-closed；登记 75/75、168/168、Ubuntu 全量 gate 752/752 | 关闭 Round 2 阻断项并如实刷新证据；系统 E2E 与 AC-011-05 系统组合不提升 | Issue #149；PR #182；Round 2 review report |

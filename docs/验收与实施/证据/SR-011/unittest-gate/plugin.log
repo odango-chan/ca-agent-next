@@ -95,6 +95,6 @@ test_two_callables_share_one_pid_and_correlate_independently (test_plugin.ToolsD
 test_wrong_delivery_id_does_not_mark_delivered (test_plugin.ToolsDeliveryCancellationTests.test_wrong_delivery_id_does_not_mark_delivered) ... ok
 
 ----------------------------------------------------------------------
-Ran 93 tests in 21.077s
+Ran 93 tests in 26.001s
 
 OK

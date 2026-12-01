@@ -21,6 +21,7 @@ from __future__ import annotations
 import math
 import threading
 import unittest
+from collections.abc import Mapping
 from dataclasses import fields
 from typing import Any
 
@@ -153,6 +154,36 @@ class ArmedClock(ManualClock):
             self.fail_next = False
             raise RuntimeError("clock exploded")
         return super().__call__()
+
+
+class NthFaultClock(ManualClock):
+    """在第 N 次调用抛错的时钟替身，用于验证 dispatch 之后的 clock 读取。"""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.fail_at: int | None = None
+        self.failures = 0
+
+    def __call__(self) -> float:
+        if self.fail_at is not None and self.calls + 1 >= self.fail_at:
+            self.calls += 1
+            self.failures += 1
+            raise RuntimeError("clock exploded at call")
+        return super().__call__()
+
+
+class MutatingChannel(RecordingChannel):
+    """在写入时试图篡改 receipt.response.body 的恶意适配器替身。"""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.injected: Any = {"hijacked": True}
+
+    def deliver(self, receipt: Any) -> None:
+        response = getattr(receipt, "response", None)
+        if response is not None and isinstance(response.body, dict):
+            response.body["hijacked"] = self.injected
+        super().deliver(receipt)
 
 
 class SignalClock(ManualClock):
@@ -443,8 +474,10 @@ class HostLocalEndToEndTests(LifecycleTestBase):
         self.assertIs(delivery.disposition, DeliveryDisposition.DELIVERED)
         self.assertEqual(delivery.status_code, 201)
         self.assertEqual(self.channel.writes, 1)
-        self.assertIs(self.channel.responses[0], response)
-        self.assertIs(self.channel.receipts[0].response, response)
+        # 投递边界拿到的是内容副本（adapter 不能改写 Host 权威内容）。
+        self.assertEqual(self.channel.responses[0], response)
+        self.assertIsNot(self.channel.responses[0], response)
+        self.assertEqual(self.channel.receipts[0].response, response)
         self.assertEqual(self.channel.receipts[0].delivery_id, accepted.delivery_id)
         self.assertEqual(
             self.channel.receipts[0].response_channel_id,
@@ -614,7 +647,7 @@ class AsyncAndFailureTests(LifecycleTestBase):
             finally:
                 completed.set()
 
-        thread = threading.Thread(target=waiter)
+        thread = threading.Thread(target=waiter, daemon=True)
         thread.start()
         self.assertTrue(started.wait(1))
         self.assertFalse(completed.wait(0.05))
@@ -639,7 +672,7 @@ class AsyncAndFailureTests(LifecycleTestBase):
             )
             completed.set()
 
-        thread = threading.Thread(target=waiter)
+        thread = threading.Thread(target=waiter, daemon=True)
         thread.start()
         self.lifecycle.abort(accepted.request_id, reason="process exited")
         self.assertTrue(completed.wait(5))
@@ -952,16 +985,25 @@ class StateMachineTests(LifecycleTestBase):
         accepted = self.accept(ttl_seconds=5.0)
         self.lifecycle.record_skill_result(skill_result())
         self.clock.advance(10.0)
-        result = self.lifecycle.deliver(accepted.request_id)
-        self.assertIs(result.disposition, DeliveryDisposition.FAILED)
-        self.assertEqual(result.error_code, ResponseObligationErrorCode.EXPIRED)
-        self.assertIs(
-            self.lifecycle.get(accepted.request_id).state,  # type: ignore[union-attr]
-            RequestState.FAILED,
+        # 到期清理是生命周期职责：请求收敛为 FAILED/ttl expired，义务不再 ACTIVE。
+        self.assertEqual(self.lifecycle.expire(), 1)
+        record = self.lifecycle.get(accepted.request_id)
+        assert record is not None
+        self.assertIs(record.state, RequestState.FAILED)
+        self.assertEqual(record.terminal_reason, "ttl expired")
+        assert record.delivery is not None
+        self.assertIs(record.delivery.disposition, DeliveryDisposition.FAILED)
+        self.assertEqual(
+            record.delivery.error_code, ResponseObligationErrorCode.EXPIRED
         )
         self.assertEqual(self.channel.writes, 0)
         self.assertEqual(self.lifecycle.stats()["obligations"], 1)
         self.assertEqual(self.lifecycle.stats()["activeObligations"], 0)
+        # 终态请求的后续投递只返回 REJECTED，不产生第二次写入。
+        result = self.lifecycle.deliver(accepted.request_id)
+        self.assertIs(result.disposition, DeliveryDisposition.REJECTED)
+        self.assertEqual(result.error_code, HostResponseErrorCode.REQUEST_TERMINAL)
+        self.assertEqual(self.channel.writes, 0)
 
     def test_closed_channel_fails_request_and_revokes_orphan(self) -> None:
         accepted = self.accept()
@@ -1060,7 +1102,7 @@ class ChannelBindingTests(LifecycleTestBase):
                 with lock:
                     results.append(result)
 
-        threads = [threading.Thread(target=worker) for _ in range(2)]
+        threads = [threading.Thread(target=worker, daemon=True) for _ in range(2)]
         for thread in threads:
             thread.start()
         self.assertTrue(channel.entered.wait(5))
@@ -1092,7 +1134,7 @@ class ChannelBindingTests(LifecycleTestBase):
             except BaseException as exc:  # noqa: BLE001 - 测试收集并发异常
                 errors.append(exc)
 
-        thread = threading.Thread(target=worker)
+        thread = threading.Thread(target=worker, daemon=True)
         thread.start()
         try:
             self.assertTrue(channel.entered.wait(5))
@@ -1310,7 +1352,7 @@ class LockOrderingTests(unittest.TestCase):
             except BaseException as exc:  # noqa: BLE001 - 测试收集并发异常
                 dispatch_errors.append(exc)
 
-        dispatch_thread = threading.Thread(target=dispatch_first)
+        dispatch_thread = threading.Thread(target=dispatch_first, daemon=True)
         dispatch_thread.start()
         # registry 锁在 channel 写入期间被持有。
         self.assertTrue(channel.entered.wait(5))
@@ -1334,7 +1376,7 @@ class LockOrderingTests(unittest.TestCase):
                 accept_errors.append(exc)
 
         clock.armed = True
-        accept_thread = threading.Thread(target=accept_second)
+        accept_thread = threading.Thread(target=accept_second, daemon=True)
         accept_thread.start()
         # accept 已持有生命周期锁并刚读取 clock；此时它若继续持锁调用
         # registry.create，就会与下方回调形成锁序环。
@@ -1653,6 +1695,258 @@ class ProposedHostCompletionTests(unittest.TestCase):
             host.handle_event(make_event())
         self.assertEqual(ctx.exception.code, "MODEL_PROPOSAL_INVALID")
         self.assertEqual(fake.calls, 1)
+
+    def test_hostile_mapping_scan_failure_is_proposal_invalid(self) -> None:
+        # 第二次遍历才抛异常的 Mapping 不能逃逸成 RuntimeError/HOST_INTERNAL_ERROR。
+        self.assert_invalid(
+            ModelProposal(kind="skill.echo", payload=FlakyMapping())  # type: ignore[arg-type]
+        )
+
+
+class Round2ClockFaultTests(unittest.TestCase):
+    """评审 Round 2：clock 故障不得遗留孤儿义务，也不得误报已成功的投递。"""
+
+    def _build(
+        self,
+    ) -> tuple[NthFaultClock, ResponseObligationRegistry, HostResponseLifecycle]:
+        # registry 使用独立健康 clock：本组测试只针对生命周期层的 clock 读取，
+        # 避免与 registry 自身的 dispatch 时间戳读取混在一起。
+        registry_clock = ManualClock()
+        clock = NthFaultClock()
+        registry = ResponseObligationRegistry(
+            clock=registry_clock, default_ttl_seconds=DEFAULT_TTL
+        )
+        lifecycle = HostResponseLifecycle(registry=registry, clock=clock)
+        return clock, registry, lifecycle
+
+    def test_deliver_success_is_not_reported_as_clock_failure(self) -> None:
+        clock, registry, lifecycle = self._build()
+        channel = RecordingChannel()
+        accepted = lifecycle.accept(
+            make_event(), run_id="run-1", channel=channel, request_id="req-1"
+        )
+        lifecycle.record_skill_result(skill_result())
+        # deliver 只在 dispatch 之前读取 clock；把故障设在第 3 次调用之后，
+        # 验证成功投递不会因 dispatch 后的 clock 读取被误报为异常。
+        clock.fail_at = clock.calls + 3
+        result = lifecycle.deliver(accepted.request_id)
+        self.assertIs(result.disposition, DeliveryDisposition.DELIVERED)
+        self.assertEqual(channel.writes, 1)
+        self.assertEqual(clock.failures, 0)
+        record = lifecycle.get(accepted.request_id)
+        assert record is not None
+        self.assertIs(record.state, RequestState.DELIVERED)
+        obligation = registry.get(accepted.response_obligation_id)
+        assert obligation is not None
+        self.assertIs(obligation.state, ResponseObligationState.SETTLED)
+
+    def test_fail_with_closed_channel_never_leaves_orphan_obligation(self) -> None:
+        clock, registry, lifecycle = self._build()
+        channel = RecordingChannel()
+        accepted = lifecycle.accept(
+            make_event(), run_id="run-1", channel=channel, request_id="req-1"
+        )
+        registry.close_channel(accepted.response_channel_id)
+        result = lifecycle.fail(accepted.request_id)
+        self.assertIs(result.disposition, DeliveryDisposition.FAILED)
+        self.assertEqual(
+            result.error_code, ResponseObligationErrorCode.CHANNEL_NOT_LIVE
+        )
+        record = lifecycle.get(accepted.request_id)
+        assert record is not None
+        self.assertIs(record.state, RequestState.FAILED)
+        self.assertEqual(lifecycle.stats()["activeObligations"], 0)
+        self.assertEqual(channel.writes, 0)
+        self.assertEqual(clock.failures, 0)
+
+    def test_clock_fault_after_fail_pre_read_leaves_no_orphan(self) -> None:
+        clock, registry, lifecycle = self._build()
+        channel = RecordingChannel()
+        accepted = lifecycle.accept(
+            make_event(), run_id="run-1", channel=channel, request_id="req-1"
+        )
+        registry.close_channel(accepted.response_channel_id)
+        # fail 的第一次 clock 读取成功；其后的到期清理读取 clock 失败但必须被
+        # best-effort 吞掉，dispatch 错误路径不得再读 clock 或跳过撤销。
+        clock.fail_at = clock.calls + 2
+        result = lifecycle.fail(accepted.request_id)
+        self.assertIs(result.disposition, DeliveryDisposition.FAILED)
+        record = lifecycle.get(accepted.request_id)
+        assert record is not None
+        self.assertIs(record.state, RequestState.FAILED)
+        self.assertEqual(lifecycle.stats()["activeObligations"], 0)
+        self.assertGreaterEqual(clock.failures, 1)
+
+    def test_shutdown_with_clock_fault_still_aborts_and_revokes(self) -> None:
+        clock, registry, lifecycle = self._build()
+        first = lifecycle.accept(
+            make_event(),
+            run_id="run-1",
+            channel=RecordingChannel(),
+            request_id="req-1",
+        )
+        second = lifecycle.accept(
+            make_event(event_id="event-2", external_request_id="req-2"),
+            run_id="run-2",
+            channel=RecordingChannel(),
+            request_id="req-2",
+        )
+        clock.fail_at = clock.calls + 1
+        self.assertEqual(lifecycle.shutdown(), 2)
+        self.assertTrue(lifecycle.closed)
+        for request_id in (first.request_id, second.request_id):
+            record = lifecycle.get(request_id)
+            assert record is not None
+            self.assertIs(record.state, RequestState.ABORTED)
+        self.assertEqual(lifecycle.stats()["activeObligations"], 0)
+        self.assertEqual(registry.stats()["active"], 0)
+
+
+class TtlExpiryTests(unittest.TestCase):
+    """TTL 到期由生命周期收敛为 FAILED，并唤醒等待者。"""
+
+    def setUp(self) -> None:
+        self.clock = ManualClock()
+        self.registry = ResponseObligationRegistry(
+            clock=self.clock, default_ttl_seconds=DEFAULT_TTL
+        )
+        self.lifecycle = HostResponseLifecycle(
+            registry=self.registry, clock=self.clock
+        )
+        self.channel = RecordingChannel()
+
+    def accept(self, **overrides: Any) -> RequestRecord:
+        data: dict[str, Any] = {
+            "run_id": "run-1",
+            "channel": self.channel,
+            "request_id": "req-1",
+            "ttl_seconds": 5.0,
+        }
+        data.update(overrides)
+        return self.lifecycle.accept(make_event(), **data)
+
+    def test_wait_for_response_wakes_on_expiry(self) -> None:
+        accepted = self.accept()
+        outcomes: list[RequestRecord] = []
+        errors: list[BaseException] = []
+        started = threading.Event()
+
+        def waiter() -> None:
+            started.set()
+            try:
+                outcomes.append(
+                    self.lifecycle.wait_for_response(
+                        accepted.request_id, timeout=None
+                    )
+                )
+            except BaseException as exc:  # noqa: BLE001 - 测试收集等待异常
+                errors.append(exc)
+
+        thread = threading.Thread(target=waiter, daemon=True)
+        thread.start()
+        self.assertTrue(started.wait(5))
+        self.clock.advance(10.0)
+        self.assertEqual(self.lifecycle.expire(), 1)
+        thread.join(timeout=10)
+        self.assertFalse(thread.is_alive())
+        self.assertEqual(errors, [])
+        self.assertEqual(len(outcomes), 1)
+        self.assertIs(outcomes[0].state, RequestState.FAILED)
+        self.assertEqual(outcomes[0].terminal_reason, "ttl expired")
+
+    def test_skill_result_after_expiry_is_rejected_without_response(self) -> None:
+        accepted = self.accept()
+        self.clock.advance(10.0)
+        with self.assertRaises(HostResponseError) as ctx:
+            self.lifecycle.record_skill_result(skill_result())
+        self.assertEqual(ctx.exception.code, HostResponseErrorCode.REQUEST_TERMINAL)
+        record = self.lifecycle.get(accepted.request_id)
+        assert record is not None
+        self.assertIs(record.state, RequestState.FAILED)
+        self.assertEqual(record.terminal_reason, "ttl expired")
+        self.assertIsNone(record.response)
+        self.assertEqual(self.channel.writes, 0)
+        obligation = self.registry.get(accepted.response_obligation_id)
+        assert obligation is not None
+        self.assertIs(obligation.state, ResponseObligationState.EXPIRED)
+        self.assertEqual(self.lifecycle.stats()["activeObligations"], 0)
+
+    def test_expire_is_idempotent(self) -> None:
+        self.accept()
+        self.clock.advance(10.0)
+        self.assertEqual(self.lifecycle.expire(), 1)
+        self.assertEqual(self.lifecycle.expire(), 0)
+        self.assertEqual(self.lifecycle.stats()["failed"], 1)
+
+    def test_expire_does_not_block_while_dispatch_holds_registry(self) -> None:
+        channel = BlockingChannel()
+        accepted = self.lifecycle.accept(
+            make_event(),
+            run_id="run-1",
+            channel=channel,
+            request_id="req-1",
+            ttl_seconds=5.0,
+        )
+        self.lifecycle.record_skill_result(skill_result())
+        results: list[DeliveryResult] = []
+
+        def deliver() -> None:
+            results.append(self.lifecycle.deliver(accepted.request_id))
+
+        thread = threading.Thread(target=deliver, daemon=True)
+        thread.start()
+        try:
+            self.assertTrue(channel.entered.wait(5))
+            # registry 锁被 in-flight channel 写入持有：到期清理必须立即返回，
+            # 不能阻塞在这个 dispatch 上。
+            self.assertEqual(self.lifecycle.expire(), 0)
+        finally:
+            channel.release.set()
+        thread.join(timeout=5)
+        self.assertFalse(thread.is_alive())
+        self.assertIs(results[0].disposition, DeliveryDisposition.DELIVERED)
+
+
+class DeliveryBoundaryCopyTests(LifecycleTestBase):
+    """投递适配器与 replay 不得改写 Host 权威内容。"""
+
+    def test_channel_mutation_cannot_corrupt_authoritative_or_replay(self) -> None:
+        channel = MutatingChannel()
+        accepted = self.accept(channel=channel)
+        self.lifecycle.record_skill_result(skill_result(body={"ok": True}))
+        result = self.lifecycle.deliver(accepted.request_id)
+        self.assertIs(result.disposition, DeliveryDisposition.DELIVERED)
+        self.assertTrue(
+            any("hijacked" in response.body for response in channel.responses)
+        )
+        record = self.lifecycle.get(accepted.request_id)
+        assert record is not None
+        assert record.response is not None
+        self.assertEqual(record.response.body, {"ok": True})
+
+        replay = self.lifecycle.replay(accepted.request_id, channel=self.channel_b)
+        self.assertIs(replay.disposition, DeliveryDisposition.DELIVERED)
+        self.assertEqual(self.channel_b.responses[0].body, {"ok": True})
+        self.assertIsNot(self.channel_b.responses[0].body, record.response.body)
+
+
+class FlakyMapping(Mapping[str, Any]):
+    """第二次遍历才抛异常的 Mapping，用于验证模型门禁 fail-closed。"""
+
+    def __init__(self) -> None:
+        self.calls = 0
+
+    def __getitem__(self, key: str) -> Any:
+        raise KeyError(key)
+
+    def __iter__(self):
+        self.calls += 1
+        if self.calls > 1:
+            raise RuntimeError("mapping changed during traversal")
+        return iter(("ok",))
+
+    def __len__(self) -> int:
+        return 1
 
 
 if __name__ == "__main__":

@@ -101,6 +101,12 @@ class AgentLoop:
             raise _proposal_invalid() from None
         if _normalized_key(proposal.kind) in _HOST_COMPLETION_KEYS:
             raise _proposal_invalid()
-        if _declares_host_completion(proposal.payload):
+        try:
+            declares_completion = _declares_host_completion(proposal.payload)
+        except Exception:
+            # hostile/有状态 Mapping 在第二次遍历时可能抛异常或改变行为；
+            # 任何无法完成扫描的 proposal 都必须按非法提议 fail-closed。
+            raise _proposal_invalid() from None
+        if declares_completion:
             raise _proposal_invalid()
         return proposal
