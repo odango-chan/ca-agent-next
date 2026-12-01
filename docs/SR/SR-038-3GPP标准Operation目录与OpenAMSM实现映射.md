@@ -2,7 +2,7 @@
 
 > Demo 限制：本 SR 只定义可发布、可导入、可解析的目录与引用契约；不引入签名、Trust Registry、TLS/OAuth、安全准入、额外 Hash 校验或生产级安全体系。Git 源提交与既有 Git Blob 身份只用于来源追溯，不改变 Demo no-hash Artifact Channel。
 > 文档类型：软件需求（SR）
-> 文档版本：0.1.4
+> 文档版本：0.1.5
 > 修订日期：2026-12-01
 > 状态：DRAFT / 待独立设计评审；未授权目标仓实施、正式发布或产品验收
 > 全局评审范围：继承根目录 Agent.md 的 review_scope。
@@ -185,30 +185,103 @@ spec:
 4. 未实现的标准 Operation 仍必须登记，保持原始标准引用不变；状态用 metadata 表达。Skill Studio 可显示 `NOT_IMPLEMENTED` 等状态徽标/展示后缀，但不得把状态写进标准引用或 Capability ID。
 5. OpenAPI callback Operation 必须额外标记 `direction=INBOUND_CALLBACK`。它可以由 OpenAMSM 实现并登记，但不是 Skill 可主动调用的入口，Agent exposure 应为 `NOT_APPLICABLE`，不能因为存在 handler 就标为 AVAILABLE。
 
-### 4.4 TS 29.502 R19 初始 16 Operation 清单
+### 4.4 TS 29.502 R19 16 Operation 全量清单
 
 来源：`TS29502_Nsmf_PDUSession.yaml`，TS 29.502 V19.5.0，OpenAPI `info.version=1.4.0`，Blob `3572be0315a782691ce8b5546b7bc1d5b22fcd64`。下表是固定源文件的 16 个 `operationId` 全量清单；实现列是初步源码盘点候选，不是最终独立验收结论。
 
 | operationId（标准别名） | Method | Path / Callback Expression | 方向 | 初步实现盘点 | Agent 暴露 |
 |---|---|---|---|---|---|
-| `PostSmContexts` | POST | `/sm-contexts` | OUTBOUND | IMPLEMENTATION_CANDIDATE | NOT_EXPOSED |
-| `RetrieveSmContext` | POST | `/sm-contexts/{smContextRef}/retrieve` | OUTBOUND | NOT_IMPLEMENTED_CANDIDATE | BLOCKED |
-| `UpdateSmContext` | POST | `/sm-contexts/{smContextRef}/modify` | OUTBOUND | IMPLEMENTATION_CANDIDATE | NOT_EXPOSED |
-| `ReleaseSmContext` | POST | `/sm-contexts/{smContextRef}/release` | OUTBOUND | IMPLEMENTATION_CANDIDATE | NOT_EXPOSED |
-| `SendMoData` | POST | `/sm-contexts/{smContextRef}/send-mo-data` | OUTBOUND | NOT_IMPLEMENTED_CANDIDATE | BLOCKED |
-| `PostPduSessions` | POST | `/pdu-sessions` | OUTBOUND | IMPLEMENTATION_CANDIDATE | NOT_EXPOSED |
+| `PostSmContexts` | POST | `/sm-contexts` | SERVICE_OPERATION | IMPLEMENTATION_CANDIDATE | NOT_EXPOSED |
+| `RetrieveSmContext` | POST | `/sm-contexts/{smContextRef}/retrieve` | SERVICE_OPERATION | NOT_IMPLEMENTED_CANDIDATE | BLOCKED |
+| `UpdateSmContext` | POST | `/sm-contexts/{smContextRef}/modify` | SERVICE_OPERATION | IMPLEMENTATION_CANDIDATE | NOT_EXPOSED |
+| `ReleaseSmContext` | POST | `/sm-contexts/{smContextRef}/release` | SERVICE_OPERATION | IMPLEMENTATION_CANDIDATE | NOT_EXPOSED |
+| `SendMoData` | POST | `/sm-contexts/{smContextRef}/send-mo-data` | SERVICE_OPERATION | NOT_IMPLEMENTED_CANDIDATE | BLOCKED |
+| `PostPduSessions` | POST | `/pdu-sessions` | SERVICE_OPERATION | IMPLEMENTATION_CANDIDATE | NOT_EXPOSED |
 | `NotifyStatus` | POST | `{$request.body#/vsmfPduSessionUri}` | INBOUND_CALLBACK | IMPLEMENTATION_CANDIDATE | NOT_APPLICABLE |
 | `NotifyStatus-isfm` | POST | `{$request.body#/ismfPduSessionUri}` | INBOUND_CALLBACK | NOT_IMPLEMENTED_CANDIDATE | NOT_APPLICABLE |
 | `ModifyPduSession` | POST | `{$request.body#/vsmfPduSessionUri}/modify` | INBOUND_CALLBACK | IMPLEMENTATION_CANDIDATE | NOT_APPLICABLE |
 | `ModifyPduSession-ismf` | POST | `{$request.body#/ismfPduSessionUri}/modify` | INBOUND_CALLBACK | NOT_IMPLEMENTED_CANDIDATE | NOT_APPLICABLE |
 | `TransferMtData` | POST | `{$request.body#/vsmfPduSessionUri}/transfer-mt-data` | INBOUND_CALLBACK | NOT_IMPLEMENTED_CANDIDATE | NOT_APPLICABLE |
 | `TransferMtData-ismf` | POST | `{$request.body#/ismfPduSessionUri}/transfer-mt-data` | INBOUND_CALLBACK | NOT_IMPLEMENTED_CANDIDATE | NOT_APPLICABLE |
-| `UpdatePduSession` | POST | `/pdu-sessions/{pduSessionRef}/modify` | OUTBOUND | IMPLEMENTATION_CANDIDATE | NOT_EXPOSED |
-| `ReleasePduSession` | POST | `/pdu-sessions/{pduSessionRef}/release` | OUTBOUND | IMPLEMENTATION_CANDIDATE | NOT_EXPOSED |
-| `RetrievePduSession` | POST | `/pdu-sessions/{pduSessionRef}/retrieve` | OUTBOUND | NOT_IMPLEMENTED_CANDIDATE | BLOCKED |
-| `TransferMoData` | POST | `/pdu-sessions/{pduSessionRef}/transfer-mo-data` | OUTBOUND | NOT_IMPLEMENTED_CANDIDATE | BLOCKED |
+| `UpdatePduSession` | POST | `/pdu-sessions/{pduSessionRef}/modify` | SERVICE_OPERATION | IMPLEMENTATION_CANDIDATE | NOT_EXPOSED |
+| `ReleasePduSession` | POST | `/pdu-sessions/{pduSessionRef}/release` | SERVICE_OPERATION | IMPLEMENTATION_CANDIDATE | NOT_EXPOSED |
+| `RetrievePduSession` | POST | `/pdu-sessions/{pduSessionRef}/retrieve` | SERVICE_OPERATION | NOT_IMPLEMENTED_CANDIDATE | BLOCKED |
+| `TransferMoData` | POST | `/pdu-sessions/{pduSessionRef}/transfer-mo-data` | SERVICE_OPERATION | NOT_IMPLEMENTED_CANDIDATE | BLOCKED |
 
 初步源码盘点为 8 个实现候选、8 个未实现候选。后续必须逐项固定 handler/builder symbol、文件、源 commit、调用方向和测试证据，才能将候选状态升级为正式 `IMPLEMENTED` 或 `NOT_IMPLEMENTED`。其中 callback 与 outbound service operation 必须分开，不得把 inbound callback 暴露成 Skill action。
+
+### 4.5 TS 29.510 R19 Nnrf_NFManagement：14 Operation
+
+来源：`TS29510_Nnrf_NFManagement.yaml`，TS 29.510 V19.6.0，OpenAPI `info.version=1.4.1`，Blob `59d115ee6c7f4854aa123ad0c4ff7112fa879d73`。以下为该文件 14 个 `operationId` 全量清单；NRF 服务端源码候选证据来自 `src/nrf/nnrf-handler.c`（Blob `b29ebd39a5128b66f082af5a91c19a50c3f9157e`）。
+
+| operationId | Method | Path | 方向 | 初步实现盘点 | Agent 暴露 |
+|---|---|---|---|---|---|
+| `GetNFInstances` | GET | `/nf-instances` | SERVICE_OPERATION | IMPLEMENTATION_CANDIDATE：`nrf_nnrf_handle_nf_list_retrieval`（L941） | NOT_EXPOSED |
+| `OptionsNFInstances` | OPTIONS | `/nf-instances` | SERVICE_OPERATION | NOT_IMPLEMENTED_CANDIDATE | BLOCKED |
+| `GetNFInstance` | GET | `/nf-instances/{nfInstanceID}` | SERVICE_OPERATION | IMPLEMENTATION_CANDIDATE：`nrf_nnrf_handle_nf_profile_retrieval`（L1005） | NOT_EXPOSED |
+| `RegisterNFInstance` | PUT | `/nf-instances/{nfInstanceID}` | SERVICE_OPERATION | IMPLEMENTATION_CANDIDATE：`nrf_nnrf_handle_nf_register`（L37） | NOT_EXPOSED |
+| `UpdateNFInstance` | PATCH | `/nf-instances/{nfInstanceID}` | SERVICE_OPERATION | IMPLEMENTATION_CANDIDATE：`nrf_nnrf_handle_nf_update`（L300） | NOT_EXPOSED |
+| `DeregisterNFInstance` | DELETE | `/nf-instances/{nfInstanceID}` | SERVICE_OPERATION | NOT_IMPLEMENTED_CANDIDATE：上述 update handler 仅处理 PUT/PATCH，无 DELETE 分支 | BLOCKED |
+| `GetSharedDataCollection` | GET | `/shared-data` | SERVICE_OPERATION | NOT_IMPLEMENTED_CANDIDATE | BLOCKED |
+| `GetSharedData` | GET | `/shared-data/{sharedDataId}` | SERVICE_OPERATION | NOT_IMPLEMENTED_CANDIDATE | BLOCKED |
+| `RegisterSharedData` | PUT | `/shared-data/{sharedDataId}` | SERVICE_OPERATION | NOT_IMPLEMENTED_CANDIDATE | BLOCKED |
+| `UpdateSharedData` | PATCH | `/shared-data/{sharedDataId}` | SERVICE_OPERATION | NOT_IMPLEMENTED_CANDIDATE | BLOCKED |
+| `DeleteSharedData` | DELETE | `/shared-data/{sharedDataId}` | SERVICE_OPERATION | NOT_IMPLEMENTED_CANDIDATE | BLOCKED |
+| `CreateSubscription` | POST | `/subscriptions` | SERVICE_OPERATION | IMPLEMENTATION_CANDIDATE：`nrf_nnrf_handle_nf_status_subscribe`（L474） | NOT_EXPOSED |
+| `UpdateSubscription` | PATCH | `/subscriptions/{subscriptionID}` | SERVICE_OPERATION | IMPLEMENTATION_CANDIDATE：`nrf_nnrf_handle_nf_status_update`（L727） | NOT_EXPOSED |
+| `RemoveSubscription` | DELETE | `/subscriptions/{subscriptionID}` | SERVICE_OPERATION | IMPLEMENTATION_CANDIDATE：`nrf_nnrf_handle_nf_status_unsubscribe`（L893） | NOT_EXPOSED |
+
+该文件初步盘点为 7 个实现候选、7 个未实现候选。另有 `nrf_nnrf_handle_nf_discover`，但它属于独立的 Nnrf_NFDiscovery 服务，不在本次四文件 Source Bundle 的 Nnrf_NFManagement 文件内，不计入本表。以上均是固定源码快照的静态候选，不等同于接口级 E2E 或 Agent 可调用验收。
+
+### 4.6 TS 29.518 R19 Namf_Communication：23 Operation
+
+来源：`TS29518_Namf_Communication.yaml`，TS 29.518 V19.6.0，OpenAPI `info.version=1.4.1`，Blob `b695453dad07d1dd7b0d9a5ee28a80a71fee805d`。该文件包含 16 个顶层 Service Operation 和 7 个 callback Operation。
+
+| operationId（保留原始拼写） | Method | Path / Callback Expression | 方向 | 初步实现盘点 | Agent 暴露 |
+|---|---|---|---|---|---|
+| `CreateUEContext` | PUT | `/ue-contexts/{ueContextId}` | SERVICE_OPERATION | NOT_IMPLEMENTED_CANDIDATE | BLOCKED |
+| `N2InfoNotifyHandoverComplete` | POST | `{$request.body#/n2NotifyUri}` | INBOUND_CALLBACK | NOT_IMPLEMENTED_CANDIDATE | NOT_APPLICABLE |
+| `ReleaseUEContext` | POST | `/ue-contexts/{ueContextId}/release` | SERVICE_OPERATION | NOT_IMPLEMENTED_CANDIDATE | BLOCKED |
+| `EBIAssignment` | POST | `/ue-contexts/{ueContextId}/assign-ebi` | SERVICE_OPERATION | NOT_IMPLEMENTED_CANDIDATE | BLOCKED |
+| `UEContextTransfer` | POST | `/ue-contexts/{ueContextId}/transfer` | SERVICE_OPERATION | IMPLEMENTATION_CANDIDATE：`amf_namf_comm_handle_ue_context_transfer_request`（handler L1119）+ `amf_namf_comm_build_ue_context_transfer`（build L66） | NOT_EXPOSED |
+| `RegistrationStatusUpdate` | POST | `/ue-contexts/{ueContextId}/transfer-update` | SERVICE_OPERATION | IMPLEMENTATION_CANDIDATE：`amf_namf_comm_handle_registration_status_update_request`（handler L1896）+ `amf_namf_comm_build_registration_status_update`（build L104） | NOT_EXPOSED |
+| `RelocateUEContext` | POST | `/ue-contexts/{ueContextId}/relocate` | SERVICE_OPERATION | NOT_IMPLEMENTED_CANDIDATE | BLOCKED |
+| `CancelRelocateUEContext` | POST | `/ue-contexts/{ueContextId}/cancel-relocate` | SERVICE_OPERATION | NOT_IMPLEMENTED_CANDIDATE | BLOCKED |
+| `N1N2MessageTransfer` | POST | `/ue-contexts/{ueContextId}/n1-n2-messages` | SERVICE_OPERATION | IMPLEMENTATION_CANDIDATE：`amf_namf_comm_handle_n1_n2_message_transfer`（handler L27）+ `smf_namf_comm_build_n1_n2_message_transfer`（SMF build L35） | NOT_EXPOSED |
+| `N1N2TransferFailureNotification` | POST | `{$request.body#/n1n2FailureTxfNotifURI}` | INBOUND_CALLBACK | NOT_IMPLEMENTED_CANDIDATE | NOT_APPLICABLE |
+| `N1N2MessageSubscribe` | POST | `/ue-contexts/{ueContextId}/n1-n2-messages/subscriptions` | SERVICE_OPERATION | NOT_IMPLEMENTED_CANDIDATE | BLOCKED |
+| `N1MessageNotify` | POST | `{$request.body#/n1NotifyCallbackUri}` | INBOUND_CALLBACK | NOT_IMPLEMENTED_CANDIDATE | NOT_APPLICABLE |
+| `N2InfoNotify` | POST | `{$request.body#/n2NotifyCallbackUri}` | INBOUND_CALLBACK | NOT_IMPLEMENTED_CANDIDATE | NOT_APPLICABLE |
+| `N1N2MessageUnSubscribe` | DELETE | `/ue-contexts/{ueContextId}/n1-n2-messages/subscriptions/{subscriptionId}` | SERVICE_OPERATION | NOT_IMPLEMENTED_CANDIDATE | BLOCKED |
+| `NonUeN2MessageTransfer` | POST | `/non-ue-n2-messages/transfer` | SERVICE_OPERATION | NOT_IMPLEMENTED_CANDIDATE | BLOCKED |
+| `NonUeN2InfoSubscribe` | POST | `/non-ue-n2-messages/subscriptions` | SERVICE_OPERATION | NOT_IMPLEMENTED_CANDIDATE | BLOCKED |
+| `NonUeN2InfoNotify` | POST | `{$request.body#/n2NotifyCallbackUri}` | INBOUND_CALLBACK | NOT_IMPLEMENTED_CANDIDATE | NOT_APPLICABLE |
+| `NonUeN2InfoUnSubscribe` | DELETE | `/non-ue-n2-messages/subscriptions/{n2NotifySubscriptionId}` | SERVICE_OPERATION | NOT_IMPLEMENTED_CANDIDATE | BLOCKED |
+| `AMFStatusChangeSubscribe` | POST | `/subscriptions` | SERVICE_OPERATION | NOT_IMPLEMENTED_CANDIDATE | BLOCKED |
+| `AmfStatusChangeNotify` | POST | `{$request.body#/amfStatusUri}` | INBOUND_CALLBACK | NOT_IMPLEMENTED_CANDIDATE | NOT_APPLICABLE |
+| `AMFStatusChangeUnSubscribe` | DELETE | `/subscriptions/{subscriptionId}` | SERVICE_OPERATION | NOT_IMPLEMENTED_CANDIDATE | BLOCKED |
+| `AMFStatusChangeSubscribeModfy` | PUT | `/subscriptions/{subscriptionId}` | SERVICE_OPERATION | NOT_IMPLEMENTED_CANDIDATE | BLOCKED |
+| `AmfStatusChangeNOtify` | POST | `{$request.body#/amfStatusUri}` | INBOUND_CALLBACK | NOT_IMPLEMENTED_CANDIDATE | NOT_APPLICABLE |
+
+OpenAMSM 2.8.0 的初步源码盘点为 3 个 Service Operation 实现候选、13 个未实现候选，以及 7 个未发现对应 callback handler 的候选。实现候选源码快照：
+
+- `src/amf/namf-handler.c` Blob `67a393cf6f726b82061c41615589500bb3eb3ac0`：N1N2MessageTransfer L27、UEContextTransfer L1119、RegistrationStatusUpdate L1896。
+- `src/amf/namf-build.c` Blob `d0cd8af1eaf2831d61fb76e04ad97299b4e04520`：UEContextTransfer L66、RegistrationStatusUpdate L104。
+- `src/smf/namf-build.c` Blob `cb3f19e2617a9ffc6752be79af9f14883003d1e0`：N1N2MessageTransfer L35。
+
+7 个 callback Operation 不属于 Skill 主动调用入口，Agent exposure 一律 `NOT_APPLICABLE`。`AMFStatusChangeSubscribeModfy` 与 `AmfStatusChangeNOtify` 按原始 OpenAPI `operationId` 保留拼写，不在目录中静默修正。
+
+### 4.7 四文件 Source Bundle 的 Operation 总量
+
+| Source file | TS version | OpenAPI info.version | Operation 数 | 说明 |
+|---|---|---:|---:|---|
+| `TS29502_Nsmf_PDUSession.yaml` | TS 29.502 V19.5.0 | 1.4.0 | 16 | 10 Service Operation + 6 callback |
+| `TS29510_Nnrf_NFManagement.yaml` | TS 29.510 V19.6.0 | 1.4.1 | 14 | 14 Service Operation |
+| `TS29518_Namf_Communication.yaml` | TS 29.518 V19.6.0 | 1.4.1 | 23 | 16 Service Operation + 7 callback |
+| `TS29571_CommonData.yaml` | TS 29.571 V19.6.0 | 1.6.1 | 0 | Common Schema / data type only |
+| **合计** | 4 个独立标准版本 | 各自独立 | **53** | 40 Service Operation + 13 callback |
+
+当前固定源码的初步静态盘点为 **18 个实现候选、35 个未实现候选**；其中 16 个 Service Operation 实现候选、24 个 Service Operation 未实现候选、2 个 callback 实现候选、11 个 callback 未实现候选。所有 40 个 Service Operation 当前 Agent exposure 均不是 AVAILABLE（候选实现为 NOT_EXPOSED，未实现候选为 BLOCKED）；13 个 callback 均 NOT_APPLICABLE。该计数覆盖本 SR 选定的四文件 Source Bundle，不声称覆盖全部 3GPP TS。后续新增 TS / API 文件必须以新的独立 Source Package 扩展目录，不得把不同版本并入当前包。
 
 ## 5. OpenAMSM/MAS 扩展 Capability Catalog
 
@@ -302,11 +375,11 @@ NAS/NGAP 的标准协议定义、OpenAMSM 生成代码、Provider Codec 实现�
 |---|---|---|
 | AC-038-01 | Schema Source Catalog 能分别登记 3GPP 标准原始来源、OpenAMSM `standard/`、`patched/`、`modified/`、CA overlay、MAS Owner Contract、Provider Codec Output；来源、版本、visibility、provenance 不混装 | NOT_RUN |
 | AC-038-02 | 每个 Source Package 的 TS Release/version、OpenAPI `info.version`、OpenAMSM product/source commit、Owner/Provider package version 独立记录；不存在 latest 或跨 commit 混源 | NOT_RUN |
-| AC-038-03 | TS 29.502 V19.5.0 原始文件 16/16 Operation 完整登记；每条记录含 method、path/callback expression、source file/blob、Operation JSON Pointer 和 operationId 别名；无遗漏/重复 | 静态清单已核对；Catalog Golden NOT_RUN |
-| AC-038-04 | 8 个初步实现候选、8 个未实现候选逐项绑定 handler/builder source evidence；callback 与 outbound 方向正确区分；实现状态不推导 Agent exposure | NOT_RUN |
-| AC-038-05 | 已实现但无公开 Runtime Binding 的 Operation 保持 NOT_EXPOSED；未实现 Operation 保持可发现但不可调用；inbound callback 为 NOT_APPLICABLE | NOT_RUN |
+| AC-038-03 | 当前四文件 Source Bundle 的 53/53 Operation 完整登记：TS 29.502 16、TS 29.510 14、TS 29.518 23、TS 29.571 0；每条记录含 method、path/callback expression、source file/blob、Operation JSON Pointer 和原始 operationId；无遗漏/重复 | 53 个 operationId 与固定 YAML 静态清单已核对；Catalog Golden NOT_RUN |
+| AC-038-04 | 53 项逐项登记源码状态：TS 29.502 为 8/8、TS 29.510 为 7/7、TS 29.518 为 3/20 初步实现/未实现候选；每个实现候选固定 handler/builder evidence，callback 与 Service Operation 区分 | 18/35 静态候选清单已建立；逐项独立实现复核与测试 NOT_RUN |
+| AC-038-05 | 40 个 Service Operation 未取得正式 Agent Binding 前不得 AVAILABLE；实现候选保持 NOT_EXPOSED、未实现候选 BLOCKED；13 个 inbound callback 为 NOT_APPLICABLE | 静态分类已登记；Runtime / Compiler enforcement NOT_RUN |
 | AC-038-06 | MAS Owner 1.6.0 的 22/22 Capability↔Callable、1 internal-only Reconcile、2 retired parser、7 not-published legacy 与实际发布文件一致；不把 MAS 业务步骤强制映射成 3GPP Operation | Owner Package 已发布；中央逐项映射独立复核 NOT_RUN |
-| AC-038-07 | 只有语义、输入、输出、方向、行为和副作用完全等价时，才建立 Standard Operation ↔ Implementation Binding；不强制 Operation↔Callable 1:1 | NOT_RUN |
+| AC-038-07 | 只有语义、输入、输出、方向、行为和副作用完全等价时才建立绑定；每个公开 standardRef 恰好绑定一个 Callable，Callable 不得被另一个 Capability ID 复用；内部多步骤可由单一 wrapper 承担 | NOT_RUN |
 | AC-038-08 | Skill Studio 能导入/浏览各独立来源族并显示状态；Compiler 能 pin 并解析直接标准引用；Runtime 只执行 AVAILABLE 且通过正式 Binding 的项 | NOT_RUN |
 | AC-038-09 | 0xD1 Provider Candidate 正确登记为 TEST_FIXTURE_ONLY / CANDIDATE，不误报正式 Release、Compiler /2 或 Host E2E PASS | NOT_RUN |
 | AC-038-10 | CA-SL 1.6.0 `Contract.capabilities[]` 可直接承载标准引用字符串；现有 MAS Owner Schema `^mas\.` / 22 条限制保持不变；独立 Standard Operation Binding Package / Schema 绑定一个且仅一个 Callable；Compiler 单一 Link Resolver 完成 Link / Verify | 两个现有 Schema 静态边界已核对；新 Binding Schema / Compiler Golden NOT_RUN |
@@ -333,3 +406,4 @@ NAS/NGAP 的标准协议定义、OpenAMSM 生成代码、Provider Codec 实现�
 | 2026-12-01 | 0.1.3 | ChatGPT / GPT-6.2 | §5.2 | 从 MAS Owner `manifest.json` 精确回填 7 个 notPublished legacy Callable，保留 2 个 retired N1 Parser 与 1 个 internal-only Reconcile 的边界 | 让 MAS 22/22 公共接口与所有未发布/退役/内部项都有明确目录身份 | IR-009；Issue #177；env-openamsm owner-mas-1.6.0 manifest Blob `7128c13` |
 
 | 2026-12-01 | 0.1.4 | ChatGPT / GPT-6.2 | 文档头部 | 补齐全局 review_scope 继承声明与唯一局部非目标声明，满足治理规范 §11.7 | 修复 Review Context formal-header validation，避免正式需求文档缺少必需元数据 | Issue #177；PR #184；治理规范 §11.7 |
+| 2026-12-01 | 0.1.5 | ChatGPT / GPT-6.2 | §4.4～4.7、§8 | 将标准 Operation 清单从 TS 29.502 扩展为四文件 Source Bundle 的 53 项完整清单；新增 TS 29.510 14 项、TS 29.518 23 项及代码实现候选证据 | 完整覆盖当前四个独立版本源文件，区分 40 Service Operation 与 13 callback，避免误称仅有 16 项 | IR-009；Issue #177；env-openamsm source snapshot `989e064`；TS29510 Blob `59d115e`；TS29518 Blob `b695453` |
