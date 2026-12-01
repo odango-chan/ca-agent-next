@@ -425,4 +425,4 @@
 
 | 2026-12-01 | 0.3.142 | GPT-6.2（ChatGPT） | IR-009 / SR-038 | 新增 Schema Source Catalog 与 Standard Operation Catalog；更正 SR 编号冲突，明确标准直接引用、16 Operation 清单、MAS 22/22 Owner 扩展与 Provider Candidate 边界 | 将 3GPP 标准库、OpenAMSM 实现和自有扩展分层，避免重复 Capability 身份 | IR-009；SR-038；Issue #177；PR #170 |
 
-| 2026-12-01 | 0.3.143 | GPT-6.2（ChatGPT） | IR-009 / SR-038 Binding 契约 | 更新 SR-038 至 v0.1.2；明确 CA-SL 1.6.0 Contract 可承载标准引用，但 MAS Owner 1.6.0 `^mas\\.` / 22 条 Schema 不承载；新增独立 Standard Operation Binding Package 要求 | 保持 MAS Owner 既有命名空间和 Capability↔Callable 1:1，避免 Callable 双重公开 | IR-009；SR-038；Issue #177；CA-SL Contract Schema Blob `d3521f4`；MAS CapabilityContracts Schema Blob `3a6a904e` |
+| 2026-12-01 | 0.3.143 | GPT-6.2（ChatGPT） | IR-009 / SR-038 Binding 契约 | 更新 SR-038 至 v0.1.2；明确 CA-SL 1.6.0 Contract 可承载标准引用，但 MAS Owner 1.6.0 `^mas\.` / 22 条 Schema 不承载；新增独立 Standard Operation Binding Package 要求 | 保持 MAS Owner 既有命名空间和 Capability↔Callable 1:1，避免 Callable 双重公开 | IR-009；SR-038；Issue #177；CA-SL Contract Schema Blob `d3521f4`；MAS CapabilityContracts Schema Blob `3a6a904e` |
