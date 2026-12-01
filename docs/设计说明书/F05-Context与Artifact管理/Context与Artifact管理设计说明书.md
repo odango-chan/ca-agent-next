@@ -1,12 +1,12 @@
 # Context 与 Artifact 管理设计说明书
 
 > 文档类型：机制设计说明书  
-> 文档版本：0.4.19
-> 状态：ca-host.artifact-store/v1 保留为历史冻结契约（要求 SHA-256，Provider v1.2.0 已消费）；新 1.6.0 Demo 目标为 ca-host.artifact-store/v2（无 hash，Next 中央设计已固定）；Next Python Host / ArtifactStore / v2 Channel 的 AC-010-01～05 模块已实现并合入 main（PR #126 merge `f23c7e7`），并经 PR #131（merge `131290b`）完成复核整改与 4 轮复评（最终 APPROVE），正式 Provider 2.0.0 互操作与系统 E2E 仍 NOT_RUN。
+> 文档版本：0.4.20
+> 状态：ca-host.artifact-store/v1 保留为历史冻结契约（要求 SHA-256，Provider v1.2.0 已消费）；新 1.6.0 Demo 目标为 ca-host.artifact-store/v2（无 hash，Next 中央设计已固定）；Next Python Host / ArtifactStore / v2 Channel 的 AC-010-01～05 模块已实现并合入 main（PR #126 merge `f23c7e7`），并经 PR #131（merge `131290b`）完成复核整改与 4 轮复评（最终 APPROVE），正式 Provider 2.0.0 互操作与系统 E2E 仍 NOT_RUN。SR-011 的 Host response/delivery 生命周期模块已实现（§11.1）；AC-011-05 系统组合与真实 OpenAMSM E2E 仍 NOT_RUN。
 > 功能归属：F05 — Context 与 Artifact 管理  
 > 关联 SR：SR-009；交叉 SR：SR-007、SR-010、SR-011、SR-015、SR-017、SR-030、SR-032\
 > 关联 IR：IR-004、IR-005、IR-006、IR-008  
-> 修订日期：2026-11-29
+> 修订日期：2026-12-01
 > 适用范围：Event Context、Run Context、Observation/Evidence 投影、Host-owned ArtifactStore、SBI multipart、Plugin Handoff、Codec 输入输出
 
 > 全局评审范围：继承根目录 Agent.md 的 review_scope。
@@ -328,6 +328,25 @@ Host 必须维护以下关联：
 - Host 可在关闭/重启时清理自己 staging 根下的残留文件；不增加 Plugin 数据库或恢复协议。
 - Artifact 生命周期至少覆盖正在执行的 Run/Invocation 和未完成 response obligation；终态清理后，引用不可继续解析。
 
+### 11.1 Host 响应生命周期与最终责任（SR-011 模块增量）
+
+Host 在 §11 唯一三元权威表之上维护请求级状态机；该层不复制 registry 三元表，也不构成第二套 Response Router 或 Delivery Registry。边界如下：
+
+| 边界 | 权威与内容 | 禁止 |
+|---|---|---|
+| Request | Host 接收 Event 后创建 request identity 与唯一 response obligation，绑定 Run/generation/Event/ingress | 用 channel、delivery、HTTP stream 或模型文本代替请求身份 |
+| Skill Result | 只含 `request_id`、status、headers、body，直接回到其 Request | 携带 `deliveryId` / `responseChannelId` / `responseObligationId` 或 Goal outcome；Skill Result 不等于 Delivery |
+| Host Response | Host 为精确 obligation 组装的最终内容；仍是 Response，不是 Delivery | 由模型或 Plugin 自行组装最终响应或声明 Host 已完成 |
+| Delivery | 经唯一 registry 三元校验把 Response 写入绑定 waiter；成功只表示写入完成 | 用 2xx、写入成功或 IPC 成功推断业务 Goal 成功或 Owner mutation |
+
+状态机为 `WAITING -> RESPONSE_READY -> DELIVERING -> DELIVERED`；`WAITING`/`RESPONSE_READY` 可进入 `FAILED`（执行或投递失败）或 `ABORTED`（异常终止/shutdown）。`DELIVERED`、`FAILED`、`ABORTED` 是终态。重放只允许对 `DELIVERED` 发起，每次使用新的 `deliveryId`/`responseChannelId`/`responseObligationId` 三元，原义务状态不变，且不重新执行 Skill。
+
+失败与最终责任：投递失败、TTL 过期、旧 generation 或 channel 关闭必须在 Host 侧 fail-closed；无法完成的 ACTIVE 义务必须撤销，不能留下孤儿。执行失败时 Host 生成最终失败 Response 并尝试写入 waiter；即使写入成功，请求仍记 `FAILED` 且 Goal outcome 不变。`GoalOutcome` 只能由 Host 业务执行边界/Owner 证据显式写入，Delivery 路径无权变更。
+
+模型边界：ModelProposal 不得携带 Run/delivery/response obligation/channel 身份，也不得声明 Host 已完成响应；Host 生命周期只接受 Host 构造的 Skill Result，不从 ModelProposal 推断完成。
+
+实现入口（模块级）：`src/ca_agent_next/host.py` 的 `HostResponseLifecycle`、`SkillResult`、`HostResponse`、`DeliveryResult`、`RequestState`；测试 `tests/test_host_response_lifecycle.py`。该模块 PASS 不等于 AC-011-05 系统组合或真实 OpenAMSM E2E。
+
 ## 12. 失败处理
 
 | 失败 | 行为 |
@@ -451,3 +470,4 @@ Demo 必须具备：本地 Host-owned ArtifactStore、精确 slot、相对路径
 | 2026-11-29 | 0.4.17 | DeepSeek Harness / deepseek-v4.1-flash-1017 | 文档头、§6.2、§17、修订记录 | 将 AC-010-01～05 Host Channel/ArtifactStore 从候选更新为已合入 main（PR #126 merge f23c7e7）；保留正式互操作/E2E NOT_RUN | 区分模块实施完成与产品/系统验收 | Issue #94；SR-010；PR #126 |
 | 2026-11-29 | 0.4.18 | DeepSeek Harness / deepseek-v4.1-flash-1017 | 文档头、§6.2、§16、修订记录 | 登记合并后独立复核 NEEDS_REVISION（P1-01，AC-010-03 fail-closed 边界 FAIL）与整改状态 | 以 GitHub 留存复核为准，不沿用未留存的 APPROVE 表述 | Issue #94；SR-010；PR #126/#130 |
 | 2026-11-29 | 0.4.19 | DeepSeek Harness / deepseek-v4.1-flash-1017 | 文档头、§6.2、§14、§16、修订记录 | 登记 PR #131 复核整改完成与最终 APPROVE；§14 两行状态补复核结论；§16 改为异常路径已收敛、deadline 覆盖 finish/fsync | 使实现审计、验收门槛与 SR-010 回填一致 | Issue #94；SR-010；PR #126/#131 |
+| 2026-12-01 | 0.4.20 | DeepSeek Harness / deepseek-v4.1-flash-1017 | 文档头、§11.1、修订记录 | 增加 Host Request → Skill Result → Response → Delivery 生命周期、请求状态机、失败/异常终止最终责任、重放与模型完成声明边界，并复用唯一三元 registry | 为 SR-011 的 Host response obligation 生命周期模块提供中央设计落点；不提升 AC-011-05 系统组合或真实 E2E | Issue #149；SR-011 |

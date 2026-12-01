@@ -1,4 +1,4 @@
-"""Host：唯一对外执行入口 ``Host.handle_event`` 与 Host 权威响应义务表。
+"""Host：唯一对外执行入口 ``Host.handle_event``、权威响应义务表与响应生命周期。
 
 Host 校验 Event、创建 Run 与空 Context、构造 ModelRequest，并通过 AgentLoop
 调用一次注入的 ModelClient。HostError 从 ``contracts`` 重导出，不重新定义。
@@ -9,6 +9,12 @@ Host 校验 Event、创建 Run 与空 Context、构造 ModelRequest，并通过 
 并只完成绑定到该 obligation 的唯一 waiter。它是 F05 §9/§11 要求的 Host
 权威 Response 表，不是 Plugin 侧 Delivery Registry，也不解释或改写 Owner
 业务结果。
+
+:class:`HostResponseLifecycle` 在同一个 registry 之上维护 Host 对请求最终
+Response/Delivery 的责任：Request 接收、Skill Result 回到 Request、Host 组装
+Response、唯一三元 dispatch、请求状态机、失败/异常终止兜底与已完成响应重放。
+它不创建第二套三元表或 Response Router；``SkillResult`` 不是 Delivery，
+``DeliveryResult`` 不携带业务 Goal outcome。
 
 dispatch 的 settlement 语义是“先占用、后完成”：锁内把 ACTIVE 义务迁移到
 ``DELIVERING`` 占用态并持有同一把锁完成一次 waiter 写入；只有写入正常返回才
@@ -22,13 +28,15 @@ dispatch 以 ``EXPIRED`` 拒绝，真正的 ``ACTIVE``→``EXPIRED`` 终态迁�
 
 from __future__ import annotations
 
+import copy
 import math
 import threading
 import time
 import uuid
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import Enum
+from types import MappingProxyType
 from typing import Protocol
 
 from .contracts import (
@@ -36,6 +44,7 @@ from .contracts import (
     Event,
     HostError,
     HostResult,
+    JSONValue,
     ModelRequest,
     Run,
     is_json_value,
@@ -53,6 +62,16 @@ __all__ = [
     "ResponseObligationErrorCode",
     "ResponseChannel",
     "DeliveryReceipt",
+    "HostResponseLifecycle",
+    "HostResponseError",
+    "HostResponseErrorCode",
+    "RequestState",
+    "GoalOutcome",
+    "DeliveryDisposition",
+    "SkillResult",
+    "HostResponse",
+    "DeliveryResult",
+    "RequestRecord",
 ]
 
 
@@ -242,7 +261,12 @@ class ResponseChannel(Protocol):
 
 @dataclass(frozen=True)
 class DeliveryReceipt:
-    """一次合法 dispatch 的 Host 视图；只含身份，不包含 Owner 业务结果。"""
+    """一次合法 dispatch 的 Host 视图；只含身份，不包含 Owner 业务结果。
+
+    ``response`` 是 Host 为本次 response obligation 组装的内容对象，由
+    :class:`HostResponseLifecycle` 传入并在投递适配器内只读消费；通用 registry
+    不解释其字段。该字段只为内容交接，不改变三元权威绑定或 Owner outcome。
+    """
 
     delivery_id: str
     response_obligation_id: str
@@ -254,6 +278,7 @@ class DeliveryReceipt:
     event_type: str
     request_id: str | None
     delivered_at: float
+    response: HostResponse | None = None
 
 
 @dataclass(frozen=True)
@@ -654,6 +679,7 @@ class ResponseObligationRegistry:
         delivery_id: str,
         response_obligation_id: str,
         response_channel_id: str,
+        response: HostResponse | None = None,
     ) -> DeliveryReceipt:
         """原子校验三元并只完成与该 obligation 绑定的 waiter 一次。
 
@@ -662,7 +688,8 @@ class ResponseObligationRegistry:
         并计入 dispatch；抛异常时迁移终态 ``FAILED``/``delivery failed``，
         记录尝试次数并抛出稳定 :class:`ResponseObligationError`。重入的
         clock/waiter 会看到 ``DELIVERING`` 或终态而 fail-closed，因此不会
-        产生第二次写入。
+        产生第二次写入。``response`` 仅随本次 receipt 交给适配器，不由
+        registry 解释或持久化。
         """
 
         delivery = _obligation_identity(delivery_id)
@@ -714,6 +741,7 @@ class ResponseObligationRegistry:
                 event_type=record.event_type,
                 request_id=record.request_id,
                 delivered_at=now,
+                response=response,
             )
             try:
                 deliver = channel.deliver
@@ -803,3 +831,1085 @@ class ResponseObligationRegistry:
         raise ResponseObligationError(
             ResponseObligationErrorCode.INTERNAL_ERROR
         )
+
+
+# ---------------------------------------------------------------------------
+# Host response / delivery lifecycle
+#
+# The lifecycle below is deliberately *not* a second response router or a
+# second obligation table.  Every triple is still created and dispatched by
+# the single ``ResponseObligationRegistry`` above.  This layer only records the
+# Host-visible boundary between a Request, a Skill Result, a Host-assembled
+# Response and a Delivery attempt, and enforces the request state machine.
+# ---------------------------------------------------------------------------
+
+
+class HostResponseErrorCode:
+    """Host response lifecycle 的稳定错误码。"""
+
+    REQUEST_NOT_FOUND = "HOST_RESPONSE_REQUEST_NOT_FOUND"
+    REQUEST_INVALID = "HOST_RESPONSE_REQUEST_INVALID"
+    REQUEST_CONFLICT = "HOST_RESPONSE_REQUEST_CONFLICT"
+    REQUEST_TERMINAL = "HOST_RESPONSE_REQUEST_TERMINAL"
+    SKILL_RESULT_INVALID = "HOST_RESPONSE_SKILL_RESULT_INVALID"
+    RESPONSE_ALREADY_RECORDED = "HOST_RESPONSE_ALREADY_RECORDED"
+    RESPONSE_NOT_READY = "HOST_RESPONSE_NOT_READY"
+    DELIVERY_IN_PROGRESS = "HOST_RESPONSE_DELIVERY_IN_PROGRESS"
+    WAIT_TIMEOUT = "HOST_RESPONSE_WAIT_TIMEOUT"
+    REPLAY_NOT_ALLOWED = "HOST_RESPONSE_REPLAY_NOT_ALLOWED"
+    GOAL_OUTCOME_INVALID = "HOST_RESPONSE_GOAL_OUTCOME_INVALID"
+    GOAL_OUTCOME_IMMUTABLE = "HOST_RESPONSE_GOAL_OUTCOME_IMMUTABLE"
+    OBLIGATION_REJECTED = "HOST_RESPONSE_OBLIGATION_REJECTED"
+    LIFECYCLE_CLOSED = "HOST_RESPONSE_LIFECYCLE_CLOSED"
+    CONFIGURATION_INVALID = "HOST_RESPONSE_CONFIGURATION_INVALID"
+
+
+_HOST_RESPONSE_ERROR_MESSAGES: Mapping[str, str] = {
+    HostResponseErrorCode.REQUEST_NOT_FOUND:
+        "host response request is not found",
+    HostResponseErrorCode.REQUEST_INVALID:
+        "host response request identity is invalid",
+    HostResponseErrorCode.REQUEST_CONFLICT:
+        "host response request identity is already active",
+    HostResponseErrorCode.REQUEST_TERMINAL:
+        "host response request is already terminal",
+    HostResponseErrorCode.SKILL_RESULT_INVALID:
+        "host response skill result is invalid",
+    HostResponseErrorCode.RESPONSE_ALREADY_RECORDED:
+        "host response is already recorded",
+    HostResponseErrorCode.RESPONSE_NOT_READY:
+        "host response is not ready for delivery",
+    HostResponseErrorCode.DELIVERY_IN_PROGRESS:
+        "host response delivery is in progress",
+    HostResponseErrorCode.WAIT_TIMEOUT:
+        "host response wait timed out",
+    HostResponseErrorCode.REPLAY_NOT_ALLOWED:
+        "host response replay is not allowed",
+    HostResponseErrorCode.GOAL_OUTCOME_INVALID:
+        "host response goal outcome is invalid",
+    HostResponseErrorCode.GOAL_OUTCOME_IMMUTABLE:
+        "host response goal outcome is immutable",
+    HostResponseErrorCode.OBLIGATION_REJECTED:
+        "host response obligation was rejected",
+    HostResponseErrorCode.LIFECYCLE_CLOSED:
+        "host response lifecycle is closed",
+    HostResponseErrorCode.CONFIGURATION_INVALID:
+        "host response lifecycle configuration is invalid",
+}
+
+
+class HostResponseError(Exception):
+    """稳定且安全的 Host response/delivery 生命周期错误。
+
+    ``cause_code`` 保留底层 :class:`ResponseObligationError` 的稳定码，供
+    上层诊断；构造消息固定，不包含原始异常文本。
+    """
+
+    def __init__(self, code: str, *, cause_code: str | None = None) -> None:
+        message = _HOST_RESPONSE_ERROR_MESSAGES.get(code)
+        if message is None:
+            raise ValueError(f"unsupported host response error code: {code!r}")
+        if cause_code is not None and (
+            type(cause_code) is not str or cause_code.strip() == ""
+        ):
+            raise ValueError("cause_code must be a non-empty string")
+        self.code = code
+        self.cause_code = cause_code
+        self.safe_message = message
+        super().__init__(message)
+
+
+class RequestState(str, Enum):
+    """Host 对一次请求最终响应责任的状态。
+
+    合法迁移（除 replay 外，均只针对同一个 request identity）：
+
+    ``WAITING`` -> ``RESPONSE_READY`` -> ``DELIVERING`` -> ``DELIVERED``；
+    ``WAITING``/``RESPONSE_READY`` -> ``FAILED``（执行或投递失败）；
+    ``WAITING``/``RESPONSE_READY`` -> ``ABORTED``（异常终止/shutdown）。
+
+    ``DELIVERED``、``FAILED``、``ABORTED`` 是终态；``DELIVERED`` 只表示
+    Host 完成了一次合法 Delivery，不表示业务 Goal 成功。
+    """
+
+    WAITING = "waiting"
+    RESPONSE_READY = "response_ready"
+    DELIVERING = "delivering"
+    DELIVERED = "delivered"
+    FAILED = "failed"
+    ABORTED = "aborted"
+
+    @property
+    def terminal(self) -> bool:
+        return self in _TERMINAL_REQUEST_STATES
+
+
+_TERMINAL_REQUEST_STATES = frozenset(
+    {RequestState.DELIVERED, RequestState.FAILED, RequestState.ABORTED}
+)
+
+
+class GoalOutcome(str, Enum):
+    """业务 Goal outcome，独立于 Delivery disposition。
+
+    Host 只能依据业务执行边界/Owner 证据写入该值；Delivery 成功、HTTP 2xx
+    或写入 waiter 成功都不得自动把它置为 ``SATISFIED``。
+    """
+
+    UNKNOWN = "unknown"
+    SATISFIED = "satisfied"
+    NOT_SATISFIED = "not_satisfied"
+
+
+class DeliveryDisposition(str, Enum):
+    """一次 Delivery 尝试的 Host 侧结果；不含业务 Goal 结论。"""
+
+    DELIVERED = "delivered"
+    FAILED = "failed"
+    REJECTED = "rejected"
+
+
+@dataclass(frozen=True)
+class SkillResult:
+    """Skill 执行结果直接寻址其 Request，而不是 Delivery。
+
+    ``request_id`` 是唯一关联键。对象没有 ``deliveryId``、
+    ``responseChannelId``、``responseObligationId`` 或 Goal outcome 字段：
+    这些身份与最终结论只能由 Host 绑定/记录。
+    """
+
+    request_id: str
+    status_code: int = 200
+    headers: Mapping[str, str] = field(default_factory=dict)
+    body: JSONValue = None
+
+
+@dataclass(frozen=True)
+class HostResponse:
+    """Host 为精确 request/obligation 组装的最终 Response。
+
+    它还不是 Delivery：只包含 Host-owned obligation identity 和待投递内容，
+    不含 channel、deliveryId、Owner outcome 或 Goal outcome。
+    """
+
+    request_id: str
+    response_obligation_id: str
+    status_code: int
+    headers: Mapping[str, str]
+    body: JSONValue
+    created_at: float
+
+
+@dataclass(frozen=True)
+class DeliveryResult:
+    """一次 Delivery 尝试的稳定结果。
+
+    字段刻意不包含 Owner/Goal outcome；``DELIVERED`` 只证明 Host 把 Response
+    写入了绑定 waiter，不能证明业务 mutation 已提交。
+    """
+
+    request_id: str
+    delivery_id: str
+    response_obligation_id: str
+    response_channel_id: str
+    disposition: DeliveryDisposition
+    status_code: int | None
+    error_code: str | None = None
+    attempted_at: float = 0.0
+
+
+@dataclass(frozen=True)
+class RequestRecord:
+    """Request/Response/Delivery 生命周期的只读快照。"""
+
+    request_id: str
+    run_id: str
+    generation: int
+    event_id: str
+    ingress_id: str
+    event_type: str
+    response_obligation_id: str
+    response_channel_id: str
+    delivery_id: str
+    state: RequestState
+    goal_outcome: GoalOutcome
+    response: HostResponse | None
+    delivery: DeliveryResult | None
+    replays: int
+    replay_failures: int
+    created_at: float
+    updated_at: float
+    terminal_reason: str | None
+
+
+@dataclass
+class _RequestRecord:
+    request_id: str
+    run_id: str
+    generation: int
+    event_id: str
+    ingress_id: str
+    event_type: str
+    response_obligation_id: str
+    response_channel_id: str
+    delivery_id: str
+    ttl_seconds: float | None
+    state: RequestState
+    goal_outcome: GoalOutcome
+    response: HostResponse | None
+    delivery: DeliveryResult | None
+    replays: int
+    replay_failures: int
+    created_at: float
+    updated_at: float
+    terminal_reason: str | None
+    ready_event: threading.Event = field(
+        default_factory=threading.Event, repr=False, compare=False
+    )
+
+
+def _request_snapshot(record: _RequestRecord) -> RequestRecord:
+    return RequestRecord(
+        request_id=record.request_id,
+        run_id=record.run_id,
+        generation=record.generation,
+        event_id=record.event_id,
+        ingress_id=record.ingress_id,
+        event_type=record.event_type,
+        response_obligation_id=record.response_obligation_id,
+        response_channel_id=record.response_channel_id,
+        delivery_id=record.delivery_id,
+        state=record.state,
+        goal_outcome=record.goal_outcome,
+        response=record.response,
+        delivery=record.delivery,
+        replays=record.replays,
+        replay_failures=record.replay_failures,
+        created_at=record.created_at,
+        updated_at=record.updated_at,
+        terminal_reason=record.terminal_reason,
+    )
+
+
+def _request_identity(
+    value: object, code: str = HostResponseErrorCode.REQUEST_INVALID
+) -> str:
+    if type(value) is not str or value.strip() == "":
+        raise HostResponseError(code)
+    return value
+
+
+def _request_generation(value: object) -> int:
+    if type(value) is not int or value < 0:
+        raise HostResponseError(HostResponseErrorCode.REQUEST_INVALID)
+    return value
+
+
+def _request_ttl(value: object) -> float:
+    if (
+        isinstance(value, bool)
+        or not isinstance(value, (int, float))
+        or not math.isfinite(value)
+        or value <= 0
+    ):
+        raise HostResponseError(HostResponseErrorCode.CONFIGURATION_INVALID)
+    return float(value)
+
+
+def _request_status(value: object) -> int:
+    if type(value) is not int or not 200 <= value <= 599:
+        raise HostResponseError(HostResponseErrorCode.SKILL_RESULT_INVALID)
+    return value
+
+
+def _request_headers(value: object) -> Mapping[str, str]:
+    if not isinstance(value, Mapping):
+        raise HostResponseError(HostResponseErrorCode.SKILL_RESULT_INVALID)
+    headers: dict[str, str] = {}
+    for key, item in value.items():
+        if (
+            type(key) is not str
+            or key.strip() == ""
+            or "\r" in key
+            or "\n" in key
+        ):
+            raise HostResponseError(HostResponseErrorCode.SKILL_RESULT_INVALID)
+        if type(item) is not str or "\r" in item or "\n" in item:
+            raise HostResponseError(HostResponseErrorCode.SKILL_RESULT_INVALID)
+        headers[key] = item
+    return MappingProxyType(headers)
+
+
+def _request_body(value: object) -> JSONValue:
+    try:
+        valid = is_json_value(value)
+    except Exception:
+        valid = False
+    if not valid:
+        raise HostResponseError(HostResponseErrorCode.SKILL_RESULT_INVALID)
+    # 冻结 Host 权威内容：调用方随后修改自己的 SkillResult 不应改变待投递
+    # Response；JSONValue 已排除循环容器，deepcopy 不会遇到自引用。不可复制
+    # 的 Mapping 实现（例如 mappingproxy）一律按非法结果 fail-closed。
+    try:
+        return copy.deepcopy(value)  # type: ignore[return-value]
+    except Exception:
+        raise HostResponseError(
+            HostResponseErrorCode.SKILL_RESULT_INVALID
+        ) from None
+
+
+def _request_error_token(value: object) -> str:
+    if (
+        type(value) is not str
+        or value.strip() == ""
+        or not all(ch.isalnum() or ch in "_.-" for ch in value)
+    ):
+        raise HostResponseError(HostResponseErrorCode.REQUEST_INVALID)
+    return value
+
+
+def _request_reason(value: object) -> str:
+    """终态诊断允许可读空格，但拒绝控制字符与超长文本。"""
+
+    if (
+        type(value) is not str
+        or value.strip() == ""
+        or "\r" in value
+        or "\n" in value
+        or not value.isprintable()
+        or len(value) > 128
+    ):
+        raise HostResponseError(HostResponseErrorCode.REQUEST_INVALID)
+    return value
+
+
+def _request_wait_timeout(value: object) -> float | None:
+    """等待上限是可选的非负有限秒数；``None`` 表示一直等待。"""
+
+    if value is None:
+        return None
+    if (
+        isinstance(value, bool)
+        or not isinstance(value, (int, float))
+        or not math.isfinite(value)
+        or value < 0
+    ):
+        raise HostResponseError(HostResponseErrorCode.CONFIGURATION_INVALID)
+    return float(value)
+
+
+class HostResponseLifecycle:
+    """Host 唯一的 Request → Skill Result → Response → Delivery 生命周期。
+
+    本类不是第二套 Response Router/Registry：全部 ``deliveryId`` /
+    ``responseObligationId`` / ``responseChannelId`` 的创建、三元权威校验、
+    dispatch 计数和 waiter 完成都委托给注入的唯一
+    :class:`ResponseObligationRegistry`。本类只维护请求级状态机、Skill Result
+    到 Response 的组装、失败/异常终止的最终处置以及已完成 Response 的重放。
+
+    边界约束：
+
+    - ``SkillResult`` 以 ``request_id`` 直接寻址 Request，不携带 Delivery 身份；
+    - ``HostResponse`` 不是 ``DeliveryResult``，Delivery 结果也不含 Goal outcome；
+    - 只有 Host 的 ``record_goal_outcome`` 能写业务 Goal outcome；
+    - 模型/提议对象不能创建、结清或映射任何 Response/Delivery 身份。
+
+    并发与锁边界：
+
+    - ``deliver``/``fail`` 先在生命周期锁内占用 ``DELIVERING``，再在锁外调用
+      registry；``channel.deliver`` 执行期间不持有生命周期锁。
+    - registry 的锁在 channel 写入期间保持持有；``ResponseChannel.deliver``
+      不得回调本类中会再进入 registry 的 API（``accept``/``replay``/
+      ``shutdown``/``stats``）。从 waiter 边界重入 ``deliver``/``abort`` 是受
+      支持的：它们看到 ``DELIVERING`` 并稳定拒绝，不会死锁或二次写入。
+    """
+
+    def __init__(
+        self,
+        *,
+        registry: ResponseObligationRegistry | None = None,
+        clock: Callable[[], float] | None = None,
+        default_ttl_seconds: float = 60.0,
+    ) -> None:
+        if registry is not None and not isinstance(
+            registry, ResponseObligationRegistry
+        ):
+            raise HostResponseError(HostResponseErrorCode.CONFIGURATION_INVALID)
+        if clock is not None and not callable(clock):
+            raise HostResponseError(HostResponseErrorCode.CONFIGURATION_INVALID)
+        if registry is None:
+            try:
+                self._registry = ResponseObligationRegistry(
+                    clock=clock, default_ttl_seconds=default_ttl_seconds
+                )
+            except ResponseObligationError as exc:
+                raise HostResponseError(
+                    HostResponseErrorCode.CONFIGURATION_INVALID,
+                    cause_code=exc.code,
+                ) from None
+        else:
+            self._registry = registry
+        self._clock = time.time if clock is None else clock
+        self._lock = threading.RLock()
+        self._requests: dict[str, _RequestRecord] = {}
+        self._closed = False
+
+    # -- read-only views ---------------------------------------------------
+
+    @property
+    def registry(self) -> ResponseObligationRegistry:
+        """唯一权威三元表；生命周期层不复制其状态。"""
+
+        return self._registry
+
+    @property
+    def closed(self) -> bool:
+        with self._lock:
+            return self._closed
+
+    def get(self, request_id: str) -> RequestRecord | None:
+        request = _request_identity(request_id)
+        with self._lock:
+            record = self._requests.get(request)
+            return None if record is None else _request_snapshot(record)
+
+    def stats(self) -> Mapping[str, int]:
+        # 先在生命周期锁内取快照，再在锁外取 registry 统计：in-flight dispatch
+        # 会长时间持有 registry 锁（channel 写入期间），若在生命周期锁内等待
+        # 它，会让诊断/观测调用阻塞整个生命周期。
+        with self._lock:
+            records = list(self._requests.values())
+            states = [record.state for record in records]
+            replays = sum(record.replays for record in records)
+            replay_failures = sum(
+                record.replay_failures for record in records
+            )
+            goal_satisfied = sum(
+                1
+                for record in records
+                if record.goal_outcome is GoalOutcome.SATISFIED
+            )
+            goal_not_satisfied = sum(
+                1
+                for record in records
+                if record.goal_outcome is GoalOutcome.NOT_SATISFIED
+            )
+            goal_unknown = sum(
+                1
+                for record in records
+                if record.goal_outcome is GoalOutcome.UNKNOWN
+            )
+        registry_stats = self._registry.stats()
+        return {
+            "requests": len(records),
+            "waiting": states.count(RequestState.WAITING),
+            "responseReady": states.count(RequestState.RESPONSE_READY),
+            "delivering": states.count(RequestState.DELIVERING),
+            "delivered": states.count(RequestState.DELIVERED),
+            "failed": states.count(RequestState.FAILED),
+            "aborted": states.count(RequestState.ABORTED),
+            "nonTerminalRequests": sum(
+                1 for state in states if not state.terminal
+            ),
+            "replays": replays,
+            "replayFailures": replay_failures,
+            "goalSatisfied": goal_satisfied,
+            "goalNotSatisfied": goal_not_satisfied,
+            "goalUnknown": goal_unknown,
+            "obligations": registry_stats["obligations"],
+            "activeObligations": registry_stats["active"],
+            "dispatches": registry_stats["dispatches"],
+        }
+
+    # -- request lifecycle -------------------------------------------------
+
+    def accept(
+        self,
+        event: Event,
+        *,
+        run_id: str,
+        channel: ResponseChannel,
+        generation: int = 1,
+        request_id: str | None = None,
+        ttl_seconds: float | None = None,
+        delivery_id: str | None = None,
+        response_obligation_id: str | None = None,
+        response_channel_id: str | None = None,
+    ) -> RequestRecord:
+        """接收一次请求并创建唯一响应义务；此时尚无最终 Response。
+
+        Event 无效时抛出既有的 ``EVENT_INVALID`` HostError，不创建任何记录。
+        同一 ``request_id`` 只允许一个未终止请求；调用方应使用稳定外部请求
+        身份作为 ``request_id``，否则 Host 生成内部 opaque ID。
+        """
+
+        _validate_event(event)
+        run = _request_identity(run_id)
+        request_generation = _request_generation(generation)
+        if request_id is not None:
+            request = _request_identity(request_id)
+        elif event.external_request_id is not None:
+            # 外部请求身份同样只接受精确 str；避免 str 子类/恶意哈希进入
+            # 生命周期字典键，也避免把错误收敛成 obligation 错误码。
+            request = _request_identity(event.external_request_id)
+        else:
+            request = uuid.uuid4().hex
+        ttl = None if ttl_seconds is None else _request_ttl(ttl_seconds)
+
+        with self._lock:
+            if self._closed:
+                raise HostResponseError(
+                    HostResponseErrorCode.LIFECYCLE_CLOSED
+                )
+            if request in self._requests:
+                raise HostResponseError(
+                    HostResponseErrorCode.REQUEST_CONFLICT
+                )
+            # 先读取 clock；clock 失败时不得留下已创建但无请求记录的孤儿义务。
+            now = self._now_locked()
+            try:
+                obligation = self._registry.create(
+                    run_id=run,
+                    generation=request_generation,
+                    event_id=event.event_id,
+                    ingress_id=event.ingress_id,
+                    event_type=event.event_type,
+                    request_id=request,
+                    channel=channel,
+                    ttl_seconds=ttl,
+                    delivery_id=delivery_id,
+                    response_obligation_id=response_obligation_id,
+                    response_channel_id=response_channel_id,
+                )
+            except ResponseObligationError as exc:
+                raise HostResponseError(
+                    HostResponseErrorCode.OBLIGATION_REJECTED,
+                    cause_code=exc.code,
+                ) from None
+            record = _RequestRecord(
+                request_id=request,
+                run_id=run,
+                generation=request_generation,
+                event_id=event.event_id,
+                ingress_id=event.ingress_id,
+                event_type=event.event_type,
+                response_obligation_id=obligation.response_obligation_id,
+                response_channel_id=obligation.response_channel_id,
+                delivery_id=obligation.delivery_id,
+                ttl_seconds=ttl,
+                state=RequestState.WAITING,
+                goal_outcome=GoalOutcome.UNKNOWN,
+                response=None,
+                delivery=None,
+                replays=0,
+                replay_failures=0,
+                created_at=now,
+                updated_at=now,
+                terminal_reason=None,
+            )
+            self._requests[request] = record
+            return _request_snapshot(record)
+
+    def record_skill_result(self, result: SkillResult) -> HostResponse:
+        """把 SDK 结果直接绑定回其 Request，组装唯一最终 Response。
+
+        不 dispatch、不写 channel，也不改变 Goal outcome；重复结果被拒绝。
+        """
+
+        if not isinstance(result, SkillResult):
+            raise HostResponseError(
+                HostResponseErrorCode.SKILL_RESULT_INVALID
+            )
+        request = _request_identity(
+            result.request_id, HostResponseErrorCode.SKILL_RESULT_INVALID
+        )
+        status = _request_status(result.status_code)
+        headers = _request_headers(result.headers)
+        body = _request_body(result.body)
+
+        with self._lock:
+            record = self._record_locked(request)
+            self._require_active_locked(record)
+            if record.response is not None:
+                raise HostResponseError(
+                    HostResponseErrorCode.RESPONSE_ALREADY_RECORDED
+                )
+            if record.state is not RequestState.WAITING:
+                raise HostResponseError(
+                    HostResponseErrorCode.REQUEST_TERMINAL
+                )
+            now = self._now_locked()
+            response = HostResponse(
+                request_id=record.request_id,
+                response_obligation_id=record.response_obligation_id,
+                status_code=status,
+                headers=headers,
+                body=body,
+                created_at=now,
+            )
+            record.response = response
+            record.state = RequestState.RESPONSE_READY
+            record.updated_at = now
+            record.ready_event.set()
+            return response
+
+    def record_goal_outcome(
+        self, request_id: str, outcome: GoalOutcome
+    ) -> RequestRecord:
+        """显式记录业务 Goal outcome；Delivery 路径永远不能调用它。
+
+        ``UNKNOWN`` 可以被一次明确的 SATISFIED/NOT_SATISFIED 取代；后两者一旦
+        写入即不可改写。该字段与 ``DeliveryResult`` 完全分离。
+        """
+
+        request = _request_identity(request_id)
+        if type(outcome) is not GoalOutcome:
+            raise HostResponseError(
+                HostResponseErrorCode.GOAL_OUTCOME_INVALID
+            )
+        with self._lock:
+            record = self._record_locked(request)
+            if record.state is RequestState.ABORTED:
+                raise HostResponseError(
+                    HostResponseErrorCode.REQUEST_TERMINAL
+                )
+            current = record.goal_outcome
+            if current is outcome:
+                return _request_snapshot(record)
+            if current is not GoalOutcome.UNKNOWN:
+                raise HostResponseError(
+                    HostResponseErrorCode.GOAL_OUTCOME_IMMUTABLE
+                )
+            record.goal_outcome = outcome
+            record.updated_at = self._now_locked()
+            return _request_snapshot(record)
+
+    def wait_for_response(
+        self, request_id: str, *, timeout: float | None = None
+    ) -> RequestRecord:
+        """等待 Request 离开 ``WAITING``，返回当时的只读快照。
+
+        Skill Result 可以异步到达；调用方用本方法等待 Host 记录结果，而不
+        轮询内部字段。``timeout`` 为秒且必须是非负有限数；超时抛稳定
+        ``HOST_RESPONSE_WAIT_TIMEOUT``，且不改变 Request 状态。等待期间不
+        持有生命周期锁，因此另一线程可以在 Skill Result 就绪时立即唤醒。
+        """
+
+        request = _request_identity(request_id)
+        timeout_value = _request_wait_timeout(timeout)
+        with self._lock:
+            record = self._record_locked(request)
+            if record.state is not RequestState.WAITING:
+                return _request_snapshot(record)
+            ready_event = record.ready_event
+        if not ready_event.wait(timeout_value):
+            raise HostResponseError(HostResponseErrorCode.WAIT_TIMEOUT)
+        with self._lock:
+            return _request_snapshot(self._record_locked(request))
+
+    def deliver(self, request_id: str) -> DeliveryResult:
+        """把已组装的 Response 投递到唯一绑定 waiter。
+
+        - 未记录 Skill Result：抛 ``RESPONSE_NOT_READY``，不写 channel；
+        - 重复/迟到/在途投递：返回 ``REJECTED``，不写 channel；
+        - 成功：返回 ``DELIVERED``，只结清本次 obligation；
+        - waiter 异常：返回 ``FAILED``，Request 进入 FAILED 终态。
+        """
+
+        request = _request_identity(request_id)
+        with self._lock:
+            record = self._record_locked(request)
+            if record.state is RequestState.DELIVERED:
+                return self._rejected_result_locked(
+                    record,
+                    HostResponseErrorCode.REQUEST_TERMINAL,
+                )
+            if record.state is RequestState.DELIVERING:
+                return self._rejected_result_locked(
+                    record,
+                    HostResponseErrorCode.DELIVERY_IN_PROGRESS,
+                )
+            if record.state in (RequestState.FAILED, RequestState.ABORTED):
+                return self._rejected_result_locked(
+                    record,
+                    HostResponseErrorCode.REQUEST_TERMINAL,
+                )
+            if record.response is None or record.state is not RequestState.RESPONSE_READY:
+                raise HostResponseError(
+                    HostResponseErrorCode.RESPONSE_NOT_READY
+                )
+            # 先占用 DELIVERING 再释放锁；dispatch 可能阻塞在 channel 上，
+            # 不能让生命周期锁覆盖 registry/channel 的回调边界。
+            response = record.response
+            delivery_id = record.delivery_id
+            response_obligation_id = record.response_obligation_id
+            response_channel_id = record.response_channel_id
+            record.state = RequestState.DELIVERING
+            record.updated_at = self._now_locked()
+        try:
+            result, state, reason = self._dispatch_unlocked(
+                delivery_id=delivery_id,
+                response_obligation_id=response_obligation_id,
+                response_channel_id=response_channel_id,
+                response=response,
+                success_state=RequestState.DELIVERED,
+                terminal_reason_on_success=None,
+            )
+        except BaseException:
+            with self._lock:
+                if record.state is RequestState.DELIVERING:
+                    # clock/内部异常时 registry 可能已结清或已失败；以 registry
+                    # 真实终态收敛 Request，绝不把已结清义务退回可投递状态。
+                    snapshot = self._registry.get(response_obligation_id)
+                    if snapshot is not None and (
+                        snapshot.state is ResponseObligationState.SETTLED
+                    ):
+                        record.state = RequestState.DELIVERED
+                        record.terminal_reason = "delivered"
+                    elif snapshot is not None and (
+                        snapshot.state is ResponseObligationState.FAILED
+                    ):
+                        record.state = RequestState.FAILED
+                        record.terminal_reason = (
+                            ResponseObligationErrorCode.DELIVERY_FAILED
+                        )
+                    else:
+                        record.state = RequestState.RESPONSE_READY
+                    record.updated_at = self._now_locked()
+            raise
+        with self._lock:
+            record.delivery = result
+            record.state = state
+            record.updated_at = result.attempted_at
+            if state.terminal:
+                record.terminal_reason = reason
+        return result
+
+    def fail(
+        self,
+        request_id: str,
+        *,
+        error_code: str = "EXECUTION_FAILED",
+        status_code: int = 500,
+    ) -> DeliveryResult:
+        """以 Host 生成的失败 Response 完成最终响应责任。
+
+        若 channel 仍 live，Host 会尝试把错误 Response 写入 waiter；即使写入
+        成功，Request 仍保持 ``FAILED``，``goal_outcome`` 不变。channel 已关闭
+        或写入失败时同样进入 ``FAILED``，不会遗留 ACTIVE obligation。
+        """
+
+        request = _request_identity(request_id)
+        token = _request_error_token(error_code)
+        status = _request_status(status_code)
+        with self._lock:
+            record = self._record_locked(request)
+            self._require_active_locked(record)
+            if record.response is not None:
+                raise HostResponseError(
+                    HostResponseErrorCode.RESPONSE_ALREADY_RECORDED
+                )
+            if record.state is not RequestState.WAITING:
+                raise HostResponseError(
+                    HostResponseErrorCode.REQUEST_TERMINAL
+                )
+            now = self._now_locked()
+            record.response = HostResponse(
+                request_id=record.request_id,
+                response_obligation_id=record.response_obligation_id,
+                status_code=status,
+                headers={"content-type": "application/json"},
+                body={"error": {"code": token}},
+                created_at=now,
+            )
+            record.state = RequestState.DELIVERING
+            record.updated_at = now
+            response = record.response
+            delivery_id = record.delivery_id
+            response_obligation_id = record.response_obligation_id
+            response_channel_id = record.response_channel_id
+        try:
+            result, state, reason = self._dispatch_unlocked(
+                delivery_id=delivery_id,
+                response_obligation_id=response_obligation_id,
+                response_channel_id=response_channel_id,
+                response=response,
+                success_state=RequestState.FAILED,
+                terminal_reason_on_success="execution failed",
+            )
+        except BaseException:
+            with self._lock:
+                if record.state is RequestState.DELIVERING:
+                    record.state = RequestState.FAILED
+                    record.terminal_reason = "execution failed"
+                    record.updated_at = self._now_locked()
+                    record.ready_event.set()
+            raise
+        with self._lock:
+            record.delivery = result
+            record.state = state
+            record.updated_at = result.attempted_at
+            record.terminal_reason = reason
+            record.ready_event.set()
+        return result
+
+    def abort(self, request_id: str, *, reason: str = "aborted") -> RequestRecord:
+        """异常终止：撤销未完成 obligation，并记录最终 ABORTED 责任。"""
+
+        request = _request_identity(request_id)
+        reason_value = _request_reason(reason)
+        with self._lock:
+            record = self._record_locked(request)
+            if record.state is RequestState.ABORTED:
+                return _request_snapshot(record)
+            if record.state in (
+                RequestState.DELIVERED,
+                RequestState.FAILED,
+            ):
+                raise HostResponseError(
+                    HostResponseErrorCode.REQUEST_TERMINAL
+                )
+            if record.state is RequestState.DELIVERING:
+                raise HostResponseError(
+                    HostResponseErrorCode.DELIVERY_IN_PROGRESS
+                )
+            now = self._now_locked()
+            # 尚未投递（WAITING/RESPONSE_READY）时撤销 obligation；不投递半成品。
+            self._revoke_if_active_locked(record.response_obligation_id)
+            record.state = RequestState.ABORTED
+            record.terminal_reason = reason_value
+            record.updated_at = now
+            record.ready_event.set()
+            return _request_snapshot(record)
+
+    def shutdown(self) -> int:
+        """关闭生命周期并把未开始投递的请求转为 ABORTED，返回处理数量。
+
+        该入口保证 Host 不会在退出时把 WAITING/RESPONSE_READY 留在无人负责
+        的状态，也不会留下 ACTIVE response obligation。已经在 ``DELIVERING``
+        的请求由正在执行的 dispatch 完成/失败并写入终态，不由 shutdown 抢写；
+        重复调用为幂等空操作。
+        """
+
+        with self._lock:
+            self._closed = True
+            aborted = 0
+            for record in self._requests.values():
+                if record.state.terminal or record.state is RequestState.DELIVERING:
+                    continue
+                try:
+                    self._registry.revoke(record.response_obligation_id)
+                except ResponseObligationError:
+                    pass
+                record.state = RequestState.ABORTED
+                record.terminal_reason = "lifecycle shutdown"
+                record.updated_at = self._now_locked()
+                record.ready_event.set()
+                aborted += 1
+            return aborted
+
+    def replay(
+        self,
+        request_id: str,
+        *,
+        channel: ResponseChannel,
+        delivery_id: str | None = None,
+        response_obligation_id: str | None = None,
+        response_channel_id: str | None = None,
+    ) -> DeliveryResult:
+        """把已完成的 Response 重放到新的 live waiter，不重新执行 Skill。
+
+        每次 replay 使用新的 obligation/channel/delivery 三元，原义务及其
+        settled 状态不变；重放失败不会改变原请求的 DELIVERED 状态，也不会
+        留下 ACTIVE 的新义务。重放只允许在 ``DELIVERED`` 之后发起。
+        """
+
+        request = _request_identity(request_id)
+        with self._lock:
+            if self._closed:
+                raise HostResponseError(
+                    HostResponseErrorCode.LIFECYCLE_CLOSED
+                )
+            record = self._record_locked(request)
+            if (
+                record.state is not RequestState.DELIVERED
+                or record.response is None
+            ):
+                raise HostResponseError(
+                    HostResponseErrorCode.REPLAY_NOT_ALLOWED
+                )
+            try:
+                now = self._now_locked()
+                replay_obligation = self._registry.create(
+                    run_id=record.run_id,
+                    generation=record.generation,
+                    event_id=record.event_id,
+                    ingress_id=record.ingress_id,
+                    event_type=record.event_type,
+                    request_id=record.request_id,
+                    channel=channel,
+                    ttl_seconds=record.ttl_seconds,
+                    delivery_id=delivery_id,
+                    response_obligation_id=response_obligation_id,
+                    response_channel_id=response_channel_id,
+                )
+            except ResponseObligationError as exc:
+                raise HostResponseError(
+                    HostResponseErrorCode.REPLAY_NOT_ALLOWED,
+                    cause_code=exc.code,
+                ) from None
+            rebound = HostResponse(
+                request_id=record.request_id,
+                response_obligation_id=replay_obligation.response_obligation_id,
+                status_code=record.response.status_code,
+                headers=record.response.headers,
+                body=record.response.body,
+                created_at=now,
+            )
+        # replay 的 waiter 同样可能在 channel 回调内重入；dispatch 不持有
+        # 生命周期锁，避免与 registry 的锁顺序形成环。
+        try:
+            result, _state, _reason = self._dispatch_unlocked(
+                delivery_id=replay_obligation.delivery_id,
+                response_obligation_id=replay_obligation.response_obligation_id,
+                response_channel_id=replay_obligation.response_channel_id,
+                response=rebound,
+                success_state=RequestState.DELIVERED,
+                terminal_reason_on_success=None,
+            )
+        except BaseException:
+            # clock/内部异常的兜底：不得遗留新 ACTIVE 义务。
+            self._revoke_if_active_locked(
+                replay_obligation.response_obligation_id
+            )
+            raise
+        with self._lock:
+            record.updated_at = result.attempted_at
+            if result.disposition is DeliveryDisposition.DELIVERED:
+                record.replays += 1
+            else:
+                record.replay_failures += 1
+                # 预检失败（例如 channel 已关闭）时 registry 义务仍是 ACTIVE；
+                # 必须撤销，避免留下第二套无人完成的义务。
+                self._revoke_if_active_locked(
+                    replay_obligation.response_obligation_id
+                )
+        return result
+
+    # -- internal ---------------------------------------------------------
+
+    def _revoke_if_active_locked(self, response_obligation_id: str) -> None:
+        try:
+            snapshot = self._registry.get(response_obligation_id)
+            if (
+                snapshot is not None
+                and snapshot.state is ResponseObligationState.ACTIVE
+            ):
+                self._registry.revoke(response_obligation_id)
+        except ResponseObligationError:
+            pass
+
+    def _record_locked(self, request_id: str) -> _RequestRecord:
+        record = self._requests.get(request_id)
+        if record is None:
+            raise HostResponseError(
+                HostResponseErrorCode.REQUEST_NOT_FOUND
+            )
+        return record
+
+    @staticmethod
+    def _require_active_locked(record: _RequestRecord) -> None:
+        if record.state.terminal:
+            raise HostResponseError(
+                HostResponseErrorCode.REQUEST_TERMINAL
+            )
+
+    def _rejected_result_locked(
+        self, record: _RequestRecord, error_code: str
+    ) -> DeliveryResult:
+        response = record.response
+        return DeliveryResult(
+            request_id=record.request_id,
+            delivery_id=record.delivery_id,
+            response_obligation_id=record.response_obligation_id,
+            response_channel_id=record.response_channel_id,
+            disposition=DeliveryDisposition.REJECTED,
+            status_code=None if response is None else response.status_code,
+            error_code=error_code,
+            attempted_at=self._now_locked(),
+        )
+
+    def _dispatch_unlocked(
+        self,
+        *,
+        delivery_id: str,
+        response_obligation_id: str,
+        response_channel_id: str,
+        response: HostResponse,
+        success_state: RequestState,
+        terminal_reason_on_success: str | None,
+    ) -> tuple[DeliveryResult, RequestState, str | None]:
+        try:
+            self._registry.dispatch(
+                delivery_id=delivery_id,
+                response_obligation_id=response_obligation_id,
+                response_channel_id=response_channel_id,
+                response=response,
+            )
+        except ResponseObligationError as exc:
+            now = self._now_locked()
+            if exc.code is ResponseObligationErrorCode.SETTLED:
+                result = DeliveryResult(
+                    request_id=response.request_id,
+                    delivery_id=delivery_id,
+                    response_obligation_id=response_obligation_id,
+                    response_channel_id=response_channel_id,
+                    disposition=DeliveryDisposition.REJECTED,
+                    status_code=response.status_code,
+                    error_code=exc.code,
+                    attempted_at=now,
+                )
+                return result, RequestState.DELIVERED, "delivered"
+            # 该义务已经无法完成（过期、channel 关闭、旧 generation 等）；
+            # 若 registry 仍为 ACTIVE，必须撤销，避免请求 FAILED 后留下孤儿义务。
+            self._revoke_if_active_locked(response_obligation_id)
+            result = DeliveryResult(
+                request_id=response.request_id,
+                delivery_id=delivery_id,
+                response_obligation_id=response_obligation_id,
+                response_channel_id=response_channel_id,
+                disposition=DeliveryDisposition.FAILED,
+                status_code=response.status_code,
+                error_code=exc.code,
+                attempted_at=now,
+            )
+            return result, RequestState.FAILED, exc.code
+        now = self._now_locked()
+        result = DeliveryResult(
+            request_id=response.request_id,
+            delivery_id=delivery_id,
+            response_obligation_id=response_obligation_id,
+            response_channel_id=response_channel_id,
+            disposition=DeliveryDisposition.DELIVERED,
+            status_code=response.status_code,
+            error_code=None,
+            attempted_at=now,
+        )
+        return result, success_state, terminal_reason_on_success
+
+    def _now_locked(self) -> float:
+        try:
+            raw = self._clock()
+        except Exception:
+            raise HostResponseError(
+                HostResponseErrorCode.CONFIGURATION_INVALID
+            ) from None
+        if (
+            isinstance(raw, bool)
+            or not isinstance(raw, (int, float))
+            or not math.isfinite(raw)
+        ):
+            raise HostResponseError(
+                HostResponseErrorCode.CONFIGURATION_INVALID
+            )
+        return float(raw)
