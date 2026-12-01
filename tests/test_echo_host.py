@@ -14,7 +14,7 @@
 
 运行方式::
 
-    PYTHONPATH=<repo>/src python -m unittest discover -s tests -p test_echo_host.py -v
+    uv run --no-sync --locked --group dev --extra plugins python -m unittest discover -s tests -p test_echo_host.py -v
 """
 
 from __future__ import annotations
