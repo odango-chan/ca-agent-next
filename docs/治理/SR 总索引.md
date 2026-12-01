@@ -1,7 +1,7 @@
 # SR 总索引
 
 > 文档类型：软件需求索引  
-> 文档版本：0.3.134
+> 文档版本：0.3.135
 > 状态：31 项 SR：4 VERIFIED（SR-001/002/003/024 限定模块）、2 IMPLEMENTED（SR-015 设计移交 / SR-028 uv 主干实现）、25 DRAFT、0 IN_PROGRESS。PR #115 已合入受保护 main（最终受审 Head `041e21ac8a4c99b509b09c809c156ed528455899`，merge `574ca51122b49e48be20fadedca225b5fad3137c`）；原作者/源 PR 的 CLOSED/superseded 不等于独立 MERGED。AC-028-01～10 原始证据见 Issue #96，合并后的 main SHA 产品独立复验仍待执行，不能升级 VERIFIED/RELEASED。 CI 和后续 PR 的最新状态必须按 GitHub 实时查询。
 > 修订日期：2026-12-01\
 > 权威规则：[SR 管理规范](../规范/SR%20管理规范.md)  
@@ -396,3 +396,4 @@
 | 2026-12-01 | 0.3.132 | DeepSeek Harness（lead） | SR-011 行、修订记录 | Round 3 独立评审 APPROVE_FOR_READY（0 P0/0 P1）后加固 P2 并刷新：TTL 固定 registry clock 时间域、单次遍历模型门禁、内容副本移出锁外、accept 触发到期清理；78/78、171/171、Ubuntu 全量 gate 755/755 exit 0 | 关闭第三轮非阻断项，证据与实现一致；系统 E2E 仍 NOT_RUN | Issue #149；PR #182；SR-011 v0.3.14；F05 v0.4.22 |
 | 2026-12-01 | 0.3.133 | DeepSeek Harness（lead） | SR-011 行、修订记录 | Round 4 独立复核确认 APPROVE_FOR_READY（0 P0/0 P1）并整改剩余 P3（fail 竞态快照一致、TTL 双路径可见结果文档化）；79/79、172/172、Ubuntu 全量 gate 756/756 exit 0 | 关闭最后一轮非阻断项；系统 E2E 与整项状态不变 | Issue #149；PR #182；SR-011 v0.3.15；F05 v0.4.23 |
 | 2026-12-01 | 0.3.134 | GPT-6.2（ChatGPT） | SR-011 行、修订记录 | 回填公开响应快照隔离、abort clock fallback、replay/shutdown 并发同步；生命周期 82/82、宿主回归 175/175、双平台全量 gate 771/771 | 使 SR 索引与 PR #182 最新代码、独立复评和 CI 证据一致；SR-011 整项与真实系统 E2E 仍 DRAFT/BLOCKED/NOT_RUN | Issue #149；PR #182；SR-011 v0.3.16；F05 v0.4.24；CI #46602221295 |
+| 2026-12-01 | 0.3.135 | DeepSeek Harness（lead） | SR-013 行、修订记录 | 同步 Compiler PR #65：AC-013-02 的 Script Registry 输入绑定与 Predicate Evidence guarantee 归属已实现、待独立复评；AC-013-03 概览补 `scripts[]` / `evidenceGuarantees[]` additive candidate | 保持 SR 概览与实施状态一致，同时不把实现提升为独立复评 PASS | Compiler #65；SR-013 v0.2.56；Issue #62 |
