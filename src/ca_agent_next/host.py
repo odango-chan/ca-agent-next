@@ -1111,7 +1111,7 @@ def _request_snapshot(record: _RequestRecord) -> RequestRecord:
         response=(
             None
             if record.response is None
-            else _detached_response(record.response)
+            else _copy_response(record.response)
         ),
         delivery=record.delivery,
         replays=record.replays,
@@ -1229,13 +1229,8 @@ def _request_wait_timeout(value: object) -> float | None:
     return float(value)
 
 
-def _detached_response(response: "HostResponse") -> "HostResponse":
-    """投递边界使用的内容副本：channel/adapter 不得改写 Host 权威内容。
-
-    权威内容在 ``record_skill_result`` 记录时已深拷贝；这里再为每个投递/重放
-    边界生成独立副本，使投递适配器的写入、以及后续 replay 都不会共享同一
-    body 对象。
-    """
+def _copy_response(response: "HostResponse") -> "HostResponse":
+    """复制 HostResponse 内容，调用方不能通过返回对象改写权威 body。"""
 
     return HostResponse(
         request_id=response.request_id,
@@ -1245,6 +1240,17 @@ def _detached_response(response: "HostResponse") -> "HostResponse":
         body=copy.deepcopy(response.body),
         created_at=response.created_at,
     )
+
+
+def _detached_response(response: "HostResponse") -> "HostResponse":
+    """投递边界使用的内容副本：channel/adapter 不得改写 Host 权威内容。
+
+    权威内容在 ``record_skill_result`` 记录时已深拷贝；这里再为每个投递/重放
+    边界生成独立副本，使投递适配器的写入、以及后续 replay 都不会共享同一
+    body 对象。与 RequestRecord 快照复制分开，避免复制故障注入耦合两条路径。
+    """
+
+    return _copy_response(response)
 
 
 class HostResponseLifecycle:
