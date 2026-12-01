@@ -1,7 +1,7 @@
 # 3GPP 公共 OpenAPI 原版引用与 Skill 分阶段消费设计说明书
 
 > 文档类型：功能设计说明书（EC01.3GPP；关联 EC03/F02/F06/F08/F09）
-> 文档版本：0.4.4
+> 文档版本：0.4.5
 > 修订日期：2026-12-01
 > 状态：DRAFT / REVIEW_REQUESTED；原版 Source Bundle、OAS3 Consumer、Compiler 外部引用与 Codec 产品均未完成产品验收
 > 全局评审范围：继承根目录 Agent.md 的 review_scope
@@ -126,13 +126,15 @@ Skill 的 `Contract.capabilities[]` 直接引用版本化 `standardRef` 字符�
 
 ### 8.3 三个独立实现维度与 Agent 暴露
 
+Standard Operation Binding Package 为 provider-neutral：实现包与 Callable 发布包分别 pin，二者可以相同也可以不同；CA Client Tools Generic SBI Provider 不得被强行记为 OpenAMSM Owner。每个 standardRef 最终只允许一个公开 Callable，仍由同一个 Capability Link Resolver 解析。
+
 每条标准 Operation 分别登记三个互不替代的维度：
 
 1. **OpenAMSM source-side implementation**：OpenAMSM 2.8.0 固定源码中作为 SBI server endpoint、outbound SBI/callback 或双向交互的实现状态、role、验证等级与源码证据。
 2. **CA Client Tools operation-specific SBI client binding**：CA 是否能以明确的标准引用、HTTP method/path、request/response/error mapping 和生产 Callable 调用该标准 Operation。共享 transport 或 Generic SBI Executor 仅是基础设施，不是逐项 Binding。
 3. **Agent exposure**：只有兼容的公开契约、唯一 Callable、Runtime Binding、Compiler/Studio 消费和所需 Golden 均通过后，才能标记 AVAILABLE。
 
-当前固定 CA Client Tools 快照为 `ca-client-tools@950067baee55e32ef7f57c92518ee6163bd8f333`，Provider Catalog v3 Blob `49e5884d6cdef10f3b24eae57ee17ba437e1f17f`。共享 h2c SBI Transport 与 Generic SBI Executor 已实现，但 production `genericSBI` Binding 数量为 0；Catalog 的三个公开 Callable（MAS context read、NF metrics、NAS Codec READ）均未逐项映射到这 53 个 3GPP standardRef。因此 40 个 Service Operation 当前为 **0/40 operation-specific client binding implemented**，13 个 callback 对 outbound SBI client 为 `NOT_APPLICABLE`。OpenAMSM 侧静态分类为 19/53 implemented、34/53 not_implemented（17/23 Service Operation、2/11 callback）；该分类不代表 Runtime 验收。
+当前固定 CA Client Tools 快照为 `ca-client-tools@950067baee55e32ef7f57c92518ee6163bd8f333`，Provider Catalog v3 Blob `49e5884d6cdef10f3b24eae57ee17ba437e1f17f`。共享 h2c SBI Transport 与 Generic SBI Executor 已实现，但 production `genericSBI` Binding 数量为 0；Catalog 的三个公开 Callable（MAS context read、NF metrics、NAS Codec READ）均未逐项映射到这 53 个 3GPP standardRef。因此 40 个 Service Operation 当前为 **0/40 operation-specific client binding implemented**，13 个 callback 对 outbound SBI client 为 `NOT_APPLICABLE`。OpenAMSM 侧静态分类为 19/53 implemented、34/53 not_implemented（17/23 Service Operation、2/11 callback）；核验等级分布为 Nsmf 16 项全 `static_audit_passed`、Nnrf 仅 DeregisterNFInstance 1 项 `static_audit_passed`、Namf 23 项均为 `static_candidate`。该分类不代表 Runtime 验收。
 
 `source.operationKind` 必须根据标准引用 JSON Pointer 判定：包含 `/callbacks/` 为 `CALLBACK_OPERATION`，否则为 `SERVICE_OPERATION`；不能仅依据 `source.direction` 统计，因为 callback 可能同时具有 OpenAMSM 双向行为。Callback receiver 若需由 CA 提供，属于 Host/Ingress 或专门的 callback server 责任，不得推定为 CA Client Tools outbound client 能力。Callback 不是 Skill 主动调用入口，Agent exposure 为 NOT_APPLICABLE。
 
@@ -165,3 +167,4 @@ MAS Owner Package `urn:openamsm:mas:tool-contracts` v1.6.0 有 22 个公开 Capa
 
 | 2026-12-01 | 0.4.3 | ChatGPT / GPT-6.2 | §8.2、MAS Owner 基线 | 修正 MAS Owner 22 项分类口径：Owner namespace 不等于扩展结论；逐项标准等价性待相关 TS 盘点和语义复核 | 避免未覆盖 TS29.512/Charging/PFCP/UECM 等相关标准时误判为 OpenAMSM Extension | IR-009；SR-038 v0.1.7；Issue #177；PR #184 |
 | 2026-12-01 | 0.4.4 | ChatGPT / GPT-6.2 | §8.3～8.4 | 将 OpenAMSM source-side implementation、CA Client Tools operation-specific SBI client binding、Agent exposure 拆分为三个独立维度；记录 Generic SBI foundation 与 0/40 production binding，并同步 Nnrf R3 route/FSM 纠偏 | 防止把通用 Executor 当作逐项客户端实现，也防止把服务端实现误报为 Agent 可调用 | IR-009；SR-038 v0.1.8；Issue #177；ca-schemas PR #2 R4 |
+| 2026-12-01 | 0.4.5 | ChatGPT / GPT-6.2 | §8.3～8.4 | 将标准实现绑定包改为 provider-neutral；同步 Nsmf 16 项 static_audit_passed、Nnrf/Namf candidate 等级和 GetNFInstance 只读 Pilot / 307-308 redirect 前置条件 | 避免把 CA Client Tools Callable 误归属 OpenAMSM，并使静态核验等级与 Inventory v2 一致 | IR-009；SR-038 v0.1.9；Issue #177；ca-schemas PR #2 R4 |

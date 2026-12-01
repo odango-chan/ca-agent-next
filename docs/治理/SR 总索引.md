@@ -1,7 +1,7 @@
 # SR 总索引
 
 > 文档类型：软件需求索引  
-> 文档版本：0.3.148
+> 文档版本：0.3.149
 > 状态：37 项 SR：4 VERIFIED（SR-001/002/003/024 限定模块）、2 IMPLEMENTED（SR-015 设计移交 / SR-028 uv 主干实现）、31 DRAFT、0 IN_PROGRESS。PR #115 已合入受保护 main（最终受审 Head `041e21ac8a4c99b509b09c809c156ed528455899`，merge `574ca51122b49e48be20fadedca225b5fad3137c`）；原作者/源 PR 的 CLOSED/superseded 不等于独立 MERGED。AC-028-01～10 原始证据见 Issue #96，合并后的 main SHA 产品独立复验仍待执行，不能升级 VERIFIED/RELEASED。 CI 和后续 PR 的最新状态必须按 GitHub 实时查询。
 > 修订日期：2026-11-30\
 > 权威规则：[SR 管理规范](../规范/SR%20管理规范.md)  
@@ -59,7 +59,7 @@
 | [SR-035](../SR/SR-035-5GCIntent路由与Skill选择.md) | [IR-010](../IR/IR%20总登记册.md#ir-010) | Business Skill 先通过正式业务 READ Tool 查询并正常 Result 返回 Host；Host 才按条件经同一个 F02 Resolver 选择 SR-036 后继 Skill Request，已结束前驱不恢复 | DRAFT（v0.5.11；INV-01～20 均 NOT_RUN；业务 Result projection 与内部 typed when input 两项 P1；网站/目录 READ Publisher 合同待核对） |
 | [SR-036](../SR/SR-036-5GC文件传输网络资源准备Skill.md) | [IR-010](../IR/IR%20总登记册.md#ir-010) | 只有已接受且明确同意加速、业务 Result 具可信 READ 来源时，Host 顺序发起独立 SR-036；SR-036 Procedure 在 Mutation 前再次按正式网站 READ 合同验证业务前置条件 | DRAFT（v0.3.4；网站业务 READ / 网络最小 Capability、Owner、Callable、Observation 正式合同待核对；目标 ca-skills） |
 | [SR-037](../SR/SR-037-UE响应语义与Payload契约.md) | [IR-010](../IR/IR%20总登记册.md#ir-010) | 唯一 file_transfer Intent 的五种 Operation；每个内部 Skill Result 都直接返回 Host，原 AMF/UE Request 只由 Host/F05 一次响应 | DRAFT（v0.3.4；UE Response Schema 待专项评审；目标 ca-agent-next） |
-| [SR-038](../SR/SR-038-3GPP标准Operation目录与OpenAMSM实现映射.md) | [IR-009](../IR/IR%20总登记册.md#ir-009) | Schema Source Catalog + 3GPP Standard Operation Catalog；OpenAMSM source-side implementation、CA Client Tools operation-specific SBI client binding、Agent exposure 三轴分离；MAS Owner 22/22 标准等价/扩展分类待核验 | DRAFT（v0.1.8；53 Operation 清单完成；OpenAMSM 19/34 静态分类、CA Client Tools 0/40 逐项 Binding；Publisher/Compiler/Studio/Runtime 产品 NOT_RUN） |
+| [SR-038](../SR/SR-038-3GPP标准Operation目录与OpenAMSM实现映射.md) | [IR-009](../IR/IR%20总登记册.md#ir-009) | Schema Source Catalog + 3GPP Standard Operation Catalog；OpenAMSM source-side、CA Client Tools per-operation SBI binding、Agent exposure 三轴分离；provider-neutral Binding Package；首批只读 GetNFInstance 候选 | DRAFT（v0.1.9；53 Operation；OpenAMSM 19/34，其中 Nsmf 16 项 static_audit_passed、Nnrf/Namf 仍有 static_candidate；CA Client Tools 0/40；307/308 redirect 支持 NOT_RUN；Publisher/Compiler/Studio/Runtime 产品 NOT_RUN） |
 
 
 **五项 SR 的阶段专项记录（以下为阶段 READY/REVIEW_REQUESTED，不提升整项主状态）：**
@@ -74,7 +74,7 @@
 
 **IR-009 增量设计（独立于 PR #46 原 24 项评议）：**新增 [SR-031](../SR/SR-031-3GPP公共Schema-only-Publisher.md) 与 [EC01.3GPP 原版 OpenAPI 引用设计](../设计说明书/EC01-3GPP公共Schema/3GPP公共Schema发布与Skill分阶段消费设计说明书.md)。当前 `PostSmContexts.requestBody` 选定闭包为四份原版 YAML / 102 个 Schema Component；原件 byte-for-byte 不变，Plugin 原生 OAS3 multipart，Compiler 直接引用 pin 后 `components/schemas`，NAS/NGAP Codec Output 独立发布。SR-031 产品 AC 全部 NOT_RUN；新增 AC 不继承 PR #46 原 24 项设计评议。
 
-**IR-009 / SR-038 增量设计：**建立独立 Schema Source Catalog 与 3GPP Standard Operation / Capability Catalog；标准 Operation 使用版本锁定的 `3gpp:` 引用，不再创建同义 `openamsm.*` ID；实现状态与 Agent exposure 分离；当前四文件 Source Bundle 共 53 个 Operation（TS 29.502 16、TS 29.510 14、TS 29.518 23、TS 29.571 0），初步 18 个实现候选 / 35 个未实现候选；另登记 MAS Owner 1.6.0 的 22/22 Owner-defined IDs（标准等价/扩展分类待核验）和 Provider 0xD1 Candidate。详细规则见 [SR-038](../SR/SR-038-3GPP标准Operation目录与OpenAMSM实现映射.md)；目录设计和产品发布/验收严格分离，产品 AC 仍 NOT_RUN。
+**IR-009 / SR-038 增量设计：**建立独立 Schema Source Catalog 与 3GPP Standard Operation / Capability Catalog；标准 Operation 使用版本锁定的 `3gpp:` 引用，不再创建同义 `openamsm.*` ID；实现状态与 Agent exposure 分离；当前四文件 Source Bundle 共 53 个 Operation（TS 29.502 16、TS 29.510 14、TS 29.518 23、TS 29.571 0），19 个 implemented / 34 个 not_implemented（Nsmf 16 项 static_audit_passed；Nnrf/Namf 核验等级仍含 static_candidate）；另登记 MAS Owner 1.6.0 的 22/22 Owner-defined IDs（标准等价/扩展分类待核验）和 Provider 0xD1 Candidate。详细规则见 [SR-038](../SR/SR-038-3GPP标准Operation目录与OpenAMSM实现映射.md)；目录设计和产品发布/验收严格分离，产品 AC 仍 NOT_RUN。
 
 **IR-008 / SR-032 增量设计（独立于 PR #46 原 24 项评议）：**新增 [SR-032](../SR/SR-032-SKILL作者规范与Node设计原则.md)、[SKILL 作者规范](../规范/SKILL作者规范.md) 和 EC01 历史作者源归档。Skill Package 根目录共享 `schemas/`、`scripts/`、`references/`、`assets/` 与可选 `assurance/` 分离；Host Resource Read / Script Runner 复用唯一 Host / Plugin Manager 边界。PR #52 固定 Head `2dada9b` 第四轮复评 0 P0 / 0 P1 / 2 非阻断 P2；P2-03 活动引用和 P2-04 SchemaReference LSP 已由 PR #115 Head `84c66b7` 收编，PR #115 独立复评待完成；外部产品实施和 CA-SL 1.6.0 Release 仍 NOT_RUN。
 
@@ -435,3 +435,4 @@
 
 | 2026-12-01 | 0.3.147 | GPT-6.2（ChatGPT） | SR-038 MAS classification | 将 MAS Owner 22/22 从“扩展分类”修正为“Owner-defined IDs，标准等价/扩展分类待逐项核验”；同步 SR-038 v0.1.7 / AC-038-11 | 避免因 `mas.*` namespace 或当前四文件覆盖范围不足而先验认定全部 Owner 能力都是扩展 | IR-009；SR-038；Issue #177；PR #184 |
 | 2026-12-01 | 0.3.148 | GPT-6.2（ChatGPT） | SR-038 implementation axes | 同步 SR-038 v0.1.8：OpenAMSM 19/34 source-side 分类、CA Client Tools 0/40 逐项 SBI client binding、13 callbacks 对 outbound client N/A；记录 Generic SBI executor 仅为共享基础设施 | 将服务端实现、客户端 Binding 和 Agent exposure 分开，避免通用执行器被误报为 3GPP Operation 已实现 | IR-009；SR-038；Issue #177；ca-schemas PR #2 R4 |
+| 2026-12-01 | 0.3.149 | GPT-6.2（ChatGPT） | SR-038 provider-neutral binding / audit tiers | 同步 SR-038 v0.1.9：实现包与 Callable 发布包分别 pin；Nsmf 16 项 static_audit_passed，Nnrf/Namf 保留候选等级；增加只读 GetNFInstance Pilot 与 307/308 redirect AC | 统一中央设计与 ca-schemas Inventory 核验等级，防止将 Client Tools Callable 误归属 OpenAMSM | IR-009；SR-038；Issue #177；ca-schemas PR #2 R4 |

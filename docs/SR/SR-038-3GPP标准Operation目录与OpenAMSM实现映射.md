@@ -2,7 +2,7 @@
 
 > Demo 限制：本 SR 只定义可发布、可导入、可解析的目录与引用契约；不引入签名、Trust Registry、TLS/OAuth、安全准入、额外 Hash 校验或生产级安全体系。Git 源提交与既有 Git Blob 身份只用于来源追溯，不改变 Demo no-hash Artifact Channel。
 > 文档类型：软件需求（SR）
-> 文档版本：0.1.8
+> 文档版本：0.1.9
 > 修订日期：2026-12-01
 > 状态：DRAFT / 待独立设计评审；未授权目标仓实施、正式发布或产品验收
 > 全局评审范围：继承根目录 Agent.md 的 review_scope。
@@ -140,7 +140,9 @@ Skill 对标准操作直接引用该 `standardRef`，不得再命名一个语义
 
 ### 4.2 Standard Operation Implementation Binding
 
-标准引用与实际执行绑定分开发布。标准 Operation Catalog 负责标准身份、Schema 与方向；Standard Operation Implementation Binding Package 负责证明某个 OpenAMSM 实现能够以一个公开 Callable 完整履行该标准 Operation。
+标准引用与实际执行绑定分开发布。Standard Operation Catalog 负责标准身份、Schema 与方向；Standard Operation Implementation Binding Package 负责证明一个可信实现包能够通过一个且仅一个公开 Callable 完整履行该标准 Operation。
+
+**Binding Package 必须是 provider-neutral 的。** 实现包可以是 OpenAMSM 自身，也可以是 CA Client Tools 的 typed / generic SBI Provider，或其他经信任的 Provider。`openamsmImplementation` 与 `caClientToolsImplementation` 是两个独立的源码/客户端实现观察维度；任何一侧有实现都不自动产生 Agent Callable。Binding Package 需要分别 pin 实现包和 Callable 发布包，不得把 Callable owner 硬编码为 OpenAMSM，也不得假设实现者与 Callable 发布者一定是同一方。
 
 候选 package shape（字段语义为本 SR 的设计要求，最终 schema 由本 SR 评审冻结）：
 
@@ -150,8 +152,12 @@ kind: StandardOperationBindings
 spec:
   bindings:
     - standardRef: "3gpp:TS29502_Nsmf_PDUSession@V19.5.0#/paths/~1sm-contexts/post"
+      implementation:
+        packageRef: "<trusted-implementation-package-ref>"
+        bindingRef: "<provider-backend-binding-id>"
+        mode: typed # or generic_sbi
       callable:
-        owner: openamsm
+        packageRef: "<package-that-publishes-the-callable>"
         id: "<published-callable-id>"
         kind: operation
         effect: MUTATION
@@ -159,13 +165,14 @@ spec:
 
 约束：
 
-1. `standardRef` 是唯一标准身份，不额外生成 `openamsm.*` 同义 Capability ID。
+1. `standardRef` 是唯一标准身份，不额外生成 `openamsm.*` 或 `ca.3gpp.*` 同义 Capability ID。
 2. 每个 AVAILABLE 标准引用恰好绑定一个公开 Callable；同一个公开 Callable 不得再绑定另一个 Capability ID。
-3. 内部实现可以由多个函数/步骤组成，但对外必须由一个稳定的 Callable wrapper 承担 CA-SL 1.6.0 的一对一契约。
-4. 未实现、未发布或未验证的标准 Operation 不生成 Binding Package entry；其 Catalog entry 仍保留。
-5. inbound callback 不创建 Skill-facing Binding，保持 `NOT_APPLICABLE`。
-6. MAS Owner 1.6.0 现有 `^mas\.` Schema 和 22/22 契约不变；Standard Operation Binding 使用独立 schema/package/version。
-7. 如果一个 MAS Owner capability 被正式认定为标准 Operation 的精确等价项，新的 Owner 发布必须显式迁移其公开身份，禁止同一个 Callable 双重公开。
+3. `implementation.packageRef` 标识实际执行该 Operation 的可信 Provider/实现包；`callable.packageRef` 标识发布该 Callable 的包。二者可以相同，也可以不同，必须分别固定版本。
+4. 内部实现可以由多个函数/步骤组成，但对外必须由一个稳定的 Callable wrapper 承担 CA-SL 1.6.0 的一对一契约。
+5. 未实现、未发布或未验证的标准 Operation 不生成 Binding Package entry；其 Catalog entry 仍保留。
+6. inbound callback 不创建 Skill-facing Binding，保持 `NOT_APPLICABLE`。
+7. MAS Owner 1.6.0 现有 `^mas\.` Schema 和 22/22 契约不变；Standard Operation Binding 使用独立 schema/package/version。
+8. 如果一个 MAS Owner capability 被正式认定为标准 Operation 的精确等价项，新的 Owner 发布必须显式迁移其公开身份，禁止同一个 Callable 双重公开。
 
 ### 4.3 三个独立维度：OpenAMSM、CA Client Tools 与 Agent 暴露
 
@@ -195,30 +202,36 @@ spec:
 5. 未实现的标准 Operation 仍必须登记，保持原始标准引用不变；状态只写在 metadata。Skill Studio 可展示各实现维度状态，但不得把状态写进标准引用或 Capability ID。
 6. Callback Operation 不是 Skill 主动调用入口，Agent exposure 应为 `NOT_APPLICABLE`。普通 Service Operation 即使 OpenAMSM 或 Client Tools 有实现，也必须完成正式 Binding、Runtime、Compiler/Studio 和必要 Golden 验收后才能 `AVAILABLE`。
 
+**首批 CA Client Tools 只读 Pilot（设计候选，未授权实施）：**
+
+- 优先候选：TS 29.510 V19.6.0 `GetNFInstance`，`GET /nf-instances/{nfInstanceID}`。它是 Nnrf_NFManagement API（不是 Nnrf_NFDiscovery），语义为 READ，无 request body，使用一个必需 path 参数和一个可选 `requester-features` query；成功响应为 `200 application/json` 的 `NFProfile`（Schema 位于已锁定的 TS 29.571 CommonData）。这能以最小范围验证 Generic SBI 的 trusted serviceKey、path/query 绑定、JSON response schema 与 ProblemDetails 错误处理。
+- 该 API 规范还允许 `307/308` redirect。当前 CA Client Tools Generic SBI Executor 不自动跟随 redirect（这是正确的安全边界），但当前对所有非 2xx 统一走错误解码，会把标准 redirect 变成 `ProtocolError` 并丢失可供上层处理的 `Location`。因此首个生产 Binding 前必须补齐 typed redirect result：保留 HTTP status 与受控 `Location`，**不自动访问 redirect target**；是否转向由 Host/可信配置策略决定。
+- 首批只选 `effect: READ`。当前 Generic SBI Executor 的 MUTATION gate 在远端 I/O 前拒绝 Mutation；不得以 POST/PUT/PATCH/DELETE 的 HTTP method 单独判断 effect，也不得绕过该 gate。后续 `GetNFInstances` 可作为第二个只读样本，用于覆盖集合查询和 `application/3gppHal+json` 响应。
+
 ## 4.4 TS 29.502 R19 16 Operation 全量清单
 
 来源：`TS29502_Nsmf_PDUSession.yaml`，TS 29.502 V19.5.0，OpenAPI `info.version=1.4.0`，Blob `3572be0315a782691ce8b5546b7bc1d5b22fcd64`。下表是固定源文件的 16 个 `operationId` 全量清单；实现列是初步源码盘点候选，不是最终独立验收结论。
 
-| operationId（标准别名） | Method | Path / Callback Expression | 方向 | 初步实现盘点 | Agent 暴露 |
+| operationId（标准别名） | Method | Path / Callback Expression | 方向 | OpenAMSM 静态状态 | Agent 暴露 |
 |---|---|---|---|---|---|
-| `PostSmContexts` | POST | `/sm-contexts` | SERVICE_OPERATION | IMPLEMENTATION_CANDIDATE | NOT_EXPOSED |
-| `RetrieveSmContext` | POST | `/sm-contexts/{smContextRef}/retrieve` | SERVICE_OPERATION | NOT_IMPLEMENTED_CANDIDATE | BLOCKED |
-| `UpdateSmContext` | POST | `/sm-contexts/{smContextRef}/modify` | SERVICE_OPERATION | IMPLEMENTATION_CANDIDATE | NOT_EXPOSED |
-| `ReleaseSmContext` | POST | `/sm-contexts/{smContextRef}/release` | SERVICE_OPERATION | IMPLEMENTATION_CANDIDATE | NOT_EXPOSED |
-| `SendMoData` | POST | `/sm-contexts/{smContextRef}/send-mo-data` | SERVICE_OPERATION | NOT_IMPLEMENTED_CANDIDATE | BLOCKED |
-| `PostPduSessions` | POST | `/pdu-sessions` | SERVICE_OPERATION | IMPLEMENTATION_CANDIDATE | NOT_EXPOSED |
-| `NotifyStatus` | POST | `{$request.body#/vsmfPduSessionUri}` | INBOUND_CALLBACK | IMPLEMENTATION_CANDIDATE | NOT_APPLICABLE |
-| `NotifyStatus-isfm` | POST | `{$request.body#/ismfPduSessionUri}` | INBOUND_CALLBACK | NOT_IMPLEMENTED_CANDIDATE | NOT_APPLICABLE |
-| `ModifyPduSession` | POST | `{$request.body#/vsmfPduSessionUri}/modify` | INBOUND_CALLBACK | IMPLEMENTATION_CANDIDATE | NOT_APPLICABLE |
-| `ModifyPduSession-ismf` | POST | `{$request.body#/ismfPduSessionUri}/modify` | INBOUND_CALLBACK | NOT_IMPLEMENTED_CANDIDATE | NOT_APPLICABLE |
-| `TransferMtData` | POST | `{$request.body#/vsmfPduSessionUri}/transfer-mt-data` | INBOUND_CALLBACK | NOT_IMPLEMENTED_CANDIDATE | NOT_APPLICABLE |
-| `TransferMtData-ismf` | POST | `{$request.body#/ismfPduSessionUri}/transfer-mt-data` | INBOUND_CALLBACK | NOT_IMPLEMENTED_CANDIDATE | NOT_APPLICABLE |
-| `UpdatePduSession` | POST | `/pdu-sessions/{pduSessionRef}/modify` | SERVICE_OPERATION | IMPLEMENTATION_CANDIDATE | NOT_EXPOSED |
-| `ReleasePduSession` | POST | `/pdu-sessions/{pduSessionRef}/release` | SERVICE_OPERATION | IMPLEMENTATION_CANDIDATE | NOT_EXPOSED |
-| `RetrievePduSession` | POST | `/pdu-sessions/{pduSessionRef}/retrieve` | SERVICE_OPERATION | NOT_IMPLEMENTED_CANDIDATE | BLOCKED |
-| `TransferMoData` | POST | `/pdu-sessions/{pduSessionRef}/transfer-mo-data` | SERVICE_OPERATION | NOT_IMPLEMENTED_CANDIDATE | BLOCKED |
+| `PostSmContexts` | POST | `/sm-contexts` | SERVICE_OPERATION | IMPLEMENTED_STATIC_AUDIT | NOT_EXPOSED |
+| `RetrieveSmContext` | POST | `/sm-contexts/{smContextRef}/retrieve` | SERVICE_OPERATION | NOT_IMPLEMENTED_STATIC_AUDIT | BLOCKED |
+| `UpdateSmContext` | POST | `/sm-contexts/{smContextRef}/modify` | SERVICE_OPERATION | IMPLEMENTED_STATIC_AUDIT | NOT_EXPOSED |
+| `ReleaseSmContext` | POST | `/sm-contexts/{smContextRef}/release` | SERVICE_OPERATION | IMPLEMENTED_STATIC_AUDIT | NOT_EXPOSED |
+| `SendMoData` | POST | `/sm-contexts/{smContextRef}/send-mo-data` | SERVICE_OPERATION | NOT_IMPLEMENTED_STATIC_AUDIT | BLOCKED |
+| `PostPduSessions` | POST | `/pdu-sessions` | SERVICE_OPERATION | IMPLEMENTED_STATIC_AUDIT | NOT_EXPOSED |
+| `NotifyStatus` | POST | `{$request.body#/vsmfPduSessionUri}` | INBOUND_CALLBACK | IMPLEMENTED_STATIC_AUDIT | NOT_APPLICABLE |
+| `NotifyStatus-isfm` | POST | `{$request.body#/ismfPduSessionUri}` | INBOUND_CALLBACK | NOT_IMPLEMENTED_STATIC_AUDIT | NOT_APPLICABLE |
+| `ModifyPduSession` | POST | `{$request.body#/vsmfPduSessionUri}/modify` | INBOUND_CALLBACK | IMPLEMENTED_STATIC_AUDIT | NOT_APPLICABLE |
+| `ModifyPduSession-ismf` | POST | `{$request.body#/ismfPduSessionUri}/modify` | INBOUND_CALLBACK | NOT_IMPLEMENTED_STATIC_AUDIT | NOT_APPLICABLE |
+| `TransferMtData` | POST | `{$request.body#/vsmfPduSessionUri}/transfer-mt-data` | INBOUND_CALLBACK | NOT_IMPLEMENTED_STATIC_AUDIT | NOT_APPLICABLE |
+| `TransferMtData-ismf` | POST | `{$request.body#/ismfPduSessionUri}/transfer-mt-data` | INBOUND_CALLBACK | NOT_IMPLEMENTED_STATIC_AUDIT | NOT_APPLICABLE |
+| `UpdatePduSession` | POST | `/pdu-sessions/{pduSessionRef}/modify` | SERVICE_OPERATION | IMPLEMENTED_STATIC_AUDIT | NOT_EXPOSED |
+| `ReleasePduSession` | POST | `/pdu-sessions/{pduSessionRef}/release` | SERVICE_OPERATION | IMPLEMENTED_STATIC_AUDIT | NOT_EXPOSED |
+| `RetrievePduSession` | POST | `/pdu-sessions/{pduSessionRef}/retrieve` | SERVICE_OPERATION | NOT_IMPLEMENTED_STATIC_AUDIT | BLOCKED |
+| `TransferMoData` | POST | `/pdu-sessions/{pduSessionRef}/transfer-mo-data` | SERVICE_OPERATION | NOT_IMPLEMENTED_STATIC_AUDIT | BLOCKED |
 
-初步源码盘点为 8 个实现候选、8 个未实现候选。已固定的候选源码证据如下（均来自 OpenAMSM 2.8.0 固定源码快照；仅证明存在 handler/builder 路径，不等于 Runtime E2E 或 Agent exposure）：
+固定 OpenAMSM 2.8.0 快照的 Nsmf 16 项盘点为 8 个 `implemented`、8 个 `not_implemented`，**16 项均为 `static_audit_passed`**。正向条目由下列 handler/builder 路径及对应 route 语义审计支撑；负向条目有固定 handler/header absence-audit 证据。此静态审计只证明本 SR 范围内的 OpenAMSM source-side 分类，不代表 Runtime E2E、CA Client Tools client binding 或 Agent exposure：
 
 - `PostSmContexts`：`src/amf/sbi-path.c` Blob `3cd1bd4b3bd8b85137a8a65028f83e763f1cc469` L645（AMF client builder）；`src/smf/nsmf-handler.c` Blob `3de740448ba0ac4a0419fd1f51d12cae347feee3` L69（SMF handler）。
 - `UpdateSmContext`：`src/amf/sbi-path.c` L741；`src/smf/nsmf-handler.c` L770。
@@ -229,7 +242,7 @@ spec:
 - `UpdatePduSession`：同一组 H-SMF/V-SMF update-data builder 路径（`src/smf/nsmf-build.c` L339 / L500）。
 - `ReleasePduSession`：`src/smf/nsmf-build.c` L775（release-data builder）；`src/smf/nsmf-handler.c` L2916（release-data handler）。
 
-上述 8 项仍是 `IMPLEMENTATION_CANDIDATE`，须进一步做 operation-to-handler 语义、HTTP method/path、输入输出、方向、副作用和测试证据复核。callback 与 Service Operation 必须分开，不得把 inbound callback 暴露成 Skill action。
+上述 8 项仍是 `IMPLEMENTED_STATIC_AUDIT`，须进一步做 operation-to-handler 语义、HTTP method/path、输入输出、方向、副作用和测试证据复核。callback 与 Service Operation 必须分开，不得把 inbound callback 暴露成 Skill action。
 
 ### 4.5 TS 29.510 R19 Nnrf_NFManagement：14 Operation
 
@@ -302,7 +315,7 @@ OpenAMSM 2.8.0 的初步源码盘点为 3 个 Service Operation 实现候选、1
 | `TS29571_CommonData.yaml` | TS 29.571 V19.6.0 | 1.6.1 | 0 | Common Schema / data type only |
 | **合计** | 4 个独立标准版本 | 各自独立 | **53** | 40 Service Operation + 13 callback |
 
-当前固定源码的 OpenAMSM 侧静态分类为 **19 项 implemented、34 项 not_implemented**：其中 17 个 Service Operation implemented / 23 个 not_implemented，2 个 callback implemented / 11 个 not_implemented。按 TS 分别为 Nsmf 8/8、Nnrf 8/6、Namf 3/20；其中 Nnrf 的 1 项为 route/FSM static_audit_passed，其余 Nnrf/Namf 分类仍含 static_candidate，不能把 19 项都描述成同等级审计 PASS。
+当前固定源码的 OpenAMSM 侧静态分类为 **19 项 implemented、34 项 not_implemented**：其中 17 个 Service Operation implemented / 23 个 not_implemented，2 个 callback implemented / 11 个 not_implemented。按 TS 分别为 Nsmf 8/8、Nnrf 8/6、Namf 3/20。核验等级分布为：Nsmf 16 项全部 `static_audit_passed`（8 implemented / 8 not_implemented）；Nnrf 仅 `DeregisterNFInstance` 1 项 `static_audit_passed`，其余 13 项为 `static_candidate`；Namf 23 项均为 `static_candidate`。因此 19 个 implemented 中 9 个为 static audit passed、10 个仍是 static candidate；34 个 not_implemented 中 8 个为 static audit passed、26 个仍是 static candidate。静态审计不等于 Runtime E2E 或 Agent exposure。
 
 CA Client Tools 侧：40 个 Service Operation 当前 **0/40 有逐项 production client binding**，40/40 为 not_implemented；13 个 callback 对 outbound SBI client 为 NOT_APPLICABLE。共享 h2c transport / Generic SBI Executor 已实现，但 Provider Catalog v3 production genericSBI binding 为 0。Agent 当前仍 **0/40 Service Operation AVAILABLE**，13 个 callback 为 NOT_APPLICABLE；任何静态实现均不代表 Runtime / Compiler / Studio 验收。该计数覆盖本 SR 选定的四文件 Source Bundle，不声称覆盖全部 3GPP TS。后续新增 TS / API 文件必须以新的独立 Source Package 扩展目录，不得把不同版本并入当前包。
 
@@ -399,15 +412,16 @@ NAS/NGAP 的标准协议定义、OpenAMSM 生成代码、Provider Codec 实现�
 | AC-038-01 | Schema Source Catalog 能分别登记 3GPP 标准原始来源、OpenAMSM `standard/`、`patched/`、`modified/`、CA overlay、MAS Owner Contract、Provider Codec Output；来源、版本、visibility、provenance 不混装 | NOT_RUN |
 | AC-038-02 | 每个 Source Package 的 TS Release/version、OpenAPI `info.version`、OpenAMSM product/source commit、Owner/Provider package version 独立记录；不存在 latest 或跨 commit 混源 | NOT_RUN |
 | AC-038-03 | 当前四文件 Source Bundle 的 53/53 Operation 完整登记：TS 29.502 16、TS 29.510 14、TS 29.518 23、TS 29.571 0；每条记录含 method、path/callback expression、source file/blob、Operation JSON Pointer 和原始 operationId；无遗漏/重复 | 53 个 operationId 与固定 YAML 静态清单已核对；Catalog Golden NOT_RUN |
-| AC-038-04 | OpenAMSM 侧 53 项逐项登记 source-side implementation 与 role：TS 29.502 为 8/8、TS 29.510 为 8/6、TS 29.518 为 3/20；总计 19/34，其中 17/23 Service Operation、2/11 callback；每个已实现分类固定 handler/builder/route/FSM evidence | 19/34 源码分类已登记；Nnrf DeregisterNFInstance route/FSM 静态审计已补齐；Nnrf/Namf 全量语义复核、接口级测试与产品验收 NOT_RUN |
+| AC-038-04 | OpenAMSM 侧 53 项逐项登记 source-side implementation 与 role：TS 29.502 为 8 implemented / 8 not_implemented 且 16 项均 static_audit_passed；TS 29.510 为 8/6（仅 DeregisterNFInstance static_audit_passed，其余 13 项 static_candidate）；TS 29.518 为 3/20 且 23 项均 static_candidate；总计 19/34，其中 17/23 Service Operation、2/11 callback | 19/34 源码分类已登记；Nsmf 16 项静态审计、Nnrf DeregisterNFInstance route/FSM 静态审计已有固定证据；Nnrf 其余项与 Namf 全量语义复核、接口级测试和产品验收 NOT_RUN |
 | AC-038-05 | CA Client Tools 与 Agent Exposure 独立：40 个 Service Operation 必须逐项检查 CA Client Tools outbound SBI binding；13 个 callback 对 outbound client 为 NOT_APPLICABLE；任何一侧实现均不得自动提升 Agent Exposure | 已核对 Client Tools Provider Catalog v3：0/40 production operation binding；共享 transport / Generic SBI Executor 已实现但不是逐项 Binding；Agent 仍 0/40 AVAILABLE；Runtime / Compiler enforcement NOT_RUN |
 | AC-038-06 | MAS Owner 1.6.0 的 22/22 Capability↔Callable、1 internal-only Reconcile、2 retired parser、7 not-published legacy 与实际发布文件一致；22 个 Owner ID 不得仅凭 `mas.*` namespace 一律归为 Extension，标准等价性逐项分类 | Owner Package 已发布；中央逐项映射独立复核 NOT_RUN |
-| AC-038-07 | 只有语义、输入、输出、方向、行为和副作用完全等价时才建立绑定；每个公开 standardRef 恰好绑定一个 Callable，Callable 不得被另一个 Capability ID 复用；内部多步骤可由单一 wrapper 承担 | NOT_RUN |
+| AC-038-07 | 只有语义、输入、输出、方向、行为和副作用完全等价时才建立绑定；Binding Package 分别 pin trusted implementation package 与 callable publishing package，二者可同可异；每个公开 standardRef 恰好绑定一个 Callable，Callable 不得被另一个 Capability ID 复用；内部多步骤可由单一 wrapper 承担 | NOT_RUN |
 | AC-038-08 | Skill Studio 能导入/浏览各独立来源族并显示状态；Compiler 能 pin 并解析直接标准引用；Runtime 只执行 AVAILABLE 且通过正式 Binding 的项 | NOT_RUN |
 | AC-038-09 | 0xD1 Provider Candidate 正确登记为 TEST_FIXTURE_ONLY / CANDIDATE，不误报正式 Release、Compiler /2 或 Host E2E PASS | NOT_RUN |
 | AC-038-10 | CA-SL 1.6.0 `Contract.capabilities[]` 可直接承载标准引用字符串；现有 MAS Owner Schema `^mas\.` / 22 条限制保持不变；独立 Standard Operation Binding Package / Schema 绑定一个且仅一个 Callable；Compiler 单一 Link Resolver 完成 Link / Verify | 两个现有 Schema 静态边界已核对；新 Binding Schema / Compiler Golden NOT_RUN |
 | AC-038-11 | 22 个 MAS Owner ID 逐项分类为 `STANDARD_EQUIVALENT`、`OPENAMSM_EXTENSION`、`OWNER_INTERNAL` 或 `CLASSIFICATION_PENDING`；未完成相关 TS 盘点时不得一律标为扩展；标准等价项必须在新 Owner package version 迁移且禁止双重 Callable 绑定 | NOT_RUN |
 | AC-038-12 | CA Client Tools 的通用 SBI transport / Generic SBI Executor 与逐项 Operation Binding 明确分离；对固定 Provider Catalog v3，40 个 Service Operation 均有可复核的无 production binding 目录证据，13 个 callback 标记为 outbound client NOT_APPLICABLE；后续新增 Binding 必须有标准引用、HTTP method/path、request/response/error mapping、Callable 和测试证据 | 固定快照已完成静态 Catalog 审计；当前 0/40 production genericSBI binding；产品级调用验收 NOT_RUN |
+| AC-038-13 | 对 3GPP SBI 307/308 redirect 返回 typed redirect result，保留 status 与受控 Location；不得由 Generic SBI Executor 自动跟随或访问 redirect target；Host/可信配置决定后续路由，remote ProblemDetails 与 redirect 分别处理 | 当前 Generic SBI Executor 禁止自动 redirect，但把非 2xx redirect 统一归为 ProtocolError；typed redirect result / Location projection NOT_RUN |
 
 ## 9. 依赖与实施边界
 
@@ -435,3 +449,4 @@ NAS/NGAP 的标准协议定义、OpenAMSM 生成代码、Provider Codec 实现�
 | 2026-12-01 | 0.1.6 | ChatGPT / GPT-6.2 | §4.4 | 为 TS 29.502 的 8 个实现候选补充 AMF/SMF builder 与 handler 的固定源码 Blob、行号和 operation 对应关系；状态仍保持 candidate | 让 18 个实现候选均有明确源代码入口，同时不把静态符号存在误报为 Runtime/Agent 可用 | IR-009；Issue #177；OpenAMSM 2.8.0 source snapshot `989e064`；src/amf/sbi-path.c Blob `3cd1bd4`；src/smf/nsmf-handler.c Blob `3de7404`；src/smf/nsmf-build.c Blob `e37a35c` |
 | 2026-12-01 | 0.1.7 | ChatGPT / GPT-6.2 | §4.1、§5.1～5.3、§8 | 修正 MAS Owner 22 项分类：`mas.*` 是 Owner namespace，不等于已证明的 OpenAMSM Extension；增加 22 项标准等价性分类门槛和 AC-038-11 | 防止未覆盖 TS29.512/Charging/PFCP/UECM 等相关标准时，把所有 MAS Owner ID 先验归类为扩展 | IR-009；Issue #177；SR-038；MAS Owner 1.6.0 manifest / CapabilityContracts |
 | 2026-12-01 | 0.1.8 | ChatGPT / GPT-6.2 | §4.3～4.7、§8 | 将单一实现状态拆分为 OpenAMSM source-side implementation、CA Client Tools operation-specific SBI client binding、Agent exposure 三个独立维度；核对 Provider Catalog v3 的 Generic SBI foundation 与 0/40 production binding；修正 Nnrf DeregisterNFInstance 的 route/FSM 实现证据与 19/34 统计 | 防止将服务端实现、客户端能力、通用执行器和 Agent 可调用状态混为一谈；避免因未检查 FSM 或仅检查 transport 而误判 Operation 状态 | IR-009；Issue #177；ca-schemas PR #2 R4；ca-client-tools@950067ba；OpenAMSM@989e064 |
+| 2026-12-01 | 0.1.9 | ChatGPT / GPT-6.2 | §4.2～4.7、§7～9、§8 | 将 Standard Operation Binding Package 改为 provider-neutral，分别 pin implementation package 与 callable publishing package；校正 Nsmf 16 项均 static_audit_passed 的实际 Inventory 基线；增加只读 GetNFInstance 首批 Pilot 与 307/308 typed redirect 验收 AC-038-13 | 防止把 CA Client Tools 的逐项实现误归到 OpenAMSM Owner；统一 SR 与 ca-schemas Inventory 的核验等级；避免把 3GPP 标准 redirect 误报为协议错误 | IR-009；Issue #177；ca-schemas PR #2 R4；ca-client-tools@950067ba；OpenAMSM@989e064 |
