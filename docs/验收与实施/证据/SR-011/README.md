@@ -42,7 +42,9 @@ uv run --no-sync --locked --group dev --extra plugins python scripts/unittest_ga
 # overall_exit_code=0
 ```
 
-环境 B（模块级，Windows 11 + Python 3.14.6 + uv 0.13.10）：
+环境 B（权威 CI，双平台）：GitHub Actions `Module tests` run [46584333698](https://github.com/odango-chan/ca-agent-next/actions/runs/46584333698)，受测 Head `57044a9`：Ubuntu Python 3.12 与 Windows Python 3.14.6 均为 host 52/52、plugin 93/93、review-context 86/86、total **742/742**、`overall_exit_code=0`；其余必需检查（Review Context、Python Toolchain Policy、Lock Consistency、Trusted SR-003 SHA provenance）SUCCESS。
+
+环境 C（模块级，Windows 11 + Python 3.14.6 + uv 0.13.10）：
 
 ```text
 .venv\Scripts\python.exe -m compileall -q src tests
@@ -64,7 +66,7 @@ uv run --no-sync --locked --group dev --extra plugins python scripts/unittest_ga
 | `test_host_response_lifecycle.log` | 65/65 生命周期测试原始输出 |
 | `host-regression.log` | host + obligation + lifecycle 158/158 |
 | `compileall.log` | compileall 输出与退出码 |
-| `unittest-gate/summary.json` | 权威全量 gate 汇总（Ubuntu 26.04） |
+| `unittest-gate/summary.json` | 本地 Ubuntu 26.04 全量 gate 汇总（与 CI 双平台结果一致） |
 | `unittest-gate/total.log` | 全量 742 项测试原始输出 |
 | `unittest-gate/{host,plugin,review-context}.{json,log}` | 各分范围 gate 原始输出 |
 

@@ -1,8 +1,8 @@
 # SR-011：真实 OpenAMSM 创建修改释放端到端验证
 
 > 文档类型：软件需求（SR）  
-> SR 版本：0.3.11\
-> 状态：整项 DRAFT；AC-011-05 **Host 模块前置 PASS**（PR #150 MERGED）；Host response/delivery 生命周期模块 IMPLEMENTED（PR #182；独立评审 P1 已整改，待复核）；系统组合与 AC-011-01～04/06 仍 BLOCKED/NOT_RUN。
+> SR 版本：0.3.12\
+> 状态：整项 DRAFT；AC-011-05 **Host 模块前置 PASS**（PR #150 MERGED）；Host response/delivery 生命周期模块 IMPLEMENTED（PR #182；独立评审 P1 已整改，双平台 CI SUCCESS，待最终复核）；系统组合与 AC-011-01～04/06 仍 BLOCKED/NOT_RUN。
 > 下一步：真实隔离环境、同批 1.6.0 Bundle/Provider/Owner Package 与 Host response-obligation 生产接线；系统 E2E 未运行。  
 > 阶段依据：[独立评审 #75](https://github.com/odango-chan/ca-agent-next/issues/75#issuecomment-7210271472)，评审 Head `ee73ad48f9cf4132561f7a72065086ef00bb3606`；本轮登记与实施入口见 [SR 总索引 §2.4](../治理/SR%20总索引.md)。
 > 创建日期：2026-11-25  
@@ -105,7 +105,7 @@
 | 实施 PR | [#150](https://github.com/odango-chan/ca-agent-next/pull/150) MERGED（受审 Head `0c85ddf`、merge `4578073`）；生命周期增量 [#182](https://github.com/odango-chan/ca-agent-next/pull/182) OPEN（等待独立评审与合并授权） |
 | Commit | `fa7ac81`/`027d36f`（Host 模块 + 测试），`aaf6ca9`/`0c85ddf`（P1 整改）；生命周期增量 `5efe292` |
 | 实施状态 | AC-011-05 Host 模块前置 IMPLEMENTED；Host response/delivery 生命周期模块 IMPLEMENTED + 模块测试 PASS（全量 gate 739/739）；系统 E2E 与 01～04/06 仍 BLOCKED/NOT_RUN |
-| 验收证据 | #150：test_host_obligation 41/41；host+artifact 156/156；gate 677/677；Round 1 NEEDS_REVISION（1 P1/10 P2）→ Round 2 APPROVE_FOR_READY（0 P0/0 P1/6 P2）[#7258062180](https://github.com/odango-chan/ca-agent-next/pull/150#issuecomment-7258062180)。生命周期增量：test_host_response_lifecycle 65/65；宿主回归 158/158；全量 gate 742/742 exit 0；compileall exit 0；原始证据见 `docs/验收与实施/证据/SR-011/` |
+| 验收证据 | #150：test_host_obligation 41/41；host+artifact 156/156；gate 677/677；Round 1 NEEDS_REVISION（1 P1/10 P2）→ Round 2 APPROVE_FOR_READY（0 P0/0 P1/6 P2）[#7258062180](https://github.com/odango-chan/ca-agent-next/pull/150#issuecomment-7258062180)。生命周期增量：test_host_response_lifecycle 65/65；宿主回归 158/158；Ubuntu 全量 gate 742/742 exit 0；双平台 CI `Module tests` run [46584333698](https://github.com/odango-chan/ca-agent-next/actions/runs/46584333698) Ubuntu/Windows 均 742/742、`overall_exit_code=0`；compileall exit 0；原始证据见 `docs/验收与实施/证据/SR-011/` |
 
 ca-agent-next PR #1 是设计基线 PR，不是本 SR 的实现 PR。PR #150 只完成 AC-011-05 的 Host 模块前置；真实 OpenAMSM、Provider/Owner Package 与系统组合 E2E 仍未运行，整项不升级 VERIFIED。
 
@@ -150,3 +150,4 @@ ca-agent-next PR #1 是设计基线 PR，不是本 SR 的实现 PR。PR #150 只
 | 2026-12-01 | 0.3.9 | DeepSeek Harness / deepseek-v4.1-flash-1017 | 文档头、§5.2、§6、修订记录 | 增加 Request→Skill Result→Response→Delivery 生命周期模块、状态机、失败/异常终止最终责任、重复投递/重放与模型完成声明门禁；登记 65/65 模块证据 | 补齐 Host 最终响应责任实现与 AC 验收证据；不提升 AC-011-05 系统组合或真实 E2E | Issue #149；F05 v0.4.20 §11.1；本分支 PR |
 | 2026-12-01 | 0.3.10 | DeepSeek Harness（lead） | §5.2、§6、修订记录 | 回填 PR #182、Commit `5efe292` 与全量 gate 证据（host 52/52、plugin 93/93、review-context 86/86、total 739/739、overall_exit_code=0），并指向 `docs/验收与实施/证据/SR-011/` 原始文件 | 使模块证据可追溯且与 PR/Commit 对齐；系统 E2E 与 AC-011-01～04/06 仍 NOT_RUN | Issue #149；PR #182 |
 | 2026-12-01 | 0.3.11 | DeepSeek Harness / deepseek-v4.1-flash-1017 | §5.2、§6、修订记录 | 独立评审 P1 整改：移除 lifecycle/registry 锁序环、clock 故障不再遗留 DELIVERING；新增并发 accept×channel 回调与 clock 故障回归测试；更新 65/65、158/158、Ubuntu 全量 gate 742/742 | 关闭独立评审阻断项并刷新受测证据，不提升 AC-011-05 系统组合或真实 E2E | Issue #149；PR #182；Commit `d796fd6` |
+| 2026-12-01 | 0.3.12 | DeepSeek Harness / deepseek-v4.1-flash-1017 | §5.2、§6、修订记录 | 登记双平台 CI `Module tests` run 46584333698：Ubuntu/Windows 均 host 52/52、plugin 93/93、review-context 86/86、total 742/742、overall_exit_code=0 | 补齐双平台 CI 证据，模块仍待最终独立复核，系统 E2E 不提升 | Issue #149；PR #182；Head `57044a9` |
