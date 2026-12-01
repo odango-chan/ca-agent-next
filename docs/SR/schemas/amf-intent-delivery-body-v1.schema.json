@@ -1,0 +1,7 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ca-agent-next:amf-intent-delivery-body:v1",
+  "title": "AMF IntentHandler delivery.dispatch body v1",
+  "description": "SR-033 首期响应只经唯一 outbound Artifact 交付原始字节；IPC delivery.dispatch 的 body 恒为 null，不承载 JSON 业务响应，也不承载 Base64。",
+  "type": "null"
+}

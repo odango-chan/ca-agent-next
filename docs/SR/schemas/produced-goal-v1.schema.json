@@ -30,11 +30,11 @@
     },
     "operation": {
       "enum": [
-        "send",
+        "start",
         "accept",
         "reject",
-        "acceleration_accept",
-        "acceleration_reject"
+        "accelerate_accept",
+        "accelerate_reject"
       ]
     },
     "intent_provenance": {

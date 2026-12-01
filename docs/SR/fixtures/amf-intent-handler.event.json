@@ -1,0 +1,21 @@
+{
+  "eventId": "evt-amf-0001",
+  "ingressId": "amf.intent-handler",
+  "eventType": "amf.intent-handler.request",
+  "responseChannelId": "ch-amf-0001",
+  "source": {
+    "protocol": "amf-intent-handler",
+    "peerId": "amf-open5gs-demo-1"
+  },
+  "payload": {
+    "supi": "imsi-001010000000001"
+  },
+  "artifacts": [
+    {
+      "slot": "amf.intent.payload",
+      "mediaType": "application/octet-stream",
+      "stagingPath": "evt-amf-0001/intent.bin",
+      "byteLength": 42
+    }
+  ]
+}

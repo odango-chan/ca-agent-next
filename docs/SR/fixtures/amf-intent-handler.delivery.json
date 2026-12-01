@@ -1,0 +1,19 @@
+{
+  "deliveryId": "del-amf-0001",
+  "responseObligationId": "obl-amf-0001",
+  "responseChannelId": "ch-amf-0001",
+  "eventType": "amf.intent-handler.request",
+  "statusCode": 200,
+  "headers": {
+    "content-type": "application/vnd.ca-agent.ue-intent-response.v1+json"
+  },
+  "body": null,
+  "artifacts": [
+    {
+      "slot": "amf.intent.response",
+      "mediaType": "application/vnd.ca-agent.ue-intent-response.v1+json",
+      "stagingPath": "del-amf-0001/response.bin",
+      "byteLength": 64
+    }
+  ]
+}

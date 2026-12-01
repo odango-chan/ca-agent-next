@@ -10,7 +10,7 @@
   ],
   "cases": [
     {
-      "case_id": "PG-1-send-unresolved-recipient",
+      "case_id": "PG-1-start-unresolved-recipient",
       "input_utf8_text": "我要给小王传一个文件。",
       "intent_draft": {
         "schema_version": "intent-draft/v1",
@@ -24,7 +24,7 @@
             "quote": "我要给小王传一个文件。"
           }
         ],
-        "operation": "send",
+        "operation": "start",
         "operation_support": "INFERRED",
         "operation_evidence": [
           {
@@ -59,7 +59,7 @@
           "schema_version": "produced-goal/v1",
           "goal_id": "goal_11111111111111111111111111111111",
           "intent": "file_transfer",
-          "operation": "send",
+          "operation": "start",
           "intent_provenance": {
             "kind": "USER_TEXT",
             "support": "INFERRED",
@@ -114,7 +114,7 @@
       }
     },
     {
-      "case_id": "PG-2-send",
+      "case_id": "PG-2-start",
       "input_utf8_text": "我要发送一个文件。",
       "intent_draft": {
         "schema_version": "intent-draft/v1",
@@ -128,7 +128,7 @@
             "quote": "我要发送一个文件。"
           }
         ],
-        "operation": "send",
+        "operation": "start",
         "operation_support": "EXPLICIT",
         "operation_evidence": [
           {
@@ -150,7 +150,7 @@
           "schema_version": "produced-goal/v1",
           "goal_id": "goal_22222222222222222222222222222222",
           "intent": "file_transfer",
-          "operation": "send",
+          "operation": "start",
           "intent_provenance": {
             "kind": "USER_TEXT",
             "support": "EXPLICIT",
@@ -336,7 +336,7 @@
       }
     },
     {
-      "case_id": "PG-5-acceleration_accept",
+      "case_id": "PG-5-accelerate_accept",
       "input_utf8_text": "我同意加速这次文件传输。",
       "intent_draft": {
         "schema_version": "intent-draft/v1",
@@ -350,7 +350,7 @@
             "quote": "我同意加速这次文件传输。"
           }
         ],
-        "operation": "acceleration_accept",
+        "operation": "accelerate_accept",
         "operation_support": "EXPLICIT",
         "operation_evidence": [
           {
@@ -372,7 +372,7 @@
           "schema_version": "produced-goal/v1",
           "goal_id": "goal_55555555555555555555555555555555",
           "intent": "file_transfer",
-          "operation": "acceleration_accept",
+          "operation": "accelerate_accept",
           "intent_provenance": {
             "kind": "USER_TEXT",
             "support": "EXPLICIT",
@@ -410,7 +410,7 @@
       }
     },
     {
-      "case_id": "PG-6-acceleration_reject",
+      "case_id": "PG-6-accelerate_reject",
       "input_utf8_text": "我拒绝加速这次文件传输。",
       "intent_draft": {
         "schema_version": "intent-draft/v1",
@@ -424,7 +424,7 @@
             "quote": "我拒绝加速这次文件传输。"
           }
         ],
-        "operation": "acceleration_reject",
+        "operation": "accelerate_reject",
         "operation_support": "EXPLICIT",
         "operation_evidence": [
           {
@@ -446,7 +446,7 @@
           "schema_version": "produced-goal/v1",
           "goal_id": "goal_66666666666666666666666666666666",
           "intent": "file_transfer",
-          "operation": "acceleration_reject",
+          "operation": "accelerate_reject",
           "intent_provenance": {
             "kind": "USER_TEXT",
             "support": "EXPLICIT",

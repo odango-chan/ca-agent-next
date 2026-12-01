@@ -261,7 +261,7 @@ Skill 的正常完成结果直接返回**调用该 Skill 的同一个 Skill Invo
 
 1. Host 根据可信入口 `event.type` 的 when 选择 Intent Understanding Skill，发起 Request；IntentDraft Result 正常回 Host，Host 结构/来源校验后生成 ProducedGoal。
 2. Host 以已校验 Goal 作为 typed internal invocation input，调用原 F02 Resolver 选择 File Transfer Business Skill，并发起第二个普通 Request；业务 Skill 经正式 READ Capability 查询用户目录/网站传输事实，正常完成返回业务 Result。Host 不亲自发起外部业务 READ。
-3. 对 `acceleration_accept`，Host 根据**业务 Skill 已完成 Result 的 Runtime 权威 READ 证据投影**和预先登记的允许后继候选规则判断资格；有且仅有全部前置为真时，在同 root Run 中调用原 F02 Resolver 选择 SR-036，发起第三个独立 Request；该 Result 再返回 Host，最终由 Host 按 SR-037/F05 回复外部 UE。
+3. 对 `accelerate_accept`，Host 根据**业务 Skill 已完成 Result 的 Runtime 权威 READ 证据投影**和预先登记的允许后继候选规则判断资格；有且仅有全部前置为真时，在同 root Run 中调用原 F02 Resolver 选择 SR-036，发起第三个独立 Request；该 Result 再返回 Host，最终由 Host 按 SR-037/F05 回复外部 UE。
 4. Business Skill 不是挂起等待子 Skill 的活跃父 Invocation；前驱业务 Invocation 已完成。Host 保存 `precedingInvocationId` 仅用于因果关联，不允许重启或恢复前驱 Procedure，也不允许向已结束前驱派发 SR-036 Result。
 5. 每个 Skill Request 都只完成一次，Result 含自身 Request/Invocation identity、Skill/Artifact identity、同 root Run、Catalog generation、终态和经过正式 Schema 验证的输出。Host 继承/收紧 deadline、Invocation 次数及 Action Budget，拒绝跨 Run / 代际 / 过期 / 重复的后继结果，根 Response 只交付一次。
 6. 后继 SR-036 幂等键和身份由 Host 控制；异常、取消/超时或已完成外部响应后不允许开启新的后继调用。真正 Tool/Capability Action 仍经过 F04 Action Boundary，不把 Skill Result 当成 Action。

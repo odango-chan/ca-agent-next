@@ -1,7 +1,7 @@
 # SR-036：5GC 文件传输可选加速网络资源准备 Skill
 
 > 文档类型：软件需求（SR）  
-> SR 版本：0.3.4  
+> SR 版本：0.3.5  
 > 状态：DRAFT（首期仅限接收方明确同意后的可选加速网络资源准备；最小加速 Capability 闭包、身份来源和 Procedure 待专项设计与独立评审）  
 > 上游需求：[IR-010](../IR/IR%20总登记册.md#ir-010)  
 > 功能归属：F10.04 5GC 文件传输可选加速网络资源准备  
@@ -10,7 +10,7 @@
 > 设计依据：[F10 UE 意图交互与处理设计说明书](../设计说明书/F10-UE意图交互/UE意图交互与处理设计说明书.md) §6～§7；CA-SL 1.6.0、SKILL 作者规范、F03.05 Tool Interface / Provider、F04 Runtime、F06 业务接入  
 > 关联 SR：SR-034（ProducedGoal）、SR-035（Skill 选择）、SR-037（网络准备结果）  
 > 参考资料：现有 ca-skills/skills/5gc-file-transfer（旧源，仅业务语义参考）；ca-agent-demo#38 / #39（参考设计，不是产品验收）  
-> 修订日期：2026-11-30  
+> 修订日期：2026-12-01  
 > 全局评审范围：继承根目录 Agent.md 的 review_scope。  
 > 本文局部非目标：普通速度传输及其既有基础网络、UE Registration 主动收敛、未经接收方明确同意的加速、文件大小 / 预计耗时计算、文件字节上传 / 下载、网站通知和传输生命周期、Gateway 生命周期、通用 Tool 平台、生产 Generic SBI / Multipart 互操作。
 
@@ -44,7 +44,7 @@
 
 ## 3. 业务语义与输入边界
 
-- ProducedGoal 的 operation=acceleration_accept 和原文证据表达用户明确同意加速；Host 只验证结构、证据和 actor 来源，不验证网站业务状态。
+- ProducedGoal 的 operation=accelerate_accept 和原文证据表达用户明确同意加速；Host 只验证结构、证据和 actor 来源，不验证网站业务状态。
 - 当前执行的接收方、其已接受状态、网站传输请求存在性及参与者关系必须由本 Skill 通过已准入 READ Tool 查询权威网站状态；模型不得自行生成或替换这些事实。
 - 当前 IMSI / SUPI 由已准入 READ 能力或 Host 已有可信上下文提供，不得由 LLM、静态 roster 或历史 Goal 推导。
 - 需要的加速网络策略值（例如加速专用 QoS 参数、DNN / S-NSSAI 或 PDU Session 目标）由正式 Environment / Policy 来源提供，不由模型或 Skill 自行发明默认值。
@@ -148,7 +148,7 @@ Tool 分类必须遵守现有 F03.05 边界：
 | AC | 验收内容 |
 |---|---|
 | AC-036-01 | 新 Skill 源只使用 CA-SL 1.6.0；无旧版兼容；Capability / Callable 双向一对一；when 仅在 assurance/contract.yaml。 |
-| AC-036-02 | 明确加速同意来自 ProducedGoal 的 acceleration_accept 与可验证原文 / 可信事件来源；当前接收方、请求存在性、参与者关系和已接受状态由 Skill 通过权威 READ Tool 查询；Scenario 只提供网络状态；所有查询结果保留来源。 |
+| AC-036-02 | 明确加速同意来自 ProducedGoal 的 accelerate_accept 与可验证原文 / 可信事件来源；当前接收方、请求存在性、参与者关系和已接受状态由 Skill 通过权威 READ Tool 查询；Scenario 只提供网络状态；所有查询结果保留来源。 |
 | AC-036-03 | 仅当加速 Callable 契约要求时才读取 Registration 状态；对 NOT_FOUND、AMBIGUOUS 或必需 Observation UNKNOWN fail closed；任何情况下不调用 ue-registration。 |
 | AC-036-04 | 最小**加速**网络资源闭包有逐项业务理由、Callable / Owner / Effect / Schema / Observation 映射；普通传输基础网络不属于闭包；每项未纳入候选均有排除理由。 |
 | AC-036-05 | 不为普通传输创建或修改基础 PDU Session / QoS / 用户面路径；只有加速路径确实需要且存在正式契约时，才纳入额外 Session / QoS / 网络资源。 |
@@ -157,7 +157,7 @@ Tool 分类必须遵守现有 F03.05 边界：
 | AC-036-08 | 不读取 / 上传 / 下载 / 搬运文件字节，不控制网站或 Gateway 生命周期，不计算文件大小 / 预计耗时，不发送通知、不调度普通传输；最终结果只表达加速网络资源准备状态。 |
 | AC-036-09 | 所有业务 Mutation 通过已准入 Callable / Runtime 执行；Predicate 使用权威 Observation；不从 Mutation 返回值直接推断最终状态。 |
 | AC-036-10 | 不新增 Tool Catalog / Provider 平台、生产 Generic SBI / Multipart、TLS / OAuth2 / 服务发现或 Owner Receipt / Commit Proof / Reconcile 子系统。 |
-| AC-036-11 | Host 不负责查询网站业务状态；前驱 File Transfer Business Skill 先正常返回 Result，Host 验证可信来源后才依序选择本 SR-036。SR-036 Procedure 必须自行通过正式发布的权威网站 READ Tool 验证 actor、已接受状态、请求有效性及 acceleration_accept；PENDING / DECLINED / EXPIRED / UNKNOWN / 查询失败时不执行 Mutation。不使用 CA-SL nested Skill Call。 |
+| AC-036-11 | Host 不负责查询网站业务状态；前驱 File Transfer Business Skill 先正常返回 Result，Host 验证可信来源后才依序选择本 SR-036。SR-036 Procedure 必须自行通过正式发布的权威网站 READ Tool 验证 actor、已接受状态、请求有效性及 accelerate_accept；PENDING / DECLINED / EXPIRED / UNKNOWN / 查询失败时不执行 Mutation。不使用 CA-SL nested Skill Call。 |
 | AC-036-12 | 普通传输可以在加速决定尚未到达或加速资源 PREPARING 时继续；加速准备失败 / UNKNOWN 不得取消或伪报普通传输失败。 |
 
 
@@ -179,14 +179,13 @@ Tool 分类必须遵守现有 F03.05 边界：
 
 ## 修订记录
 
-| 日期 | 版本 | 修订内容 | 原因 | 关联 |
-|---|---|---|---|---|
-| 2026-11-30 | 0.1.0 | 从 IR-010 / F10 拆出 CA-SL 1.6.0 5GC File Transfer Network Preparation Skill SR，限定最小网络资源准备 | 将旧 Skill 作为参考而非直接迁移，先冻结首期业务边界 | IR-010；SR-034/035/037；ca-agent-demo#38/#39；PR #170 |
-| 2026-11-30 | 0.2.0 | 将 SR-036 扩展为基础网络准备 + 接收方明确同意后的可选加速准备；明确逐接收方授权、普通传输不等待加速、加速失败不影响普通传输；排除通知和文件字节传输 | 对齐三种 Intent 和并行交互流程，避免将加速作为传输前置条件 | Issue #174；SR-034/035/037；F10；PR #170 |
-| 2026-11-30 | 0.3.0 | 将首期范围收缩为接收方已接受且明确同意加速后的最小 5GC 加速网络资源准备；普通基础网络和分块传输由网站现有能力承担，不进入 SR-036；移除文件大小 / 预计耗时输入与计算 | 用户确认网站负责文件大小、上传、弹窗通知、普通传输；Agent 只在加速同意后准备网络资源 | Issue #174；F10；SR-034/035/037；PR #170 |
-| 2026-11-30 | 0.3.1 | 明确 UE Registration 仅在加速 Callable 正式契约要求时读取权威 Observation；不作为 SR-036 默认流程；一次执行只处理一个接收方 | 防止把旧 Skill 的 Registration 前置流程整体带入可选加速 Skill | Issue #174；F10；SR-034/035/037；PR #170 |
-| 2026-11-30 | 0.3.2 | 将身份映射与 Registration 设计交付物限定为加速 Callable 契约要求时的条件性前置；不默认查询 Registration | 避免把 UE Registration 变成 SR-036 默认流程 | Issue #174；F10；SR-034/035/037；PR #170 |
-
+| 日期 | 版本 | 作者 / 评审 | 章节 | 修订内容 | 原因 | 关联 |
+|---|---|---|---|---|---|---|
+| 2026-11-30 | 0.1.0 | 未记录（历史资料未提供） | 未记录（历史资料未提供） | 从 IR-010 / F10 拆出 CA-SL 1.6.0 5GC File Transfer Network Preparation Skill SR，限定最小网络资源准备 | 将旧 Skill 作为参考而非直接迁移，先冻结首期业务边界 | IR-010；SR-034/035/037；ca-agent-demo#38/#39；PR #170 |
+| 2026-11-30 | 0.2.0 | 未记录（历史资料未提供） | 未记录（历史资料未提供） | 将 SR-036 扩展为基础网络准备 + 接收方明确同意后的可选加速准备；明确逐接收方授权、普通传输不等待加速、加速失败不影响普通传输；排除通知和文件字节传输 | 对齐三种 Intent 和并行交互流程，避免将加速作为传输前置条件 | Issue #174；SR-034/035/037；F10；PR #170 |
+| 2026-11-30 | 0.3.0 | 未记录（历史资料未提供） | 未记录（历史资料未提供） | 将首期范围收缩为接收方已接受且明确同意加速后的最小 5GC 加速网络资源准备；普通基础网络和分块传输由网站现有能力承担，不进入 SR-036；移除文件大小 / 预计耗时输入与计算 | 用户确认网站负责文件大小、上传、弹窗通知、普通传输；Agent 只在加速同意后准备网络资源 | Issue #174；F10；SR-034/035/037；PR #170 |
+| 2026-11-30 | 0.3.1 | 未记录（历史资料未提供） | 未记录（历史资料未提供） | 明确 UE Registration 仅在加速 Callable 正式契约要求时读取权威 Observation；不作为 SR-036 默认流程；一次执行只处理一个接收方 | 防止把旧 Skill 的 Registration 前置流程整体带入可选加速 Skill | Issue #174；F10；SR-034/035/037；PR #170 |
+| 2026-11-30 | 0.3.2 | 未记录（历史资料未提供） | 未记录（历史资料未提供） | 将身份映射与 Registration 设计交付物限定为加速 Callable 契约要求时的条件性前置；不默认查询 Registration | 避免把 UE Registration 变成 SR-036 默认流程 | Issue #174；F10；SR-034/035/037；PR #170 |
 | 2026-11-30 | 0.3.3 | GPT-6.2（ChatGPT） | §2～§4、AC、修订记录 | 将传输请求存在性、接收方参与关系和已接受状态的验证责任移交 SR-036 Skill Procedure，通过权威 READ Tool 获取；Host 仅校验 Intent / Goal 结构、证据和 actor 来源 | 避免 Host 在没有业务 Tool 的情况下声称知道当前用户是否为接收方或传输是否已接受 | IR-010；F02；F10；SR-034/035；PR #170 |
-
 | 2026-11-30 | 0.3.4 | GPT-6.2（ChatGPT） | §3.1、§4、AC-036-11、修订记录 | 与 SR-035 Host 顺序编排对齐：业务 Skill 正常结束后 Host 才调用 SR-036，SR-036 独立 READ 验证网站请求；明确缺失网站/目录 READ 发布合同不能用 OpenAMSM 查询顶替 | 不假设已发布 CA-SL 1.6.0 提供 nested Skill Call，不让缺失的业务 Tool 引发越权网络 Mutation | IR-010；F01/F02/F10；SR-034/035/037；PR #170 |
+| 2026-12-01 | 0.3.5 | DeepSeek Harness（lead） | 文档头、§2、AC-036-02/11、修订记录 | 将 acceleration_accept 统一为 accelerate_accept；修订表统一为 7 列 | 关闭独立复评 P1-01，保持 SR-036 只处理已确认的加速同意 | IR-010；F10；SR-034/035/037；Review #6128570142；PR #170 |
