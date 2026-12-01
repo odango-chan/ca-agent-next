@@ -1,11 +1,11 @@
 # SR-009：OpenAMSM SBI 事件插件与二进制产物交接
 
 > 文档类型：软件需求（SR）  
-> SR 版本：0.2.25
-> 状态：整项 DRAFT；Issue #116 固定旧快照对 AC-009-01/02/03/05/06 的原批准子集与 AC-009-04 Event mapping/Schema/test-double 给出限定 `APPROVE_FOR_READY`（0 P0/0 P1/11 P2）；当前 v0.2.25 的 Ext1/可选 N2、Host 三元义务和 IPC ack 规则仍需本次集成 Head 独立复评，相关产品测试 NOT_RUN，不自动扩大原批准。生产 T0 classifier 直接依赖 ca-client-tools#44，`BLOCKED_EXTERNAL_INPUT`；Next Host/系统 OM/E2E 及 Production 均 NOT_RUN。
-> 下一步：独立复核当前中央契约并逐项对账 PR #117 原 4 P1（旧分支不得覆盖 #115），再决定设计阶段 READY；ca-openamsm-plugin PR #1 `8fc1cd2`（设计）及 PR #3 `4232b20`（Go 模块候选）均未合并，但新 Head 双平台模块 CI #46141123128 SUCCESS；这不证明 Next Host 权威 obligation 三元身份、正式 T0 classifier 或系统 E2E PASS。生产 classifier 仍待 ca-client-tools#44。
+> SR 版本：0.2.26
+> 状态：整项仍为 DRAFT；Issue #116 固定旧快照仅对 AC-009-01/02/03/05/06 与 AC-009-04 Event mapping/Schema/test-double 给出限定 `APPROVE_FOR_READY`（0 P0/0 P1/11 P2），不自动扩大原批准。生产 T0 classifier 外部依赖已解除：ca-client-tools v1.3.0 正式发布，ca-openamsm-plugin PR #7 已合并，AC-009-04 生产 classifier 模块绑定及双平台 CI PASS。当前 Ext1/可选 N2、Host 三元义务和 IPC ack 规则仍需独立复评；Next Host/系统 OM/E2E 及 Production 均 NOT_RUN。
+> 下一步：保持 SR-009 整项 DRAFT；在当前 main 上独立复评 Ext1/可选 N2、Host 三元义务与 IPC ack 规则，并继续 Next Host/系统 OM/E2E 验收。T0 classifier 外部 API 阻塞已解除（ca-client-tools v1.3.0 已发布，ca-openamsm-plugin PR #7 MERGED，模块 CI PASS）；这不证明 Next Host 权威 obligation 三元身份或真实系统 E2E PASS。PR #117 是历史关闭未合并分支，不覆盖 #115 主干。
 > 创建日期：2026-11-25  
-> 修订日期：2026-11-29\
+> 修订日期：2026-12-01\
 > 所属阶段：Phase G  
 > 上游需求：[IR-005](../IR/IR%20总登记册.md#ir-005)  
 > 设计依据：[Context与Artifact管理设计说明书](../设计说明书/F05-Context与Artifact管理/Context与Artifact管理设计说明书.md) v0.4.19 §1～13、16；[业务接入与OpenAMSM集成设计说明书](../设计说明书/F06-业务接入与集成/业务接入与OpenAMSM集成设计说明书.md) v0.3.19 §2～5、§4.1、§4.2、§13.7、§14；[插件包与进程通信协议规范](../规范/插件包与进程通信协议规范.md) v0.2.10 §5～6
@@ -31,7 +31,7 @@
 - SBI HTTP/2 ingress、JSON/multipart/related 解析和 Content-ID 关联。
 - Plugin 仅通过 Host 提供的 inbound/outbound staging directory 写入/读取原始 N1/N2 文件描述符；不拥有 ArtifactStore，不生成 artifactRef。Host 导入/导出由 Next SR-010 承载。
 - 将规范化 Event 发布给 Host，并执行 SBI Delivery 编码。
-- 对共享 UpdateSMContext 通过 ca-client-tools 正式发布的窄 T0 5GSM classifier API 取得最小 NAS discriminator，区分新 Modify、UE-requested Release 与既有事务的 N1/N2 completion；Plugin 不实现/复制 parser、不调用完整 DecodeNAS；API 未发布前仅可用 test double 验证 Event mapping，生产分类保持 BLOCKED。Host Resolver/Continuation 负责选择或恢复 Skill，Plugin 不识别原 Run。
+- 对共享 UpdateSMContext 通过 ca-client-tools v1.3.0 正式发布的窄 T0 5GSM classifier API 取得最小 NAS discriminator，区分新 Modify、UE-requested Release 与既有事务的 N1/N2 completion；ca-openamsm-plugin PR #7 已绑定该 API 并通过模块 CI。Plugin 不实现/复制 parser、不调用完整 DecodeNAS；Next Host/Host-owned continuation 语义及真实系统 E2E 仍独立验收。Host Resolver/Continuation 负责选择或恢复 Skill，Plugin 不识别原 Run。
 - 仅保留协议/部署提供的 externalRequestId（缺失时为空）、Plugin 本地 responseChannelId、可信 source.peerId、Content-ID/slot 和当前 HTTP/2 stream 的内存 waiter。Plugin 不保存、不接收、不发送 Run ID 或 continuation state；responseObligationId 随 delivery.dispatch 到达时仅瞬时接收，不解释、不持久化、不转发、不回传。Host 创建该 ID，并依据 Host-owned pending continuation index 关联原 Run/generation。当前 HTTP callback 的 responseChannelId 与原 Run 的执行身份严格分离。
 
 ## 3. 非目标
@@ -45,8 +45,8 @@
 | 依赖类型 | 权威输入 | 适用门槛 |
 |---|---|---|
 | 设计 | F03 Plugin/IPC、F05 Artifact、F06 和 SR-017 源候选设计 | Plugin 只做 Event/Delivery/Staging；Skill 选择归 Core |
-| 实施 | Plugin Package/IPC v1alpha1 已冻结规范、Plugin 自身独立 Go 进程 | 可用测试 Host 单独实施/验收 Plugin，无需 Next Skill/Owner；生产 UpdateSMContext 分类需消费 ca-client-tools#44 正式发布的 T0 classifier API |
-| 模块验收 | SBI 原始 Create/Update/multipart/NAS 字节样本与测试 Host | Event mapping 可用 test double 验证；生产 0xC9/0xD1/0xD4 classifier 仅在 ca-client-tools#44 API 发布后验收，不得复制 parser 或用完整 DecodeNAS 替代 |
+| 实施 | Plugin Package/IPC v1alpha1 已冻结规范、Plugin 自身独立 Go 进程 | 可用测试 Host 单独实施/验收 Plugin，无需 Next Skill/Owner；生产 UpdateSMContext 分类已消费 ca-client-tools v1.3.0 正式发布的 T0 classifier API（Plugin PR #7 MERGED）；Next Host/系统验收仍分离 |
+| 模块验收 | SBI 原始 Create/Update/multipart/NAS 字节样本与测试 Host | 生产 0xC9/0xD1/0xD4 classifier 已绑定 ca-client-tools v1.3.0，Plugin PR #7 合并且 Linux/Windows 模块 CI PASS；不得复制 parser 或用完整 DecodeNAS 替代；Next Host/真实系统 E2E 仍 NOT_RUN |
 | 系统 OM | OM-01～03/05～08/14/15 与完整 Next Host + Mock AMF | 只能在组合环境验收；不代替 Plugin 单模块 AC |
 
 **设计评审与实施 READY 独立判定**：本 SR 的功能职责、已知目标契约、失败路径和下面每项模块 AC 足够完整即可请求设计评审；不得要求“全部前置 SR VERIFIED”作为统一前置。实际实施按本次 Scope 逐阶段检查所消费的已发布能力；缺失时仅相应 AC 标记 BLOCKED/NOT_RUN，系统 EX/OM 不倒灌模块门禁。Owner/Provider/Compiler 的未知机器标识、Schema 和 API 只能由对应 Owner 正式发布，Harness 不得推测。新 Skill/Artifact/Runtime 接口只接受 CA-SL 1.6.0 / Capability-first，不提供旧版兼容。
@@ -58,11 +58,11 @@
 | AC-009-01 | Plugin 启动、stdin/stdout IPC `host.initialize` → `plugin.ready`；Host 比对 Manifest 的 extensions 与 ready.payload.extensions（无独立 discovery 帧）；注入错版本、缺/多 extension、超帧 | 协议/Extension 集合全部匹配才注册，非法消息 fail-closed；`ingress.ack` 的安全 payload 单独在 AC-009-05 验证 |
 | AC-009-02 | Create/Update 原样 OAS3 JSON 与 multipart；N1/N2 原始字节及可选 `n2.request`、`n2Ext1.request` 的 Content-ID/slot/mediaType/byteLength 正负例 | Event `eventId`/`ingressId` 与 JSON 引用/part 一致，bytes 逐位保留，`ingress.event.payload` 不携带 IPC `correlationId`；**新增 Ext1 子路径为设计范围，独立复评/实测前仍 NOT_RUN，不能追溯算进 Issue #116 固定批准** |
 | AC-009-03 | Staging 仅可提交相对路径、声明 slot；绝对路径、路径穿越、artifactRef 反例 | 非法描述拒绝；Plugin 不直接创建 Host artifactRef/ArtifactStore |
-| AC-009-04 | 按 F06 v0.3.19 §4.1/§4.2/§13.7/§14 固定三个 normalized eventType、operationId、payload.request Schema、N1/N2 discriminator 与 Content-ID/slot；Event mapping 单测可注入 classifier test double，覆盖 N1 `0xC9`/`0xD1`/`0xD4`、N2 三种 response、分别/双路到达、冲突与错配；生产 classifier 必须使用 ca-client-tools#44 发布的窄 T0 API | Schema/映射/负例逻辑可独立实现；生产分类器绑定在 API package/signature/version 固定并发布前 BLOCKED_EXTERNAL_INPUT；不得在 Plugin 复制 parser、调用完整 DecodeNAS 或宣称生产 classifier PASS |
+| AC-009-04 | 按 F06 v0.3.19 §4.1/§4.2/§13.7/§14 固定三个 normalized eventType、operationId、payload.request Schema、N1/N2 discriminator 与 Content-ID/slot；生产 classifier 使用 ca-client-tools v1.3.0 正式窄 API | Schema/映射/负例与生产 adapter 已在 ca-openamsm-plugin PR #7 合并，Linux/Windows 模块 CI PASS；Next Host/Host obligation/真实系统 E2E 不由该模块证据替代，仍 NOT_RUN |
 | AC-009-05 | `delivery.dispatch` 带 Host-owned opaque `responseObligationId`、Plugin-local `responseChannelId` 和 `deliveryId`；Plugin 只验 obligation 非空、不持久化，使用 live channel 回写，并在 `delivery.result` 精确回显 `deliveryId`。负例：空/缺 obligation、错误/关闭 channel、错误 eventType、错/重复 deliveryId、IPC 回复帧顶层 correlationId 不匹配、跨 stream 串单；`ingress.ack` payload 注入 runId/skillId/artifactRef/responseObligationId/deliveryId 或嵌套 error.details 必须拒绝；normalized wrapper/`discriminator`/descriptor 出现已知禁止 Host 身份 key 时按 `REJECT_HOST_IDENTITY_LEAK` fail-closed（原始 OAS3 `request` 合法字段除外） | **Host** 才有 obligation/channel/delivery 三元权威映射及有效性/过期/授权/去重责任；Plugin 无法判断一个非空但实际错误的 opaque obligation ID，故该类 Host 三元校验归 SR-010/011 且 NOT_RUN，**不得算 Plugin 模块 PASS**。Plugin 只证明 channel 路由、deliveryId 关联、ack 白名单、不泄漏、不生成或持久化 Run/obligation |
 | AC-009-06 | 并发 HTTP/2 streams、不同 `eventId` / `responseChannelId` / `deliveryId` 和原始 fixture 交错回放；IPC 回复帧顶层 `correlationId` 只绑定其请求 `messageId` | 原始 bytes、Content-ID、slot、Event/channel/delivery 不串线；`ingress.event.payload` 不携带 `correlationId`，Plugin 不做 externalRequestId 去重或 Run 关联；不宣称 Next Host/OM E2E |
 
-AC-009-01/02/03/05/06 仅依赖测试 Host、协议 fixture 和计数 peer。AC-009-04 的 Event mapping/Schema 子集可用 test double 独立实现；生产 classifier adapter 直接依赖 ca-client-tools#44。真实 Owner/Provider、Echo E2E 与隔离 NF 只影响系统组合验收。
+AC-009-01/02/03/05/06 仅依赖测试 Host、协议 fixture 和计数 peer。AC-009-04 的 Event mapping/Schema 与生产 classifier module binding 已在 Plugin 主干完成；生产 adapter 精确 pin ca-client-tools v1.3.0。Host-owned obligation/Next Host/真实系统组合仍是独立门槛。真实 Owner/Provider、Echo E2E 与隔离 NF 只影响系统组合验收。
 
 ### 5.1 AC-009-04 参数化分类用例与职责边界
 
@@ -82,7 +82,7 @@ AC-009-01/02/03/05/06 仅依赖测试 Host、协议 fixture 和计数 peer。AC-
 | continuation 携带 `n2SmInfoExt1` | F06 v0.3.19 仍不提供 continuation Ext1 slot，当前 profile 显式拒绝 | 子项 NOT_RUN；不能静默丢弃、猜测 `n2Ext1.confirmation` 或修改原版 YAML |
 | 缺失或重复 Content-ID、part 错配、`n2SmInfoType` 与 N2 part 不符、截断/未知 5GSM、互相冲突的消息种类 | 拒绝错误输入，不发布新的可执行业务事件 | 不通过默补字段或业务解码修复输入 |
 
-测试 Host 仅验证 Plugin 的三个规范化 eventType、payload schema、discriminator 投影、staging 和 IPC。N1 分类映射单测使用注入的 test double；生产实现必须在 ca-client-tools#44 发布精确 API 后绑定，不得自建 parser。Plugin 只为当前 HTTP/2 stream 保留内存 waiter；Host 创建本次 ingress 的 responseObligationId，并用 Host-owned pending continuation index 按可信 peer、operationId、smContextRef 和分类定位候选原 Run；若无匹配或多重匹配则拒绝，不新建 Run。Owner/Runtime 再验证原 Run 的 generation、releaseTxn、SUPI/PSI 与本路 originalInvocationId/Proof。**原 Run/generation/releaseTxn 的匹配、回调独立响应义务以及零重复 mutation** 属 F02/F04/F05、SR-010/011 的组合验收，不由 SR-009 单模块声称 PASS。Plugin 不接收或发送 Run ID；`responseObligationId` 作为 Host-owned 字段随 `delivery.dispatch` 到达时仅瞬时接收，不解释、不持久化、不转发、不回传，Delivery 写回仍由 Plugin-local `responseChannelId` 完成。
+测试 Host 验证 Plugin 的三个规范化 eventType、payload schema、discriminator 投影、staging 和 IPC。生产 N1 分类已由 event.ClientToolsClassifier 调用 ca-client-tools v1.3.0 的 ClassifyMessageType；test double 仅用于显式测试构建，不作为生产证据。该模块结果不证明 Host 的原 Run/responseObligation 关联或 Next Host 系统验收。Plugin 只为当前 HTTP/2 stream 保留内存 waiter；Host 创建本次 ingress 的 responseObligationId，并用 Host-owned pending continuation index 按可信 peer、operationId、smContextRef 和分类定位候选原 Run；若无匹配或多重匹配则拒绝，不新建 Run。Owner/Runtime 再验证原 Run 的 generation、releaseTxn、SUPI/PSI 与本路 originalInvocationId/Proof。**原 Run/generation/releaseTxn 的匹配、回调独立响应义务以及零重复 mutation** 属 F02/F04/F05、SR-010/011 的组合验收，不由 SR-009 单模块声称 PASS。Plugin 不接收或发送 Run ID；`responseObligationId` 作为 Host-owned 字段随 `delivery.dispatch` 到达时仅瞬时接收，不解释、不持久化、不转发、不回传，Delivery 写回仍由 Plugin-local `responseChannelId` 完成。
 
 ### 5.2 实现落点、运行和取证
 
@@ -96,12 +96,12 @@ AC-009-01/02/03/05/06 仅依赖测试 Host、协议 fixture 和计数 peer。AC-
 |---|---|
 | 实施仓库 | ca-openamsm-plugin |
 | GitHub Issue | [ca-openamsm-plugin #2](https://github.com/odango-chan/ca-openamsm-plugin/issues/2) 已存在；只承接独立 Plugin 模块，不代表 Next/系统 E2E PASS |
-| 实施 PR | [ca-openamsm-plugin #3](https://github.com/odango-chan/ca-openamsm-plugin/pull/3) OPEN、非 Draft、未合并；当前集成候选 Head `4232b20da09d54d88711523e02994c185573a963`，继承 PR #1 设计 `8fc1cd2`；Go/Schema/Test 40 Blob 与原受测源码保持不变 |
-| Commit | 外部源模块代码/固定历史受测 Head `161ffe6344baa325f004899718392dfa49cce97e`；后续 docs-only、双父设计对账 Head `4232b20da09d54d88711523e02994c185573a963`，不在 Next 源码树 |
-| 实施状态 | 外部模块候选已经提交，未合并；本版中央增量仍需复评；Next 集成 NOT_RUN |
-| 验收证据 | 外部 Plugin module CI [#46141123128](https://github.com/odango-chan/ca-openamsm-plugin/actions/runs/46141123128) 在 Head `4232b20` Ubuntu/Windows SUCCESS（Ubuntu `go test -race`）；受测 Go/Schema/Test 40 Blob 与 `161ffe6` 同一实现源，Ext1/内容路由的模块子集有限定证据；仍**不能证明** Host 非空错误 obligation 的权威三元判定、Next Host、生产 T0 classifier、continuation Ext1、正式系统 E2E PASS |
+| 实施 PR | [ca-openamsm-plugin #1/#3/#7](https://github.com/odango-chan/ca-openamsm-plugin/pull/7) 均 MERGED；生产 classifier 绑定 PR #7 merge `c821f4e027a1ac0dff599367e0b694a577d8f25b` |
+| Commit | 上游 `ca-client-tools v1.3.0` tag 指向 `30b01a4bb442c1714edf06e8da3fa3d1945a7ee3`；消费者受审 Head `37e48dba27554e831ba2380703ea0d2c94b601ad`，merge `c821f4e027a1ac0dff599367e0b694a577d8f25b`，merge tree 与受审 Head 一致 |
+| 实施状态 | AC-009-04 生产 classifier module binding 已合入 Plugin main，post-merge Linux/Windows CI PASS；Next Host/Host obligation/真实系统 E2E NOT_RUN |
+| 验收证据 | 历史 Plugin PR #3 CI [#46141123128](https://github.com/odango-chan/ca-openamsm-plugin/actions/runs/46141123128) 仅为早期模块证据；当前 T0 API [ca-client-tools v1.3.0 Release](https://github.com/odango-chan/ca-client-tools/releases/tag/v1.3.0) 与 Plugin PR #7 merge `c821f4e` 已完成，PR CI #46572587169、post-merge CI #46572841200 Linux/Windows SUCCESS（Linux race）；仍**不能证明** Host 非空错误 obligation 的权威三元判定、Next Host、continuation Ext1、正式系统 E2E PASS |
 
-ca-openamsm-plugin PR #1 仍是未合并设计候选（Head `8fc1cd2d2530f2fe792f6fe330d5a23c2fe98106`），已修正 Ext1 slots、Next 固定比较快照及 OAP 模块/系统门槛。PR #3 `4232b20` 以双父提交继承该设计且相对 #1 ahead 4/behind 0，无代码/Schema/测试 Blob 回退；仍仅为模块实现候选。旧 #117 原 4 P1 不得以整树 merge 覆盖 #115；其中 Host opaque obligation 权威错配验证固定归 F05 v0.4.15 / SR-011 AC-011-05，当前 NOT_RUN。
+ca-openamsm-plugin PR #1 已合并（merge `4232b20`），PR #3 Go 模块已合并（merge `b09fe12`），PR #7 生产 classifier v1.3.0 绑定已合并（merge `c821f4e`）；当前 Plugin 主干已有生产共享 classifier 模块实现与双平台 CI 证据。旧 #117 原 4 P1 不得以整树 merge 覆盖 #115；其中 Host opaque obligation 权威错配验证固定归 F05 v0.4.15 / SR-011 AC-011-05，当前 NOT_RUN。
 
 ### 6.1 Issue #116 固定批准与本版增量边界
 
@@ -113,7 +113,7 @@ ca-openamsm-plugin PR #1 仍是未合并设计候选（Head `8fc1cd2d2530f2fe792
 
 - supersedes：无
 - superseded by：无
-- 影响分析：原模块设计已由独立 Review #73 在旧快照限定批准；本轮 F06 0.3.7 / SR-009 0.2.13 / Plugin PR #1 的增量修改待新的独立复评；生产 T0 classifier 依赖 ca-client-tools#44。
+- 影响分析：原模块设计已由独立 Review #73 在旧快照限定批准；本轮 F06 0.3.7 / SR-009 0.2.13 / Plugin PR #1 的增量修改待新的独立复评；生产 T0 classifier 外部 API 依赖已由 ca-client-tools v1.3.0 正式发布、Plugin PR #7 合并解决；Next Host/Host-owned obligation 与真实系统 E2E 仍 NOT_RUN。
 - 本 SR 的范围和验收条件在进入 READY 后冻结。后续发生语义变化时创建新的 SR 并引用本 SR，不覆盖历史要求。
 
 ### EC04 源仓验收入口
@@ -160,3 +160,5 @@ ca-openamsm-plugin PR #1 仍是未合并设计候选（Head `8fc1cd2d2530f2fe792
 | 2026-11-29 | 0.2.23 | DeepSeek Harness / deepseek-v4.1-flash-1017 | 文档头、AC-009-04、§5.1、修订记录 | 同步 F06 v0.3.17；不提升模块/生产状态 | 保持实施 SR 与最新设计版本一致 | Issue #103；PR #148；R4-01 |
 | 2026-11-29 | 0.2.24 | DeepSeek Harness / deepseek-v4.1-flash-1017 | 文档头、AC-009-04、AC-009-05、§5.1、修订记录 | 同步 F06 v0.3.18；在 AC-009-05 补 closed-object Host 身份负例子项；不提升模块/生产状态 | 保持实施 SR 与最新设计版本一致 | Issue #103；PR #148；R5-03 |
 | 2026-11-29 | 0.2.25 | DeepSeek Harness / deepseek-v4.1-flash-1017 | 文档头、AC-009-04、§5.1、修订记录 | 同步 F06 v0.3.19 N2 分类 erratum；不提升模块/生产状态 | 保持实施 SR 与最新设计一致 | Issue #103；PR #4；P2-06 |
+
+| 2026-12-01 | 0.2.26 | GPT-6.2（ChatGPT） | 文档头、§2、§4～5、验收证据、修订记录 | 记录 ca-client-tools v1.3.0 正式发布与 ca-openamsm-plugin PR #7 合并；AC-009-04 生产 classifier 模块绑定及双平台 CI PASS；明确 SR-009 整项仍 DRAFT，Host 三元义务、Ext1、Next Host 与真实系统 E2E 仍 NOT_RUN | 解除生产 T0 classifier 外部 API 阻塞，同时防止把模块 PASS 外推为 Next Host/系统产品 PASS | Issue #116；ca-client-tools#44；ca-openamsm-plugin#2/#7；Release #46570350424；CI #46572841200 |
