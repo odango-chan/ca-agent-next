@@ -1,7 +1,7 @@
 # SR-010：OpenAMSM 工具插件与按需编解码集成
 
 > 文档类型：软件需求（SR）  
-> SR 版本：0.2.27
+> SR 版本：0.2.28
 > 状态：整项 DRAFT；AC-010-01～05 Host 模块已合入 main（PR #126 merge `f23c7e7`），并完成合并后复核 P1-01/P2 整改（PR #131 merge `131290b`；4 轮独立评审，最终 Round 4 APPROVE_FOR_READY，0 P0/0 P1），AC-010-01/02/04（限定触发项）/05 与 AC-010-03 边界恢复 PASS；正式 Provider 2.0.0 互操作、AC-010-06a/06b/07/08/09/10/11 与系统 E2E 仍 NOT_RUN/BLOCKED。
 > 下一步：按依赖推进 AC-010-06a/06b/07/08/09/10/11 与正式 Provider 2.0.0 互操作（ca-client-tools SR-026）；AC-010-03 的 deadline 语义（含 finish/fsync，超时 400 且 Provider 应重试）已记录；整项在全部 AC/系统验收前保持 DRAFT。
 > 阶段依据：[独立评审 #74](https://github.com/odango-chan/ca-agent-next/issues/74#issuecomment-7210244694)，评审 Head `ee73ad48f9cf4132561f7a72065086ef00bb3606`；本轮登记与实施入口见 [SR 总索引 §2.4](../治理/SR%20总索引.md)。  
@@ -15,7 +15,7 @@
 > 全局评审范围：继承根目录 Agent.md 的 review_scope  
 > 本文局部非目标：见第 3 节
 
-> **CA-maintained bundle decision (2026-12-01; supersedes the prior OpenAMSM V19.7+ source-only unblock condition):** The project-consumable source is now the CA-maintained derived bundle in [env-openamsm PR #37](https://github.com/odango-chan/env-openamsm/pull/37), at `schema-sources/ca-r19-sm-lifecycle-20261201/` with Source Lock ID `ca-r19-sm-lifecycle-20261201`. It uses three byte-identical OpenAMSM API YAMLs plus one explicit TS29571 CommonData RatType overlay based on ETSI TS 29.571 V19.7.0/V19.8.0 Annex A.2 and CR-0722 Rev.1. It is **not** an official OpenAMSM V19.7/V19.8 export. The original `upstream/openamsm/` tree and `upstream.lock.yaml` remain unchanged. The exact file SHA-256/Git Blob pins and static audit tests are recorded, but PR #37 is still OPEN/Draft and exact-head local tests are pending; OAS3 dialect-aware Link/Validate and product ACs remain NOT_RUN. The old V19.6.0 original pin remains blocked; the CA bundle candidate removes the need to wait for OpenAMSM. Do not treat the candidate branch as a released or product-qualified dependency until it is merged, tested, and pinned by exact commit.
+> **CA Schemas Registry ownership decision (2026-12-01; supersedes the prior env-openamsm-as-consumable-source direction):** `odango-chan/ca-schemas` is the authoritative CA registry for YAML Schema packages, including CA-internal and externally consumed contracts. It owns package manifests, catalog, source locks, provenance, versioning, validation profiles, and immutable package releases. The repository is public; `audience: internal` is descriptive only and does not provide confidentiality. GitHub Actions publishes only explicitly allowlisted packages after rights approval and validation. `ca-agent-next` remains the design and consumer-contract authority; `ca-docs` is the documentation/presentation surface. The registry foundation is under review in [ca-schemas PR #2](https://github.com/odango-chan/ca-schemas/pull/2) (Draft; CI SUCCESS). The first R19 package `3gpp.5gc.sm-lifecycle.r19@0.1.0` currently has metadata and Source Lock only: no source YAML payload, no public release, and redistribution rights remain under review. [env-openamsm PR #37](https://github.com/odango-chan/env-openamsm/pull/37) remains the private working/evidence candidate, not a published dependency. Until a CA package is released, consumers must not pin a floating branch or claim a released package; use the exact candidate snapshot only for explicitly scoped internal validation.
 
 
 ## 0. 本轮设计评审入口（2026-11-26）
