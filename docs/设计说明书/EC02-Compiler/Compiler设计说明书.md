@@ -1,7 +1,7 @@
 # CA-SL Compiler 设计说明书
 
-> 文档版本：0.2.27\
-> 状态：**设计待评审**（CA-SL 1.6.0 Capability-first 增量设计；实施及外部发布仍 NOT_RUN）
+> 文档版本：0.2.28\
+> 状态：**设计待评审**（CA-SL 1.6.0 Capability-first 增量设计；CA-SL 1.6.0 语言资产已发布，Compiler 实施与 Release 仍 NOT_RUN）
 > 修订日期：2026-11-30\
 > 全局评审范围：继承根目录 Agent.md 的 review_scope  
 > 本文局部非目标：生产准入、Owner 信任运营、签名、Trust Registry、生产资格及真实 5GC/MAS 认证。
@@ -10,7 +10,7 @@
 
 ## 1. 权威与版本边界
 
-1. CA-SL 作者语义由 ca-skills 拥有。**唯一新产品语言目标为 CA-SL 1.6.0（尚未发布）**；中央机器 languageTarget 已固定为 connectionagent.io/v1.6.0，正式 Schema / Golden / Release 仍由 ca-skills 发布。历史 v1alpha5 [normative SHA 18d8184](https://github.com/odango-chan/ca-skills/tree/18d8184367982ccbc835756136c4a53f9096c3a0) 仅作只读审计，不进入新 Parser/Build。
+1. CA-SL 作者语义由 ca-skills 拥有。**唯一新产品语言目标为 CA-SL 1.6.0（ca-skills 已正式发布 ca-sl-1.6.0 语言资产、机器 Schema/Profile 与 Golden）**；中央机器 languageTarget 已固定为 connectionagent.io/v1.6.0；Compiler 3.0.0 / API /2 的正式 DTO、Manifest Golden 与 Release 仍未发布。历史 v1alpha5 [normative SHA 18d8184](https://github.com/odango-chan/ca-skills/tree/18d8184367982ccbc835756136c4a53f9096c3a0) 仅作只读审计，不进入新 Parser/Build。
 2. Compiler 产品基线为 v2.1.0；本轮实现审查基线为 [ca-skill-compiler commit 255ab85fa5abb4b0bf36656bf64250cafebf45cb](https://github.com/odango-chan/ca-skill-compiler/tree/255ab85fa5abb4b0bf36656bf64250cafebf45cb)。
 3. 已发布 Artifact **connectionagent.io/compiler-artifact/v1alpha5** 完全冻结，保持 Manifest、文件布局、字节、Build/Verify 行为及 Golden 不变。
 4. Development Artifact **connectionagent.io/compiler-artifact/development/v1alpha1** 完全冻结，继续 **NOT_ADMITTED**；不得把它当作 Agent 可运行发布包。
@@ -380,7 +380,7 @@ Contract.contexts 的每个 name 必须解析到已声明 dependency alias 的�
 3. schemaPath 必须是 `manifest.files[]` 声明的正式 Package 文件；pointer 只能是空 / `#` / 合法 RFC 6901 JSON Pointer fragment（`~` 只允许 `~0`、`~1`，非法 escape 拒绝）。
 4. Schema-only Package 不生成 capabilityBindings、Callable allowlist 或 Tool Effect；contextBindings 不是 Capability / Tool 的替身。
 
-Runtime 恢复算法（F04 / SR-010 消费，正式 Ready 前必须有集成测试）：`context.<name>` → `contextBindings[name]` → `dependencyClosure[dependencyId].schemaExports[schemaId]` → pinned InterfacePackage 的 `manifest.files[schemaPath]`，按 pointer 选取 root。Runtime 必须逐项校验完整 identity tuple（alias + stablePackageId + version + publisher）、dialect、schemaPath、pointer 与 pinned Package export 一致；任何缺失或不一致 fail-closed，不得回退整文件、猜测 pointer 或从别的 Context 借用。Context name 的作用域是单个 Skill：两个 Skill 可以合法使用同名 `context.subject` 指向不同依赖，恢复结果必须按键 `skillName → contextName` 分区，不得全局合并；同一 Skill 内重名仍拒绝。
+Runtime 恢复算法（F04 / SR-010 消费，正式 Ready 前必须有集成测试）：`context.<name>` → `contextBindings[name]` → `dependencyClosure[dependencyId].schemaExports[schemaId]` → pinned InterfacePackage 的 `manifest.files[schemaPath]`，按 pointer 选取 root。Runtime 必须逐项校验完整 identity tuple（alias + stablePackageId + version + publisher）、dialect、schemaPath、pointer 与 pinned Package export 一致；任何缺失或不一致 fail-closed，不得回退整文件、猜测 pointer 或从别的 Context 借用。恢复入口必须先执行 Manifest 自校验，并拒绝重复 pinned snapshot alias、同一 Skill 重复 Context name 与重复 dependencyClosure entry；不得 last-one-wins 投影或静默忽略。Context name 的作用域是单个 Skill：两个 Skill 可以合法使用同名 `context.subject` 指向不同依赖，恢复结果必须按键 `skillName → contextName` 分区，不得全局合并；同一 Skill 内重名仍拒绝。
 
 Compiler 静态边界：
 
@@ -464,3 +464,4 @@ SR-013 AC-013-07 需验证原版组件直接引用、跨文件 CommonData 闭包
 | 2026-11-30 | 0.2.25 | DeepSeek Harness | §5.3、§10.4、§10.6、修订记录 | 新增 `contextBindings[]` additive 设计候选、唯一性 / dialect / schemaPath / JSON Pointer 自校验、Runtime 恢复算法、`manifest.files[]` 文件闭包与 Publisher Schema 关键字验证边界；`validationScope` 如实区分已验证参数语义与未实现的 Script Registry / 依赖 Schema 关键字验证 | 第二轮独立复评 P2-06～P2-08 要求中央设计定义 Context→Schema export 映射并明确 Compiler/Runtime/Publisher 责任，Artifact /2 在正式复评前不得宣称冻结 | SR-013 AC-013-03/06；SR-030；Compiler #63；Review 2026-11-30 |
 | 2026-11-30 | 0.2.26 | DeepSeek Harness | §10.6、修订记录 | 补充 SourcePath 逐层 presence / OAS3 nullable、阶段级 Producer 可用性、来源 Schema index、Predicate 本地 Schema G.4 门禁与 Evidence 校验；Publisher 关键字验证落到 SR-030 AC-030-08；更新 validatedPasses / notValidated 与 Runtime consumer 复核状态 | 第三轮复评 P1-09～P1-13、P2-10～P2-13 要求把静态语义与责任边界写进中央设计，并下调未复评的 AC 声明 | Compiler #63；SR-013；SR-030；Review 2026-11-30 |
 | 2026-12-01 | 0.2.27 | DeepSeek Harness | §10.6、修订记录 | 明确 `required` 不等于非 null、required-but-nullable ancestor 不得无守卫解引用；Runtime 恢复按 Skill 作用域并比较完整 identity tuple | 第四轮复评 R4-P1-01～03 暴露 nullable ancestor 与 Runtime 恢复正确性缺口，中央设计必须同步约束 | Compiler #63；SR-013 v0.2.52；Review 2026-12-01 |
+| 2026-12-01 | 0.2.28 | DeepSeek Harness | 文档头、§1、§10.6、修订记录 | 拆开 CA-SL 语言资产已发布与 Compiler 3.0.0 / API `/2` 未发布的状态表述；Runtime 恢复增加 Manifest 自校验与重复 snapshot alias / Context name / dependencyClosure 的 fail-closed 要求 | 第五轮复评 R5-P1-01 / R5-P2-02 要求恢复入口唯一性 fail-closed，并消除跨文档发布状态矛盾 | Compiler #63；SR-013 v0.2.53；Review 2026-12-01 |
