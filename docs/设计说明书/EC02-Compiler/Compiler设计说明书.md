@@ -1,6 +1,6 @@
 # CA-SL Compiler 设计说明书
 
-> 文档版本：0.2.26\
+> 文档版本：0.2.27\
 > 状态：**设计待评审**（CA-SL 1.6.0 Capability-first 增量设计；实施及外部发布仍 NOT_RUN）
 > 修订日期：2026-11-30\
 > 全局评审范围：继承根目录 Agent.md 的 review_scope  
@@ -380,14 +380,14 @@ Contract.contexts 的每个 name 必须解析到已声明 dependency alias 的�
 3. schemaPath 必须是 `manifest.files[]` 声明的正式 Package 文件；pointer 只能是空 / `#` / 合法 RFC 6901 JSON Pointer fragment（`~` 只允许 `~0`、`~1`，非法 escape 拒绝）。
 4. Schema-only Package 不生成 capabilityBindings、Callable allowlist 或 Tool Effect；contextBindings 不是 Capability / Tool 的替身。
 
-Runtime 恢复算法（F04 / SR-010 消费，正式 Ready 前必须有集成测试）：`context.<name>` → `contextBindings[name]` → `dependencyClosure[dependencyId].schemaExports[schemaId]` → pinned InterfacePackage 的 `manifest.files[schemaPath]`，按 pointer 选取 root。Runtime 必须逐项校验 dialect、schemaPath、pointer 与 pinned Package export 一致；任何缺失或不一致 fail-closed，不得回退整文件、猜测 pointer 或从别的 Context 借用。
+Runtime 恢复算法（F04 / SR-010 消费，正式 Ready 前必须有集成测试）：`context.<name>` → `contextBindings[name]` → `dependencyClosure[dependencyId].schemaExports[schemaId]` → pinned InterfacePackage 的 `manifest.files[schemaPath]`，按 pointer 选取 root。Runtime 必须逐项校验完整 identity tuple（alias + stablePackageId + version + publisher）、dialect、schemaPath、pointer 与 pinned Package export 一致；任何缺失或不一致 fail-closed，不得回退整文件、猜测 pointer 或从别的 Context 借用。Context name 的作用域是单个 Skill：两个 Skill 可以合法使用同名 `context.subject` 指向不同依赖，恢复结果必须按键 `skillName → contextName` 分区，不得全局合并；同一 Skill 内重名仍拒绝。
 
 Compiler 静态边界：
 
 - 依赖快照只解析 InterfacePackage `manifest.files[]` 声明的文件；快照携带未声明的额外文件即 `DEPENDENCY_FILE_UNEXPECTED` 并 fail-closed，不能依赖 `$ref` 碰巧不引用。
 - 外部 OAS3 `file#/pointer` 跨文件 fragment 只允许落在已声明的 Package 文件与已 pin 闭包内；越界、未解析或非法 pointer escape 均拒绝。
 - 依赖 Package 的 Schema 关键字级语义（G.4 闭合 / 禁用关键字、OAS3 原生语义）由 Publisher 在发布 Package 时验证，验收落在 SR-030 AC-030-08。Compiler 负责身份、指针对、可达闭包、SourcePath 类型一致性与 fail-closed，不重新解释 Provider Schema。该边界必须在 SR-030 正式 Host Context Package 发布和 Compiler 3.0.0 验收前以正式 Publisher 证据补齐；在那之前 Host Context 只算 TEST_FIXTURE_ONLY。
-- SourcePath 静态语义：逐层计算 guaranteed-presence（父节点 present 且字段在该层 `required`）；可能 Missing 的路径拒绝，不得隐式转 null；nullable 同时识别 G.4 `[T,"null"]` 与 OAS3 `nullable:true`，nullable 源不得赋给非 nullable 目标；显式 null 仅对 nullable 目标放行。
+- SourcePath 静态语义：逐层计算 guaranteed-presence（父节点 present 且字段在该层 `required`）；可能 Missing 的路径拒绝，不得隐式转 null；`required` 只证明存在、不证明非 null，required-but-nullable 中间对象（G.4 `[object,"null"]` / OAS3 `nullable:true`）不得无守卫继续解引用，逐层传播 present 与 nonNull；nullable 同时识别 G.4 `[T,"null"]` 与 OAS3 `nullable:true`，nullable 源不得赋给非 nullable 目标；显式 null 仅对 nullable 目标放行。
 - Producer 可用性按阶段级 CFG 判定：只有 Producer 阶段在每一条到达 consumer 阶段的路径上都正常完成，才允许引用其 output；Node 级 dominator 不足以证明，precondition / operation 的失败路由可以绕过 Producer。
 - SourcePath 最终节点的 `$ref` 必须用来源 snapshot 的 Schema index 解析，不能复用目标参数的 index；否则跨依赖同名 decoy 可能改变推导类型。
 - Predicate 的本地 `schemas/*.schema.yaml` 参数类型必须走与 requestSchema 相同的 G.4 Validator / 闭包门禁；Evidence 必须校验闭合 shape、`requires`、参数引用与非空字符串列表。guarantee 归属链接仍为独立后续门禁。
@@ -463,3 +463,4 @@ SR-013 AC-013-07 需验证原版组件直接引用、跨文件 CommonData 闭包
 | 2026-11-30 | 0.2.24 | DeepSeek Harness | 文档头、§5.1.1、§10.2、修订记录 | 在中央冻结表新增 MAS Owner Contract Package 身份（ToolCatalog/CapabilityContracts `/2`、package `1.6.0`）与 Owner publication manifest 行，完整定义指向 SR-025 §2.1.1；说明 Owner `/2` DTO Schema 由 Owner 随包发布、Compiler 不直接消费原始 Owner DTO；同步 22/22 已固定措辞 | 使 1.6.0 Owner 22/22 机器契约的身份冻结位于中央表且不与其他机器标识分叉，并消除“数量未冻结”的旧表述 | Issue #113/#153；SR-025/029；Owner #30/#31；ca-client-tools #45 |
 | 2026-11-30 | 0.2.25 | DeepSeek Harness | §5.3、§10.4、§10.6、修订记录 | 新增 `contextBindings[]` additive 设计候选、唯一性 / dialect / schemaPath / JSON Pointer 自校验、Runtime 恢复算法、`manifest.files[]` 文件闭包与 Publisher Schema 关键字验证边界；`validationScope` 如实区分已验证参数语义与未实现的 Script Registry / 依赖 Schema 关键字验证 | 第二轮独立复评 P2-06～P2-08 要求中央设计定义 Context→Schema export 映射并明确 Compiler/Runtime/Publisher 责任，Artifact /2 在正式复评前不得宣称冻结 | SR-013 AC-013-03/06；SR-030；Compiler #63；Review 2026-11-30 |
 | 2026-11-30 | 0.2.26 | DeepSeek Harness | §10.6、修订记录 | 补充 SourcePath 逐层 presence / OAS3 nullable、阶段级 Producer 可用性、来源 Schema index、Predicate 本地 Schema G.4 门禁与 Evidence 校验；Publisher 关键字验证落到 SR-030 AC-030-08；更新 validatedPasses / notValidated 与 Runtime consumer 复核状态 | 第三轮复评 P1-09～P1-13、P2-10～P2-13 要求把静态语义与责任边界写进中央设计，并下调未复评的 AC 声明 | Compiler #63；SR-013；SR-030；Review 2026-11-30 |
+| 2026-12-01 | 0.2.27 | DeepSeek Harness | §10.6、修订记录 | 明确 `required` 不等于非 null、required-but-nullable ancestor 不得无守卫解引用；Runtime 恢复按 Skill 作用域并比较完整 identity tuple | 第四轮复评 R4-P1-01～03 暴露 nullable ancestor 与 Runtime 恢复正确性缺口，中央设计必须同步约束 | Compiler #63；SR-013 v0.2.52；Review 2026-12-01 |

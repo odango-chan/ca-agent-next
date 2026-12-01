@@ -1,7 +1,7 @@
 # SR-030：Host Context 1.6.0 Schema-only Interface Package Publisher
 
 > 文档类型：软件需求（SR）
-> SR 版本：0.1.15
+> SR 版本：0.1.16
 > 状态：整项 DRAFT；阶段 READY（中央只读核验）。AC-030-01 固定源，06/07 设计约束。  
 > 下一步：AC-030-01 固定源及 06/07 静态约束已有限定证据；02～05、Publisher 实现与发布等待 Compiler/ca-skills **正式 Schema/Golden/Release** 及 Package identity/SemVer 发布。Next 已冻结 `languageTarget=connectionagent.io/v1.6.0`，不再将机器标识选择列为未决问题。  
 > 阶段依据：[独立评审 #91](https://github.com/odango-chan/ca-agent-next/issues/91#issuecomment-7209340753)，评审 Head `42a7fe2ce7826b7cda74110e843f39401571299c`；本轮登记与实施入口见 [SR 总索引 §2.4](../治理/SR%20总索引.md)。  
@@ -12,7 +12,7 @@
 > 功能：F09.06 — Host Context Interface Package Publisher
 > 目标仓：odango-chan/ca-agent-demo
 > 中央设计：F09、F08、EC02 Compiler、CA-SL 1.6.0 完整语言规范、SR-013、SR-016、SR-029
-> 设计依据：[F09 技能工作台与 AI 编写](../设计说明书/F09-技能工作台与AI编写/技能工作台与AI编写设计说明书.md) v0.3.42 §5～9；[F08 技能编译与发布](../设计说明书/F08-技能编译与发布/技能编译与发布设计说明书.md) v0.3.36；[EC02 Compiler](../设计说明书/EC02-Compiler/Compiler设计说明书.md) v0.2.26 §10～11；[CA-SL 1.6.0 完整语言规范](../规范/CA-SL%201.6.0完整语言规范.md) v0.2.10 §5.2、§14～16；[SR-013](SR-013-Compiler已检查when与发布产物.md) v0.2.51 §8
+> 设计依据：[F09 技能工作台与 AI 编写](../设计说明书/F09-技能工作台与AI编写/技能工作台与AI编写设计说明书.md) v0.3.42 §5～9；[F08 技能编译与发布](../设计说明书/F08-技能编译与发布/技能编译与发布设计说明书.md) v0.3.36；[EC02 Compiler](../设计说明书/EC02-Compiler/Compiler设计说明书.md) v0.2.27 §10～11；[CA-SL 1.6.0 完整语言规范](../规范/CA-SL%201.6.0完整语言规范.md) v0.2.10 §5.2、§14～16；[SR-013](SR-013-Compiler已检查when与发布产物.md) v0.2.52 §8
 > 设计 Issue：[ca-agent-next #40](https://github.com/odango-chan/ca-agent-next/issues/40)
 > 全局评审范围：继承根目录 Agent.md 的 review_scope
 > 本文局部非目标：Host Trust / Admission、运行期 Context 实例、Capability / Callable、生产级资格、签名、额外摘要、Trust Registry、Agent 内置 Compiler
@@ -151,3 +151,4 @@ Compiler 只负责 Package 身份、Schema export 指针对、可达闭包与 So
 | 2026-11-28 | 0.1.13 | GPT-6（ChatGPT） | 文档头、§3、§6、修订记录 | 统一 CA-SL 1.6.0 中央固定 languageTarget=connectionagent.io/v1.6.0；把 SR-030 真正外部阻塞限定为正式 Package Schema/Golden/API/Release 与 Publisher 的 Package identity/SemVer，固定源静态证据不变 | 防止已有中央语言标识被重新猜测，同时不把候选设计值当成可消费 Publisher Release | Issue #40/#50/#91/#95；PR #115；SR-029 |
 | 2026-11-30 | 0.1.14 | DeepSeek Harness | 文档头、§3、修订记录 | 同步 F08 v0.3.35、EC02 v0.2.25、SR-013 v0.2.50；新增 `manifest.files[]` 必须覆盖所有可被 Context `$ref` 引用文件、Compiler 拒绝未声明快照文件的要求 | Host Context Package 是 P1-08 文件闭包的直接发布方，避免正式 Package 遗漏文件导致消费失败 | EC02 §10.6；SR-013 §5.5/§8.1；Compiler #63 |
 | 2026-11-30 | 0.1.15 | DeepSeek Harness | §5、§5.1、修订记录 | 新增 AC-030-08 Publisher Schema 关键字级验证与正负例矩阵（open object / 禁止关键字 / `$ref` 同层断言 / 未解析或越界引用），当前 NOT_RUN | 第三轮复评 P2-13 要求把“Publisher 负责依赖 Schema 关键字语义”落成可验收 AC，而不是只写在设计正文 | EC02 §10.6；Compiler #63；Review 2026-11-30 |
+| 2026-12-01 | 0.1.16 | DeepSeek Harness | 设计依据、修订记录 | 活动设计依据同步 EC02 v0.2.27 与 SR-013 v0.2.52 | 第四轮回退整改后保持 Publisher 设计引用与中央 Compiler 状态一致，AC-030-08 仍 NOT_RUN | EC02 §10.6；SR-013 §5.5；Compiler #63 |

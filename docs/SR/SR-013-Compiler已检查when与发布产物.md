@@ -1,7 +1,7 @@
 # SR-013 Compiler 已检查 when 与发布产物
 
-> 文档版本：0.2.51\
-> 状态：整项 DRAFT；阶段 READY（中央只读核验，仅 AC-013-01 历史隔离 PoC/归档完整性范围）；AC-013-01 固定归档完整性与历史 PoC 独立复验 PASS（Issue #102；PR #110 修复快照 `39ccb00be8d14f7f1be7b02061454e9b927471b8`）；`vet.log` NOT_ARCHIVED / NOT_INDEPENDENTLY_VERIFIABLE；AC-013-02 PASS（语言本地范围，待第三轮独立复评）；AC-013-03 候选未冻结；AC-013-04、AC-013-06 PARTIAL；AC-013-05、AC-013-07 BLOCKED；when 唯一来自 assurance/contract.yaml。
+> 文档版本：0.2.52\
+> 状态：整项 DRAFT；阶段 READY（中央只读核验，仅 AC-013-01 历史隔离 PoC/归档完整性范围）；AC-013-01 固定归档完整性与历史 PoC 独立复验 PASS（Issue #102；PR #110 修复快照 `39ccb00be8d14f7f1be7b02061454e9b927471b8`）；`vet.log` NOT_ARCHIVED / NOT_INDEPENDENTLY_VERIFIABLE；**AC-013-02 PARTIAL（第四轮复评后又发现 nullable ancestor / Runtime identity 缺口，待第五轮独立确认；不自称 PASS）**；AC-013-03 候选未冻结；AC-013-04、AC-013-06 PARTIAL；AC-013-05、AC-013-07 BLOCKED；when 唯一来自 assurance/contract.yaml。
 > 下一步：按本 SR 已冻结的 CA-SL 1.6.0 / Compiler 3.0.0 / API /2 契约推进 AC-013-02～07 的正式输入与独立评审；AC-013-01 仅为历史隔离 PoC/归档完整性 PASS，不授权 Compiler 产品实现、发布或 Next Runtime 验收。
 > 阶段依据：[独立评审 #77](https://github.com/odango-chan/ca-agent-next/issues/77#issuecomment-7209276846)，评审 Head `42a7fe2ce7826b7cda74110e843f39401571299c`；本轮登记与实施入口见 [SR 总索引 §2.4](../治理/SR%20总索引.md)。  
 > 工作项：[阶段工作项 #95](https://github.com/odango-chan/ca-agent-next/issues/95)。
@@ -10,7 +10,7 @@
 > 全局评审范围：继承根目录 Agent.md 的 review_scope  
 > 本文局部非目标：Next 消费端实现、生产准入、Owner Trust 治理、自动发布及真实 5GC/MAS 资格。
 
-上游 [IR-003](../IR/IR%20总登记册.md#ir-003)。功能归属：EC02 Compiler、F08 技能编译与发布；消费端关联 F02。设计依据：[EC02 Compiler 设计说明书](../设计说明书/EC02-Compiler/Compiler设计说明书.md) v0.2.26、[F08 技能编译与发布设计说明书](../设计说明书/F08-技能编译与发布/技能编译与发布设计说明书.md) v0.3.36、[F02 Skill 管理与选择设计说明书](../设计说明书/F02-Skill管理与选择/Skill管理与选择设计说明书.md) v0.4.4、[CA-SL 1.6.0 中央语言设计](../规范/CA-SL%201.6.0完整语言规范.md) v0.2.14（语言 Release 已发布，规范语义未变）、[SKILL 作者规范](../规范/SKILL作者规范.md) v0.2.5。
+上游 [IR-003](../IR/IR%20总登记册.md#ir-003)。功能归属：EC02 Compiler、F08 技能编译与发布；消费端关联 F02。设计依据：[EC02 Compiler 设计说明书](../设计说明书/EC02-Compiler/Compiler设计说明书.md) v0.2.27、[F08 技能编译与发布设计说明书](../设计说明书/F08-技能编译与发布/技能编译与发布设计说明书.md) v0.3.36、[F02 Skill 管理与选择设计说明书](../设计说明书/F02-Skill管理与选择/Skill管理与选择设计说明书.md) v0.4.4、[CA-SL 1.6.0 中央语言设计](../规范/CA-SL%201.6.0完整语言规范.md) v0.2.14（语言 Release 已发布，规范语义未变）、[SKILL 作者规范](../规范/SKILL作者规范.md) v0.2.5。
 
 目标仓：odango-chan/ca-skill-compiler。实施 Issue：[Compiler #62](https://github.com/odango-chan/ca-skill-compiler/issues/62)。文档刷新 Issue：[Next #14](https://github.com/odango-chan/ca-agent-next/issues/14)。目标代码基线：Compiler v2.1.0，commit 255ab85fa5abb4b0bf36656bf64250cafebf45cb。历史来源：[ca-skills #88](https://github.com/odango-chan/ca-skills/pull/88) 已合并，正式发布身份见 [ca-skills release record](https://github.com/odango-chan/ca-skills/blob/780497a2918ad3e7bdff554ab64b0ba627e867e0/docs/releases/ca-sl-v1alpha5.md)。
 
@@ -60,7 +60,7 @@ Owner 1.6.0 Contract Package 亦已正式发布：`env-openamsm` Release [`owner
 | 合并 / 发布 | 必须单独授权；本轮不包含 |
 | 规范门槛 | **部分满足**：CA-SL 1.6.0 语言/机器标识与 MAS Owner 1:1 Package 已正式发布；Provider 1:1/Codec READ、Compiler `/2` DTO/Manifest 与产品 Golden 仍缺，不得启动 G1 产品发布；历史 v1alpha5 不可替代 |
 | PoC | [修复后固定归档](../参考与审计/fixtures/ac-013-01/isolated-poc)；PR #110 合并至专用证据分支 `docs/ac-013-01-poc-evidence` @ `39ccb00be8d14f7f1be7b02061454e9b927471b8`；Issue #102 独立 detached checkout 复验 58/58、SHA256SUMS、audit_evidence.py、Python 18/18 PASS；`vet.log` NOT_ARCHIVED |
-| 产品实施 | AC-013-02 PASS（语言本地范围，第三轮独立复评待完成）；AC-013-03 候选未冻结；AC-013-04、AC-013-06 PARTIAL；AC-013-05、AC-013-07 BLOCKED；证据见 Compiler #63 与 `docs/design/compiler-3.0.0-ac-evidence-20261130.zh-CN.md` |
+| 产品实施 | AC-013-02 PARTIAL（待第五轮独立确认，不自称 PASS）；AC-013-03 候选未冻结；AC-013-04、AC-013-06 PARTIAL；AC-013-05、AC-013-07 BLOCKED；证据见 Compiler #63 与 `docs/design/compiler-3.0.0-ac-evidence-20261130.zh-CN.md` |
 
 SR-013 整体仍为 DRAFT。AC-013-01 的隔离 PoC 完成不自动把 SR-013 提升为 READY，也不授权修改 Compiler 主线、合并 PR 或发布 Release。
 
@@ -175,6 +175,7 @@ PoC 中复用 Development Schema/Lock fixture 只证明共享 Schema 解析机�
 | SourcePath 引用未在可达路径产生的 `<node>.<stage>.output` | `SOURCE_NOT_AVAILABLE` |
 | `Procedure.inputs` 或 arguments 直接复制整个 `context.<name>` | `SOURCE_PATH_INVALID`；只允许 `context.<name>.<field>...` |
 | SourcePath 某层字段可能 Missing（未列入该层 `required`） | `SOURCE_NOT_AVAILABLE`；不隐式转 null |
+| SourcePath 中间对象 `required` 但 nullable（G.4 `[object,"null"]` / OAS3 `nullable:true`） | `SOURCE_NOT_AVAILABLE`；无守卫不得穿过 nullable ancestor，`required` 不等于非 null |
 | OAS3 `nullable:true` / G.4 `[T,"null"]` 源赋给非 nullable 参数 | `INPUT_NULLABILITY_MISMATCH`；显式 null 仅对 nullable 目标放行 |
 | Producer 阶段可被 precondition / operation 失败路由绕过 | `SOURCE_NOT_AVAILABLE`；必须用阶段级 CFG 而非 Node dominator |
 | SourcePath 终字段 `$ref` 在另一依赖存在同路径 decoy | 按来源 snapshot index 解析，不使用目标参数 index |
@@ -182,6 +183,8 @@ PoC 中复用 Development Schema/Lock fixture 只证明共享 Schema 解析机�
 | Predicate `evidence` 缺 `requires`、含未知字段、引用未声明参数或空 guarantee 列表 | `PREDICATE_EVIDENCE_REQUIRED` / `UNKNOWN_FIELD` / `EVIDENCE_GUARANTEE_LINK_INVALID` / `PREDICATE_EVIDENCE_UNSATISFIABLE` |
 | Context export Pointer / `$ref` fragment 非规范（缺前导 `/`、`~2`、数组索引 `01` / `+1`） | 拒绝；单一严格 RFC 6901 parser |
 | Runtime 消费 `contextBindings[]` 与 pinned InterfacePackage export 的 dialect / schemaPath / pointer 不一致 | `CONTEXT_SCHEMA_MISMATCH` fail-closed；`tests/runtime` 复核 |
+| Runtime pinned snapshot 的 version / publisher 与 Artifact dependencyClosure 不一致 | `DEPENDENCY_ID_MISMATCH` / `DEPENDENCY_PUBLISHER_MISMATCH`；按 alias + stablePackageId + version + publisher 完整 tuple 比较 |
+| 两个 Skill 合法使用同名 `context.subject` 指向不同依赖 | 恢复按 Skill 作用域（`map[skillName][contextName]`），不得跨 Skill 合并；同一 Skill 内重名仍拒绝 |
 | 历史 v1alpha5 源/旧 BuildRequest 或未知语言 | 明确拒绝，不做翻译、alias 或兼容 |
 
 验收命令：在目标 `ca-skill-compiler` 已冻结的新 1.6.0 分支运行 `GOWORK=off go test ./internal/compiler -count=1` 与 `GOWORK=off go vet ./internal/compiler`，新 fixture 和实际测试名由实施 PR 固定，记录测试数、受测 SHA、预期/实测与 SourcePath。**ca-skills 1.6.0 规范/Schema 已正式发布，但 Compiler 产品语义 Golden 与该 AC 的真实运行仍未完成，因此本 AC 仍不允许报告产品 PASS。**
@@ -236,7 +239,8 @@ Contract 声明 requestSchema 时必须存在 dialect-aware 闭包描述，与 w
 - Runtime 恢复：`context.<name>` → `contextBindings[name]` → `dependencyClosure[dependencyId].schemaExports[schemaId]` → pinned InterfacePackage `manifest.files[schemaPath]` + pointer；不一致必须 fail-closed，不得回退整文件或跨 Context 借用。
 - Compiler 依赖快照只解析 `manifest.files[]` 声明的文件；未声明额外文件 `DEPENDENCY_FILE_UNEXPECTED` fail-closed。依赖 Schema 的关键字级语义由 Publisher 负责，Compiler 只做身份、指针、闭包与类型一致性检查；该边界须在 SR-030 正式 Host Context Package 发布后以正式证据补齐。
 - 冻结条件：Runtime consumer 集成测试存在并通过；独立复评确认字段语义；在此之前 AC-013-03 保持候选，`FREEZE_CANDIDATE` 不是 RELEASED。
-- Compiler 仓已提供 `tests/runtime` 作为 consumer 侧复核：只使用 Artifact 字节 + pinned InterfacePackage snapshot，重新校验 dependency identity、Schema ID、dialect、schemaPath、pointer 并解析 root。它不等于 ca-runtime 仓的真实集成，后者仍是冻结前置。
+- Compiler 仓已提供 `tests/runtime` 作为 consumer 侧复核：只使用 Artifact 字节 + pinned InterfacePackage snapshot，重新校验完整 identity tuple（alias + stablePackageId + version + publisher）、Schema ID、dialect、schemaPath、pointer 并解析 root；恢复结果按 Skill 作用域（skillName → contextName），两个 Skill 可合法使用同名 Context。它不等于 ca-runtime 仓的真实集成，后者仍是冻结前置。
+- SourcePath 逐层传播 `present` 与 `nonNull`；`required` 只证明存在，不证明非 null，required-but-nullable 中间对象（G.4 `[object,"null"]` / OAS3 `nullable:true`）不得无守卫继续解引用。
 - Publisher 侧的依赖 Schema 关键字级验证落到 SR-030 AC-030-08（G.4 闭合对象 / 禁止关键字 / `$ref` 同层断言 / 未解析或越界引用），当前 NOT_RUN；Compiler `dependency-schema-keyword-validation` 保持 notValidated。
 
 ## 6. AC-013-04：Build / Verify 与产品门禁
@@ -523,3 +527,4 @@ OpenAPI operation / multipart ingress 验证由 SR-010 负责；Compiler 负责 
 | 2026-11-30 | 0.2.46 | GPT-6（ChatGPT） | 文档头、§0.A | 记录正式 CA-SL 1.6.0 Publisher Release 和 G0-01～04 具备的机器输入、测试与剩余产品阻塞 | 解除已失效的语言发布前置，但不提前实施 Compiler 产品 AC 或宣称 CEL 语义 Golden PASS | Next #153；ca-skills #90/#91；Compiler #62 |
 | 2026-11-30 | 0.2.50 | DeepSeek Harness | 文档头、§2 AC 表、§4.3、§5.3～§5.5、§8.1～§8.2、修订记录 | 同步 Compiler #63 第二/三轮复评证据：AC-013-02 语言本地 PASS、AC-013-03 `contextBindings[]` additive 候选、AC-013-04/06 PARTIAL、AC-013-05/07 BLOCKED；新增 Procedure 参数 / Predicate 签名 / SourcePath / 依赖文件闭包验收行与 Context Binding 冻结条件 | 中央设计必须与 Compiler 实现状态和 Runtime 消费契约一致，且不得把候选字段当作已冻结 Artifact | EC02 v0.2.25；F08 v0.3.35；SR-030；Compiler #63/#64；Review 2026-11-30 |
 | 2026-11-30 | 0.2.51 | DeepSeek Harness | 文档头、§2 AC 表、§4.3、§5.5、修订记录 | 第三轮复评后下调 AC-013-02 为 PARTIAL（待第四轮独立复评确认）；新增 SourcePath presence / OAS3 nullable / 阶段级 Producer / 来源 index / Predicate 本地 G.4 / Evidence / 严格 RFC 6901 / Runtime pinned-export 复核的验收行；AC-013-03 记录 Compiler `tests/runtime` consumer 证据与 ca-runtime 集成门槛；同步 SR-030 AC-030-08 | 第三轮复评 P1-09～P1-13、P2-10～P2-13 要求中央设计与 Compiler 状态一致，且不得在独立复评前把语言语义记为 PASS | EC02 v0.2.26；F08 v0.3.36；SR-030 v0.1.15；Compiler #63；Review 2026-11-30 |
+| 2026-12-01 | 0.2.52 | DeepSeek Harness | 文档头、§2 AC 表、§4.3、§5.5、修订记录 | 修复 R4-P2-01：文档头与产品实施摘要统一为 AC-013-02 PARTIAL；新增 required-but-nullable ancestor 与 Runtime 完整 identity tuple / 按 Skill 作用域恢复的验收行 | 第四轮复评为 NEEDS_REVISION（P1=3/P2=1），文档头不得保留过期 PASS 让下游误放行 | EC02 v0.2.27；Compiler #63；Review 2026-12-01 |
