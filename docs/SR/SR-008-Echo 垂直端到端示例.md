@@ -134,8 +134,8 @@ scenarios/model.json 是 SR-008 将交付的本地脚本夹具，按场景给出
 |---|---|
 | 实施仓库 | ca-agent-next |
 | GitHub Issue | [#145](https://github.com/odango-chan/ca-agent-next/issues/145) |
-| 实施 PR | [#147](https://github.com/odango-chan/ca-agent-next/pull/147) MERGED（模块；受审 Head `0ae32ec`、merge `5863eb9`）；真实 Host E2E 见本批 PR |
-| Commit | `2c98ef2`/`2448e05`/`f039546`（模块 + 测试），`0ae32ec`（main sync）；本批 SKILL.md-only Host E2E 提交 |
+| 实施 PR | [#147](https://github.com/odango-chan/ca-agent-next/pull/147) MERGED（模块；受审 Head `0ae32ec`、merge `5863eb9`）；[#179](https://github.com/odango-chan/ca-agent-next/pull/179)（SKILL.md-only 真实 Host E2E） |
+| Commit | `2c98ef2`/`2448e05`/`f039546`（模块 + 测试），`0ae32ec`（main sync）；`3d6426a`（Host E2E 实现与测试），文档回填随后提交 |
 | 实施状态 | 模块 + SKILL.md-only 真实 Host E2E IMPLEMENTED（AC-008-01/04 限定）；AC-008-02/03/05 与 EX-17 BLOCKED/NOT_RUN；整项仍 DRAFT |
 | 验收证据 | test_echo 20/20；test_echo_host 8/8；`examples.echo.run --scenario all` 六场景 PASS（真实 Host + Go Plugin 子进程）；全量 gate、compileall 与双平台 CI 见本批 PR。模块 PR #147 Round 1/2 独立评审 APPROVE_FOR_READY（0 P0/0 P1，6 P2 非阻断）[#7256475371](https://github.com/odango-chan/ca-agent-next/pull/147#issuecomment-7256475371)、[#7256579792](https://github.com/odango-chan/ca-agent-next/pull/147#issuecomment-7256579792) |
 
@@ -176,4 +176,4 @@ ca-agent-next PR #1 是设计基线 PR，不是本 SR 的实现 PR。PR #147 只
 | 2026-11-27 | 0.2.3 | GPT-6（ChatGPT） | 文档头、设计依据、修订记录 | 将实施路线版本更新至 v0.2.16，删除重复的 0.1.1 历史修订行 | 处理独立模型 Review #6082541121 的 R3-SR008-01/02，保持修订账本唯一且引用当前权威版本 | Issue #12；PR #46；Review #6082541121 |
 | 2026-11-27 | 0.2.4 | Codex / GPT-6 | 文档头 | 登记限定设计已认可，等待直接依赖及 AC 范围 | 按单项独立评审推进 | Issue #12、#72；PR #46 |
 | 2026-11-29 | 0.2.5 | DeepSeek Harness（lead） | 文档头、§6、修订记录 | 回填 PR #147 合并、AC-008-01/04 模块证据与非阻断 P2；保持 02/03/05/EX-17 BLOCKED | 完成模块合入后回填，不把模块 PASS 提升整项 | Issue #145；PR #147；merge 5863eb9 |
-| 2026-12-01 | 0.2.6 | DeepSeek Harness（lead） | 文档头、§5.1～5.3、§6、修订记录 | 交付 `examples.echo.run` SKILL.md-only 真实 Host E2E：真实 Host/Go Plugin 子进程、六场景正反例、BLOCKED 独立登记；AC-008-01/04 限定 PASS，02/03/05/EX-17 不变 | 完成 SKILL.md-only 最小真实端到端取证，不伪造 Assurance 产物 | Issue #145；本批 PR |
+| 2026-12-01 | 0.2.6 | DeepSeek Harness（lead） | 文档头、§5.1～5.3、§6、修订记录 | 交付 `examples.echo.run` SKILL.md-only 真实 Host E2E：真实 Host/Go Plugin 子进程、六场景正反例、BLOCKED 独立登记；AC-008-01/04 限定 PASS，02/03/05/EX-17 不变 | 完成 SKILL.md-only 最小真实端到端取证，不伪造 Assurance 产物 | Issue #145；PR #179 |
