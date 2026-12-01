@@ -2,7 +2,7 @@
 
 > Demo 限制：本 SR 只定义可发布、可导入、可解析的目录与引用契约；不引入签名、Trust Registry、TLS/OAuth、安全准入、额外 Hash 校验或生产级安全体系。Git 源提交与既有 Git Blob 身份只用于来源追溯，不改变 Demo no-hash Artifact Channel。
 > 文档类型：软件需求（SR）
-> 文档版本：0.1.6
+> 文档版本：0.1.7
 > 修订日期：2026-12-01
 > 状态：DRAFT / 待独立设计评审；未授权目标仓实施、正式发布或产品验收
 > 全局评审范围：继承根目录 Agent.md 的 review_scope。
@@ -132,7 +132,7 @@ Skill 对标准操作直接引用该 `standardRef`，不得再命名一个语义
 
 但不能把该字符串直接写进现有 MAS Owner 1.6.0 `CapabilityContracts`：其专属 Schema（Blob `3a6a904eb77f6c841dcc67d9cd2991866a16d831`）把 `spec.capabilities[].id` 限定为 `^mas\.`，并固定 22 个条目。不得放宽、覆盖或污染已发布的 MAS Owner 契约。
 
-因此必须在 Capability Catalog 内单独发布 Standard Operation Implementation Binding Package / Schema（候选 kind：`StandardOperationBindings`），以 `standardRef` 为键，绑定一个且仅一个公开 Callable；该 Binding Package 的 schema 独立于 MAS Owner `CapabilityContracts`，并锁定 Source Package、Operation Pointer、owner、callable id、effect 和 package version。Compiler 的现有 Capability Link Resolver 按引用身份解析：`3gpp:` 标准引用走 Standard Operation Catalog + Binding Package，`mas.*` 扩展走 MAS Owner Contract；这是同一个 Link Resolver，不增加第二套 Router。
+因此必须在 Capability Catalog 内单独发布 Standard Operation Implementation Binding Package / Schema（候选 kind：`StandardOperationBindings`），以 `standardRef` 为键，绑定一个且仅一个公开 Callable；该 Binding Package 的 schema 独立于 MAS Owner `CapabilityContracts`，并锁定 Source Package、Operation Pointer、owner、callable id、effect 和 package version。Compiler 的现有 Capability Link Resolver 按引用身份解析：`3gpp:` 标准引用走 Standard Operation Catalog + Binding Package，`mas.*` Owner ID 走 MAS Owner Contract，并按分类状态决定它是待迁移的标准等价项还是 OpenAMSM 扩展；这是同一个 Link Resolver，不增加第二套 Router。
 
 若某个既有 MAS Callable 经证明与一个 3GPP Operation 完全等价，不得让同一个 Callable 同时挂在 `mas.*` 和 `3gpp:*` 两个公开 Capability 下。必须通过新的 Owner package version 将身份迁移为标准引用，或证明原 `mas.*` 是语义不同的扩展并继续独立保留。没有唯一公开 Callable、Binding Package 或完整验证时，标准引用仍可被发现，但 `agentExposure` 必须保持 `NOT_EXPOSED` / `BLOCKED`。
 
@@ -294,13 +294,13 @@ OpenAMSM 2.8.0 的初步源码盘点为 3 个 Service Operation 实现候选、1
 
 当前固定源码的初步静态盘点为 **18 个实现候选、35 个未实现候选**；其中 16 个 Service Operation 实现候选、24 个 Service Operation 未实现候选、2 个 callback 实现候选、11 个 callback 未实现候选。所有 40 个 Service Operation 当前 Agent exposure 均不是 AVAILABLE（候选实现为 NOT_EXPOSED，未实现候选为 BLOCKED）；13 个 callback 均 NOT_APPLICABLE。该计数覆盖本 SR 选定的四文件 Source Bundle，不声称覆盖全部 3GPP TS。后续新增 TS / API 文件必须以新的独立 Source Package 扩展目录，不得把不同版本并入当前包。
 
-## 5. OpenAMSM/MAS 扩展 Capability Catalog
+## 5. MAS Owner Capability Catalog 与标准等价性分类
 
-### 5.1 扩展定义规则
+### 5.1 Owner Namespace 与 Extension Semantics
 
-3GPP 没有定义的业务能力，由 OpenAMSM/MAS 自己发布 Capability、Callable、Schema、Effect、Evidence/Receipt 等契约。若一个 Owner Callable 是多步业务编排、内部事务步骤、状态查询或证据记录，即使它与某个 3GPP Operation 业务相关，也不能因此伪装成该标准 Operation。
+只有在确认相关 3GPP TS 已覆盖且不存在语义等价的标准 Operation 后，才将该能力分类为 `OPENAMSM_EXTENSION` 并由 OpenAMSM/MAS 自己发布 Capability、Callable、Schema、Effect、Evidence/Receipt 等契约。`mas.*` 仅表示当前 Owner package namespace 和发布身份，不自动证明它没有 3GPP 标准等价项。
 
-只有在语义、输入、输出、行为、方向和副作用完全等价时，才允许将它作为某个标准 Operation 的实现绑定。仅有名称相似或业务流程相关，只能登记为 `relatedStandardRefs`，不能成为直接绑定。
+只有在语义、输入、输出、行为、方向和副作用完全等价时，才允许将 Owner Callable 作为某个标准 Operation 的实现绑定。多步事务/编排、内部步骤、证据记录即使调用标准 Operation，也不能因此伪装成单个标准 Operation。仅有名称相似或业务流程相关，只能登记为 `relatedStandardRefs`。当前四文件 Bundle 之外的相关 TS 尚未完成盘点时，分类必须保持 `CLASSIFICATION_PENDING`，不得先验地标成扩展。
 
 ### 5.2 MAS Owner 1.6.0 实际发布基线
 
@@ -325,36 +325,36 @@ OpenAMSM 2.8.0 的初步源码盘点为 3 个 Service Operation 实现候选、1
 
 MAS Owner package version 1.6.0 与 OpenAMSM product version 2.8.0 是不同版本轴，必须分别登记。Owner package 的正式发布不等于 3GPP Source Bundle、Provider、Compiler 或整个 CA-SL 1.6.0 产品已发布。现有 MAS Owner `CapabilityContracts` Schema 只接受 `mas.*` 且固定 22 条；它不承载 `3gpp:` 标准引用。标准引用的执行绑定必须使用独立 Standard Operation Binding Package，不得修改已发布 Owner 1.6.0。
 
-### 5.3 22 个公开 MAS Capability 的初步分类
+### 5.3 22 个公开 MAS Owner Capability ID 的初步分类
 
-以下 22 个 ID 和 Callable 均来自已发布的 Owner 1.6.0 `capability-contracts.yaml` / `tool-catalog.yaml`。它们先作为 **MAS Owner-defined extension contracts** 保留；当前 Owner package 未声明它们与某一个 3GPP Operation 逐项等价，因此不得擅自替换为 3GPP 引用。后续如发现确切对应关系，必须提交逐项语义证据；相似或下游调用关系只能作为 related reference。
+以下 22 个 ID 和 Callable 均来自已发布的 Owner 1.6.0 `capability-contracts.yaml` / `tool-catalog.yaml`。它们先保留为 **Owner-defined public identities**，但不能仅凭 `mas.*` namespace 就断言全部是 OpenAMSM Extension。当前四文件 Source Bundle 只覆盖 TS 29.502、29.510、29.518、29.571；其他相关 TS（例如 SM Policy、Charging、PFCP、UECM、事件服务）尚未全部纳入。因此每项在完成相关标准盘点和语义比对前标记为 `CLASSIFICATION_PENDING` 或明确的 transaction/evidence candidate。若证明与单一标准 Operation 完全等价，必须在新 Owner package version 中迁移到标准引用；若确认没有标准定义，才作为 `OPENAMSM_EXTENSION` 发布；若为多步编排或内部事务步骤，则保留 Owner 业务身份。不得双重发布同一个 Callable。
 
 | MAS Capability | 唯一 Callable | 初步分类 |
 |---|---|---|
-| `mas.ca.charging.create` | `CA.CREATE_CHARGING` | MAS extension；无已证明的一对一标准 Operation |
-| `mas.iam.address.allocate` | `IAM.ALLOCATE_ADDRESS` | MAS extension；无已证明的一对一标准 Operation |
-| `mas.pa.sm.policy.create` | `PA.CREATE_SM_POLICY` | MAS extension；无已证明的一对一标准 Operation |
-| `mas.pa.sm.policy.delete` | `PA.DELETE_SM_POLICY_C` | MAS extension；无已证明的一对一标准 Operation |
-| `mas.pa.sm.policy.update` | `PA.UPDATE_SM_POLICY` | MAS extension；无已证明的一对一标准 Operation |
-| `mas.receipt.query` | `MAS.RECEIPT_QUERY` | MAS Owner evidence/read extension |
-| `mas.saa.secondary.auth` | `SAA.SECONDARY_AUTH` | MAS extension；无已证明的一对一标准 Operation |
-| `mas.sc.context.create` | `SC.CREATE_SM_CONTEXT` | MAS transaction/orchestration extension；不得仅凭名称映射为 PostSmContexts |
-| `mas.sc.context.release` | `SC.RELEASE_SM_CONTEXT_C` | MAS transaction/orchestration extension；不得仅凭名称映射为 ReleaseSmContext |
-| `mas.sc.subscription.validate` | `SC.VALIDATE_SUBSCRIPTION` | MAS extension；无已证明的一对一标准 Operation |
-| `mas.sc.uecm.register` | `SC.REGISTER_UECM` | MAS extension；无已证明的一对一标准 Operation |
-| `mas.se.establishment-event.record` | `SE.EMIT_EVENTS` | MAS event-recording extension |
-| `mas.se.release-event-marker.write` | `SE.EMIT_RELEASE_EVENT_C` | MAS event-recording extension |
-| `mas.ssm.n1.release.build` | `SSM.BUILD_RELEASE_COMMAND` | MAS release-transaction extension；不是 Codec READ |
-| `mas.ssm.n1.release.confirm.n1` | `SSM.RELEASE_CONFIRM_N1` | MAS release-transaction extension |
-| `mas.ssm.n1.release.confirm.n2` | `SSM.RELEASE_CONFIRM_N2` | MAS release-transaction extension |
-| `mas.ssm.ue.an.signal` | `SSM.SIGNAL_UE_AN` | MAS extension；无已证明的一对一标准 Operation |
-| `mas.upn.up.qos.delta` | `UPN.MODIFY_QOS_DELTA` | MAS internal/business mutation extension |
-| `mas.upn.up.session.create` | `UPN.CREATE_UP_SESSION` | MAS internal/business mutation extension |
-| `mas.upn.up.session.delete` | `UPN.DELETE_UP_SESSION` | MAS internal/business mutation extension |
-| `mas.upn.up.session.modify` | `UPN.MODIFY_UP_SESSION` | MAS internal/business mutation extension |
-| `mas.ups.anchor.decide` | `UPS.DECIDE_ANCHOR` | MAS internal decision extension |
+| `mas.ca.charging.create` | `CA.CREATE_CHARGING` | CLASSIFICATION_PENDING；相关 Charging TS 未纳入当前四文件 Bundle |
+| `mas.iam.address.allocate` | `IAM.ALLOCATE_ADDRESS` | CLASSIFICATION_PENDING；相关标准范围尚未完成盘点 |
+| `mas.pa.sm.policy.create` | `PA.CREATE_SM_POLICY` | CLASSIFICATION_PENDING；需与 TS 29.512 等 SM Policy 标准逐项比对 |
+| `mas.pa.sm.policy.delete` | `PA.DELETE_SM_POLICY_C` | CLASSIFICATION_PENDING；需与 TS 29.512 等 SM Policy 标准逐项比对 |
+| `mas.pa.sm.policy.update` | `PA.UPDATE_SM_POLICY` | CLASSIFICATION_PENDING；需与 TS 29.512 等 SM Policy 标准逐项比对 |
+| `mas.receipt.query` | `MAS.RECEIPT_QUERY` | OWNER_EVIDENCE_READ candidate；不等同于 3GPP protocol Operation，仍按 Owner 契约管理 |
+| `mas.saa.secondary.auth` | `SAA.SECONDARY_AUTH` | CLASSIFICATION_PENDING；认证相关标准范围尚未完成盘点 |
+| `mas.sc.context.create` | `SC.CREATE_SM_CONTEXT` | OWNER_ORCHESTRATION candidate；不得仅凭名称映射为 PostSmContexts，需验证是否为多步事务 |
+| `mas.sc.context.release` | `SC.RELEASE_SM_CONTEXT_C` | OWNER_ORCHESTRATION candidate；不得仅凭名称映射为 ReleaseSmContext，需验证是否为多步事务 |
+| `mas.sc.subscription.validate` | `SC.VALIDATE_SUBSCRIPTION` | CLASSIFICATION_PENDING；相关标准范围尚未完成盘点 |
+| `mas.sc.uecm.register` | `SC.REGISTER_UECM` | CLASSIFICATION_PENDING；需与 UECM 标准接口逐项比对 |
+| `mas.se.establishment-event.record` | `SE.EMIT_EVENTS` | OWNER_EVENT_RECORDING candidate；相关事件服务 TS 尚未完成盘点 |
+| `mas.se.release-event-marker.write` | `SE.EMIT_RELEASE_EVENT_C` | OWNER_EVENT_RECORDING candidate；相关事件服务 TS 尚未完成盘点 |
+| `mas.ssm.n1.release.build` | `SSM.BUILD_RELEASE_COMMAND` | OWNER_TRANSACTION_STEP candidate；不是 Codec READ，不作为单个 3GPP Operation |
+| `mas.ssm.n1.release.confirm.n1` | `SSM.RELEASE_CONFIRM_N1` | OWNER_TRANSACTION_STEP candidate；内部事务确认步骤 |
+| `mas.ssm.n1.release.confirm.n2` | `SSM.RELEASE_CONFIRM_N2` | OWNER_TRANSACTION_STEP candidate；内部事务确认步骤 |
+| `mas.ssm.ue.an.signal` | `SSM.SIGNAL_UE_AN` | CLASSIFICATION_PENDING；需与 Namf / NGAP 操作逐项比对 |
+| `mas.upn.up.qos.delta` | `UPN.MODIFY_QOS_DELTA` | CLASSIFICATION_PENDING；需与 Nsmf / PFCP 语义逐项比对 |
+| `mas.upn.up.session.create` | `UPN.CREATE_UP_SESSION` | CLASSIFICATION_PENDING；需与 Nsmf / PFCP 语义逐项比对 |
+| `mas.upn.up.session.delete` | `UPN.DELETE_UP_SESSION` | CLASSIFICATION_PENDING；需与 Nsmf / PFCP 语义逐项比对 |
+| `mas.upn.up.session.modify` | `UPN.MODIFY_UP_SESSION` | CLASSIFICATION_PENDING；需与 Nsmf / PFCP 语义逐项比对 |
+| `mas.ups.anchor.decide` | `UPS.DECIDE_ANCHOR` | OWNER_DECISION candidate；是否存在标准等价项待评估 |
 
-这份分类不修改已发布 Owner package，也不宣称上述能力永远没有标准关联；它只表示当前没有足够证据把任一条强制等同于单一 3GPP Operation。Owner 内部的多步事务可在实现中调用多个标准 Operation，但 Skill-facing 身份仍由其业务语义决定。
+这份分类不修改已发布 Owner package，也不宣称上述能力永远没有标准关联。当前 Owner IDs 先保留原样，完成相关 3GPP TS 扩展盘点和语义比对后，再逐项归类为 `STANDARD_EQUIVALENT`、`OPENAMSM_EXTENSION`、`OWNER_INTERNAL` 或继续 `CLASSIFICATION_PENDING`。Owner 内部的多步事务可在实现中调用多个标准 Operation，但 Skill-facing 身份仍由其业务语义决定。
 
 ## 6. Provider Codec Output 的独立来源
 
@@ -389,11 +389,12 @@ NAS/NGAP 的标准协议定义、OpenAMSM 生成代码、Provider Codec 实现�
 | AC-038-03 | 当前四文件 Source Bundle 的 53/53 Operation 完整登记：TS 29.502 16、TS 29.510 14、TS 29.518 23、TS 29.571 0；每条记录含 method、path/callback expression、source file/blob、Operation JSON Pointer 和原始 operationId；无遗漏/重复 | 53 个 operationId 与固定 YAML 静态清单已核对；Catalog Golden NOT_RUN |
 | AC-038-04 | 53 项逐项登记源码状态：TS 29.502 为 8/8、TS 29.510 为 7/7、TS 29.518 为 3/20 初步实现/未实现候选；每个实现候选固定 handler/builder evidence，callback 与 Service Operation 区分 | 18/35 静态候选清单已建立；逐项独立实现复核与测试 NOT_RUN |
 | AC-038-05 | 40 个 Service Operation 未取得正式 Agent Binding 前不得 AVAILABLE；实现候选保持 NOT_EXPOSED、未实现候选 BLOCKED；13 个 inbound callback 为 NOT_APPLICABLE | 静态分类已登记；Runtime / Compiler enforcement NOT_RUN |
-| AC-038-06 | MAS Owner 1.6.0 的 22/22 Capability↔Callable、1 internal-only Reconcile、2 retired parser、7 not-published legacy 与实际发布文件一致；不把 MAS 业务步骤强制映射成 3GPP Operation | Owner Package 已发布；中央逐项映射独立复核 NOT_RUN |
+| AC-038-06 | MAS Owner 1.6.0 的 22/22 Capability↔Callable、1 internal-only Reconcile、2 retired parser、7 not-published legacy 与实际发布文件一致；22 个 Owner ID 不得仅凭 `mas.*` namespace 一律归为 Extension，标准等价性逐项分类 | Owner Package 已发布；中央逐项映射独立复核 NOT_RUN |
 | AC-038-07 | 只有语义、输入、输出、方向、行为和副作用完全等价时才建立绑定；每个公开 standardRef 恰好绑定一个 Callable，Callable 不得被另一个 Capability ID 复用；内部多步骤可由单一 wrapper 承担 | NOT_RUN |
 | AC-038-08 | Skill Studio 能导入/浏览各独立来源族并显示状态；Compiler 能 pin 并解析直接标准引用；Runtime 只执行 AVAILABLE 且通过正式 Binding 的项 | NOT_RUN |
 | AC-038-09 | 0xD1 Provider Candidate 正确登记为 TEST_FIXTURE_ONLY / CANDIDATE，不误报正式 Release、Compiler /2 或 Host E2E PASS | NOT_RUN |
 | AC-038-10 | CA-SL 1.6.0 `Contract.capabilities[]` 可直接承载标准引用字符串；现有 MAS Owner Schema `^mas\.` / 22 条限制保持不变；独立 Standard Operation Binding Package / Schema 绑定一个且仅一个 Callable；Compiler 单一 Link Resolver 完成 Link / Verify | 两个现有 Schema 静态边界已核对；新 Binding Schema / Compiler Golden NOT_RUN |
+| AC-038-11 | 22 个 MAS Owner ID 逐项分类为 `STANDARD_EQUIVALENT`、`OPENAMSM_EXTENSION`、`OWNER_INTERNAL` 或 `CLASSIFICATION_PENDING`；未完成相关 TS 盘点时不得一律标为扩展；标准等价项必须在新 Owner package version 迁移且禁止双重 Callable 绑定 | NOT_RUN |
 
 ## 9. 依赖与实施边界
 
@@ -419,3 +420,4 @@ NAS/NGAP 的标准协议定义、OpenAMSM 生成代码、Provider Codec 实现�
 | 2026-12-01 | 0.1.4 | ChatGPT / GPT-6.2 | 文档头部 | 补齐全局 review_scope 继承声明与唯一局部非目标声明，满足治理规范 §11.7 | 修复 Review Context formal-header validation，避免正式需求文档缺少必需元数据 | Issue #177；PR #184；治理规范 §11.7 |
 | 2026-12-01 | 0.1.5 | ChatGPT / GPT-6.2 | §4.4～4.7、§8 | 将标准 Operation 清单从 TS 29.502 扩展为四文件 Source Bundle 的 53 项完整清单；新增 TS 29.510 14 项、TS 29.518 23 项及代码实现候选证据 | 完整覆盖当前四个独立版本源文件，区分 40 Service Operation 与 13 callback，避免误称仅有 16 项 | IR-009；Issue #177；env-openamsm source snapshot `989e064`；TS29510 Blob `59d115e`；TS29518 Blob `b695453` |
 | 2026-12-01 | 0.1.6 | ChatGPT / GPT-6.2 | §4.4 | 为 TS 29.502 的 8 个实现候选补充 AMF/SMF builder 与 handler 的固定源码 Blob、行号和 operation 对应关系；状态仍保持 candidate | 让 18 个实现候选均有明确源代码入口，同时不把静态符号存在误报为 Runtime/Agent 可用 | IR-009；Issue #177；OpenAMSM 2.8.0 source snapshot `989e064`；src/amf/sbi-path.c Blob `3cd1bd4`；src/smf/nsmf-handler.c Blob `3de7404`；src/smf/nsmf-build.c Blob `e37a35c` |
+| 2026-12-01 | 0.1.7 | ChatGPT / GPT-6.2 | §4.1、§5.1～5.3、§8 | 修正 MAS Owner 22 项分类：`mas.*` 是 Owner namespace，不等于已证明的 OpenAMSM Extension；增加 22 项标准等价性分类门槛和 AC-038-11 | 防止未覆盖 TS29.512/Charging/PFCP/UECM 等相关标准时，把所有 MAS Owner ID 先验归类为扩展 | IR-009；Issue #177；SR-038；MAS Owner 1.6.0 manifest / CapabilityContracts |
