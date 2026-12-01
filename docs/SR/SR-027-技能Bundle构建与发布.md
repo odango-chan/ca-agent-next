@@ -1,7 +1,7 @@
 # SR-027：技能Bundle构建与发布
 
 > 文档类型：软件需求（SR）  
-> SR 版本：0.3.12\
+> SR 版本：0.3.13\
 > 状态：整项 DRAFT；CA-maintained R19 Source Bundle candidate 已在 env-openamsm PR #37 建立，Source Lock 与 RatType overlay 已登记；精确 Head 本地测试待执行，OAS3 Link/Validate / Compiler / Codec / 五根 Bundle 产品 AC 仍 NOT_RUN/BLOCKED。
 > 下一步：独立评审本轮五根作者源、Compiler pin、release/bundle-inputs.yaml、Bundle 目录与原子 ZIP 契约；达到 SR-027 READY 后再创建 ca-skills 实施 Issue。
 > 阶段依据：[独立评审 #89](https://github.com/odango-chan/ca-agent-next/issues/89#issuecomment-7209388846)，评审 Head `42a7fe2ce7826b7cda74110e843f39401571299c`；本轮登记与实施入口见 [SR 总索引 §2.4](../治理/SR%20总索引.md)。
@@ -13,7 +13,7 @@
 > 全局评审范围：继承根目录 Agent.md 的 review_scope
 > 本文局部非目标：见 §4；本批限外部构建与发布。
 
-> **CA-maintained bundle decision (2026-12-01; supersedes the prior OpenAMSM V19.7+ source-only unblock condition):** The project-consumable source is now the CA-maintained derived bundle in [env-openamsm PR #37](https://github.com/odango-chan/env-openamsm/pull/37), at `schema-sources/ca-r19-sm-lifecycle-20261201/` with Source Lock ID `ca-r19-sm-lifecycle-20261201`. It uses three byte-identical OpenAMSM API YAMLs plus one explicit TS29571 CommonData RatType overlay based on ETSI TS 29.571 V19.7.0/V19.8.0 Annex A.2 and CR-0722 Rev.1. It is **not** an official OpenAMSM V19.7/V19.8 export. The original `upstream/openamsm/` tree and `upstream.lock.yaml` remain unchanged. The exact file SHA-256/Git Blob pins and static audit tests are recorded, but PR #37 is still OPEN/Draft and exact-head local tests are pending; OAS3 dialect-aware Link/Validate and product ACs remain NOT_RUN. The old V19.6.0 original pin remains blocked; the CA bundle candidate removes the need to wait for OpenAMSM. Do not treat the candidate branch as a released or product-qualified dependency until it is merged, tested, and pinned by exact commit.
+> **CA Schemas Registry ownership decision (2026-12-01; supersedes the prior env-openamsm-as-consumable-source direction):** `odango-chan/ca-schemas` is the authoritative CA registry for YAML Schema packages, including CA-internal and externally consumed contracts. It owns package manifests, catalog, source locks, provenance, versioning, validation profiles, and immutable package releases. The repository is public; `audience: internal` is descriptive only and does not provide confidentiality. GitHub Actions publishes only explicitly allowlisted packages after rights approval and validation. `ca-agent-next` remains the design and consumer-contract authority; `ca-docs` is the documentation/presentation surface. The registry foundation is under review in [ca-schemas PR #2](https://github.com/odango-chan/ca-schemas/pull/2) (Draft; CI SUCCESS). The first R19 package `3gpp.5gc.sm-lifecycle.r19@0.1.0` currently has metadata and Source Lock only: no source YAML payload, no public release, and redistribution rights remain under review. [env-openamsm PR #37](https://github.com/odango-chan/env-openamsm/pull/37) remains the private working/evidence candidate, not a published dependency. Until a CA package is released, consumers must not pin a floating branch or claim a released package; use the exact candidate snapshot only for explicitly scoped internal validation.
 
 
 ## 0. 本轮设计评审入口（2026-11-26）
