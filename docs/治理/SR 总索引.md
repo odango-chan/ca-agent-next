@@ -1,7 +1,7 @@
 # SR 总索引
 
 > 文档类型：软件需求索引  
-> 文档版本：0.3.166
+> 文档版本：0.3.167
 > 状态：37 项 SR：4 VERIFIED（SR-001/002/003/024 限定模块）、2 IMPLEMENTED（SR-015 设计移交 / SR-028 uv 主干实现）、31 DRAFT、0 IN_PROGRESS。PR #115 已合入受保护 main（最终受审 Head `041e21ac8a4c99b509b09c809c156ed528455899`，merge `574ca51122b49e48be20fadedca225b5fad3137c`）；原作者/源 PR 的 CLOSED/superseded 不等于独立 MERGED。AC-028-01～10 原始证据见 Issue #96，合并后的 main SHA 产品独立复验仍待执行，不能升级 VERIFIED/RELEASED。 CI 和后续 PR 的最新状态必须按 GitHub 实时查询。
 > 修订日期：2026-12-01\
 > 权威规则：[SR 管理规范](../规范/SR%20管理规范.md)  
@@ -239,3 +239,4 @@
 | 2026-12-01 | 0.3.164 | GPT-6.2（ChatGPT） | SR-038 implementation axes | 同步 SR-038 v0.1.8：OpenAMSM 19/34 source-side 分类、CA Client Tools 0/40 逐项 SBI client binding、13 callbacks 对 outbound client N/A；记录 Generic SBI executor 仅为共享基础设施 | 将服务端实现、客户端 Binding 和 Agent exposure 分开，避免通用执行器被误报为 3GPP Operation 已实现 | IR-009；SR-038；Issue #177；ca-schemas PR #2 R4 |
 | 2026-12-01 | 0.3.165 | GPT-6.2（ChatGPT） | SR-038 provider-neutral binding / audit tiers | 同步 SR-038 v0.1.9：实现包与 Callable 发布包分别 pin；Nsmf 16 项 static_audit_passed，Nnrf/Namf 保留候选等级；增加只读 GetNFInstance Pilot 与 307/308 redirect AC | 统一中央设计与 ca-schemas Inventory 核验等级，防止将 Client Tools Callable 误归属 OpenAMSM | IR-009；SR-038；Issue #177；ca-schemas PR #2 R4 |
 | 2026-12-01 | 0.3.166 | GPT-6.2（ChatGPT） | SR-038 inventory schema forward-state / pilot refs | 同步 SR-038 v0.1.10：Inventory Schema v2 可表达未来 Provider Binding / AVAILABLE；GetNFInstance NFProfile 本地定义与 CommonData 跨文件引用已校正 | 避免当前快照常量限制未来实施，并保持标准 Schema 引用准确 | IR-009；SR-038；Issue #177；ca-schemas PR #2 R5 |
+| 2026-12-01 | 0.3.167 | DeepSeek Harness（lead） | SR-013 行、修订记录 | 同步 Compiler PR #65：AC-013-02 的 Script Registry 输入绑定与 Predicate Evidence guarantee 归属已实现、待独立复评；AC-013-03 概览补 `scripts[]` / `evidenceGuarantees[]` additive candidate | 保持 SR 概览与实施状态一致，同时不把实现提升为独立复评 PASS | Compiler #65；SR-013 v0.2.56；Issue #62 |
