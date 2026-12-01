@@ -1,9 +1,9 @@
 # IR 总登记册
 
 > 文档类型：需求项（IR）权威记录\
-> 文档版本：0.1.60
+> 文档版本：0.1.61
 > 修订日期：2026-11-30
-> 状态：10 项 IR（含 IR-009 3GPP 公共 Schema、IR-010 UE 意图交互与处理）；IR-008 为 CA-SL 1.6.0 Capability-first 严格一对一且无旧版兼容；IR-006/008 含 SR-030 Host Context Schema-only Publisher；IR-009 的 SR-031 原版 OpenAPI Source Bundle 设计待独立评审，产品仍 NOT_RUN / BLOCKED。
+> 状态：10 项 IR（含 IR-009 3GPP 公共 Schema、IR-010 UE 意图交互与处理）；IR-008 为 CA-SL 1.6.0 Capability-first 严格一对一且无旧版兼容；IR-006/008 含 SR-030 Host Context Schema-only Publisher；IR-009 的 SR-031 原版 OpenAPI Source Bundle 与 SR-038 Source/Operation Catalog 设计待独立评审，产品仍 NOT_RUN / BLOCKED。
 > 全局评审范围：继承根目录 Agent.md 的 review_scope\
 > 本文局部非目标：生产级需求管理平台
 
@@ -121,9 +121,16 @@ Next 的 Python 项目需要统一依赖声明、版本锁定、解释器选择�
 
 3GPP SBI 标准来源只取 OpenAMSM 实际支持 / 构建使用的 OpenAPI 3.0 YAML 与明确选定消费根的完整可达 `$ref` 闭包。当前 `PostSmContexts.requestBody` → `jsonData` → `SmContextCreateData` 的选定闭包为四份原版 YAML / 102 个 Schema Component；只 lazy resolve 选定根，不要求复制全部 472 份 YAML 或 eager resolve 未选定 operation。ca-skills / SR-031 只做 byte-for-byte 原样代发布，不修改任何 YAML。**不要求 G.4 Adapter**：Plugin 原生消费 OpenAPI 3.0 operation / multipart；Compiler 对显式 pin 的 Source Bundle 中精确 `components/schemas` 直接引用并按 OAS3 Schema Object dialect 处理。Skill-owned `requestSchema` 根和本地 Schema 节点仍遵循 G.4；外部 OAS3 Schema 不投影、不重写。Plugin 必须将 `RefToBinaryData.contentId` 精确关联到 N1/N2/N2 Ext1 对应 multipart part 的 `Content-ID`；引用目标缺失、重复 ID、错槽和媒体类型不符时拒绝。未被 JSON 引用的 part 不得交给 Codec；额外 part 的拒绝 / 忽略由 ingress profile 明确规定。NAS / NGAP Codec Output Schema 由 ca-client-tools Provider 独立发布，不能由 SBI binary slot 推导。
 
+IR-009 的目录扩展进一步明确：Schema Source Catalog 与 Capability Catalog 独立管理。3GPP 标准 Operation 使用锁定到 TS Release/version、源文件、method/path 或 callback expression、JSON Pointer 的直接标准引用；OpenAMSM 实现状态与 Agent exposure 分离。标准已定义但未实现的 Operation 仍进入目录，不能被调用；已实现但无正式 Runtime Binding 的 Operation 仍为 NOT_EXPOSED。3GPP 未定义或语义不等价于单一标准 Operation 的能力，由 OpenAMSM/MAS 自己发布。
+
+- 增量设计与分解：[SR-038](../SR/SR-038-3GPP标准Operation目录与OpenAMSM实现映射.md)；协作 Issue：[Next #177](https://github.com/odango-chan/ca-agent-next/issues/177)。
+- 已核实样本：OpenAMSM 2.8.0 / upstream commit `c27e1761ae09957a474cc2b0208d227cde64aabf`；`env-openamsm@owner-mas-1.6.0` snapshot `989e064cc02d4851d1e334a226bbcfd37524d5a3`；TS 29.502 V19.5.0 的 16 个 Operation，初步 8 个实现候选 / 8 个未实现候选；MAS Owner 1.6.0 保留 22/22 Owner 扩展 Capability/Callable。详细实现证据仍需逐项固定。
+- Provider 0xD1：ca-client-tools PR #48 已有 Provider 2.0.0-rc.1 `TEST_FIXTURE_ONLY` Package Candidate，Compiler /2 正式 Build/Verify、Provider Release 与 Host E2E 未通过；不得登记为正式 Provider Release。
+- 目录记录的 public/internal/candidate visibility 和各来源版本独立；不合并 3GPP 原件、OpenAMSM patched/modified、CA overlay、MAS Owner Contract 或 Codec Output。
+
 - 协作设计 Issue：[Next #47](https://github.com/odango-chan/ca-agent-next/issues/47)；仅中央设计，不授权外仓实施。
 - 权威设计：[3GPP OpenAPI 原版引用与 Skill 分阶段消费](../设计说明书/EC01-3GPP公共Schema/3GPP公共Schema发布与Skill分阶段消费设计说明书.md)；关联 F02/F03.05/F06/F08/F09/EC02 与 CA-SL 1.6.0。
-- 分解：[SR-031](../SR/SR-031-3GPP公共Schema-only-Publisher.md)（ca-skills 原版 Source Bundle）、[SR-010](../SR/SR-010-OpenAMSM%20工具插件与按需编解码集成.md)（Plugin 原生 OAS3 ingress）、[SR-013](../SR/SR-013-Compiler已检查when与发布产物.md)（Compiler OAS3 直接引用）、[SR-026](../SR/SR-026-Codec公开工具发布.md)（Provider NAS/NGAP Result）、[SR-027](../SR/SR-027-技能Bundle构建与发布.md)（固定依赖快照）。
+- 分解：[SR-031](../SR/SR-031-3GPP公共Schema-only-Publisher.md)（ca-skills 原版 Source Bundle）、[SR-038](../SR/SR-038-3GPP标准Operation目录与OpenAMSM实现映射.md)（Source/Operation Catalog 与实现映射）、[SR-010](../SR/SR-010-OpenAMSM%20工具插件与按需编解码集成.md)（Plugin 原生 OAS3 ingress）、[SR-013](../SR/SR-013-Compiler已检查when与发布产物.md)（Compiler OAS3 直接引用）、[SR-026](../SR/SR-026-Codec公开工具发布.md)（Provider NAS/NGAP Result）、[SR-027](../SR/SR-027-技能Bundle构建与发布.md)（固定依赖快照）。
 - 已核实样本：OpenAMSM `dc83ccbf5be54dcc7112dd43ba95ea6fa5975550`；当前 `SmContextCreateData` 选定闭包包含 TS 29.502 V19.5.0 / info.version 1.4.0 / blob `3572be0315a782691ce8b5546b7bc1d5b22fcd64`、TS 29.571 V19.6.0 / info.version 1.6.1 / blob `e09e9bb4aef0cf24aee008da06b1ef0023475efb`、TS 29.510 V19.6.0 / info.version 1.4.1 / blob `59d115ee6c7f4854aa123ad0c4ff7112fa879d73`、TS 29.518 V19.6.0 / info.version 1.4.1 / blob `b695453dad07d1dd7b0d9a5ee28a80a71fee805d`；四个文件固定在同一 commit。静态遍历为 102 个 Schema Component，无未解析目标或循环。`info.version` 不等于 3GPP TS 版本。正式发行仍需 Owner 确认 source baseline。
 - Skill 选择 T1 只能校验已到场 SBI / 归一化字段；NAS-only PDU Session Type / SSC mode 在已选 Procedure 的 Codec READ T2 才获得；0xD4 / N2 completion 只续跑原 Run，Codec Result 不能当 Owner Commit Proof。
 - 验收：Source Lock 固定 commit / 四文件 Git blob / operation identity / 选定 requestBody 与 Schema Component roots / 引用闭包；原版逐字节匹配，不增加额外 per-file digest / package hash；OAS3 direct component refs 保留 dialect semantics，未选定 refs 不 eager resolve；Content-ID 与 N1/N2/N2 Ext1 part 精确匹配；未引用 part 不得交给 Codec，额外 part 拒绝 / 忽略策略由 ingress profile 明确规定；未支持语义 fail-closed。正式 Source Bundle / Compiler Resolver / Codec / 1.6.0 Bundle 缺失时相应产品 AC 保持 BLOCKED / NOT_RUN，不将原版代发布算作全系统 READY / VERIFIED。
@@ -230,3 +237,5 @@ UE 将 UTF-8 自然语言意图经修改版 Open5GS AMF 转交给 CA Agent。首
 | 2026-11-30 | 0.1.59 | GPT-6.2（ChatGPT） | IR-010 CA-SL 作者语法 / 网站 READ 业务依赖、修订记录 | 纠正旧子 Skill 嵌套调用假设：Host 在已结束业务 Skill 的 Result 后顺序启动 SR-036；用户目录/网站状态必须是已发布 READ Tool，不可由 Host 查询；列出两项 P1 和 INV-01～20 | 遵循已发布 CA-SL 1.6.0，无新 return/delegate/wait Node，产品验收未执行 | IR-010；F01/F02/F03.05/F10；SR-034～SR-037；PR #170 |
 
 | 2026-11-30 | 0.1.60 | GPT-6.2（ChatGPT） | IR-010 Goal / G.4 选择投影与 Host Context | Host ProducedGoal 完整 Draft 2020-12 Schema 不直接作为 CA-SL 1.6.0 G.4 requestSchema；F02 仅使用 intent+operation 最小投影，业务执行数据另经 Host Context；内部 when 输入来源和 Result projection 仍 P1 | 避免把静态 G.4 类型合法误报为 Runtime/Compiler 互操作通过 | IR-010；SR-030/034/035；F01/F02/F10；PR #170 |
+
+| 2026-12-01 | 0.1.61 | GPT-6.2（ChatGPT） | IR-009 / SR-038 | 增加 Schema Source Catalog 与 3GPP Standard Operation Catalog；明确标准直接引用、实现/Agent 暴露分离、MAS Owner 扩展与 Provider Candidate 边界 | 将 3GPP 标准库、OpenAMSM 实现和自有扩展分开管理，防止版本混用及误报可调用 | Issue #177；SR-038；SR-031/025/026/027；ca-client-tools PR #48 |
