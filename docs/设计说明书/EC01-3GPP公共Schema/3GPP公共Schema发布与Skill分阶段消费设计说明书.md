@@ -1,7 +1,7 @@
 # 3GPP 公共 OpenAPI 原版引用与 Skill 分阶段消费设计说明书
 
 > 文档类型：功能设计说明书（EC01.3GPP；关联 EC03/F02/F06/F08/F09）
-> 文档版本：0.4.2
+> 文档版本：0.4.3
 > 修订日期：2026-12-01
 > 状态：DRAFT / REVIEW_REQUESTED；原版 Source Bundle、OAS3 Consumer、Compiler 外部引用与 Codec 产品均未完成产品验收
 > 全局评审范围：继承根目录 Agent.md 的 review_scope
@@ -122,7 +122,7 @@ Schema Source Catalog 只登记独立发布的来源包及其 provenance / versi
 
 Skill 的 `Contract.capabilities[]` 直接引用版本化 `standardRef` 字符串，例如 `3gpp:TS29502_Nsmf_PDUSession@V19.5.0#/paths/~1sm-contexts/post`；这是 CA 的标准定位字符串，不声称是 3GPP 官方 URI。已核对 CA-SL 1.6.0 `contract.schema.json`（Blob `d3521f4042dfdc7c805ffa6714f3f1a20c23290b`），该字段是非空 string，无需修改 CA-SL 语言版本或作者 Schema。
 
-但现有 MAS Owner 1.6.0 `CapabilityContracts` Schema（Blob `3a6a904eb77f6c841dcc67d9cd2991866a16d831`）把 ID 限定为 `^mas\.` 且固定 22 条，不能承载 `3gpp:` 引用。不得放宽或污染已发布 MAS Owner Package。需要单独的 Standard Operation Implementation Binding Package / Schema，以 `standardRef` 为键绑定一个且仅一个公开 Callable；Compiler 的同一个 Capability Link Resolver 解析 `3gpp:` 标准引用和 `mas.*` Owner 扩展，不增加第二套 Router。若既有 MAS Callable 被证明与标准 Operation 完全等价，必须在新 Owner package version 中显式迁移公开身份，禁止同一个 Callable 同时以 `mas.*` 和 `3gpp:*` 两个 ID 发布。
+但现有 MAS Owner 1.6.0 `CapabilityContracts` Schema（Blob `3a6a904eb77f6c841dcc67d9cd2991866a16d831`）把 ID 限定为 `^mas\.` 且固定 22 条，不能承载 `3gpp:` 引用。不得放宽或污染已发布 MAS Owner Package。需要单独的 Standard Operation Implementation Binding Package / Schema，以 `standardRef` 为键绑定一个且仅一个公开 Callable；Compiler 的同一个 Capability Link Resolver 解析 `3gpp:` 标准引用和 `mas.*` Owner-defined IDs；由语义分类决定其保持扩展身份或在新 Owner package version 中迁移为标准引用，不增加第二套 Router。若既有 MAS Callable 被证明与标准 Operation 完全等价，必须在新 Owner package version 中显式迁移公开身份，禁止同一个 Callable 同时以 `mas.*` 和 `3gpp:*` 两个 ID 发布。
 
 ### 8.3 实现与 Agent 暴露是两个状态
 
@@ -134,7 +134,7 @@ OpenAPI callback 另标 `direction=INBOUND_CALLBACK`。它可以是 OpenAMSM 已
 
 OpenAMSM 2.8.0 当前 `standard/` 树的 PostSmContexts 选定闭包仍为 TS 29.502 V19.5.0 / TS 29.571 V19.6.0 / TS 29.510 V19.6.0 / TS 29.518 V19.6.0 四份 OAS3 YAML、102 个可达 Schema Component。当前已核对 `env-openamsm@owner-mas-1.6.0`：upstream OpenAMSM source commit `c27e1761ae09957a474cc2b0208d227cde64aabf`，Owner 发布仓库快照 `989e064cc02d4851d1e334a226bbcfd37524d5a3`。
 
-MAS Owner Package `urn:openamsm:mas:tool-contracts` v1.6.0 有 22 个公开 Capability / 22 个 Callable、1 个 internal-only `MAS.RECONCILE`、2 个退役 N1 Parser 和 7 个不发布的历史 OES Callable。22 个 MAS 条目先保持 Owner-defined extension 身份；`mas.sc.context.create` 等名称与 3GPP Operation 相似，不足以证明语义、输入、输出、方向和副作用等价。逐项证明前只能保留相关标准引用，不建立直接绑定。
+MAS Owner Package `urn:openamsm:mas:tool-contracts` v1.6.0 有 22 个公开 Capability / 22 个 Callable、1 个 internal-only `MAS.RECONCILE`、2 个退役 N1 Parser 和 7 个不发布的历史 OES Callable。22 个 MAS 条目先保持 Owner-defined public identities；`mas.*` namespace 不等于已经证明“没有 3GPP 标准等价项”。当前四文件 Bundle 未覆盖所有相关 TS（例如 SM Policy、Charging、PFCP、UECM、事件服务），逐项分类前必须保持 `CLASSIFICATION_PENDING`。`mas.sc.context.create` 等名称与 3GPP Operation 相似，不足以证明语义、输入、输出、方向和副作用等价；若证明精确等价，必须在新 Owner package version 中迁移身份，禁止双重 Callable 绑定。
 
 当前四文件 Source Bundle 的 53 个 `operationId` 已形成 SR-038 全量初始清单：TS 29.502 16、TS 29.510 14、TS 29.518 23、TS 29.571 0；初步 18 个实现候选、35 个未实现候选，其中 40 个 Service Operation 与 13 个 callback 分开登记。静态源码候选不等于 Runtime 验收。NAS 0xD1 Codec 的 Provider 2.0.0-rc.1 目前只有 PR #48 的 `TEST_FIXTURE_ONLY` Package Candidate，Compiler /2 正式 Build/Verify、Provider Release 和 Host E2E 仍 NOT_RUN。
 
@@ -154,3 +154,5 @@ MAS Owner Package `urn:openamsm:mas:tool-contracts` v1.6.0 有 22 个公开 Capa
 | 2026-12-01 | 0.4.0 | ChatGPT / GPT-6.2 | §3、§8 | 增加 Schema Source Catalog 与 Standard Operation Catalog；冻结 3GPP 标准直接引用、实现/Agent 暴露分离、MAS Owner 扩展边界及 Provider Candidate 状态 | 防止把标准 Operation 重新包装成 OpenAMSM Capability，或把实现误报为 Agent 可调用 | IR-009；SR-038；Issue #177；ca-client-tools PR #48 |
 | 2026-12-01 | 0.4.1 | ChatGPT / GPT-6.2 | §8.2 | 明确 CA-SL 1.6.0 Contract 可直接承载标准引用字符串，但 MAS Owner 1.6.0 的 `^mas\.` / 22 条 Schema 不承载标准引用；新增独立 Standard Operation Binding Package 要求 | 保留已发布 MAS Owner 契约，避免双重 Capability 身份与 Callable 复用 | IR-009；SR-038；Issue #177；CA-SL Contract Schema Blob `d3521f4`；MAS CapabilityContracts Schema Blob `3a6a904e` |
 | 2026-12-01 | 0.4.2 | ChatGPT / GPT-6.2 | §8、SR-038 导航 | 将标准 Operation 导航从 TS 29.502 单文件 16 项更新为四文件 Source Bundle 53 项，并同步 18/35 初步实现候选、40/13 Service/Callback 分类 | 使 EC01 Source Catalog 与 Capability Catalog 覆盖当前选定四文件的完整 Operation 清单 | IR-009；SR-038 v0.1.6；Issue #177；PR #184 |
+
+| 2026-12-01 | 0.4.3 | ChatGPT / GPT-6.2 | §8.2、MAS Owner 基线 | 修正 MAS Owner 22 项分类口径：Owner namespace 不等于扩展结论；逐项标准等价性待相关 TS 盘点和语义复核 | 避免未覆盖 TS29.512/Charging/PFCP/UECM 等相关标准时误判为 OpenAMSM Extension | IR-009；SR-038 v0.1.7；Issue #177；PR #184 |
