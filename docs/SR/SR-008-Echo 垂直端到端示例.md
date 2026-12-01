@@ -1,7 +1,7 @@
 # SR-008：Echo 垂直端到端示例
 
 > 文档类型：软件需求（SR）  
-> SR 版本：0.2.7\
+> SR 版本：0.2.8\
 > 状态：整项 DRAFT；AC-008-01 **PASS（PR #179 候选证据，待合入）**（SKILL.md-only 模块 + 真实 Host 与 Go Plugin 子进程 E2E）；AC-008-04 **PASS（模块已合入，Host E2E 补充证据在 PR #179 待合入）**（模块重放/冲突/超时取消/旧 Artifact，Host E2E 覆盖错 correlation 与 Delivery 故障）；AC-008-02/03/05 与 EX-17 BLOCKED/NOT_RUN。  
 > 下一步：正式 1.6.0 Echo Assurance Bundle 与 Echo Interface Package（SR-027）发布后运行 deterministic/guided；AC-008-05/EX-17 需独立进程组合取证。  
 > 阶段依据：[独立评审 #72](https://github.com/odango-chan/ca-agent-next/issues/72#issuecomment-7210341882)，评审 Head `ee73ad48f9cf4132561f7a72065086ef00bb3606`；本轮登记与实施入口见 [SR 总索引 §2.4](../治理/SR%20总索引.md)。
@@ -139,7 +139,7 @@ scenarios/model.json 是 SR-008 将交付的本地脚本夹具，按场景给出
 | 实施 PR | [#147](https://github.com/odango-chan/ca-agent-next/pull/147) MERGED（模块；受审 Head `0ae32ec`、merge `5863eb9`）；[#179](https://github.com/odango-chan/ca-agent-next/pull/179)（SKILL.md-only 真实 Host E2E） |
 | Commit | `2c98ef2`/`2448e05`/`f039546`（模块 + 测试），`0ae32ec`（main sync）；`3d6426a`（Host E2E 实现与测试），文档回填随后提交 |
 | 实施状态 | 模块 IMPLEMENTED（PR #147 MERGED）；SKILL.md-only 真实 Host E2E 候选实现与验收证据 PASS（PR #179 OPEN / 待合入，尚未进入 main）；AC-008-02/03/05 与 EX-17 BLOCKED/NOT_RUN；整项仍 DRAFT |
-| 验收证据 | test_echo 20/20；test_echo_host 8/8；`examples.echo.run --scenario all` 六场景 PASS（真实 Host + Go Plugin 子进程）；双平台 CI gate **689/689**（failures/errors/skipped=0）与 compileall exit 0。模块 PR #147 Round 1/2 独立评审 APPROVE_FOR_READY（0 P0/0 P1，6 P2 非阻断）[#7256475371](https://github.com/odango-chan/ca-agent-next/pull/147#issuecomment-7256475371)、[#7256579792](https://github.com/odango-chan/ca-agent-next/pull/147#issuecomment-7256579792) |
+| 验收证据 | test_echo 20/20；test_echo_host 8/8；`examples.echo.run --scenario all` 六场景 PASS（真实 Host runtime composition + Go Plugin 子进程）；受测代码 Head `b4ef8f4` 的双平台 CI [Run 46589328108](https://github.com/odango-chan/ca-agent-next/actions/runs/46589328108) 均 **689/689 PASS**（failures/errors/skipped=0），compileall exit 0；Python Toolchain Policy、Lock Consistency、Review Context、Trusted SR-003 SHA Provenance 均 SUCCESS。模块 PR #147 Round 1/2 独立评审 APPROVE_FOR_READY（0 P0/0 P1，6 P2 非阻断）[#7256475371](https://github.com/odango-chan/ca-agent-next/pull/147#issuecomment-7256475371)、[#7256579792](https://github.com/odango-chan/ca-agent-next/pull/147#issuecomment-7256579792) |
 
 ca-agent-next PR #1 是设计基线 PR，不是本 SR 的实现 PR。PR #147 只完成 SKILL.md-only 模块切片；AC-008-02/03/05、正式 Bundle/Compiler Verify 与独立进程 EX-17 仍未运行，整项不升级 VERIFIED。
 
@@ -180,3 +180,4 @@ ca-agent-next PR #1 是设计基线 PR，不是本 SR 的实现 PR。PR #147 只
 | 2026-11-29 | 0.2.5 | DeepSeek Harness（lead） | 文档头、§6、修订记录 | 回填 PR #147 合并、AC-008-01/04 模块证据与非阻断 P2；保持 02/03/05/EX-17 BLOCKED | 完成模块合入后回填，不把模块 PASS 提升整项 | Issue #145；PR #147；merge 5863eb9 |
 | 2026-12-01 | 0.2.6 | DeepSeek Harness（lead） | 文档头、§5.1～5.3、§6、修订记录 | 交付 `examples.echo.run` SKILL.md-only 真实 Host E2E：真实 Host/Go Plugin 子进程、六场景正反例、BLOCKED 独立登记；AC-008-01/04 限定 PASS，02/03/05/EX-17 不变 | 完成 SKILL.md-only 最小真实端到端取证，不伪造 Assurance 产物 | Issue #145；PR #179 |
 | 2026-12-01 | 0.2.7 | GPT-6.2（ChatGPT） | 文档头、§5.1～5.2、§6、修订记录 | 修正候选 PR 的 IMPLEMENTED/已合入状态误报；澄清脚本模型同时承担 Resolver 选择与 Host 模型响应；区分 launcher PID、Host runtime composition 与 Plugin PID；补充 shutdown 握手和超时 abort 证据 | 对齐 SR 管理规范 §6 的集成状态定义，避免用进程退出码替代 IPC 关闭确认 | Issue #145；PR #179；Review #6124902542 |
+| 2026-12-01 | 0.2.8 | GPT-6.2（ChatGPT） | §6、修订记录 | 回填受测代码 Head `b4ef8f4` 双平台 689/689 PASS 与完整门禁结果；保持 PR #179 OPEN / 未合入、SR-008 整项 DRAFT | 固化本轮真实 Host E2E 候选验收证据，不把 CI PASS 等同于 main 集成或整项 VERIFIED | Issue #145；PR #179；CI #46589328108 |
