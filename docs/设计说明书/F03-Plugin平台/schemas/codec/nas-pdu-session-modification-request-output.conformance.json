@@ -1,0 +1,83 @@
+{
+  "profile": "protocol.nas.5gsm.modification-request.decode",
+  "cases": [
+    {
+      "id": "scheme-c-final-single-qos-flow",
+      "input": {
+        "hex": "2e0101c979001a0160450101010203010064030301006404030100c805030100c8",
+        "sha256": "c174ea8d7b05a6138cc0f349c0f147361d85418776bf75331c442edcd11408ae"
+      },
+      "expectedOutput": {
+        "protocol": "NAS",
+        "status": "SUCCESS",
+        "messageType": "PDU_SESSION_MODIFICATION_REQUEST",
+        "messageTypeCode": 201,
+        "rawLength": 33,
+        "header": {
+          "extendedProtocolDiscriminator": 46,
+          "pduSessionIdentity": 1,
+          "procedureTransactionIdentity": 1
+        },
+        "message": {
+          "qfi": "1",
+          "five_qi": "1",
+          "gfbr_ul": "100000",
+          "gfbr_dl": "100000",
+          "mfbr_ul": "200000",
+          "mfbr_dl": "200000"
+        },
+        "qualification": {
+          "qualified": true
+        },
+        "diagnostics": [
+          {
+            "code": "RAW_BYTES_PRESERVED"
+          }
+        ]
+      },
+      "provenance": {
+        "kind": "historical-live-owner-decode",
+        "peerRevision": "5d9f6af6835fae32ec3bf86ae854e8499a6d6747",
+        "encoderRevision": "a3733f19b72e8fcb7530d1478dc108d4ed5baaa1",
+        "crossCheckDecoderRevision": "99541d9c987ca867f289b98b6ba009eafe3c23af",
+        "ledgerUrl": "https://github.com/odango-chan/ca-agent-demo/blob/25168db031e996bfa4de440c4156ae94f4e19bce/artifacts/reviews/20261123-scheme-c-final/mock-amf-ledger.json",
+        "ledgerEventSequence": 15,
+        "ownerManifestUrl": "https://github.com/odango-chan/ca-agent-demo/blob/25168db031e996bfa4de440c4156ae94f4e19bce/artifacts/reviews/20261123-scheme-c-final/run-manifest.json",
+        "ownerRunId": "run:mas:mod:4f7a92cc766a9b23ae06",
+        "ownerCallable": "SSM.PARSE_N1_MODIFY",
+        "ownerOccurrenceId": "occ-913203529c6426cf15f924dc8db4cb593e2eb786"
+      }
+    },
+    {
+      "id": "openamsm-oracle-missing-five-qi",
+      "input": {
+        "hex": "2e0601c979001701604402030100c8030301019004030101f405030103e8"
+      },
+      "expectedOutput": {
+        "protocol": "NAS",
+        "status": "NOT_QUALIFIED",
+        "messageType": "PDU_SESSION_MODIFICATION_REQUEST",
+        "messageTypeCode": 201,
+        "rawLength": 30,
+        "header": {
+          "extendedProtocolDiscriminator": 46,
+          "pduSessionIdentity": 6,
+          "procedureTransactionIdentity": 1
+        },
+        "qualification": {
+          "qualified": false
+        },
+        "diagnostics": [
+          {
+            "code": "NAS_NOT_QUALIFIED"
+          }
+        ]
+      },
+      "provenance": {
+        "kind": "independent-native-oracle",
+        "oracleOutputUrl": "https://github.com/odango-chan/ca-client-tools/blob/99541d9c987ca867f289b98b6ba009eafe3c23af/testdata/nas5gsm/openamsm-oracle/modify-request.expected.json",
+        "note": "Existing oracle confirms a decodable flow with four bitrate parameters and no 5QI; this proposed consumer profile requires all five parameters."
+      }
+    }
+  ]
+}

@@ -1,7 +1,7 @@
 # SR-026：Codec公开工具发布
 
 > 文档类型：软件需求（SR）  
-> SR 版本：0.2.6
+> SR 版本：0.2.7
 > 状态：整项 DRAFT；按独立设计复评 #171 完成 P1-01/02/03 设计修订，等待针对性复评；SR-029 仅 Provider 3/3 子集 READY_FOR_IMPLEMENTATION，SR-026 仍未 READY；Provider 2.0.0 正式 Package/Release 仍 BLOCKED_EXTERNAL_INPUT。
 > 下一步：对 v0.2.5 + F03.05 v0.4.14 修订快照做针对性独立复评；通过并合并后再创建 ca-client-tools 独立 T2 实施 Issue，不复用 #44/#45。
 > 阶段依据：[独立设计复评 #171](https://github.com/odango-chan/ca-agent-next/issues/171#issuecomment-7270489123)（Next main `a309537630c7c481208771147c3ea2a318144592`，SR-026 v0.2.3）；本轮修订见 §2.3。
@@ -150,7 +150,7 @@ Provider Interface Package 的公开闭包固定为 3 Capability / 3 Callable：
 
 **消费约束。** Host 用来源、消息类型、PSI、PTI 和会话 generation 绑定原 Invocation。只有 scope 匹配且 Codec 返回合格的六字段目标时，Procedure 可以调用 `UPN.MODIFY_QOS_DELTA`。将字段原样绑定到 Owner 的同名参数。Codec 不合格、错绑、缺失、错误媒体类型或未授权时，Owner 调用为零。Owner 原 Receipt 按原调用验证，`APPLIED` 与 `ALREADY` 是独立的业务结果。
 
-**资格化验收。** 现有独立 OpenAMSM Oracle 的 Modify Request 含四项比特率，缺少 5QI，可作为 `NOT_QUALIFIED` 基准，不能作为新 `SUCCESS` 证据。补齐含 5QI 的独立 OpenAMSM Oracle Golden 后，逐字段比较 PSI、PTI、QFI、5QI 和四项 bps；另覆盖多流、缺字段、重复、截断、未知 IE、非本消息和非精确 bps。Provider 验收要通过真实进程的 `catalog / invoke` 与 v2 Artifact GET，发布闭包按新 Profile 逐项校验，Skill 端单独实测零 Mutation 负例及成功后的原 Receipt。当前只提交候选设计，Provider 和 Python E2E 均为 `NOT_RUN`。
+**资格化验收。** [两条机器向量](../设计说明书/F03-Plugin平台/schemas/codec/nas-pdu-session-modification-request-output.conformance.json) 固定成功和缺 5QI 两个基准。Scheme C final 成功向量按实跑的 Mock AMF 配置与编码器版本重建。33 字节输入的 SHA-256 与账本第 15 个事件完全一致（`sha256:c174ea8d7b05a6138cc0f349c0f147361d85418776bf75331c442edcd11408ae`）。同一轮 OpenAMSM Owner `SSM.PARSE_N1_MODIFY` 的实际输出提供 QFI 1、5QI 1、GFBR UL/DL 100000 bps、MFBR UL/DL 200000 bps。用实跑编码器 `a3733f19` 和 Provider 基线 `99541d9c` 分别运行 Go 探针，均核对了字节、哈希、PSI/PTI 和 QoS 字段。原独立 C Oracle 的向量能解码四项比特率，但缺少 5QI，预期为 `NOT_QUALIFIED`。该历史证据覆盖向量来源与 Owner 解码，可用于本提案评审。新的 Provider 入口和 Python E2E 保持 `NOT_RUN`。进一步的 Provider 验收需覆盖多流、缺字段、重复、截断、未知 IE、非本消息和非精确 bps，通过真实进程 `catalog / invoke` 与 v2 Artifact GET，并在 Skill 端实测零 Mutation 负例和成功后的原 Receipt。
 
 ## 3. 验收与退出条件
 
@@ -222,3 +222,4 @@ Provider Interface Package 的公开闭包固定为 3 Capability / 3 Callable：
 | 2026-11-30 | 0.2.4 | ChatGPT / GPT-6.2（独立评审 #171 修订，含第二轮定向复评整改） | 文档头、§2.2、§2.3、设计依据、修订记录 | 按 #171 P1-01/02/03/P2-01 冻结 0xD1 Output Schema 规范性文件与状态/bit/诊断语义；对齐七字段 Artifact Channel；为 typed artifact input 引入私有 Catalog v3；第二轮补状态-诊断码联合约束、INVALID 无 header、Host descriptor 验证责任与 conformance fixtures；保持 DRAFT 并等待定向复评 | 将设计缺口在 Next 内闭合，避免 Host/Provider 契约留给实施者临时决定 | Issue #171/#113；F03.05 v0.4.13；F05；SR-010 |
 | 2026-11-30 | 0.2.5 | ChatGPT / GPT-6.2（第三轮定向复评整改） | 文档头、§2.3、设计依据、修订记录 | 修复 PARTIAL ieToDo 非空、complete/structuralParse/consumedBits 状态矩阵；补 artifactSlots RFC 6901 pointer 与 15 个 conformance cases；设计依据升至 F03.05 v0.4.14；保持 DRAFT | 关闭第二轮复评的 P1-01 IE/cursor 语义缺口与 P2 收尾项 | Issue #171/#172；F03.05 v0.4.14；F05；SR-010 |
 | 2026-12-02 | 0.2.6 | Codex | §2.4 | 增加独立 0xC9 单流 QoS Profile、候选输出 Schema 和资格化用例 | 为 MAS Modify 提供原 Run 的 QoS 目标 | Issue #191；SR-026 |
+| 2026-12-02 | 0.2.7 | Codex | §2.4 | 固定 Scheme C 字节与 Owner 解码、补充机器向量 | 关闭 0xC9 成功向量的 5QI 证据缺口 | Issue #191；PR #192 |
