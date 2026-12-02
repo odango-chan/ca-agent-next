@@ -1,6 +1,6 @@
 # SR-013 Compiler 已检查 when 与发布产物
 
- > 文档版本：0.2.62\
+> 文档版本：0.2.62\
 > 状态：整项 DRAFT；阶段 READY（中央只读核验，仅 AC-013-01 历史隔离 PoC/归档完整性范围）；AC-013-01 固定归档完整性与历史 PoC 独立复验 PASS（Issue #102；PR #110 修复快照 `39ccb00be8d14f7f1be7b02061454e9b927471b8`）；`vet.log` NOT_ARCHIVED / NOT_INDEPENDENTLY_VERIFIABLE；**AC-013-02 已合并（Compiler PR #65；独立复评已记录、P2 待整改；不自称 PASS）**；AC-013-03 A 组语义 Gate A `APPROVE_FOR_READY`；Compiler API `/2` 契约族 Gate B 已通过 PR #94 冻结（merge `deb3f31d4e5ccf3bb1568f4997371df40594a50a`，main `status=FROZEN`）；`contextBindings[]` / `requestSchema` 属冻结 A 组，`scripts[]` / `evidenceGuarantees[]` 仅保留 additive wire 形状、执行语义不在本次冻结范围；AC-013-03 产品验收仍非 PASS；AC-013-04、AC-013-06 PARTIAL（AC-013-06 的外部 OAS3 requestSchema 根别名与 07d CEL 输入类型推导已由 Compiler #66 合并（merge `0ddfc8b`）、独立复评已记录（P2 待整改））；AC-013-05、AC-013-07 BLOCKED（AC-013-07 的 07c/07d/07f/07h/07i/07j 实现切片已合并；SR-031 发布工具 + interim Schema-only `/2` bridge 已落地（ca-skills #93/#94、Compiler #74），正式 Source Bundle 仍未发布，07a/07b/07g 仍待正式 Bundle）；when 唯一来自 assurance/contract.yaml。**2026-12-02 Gate B 冻结状态（0.2.62）**：Compiler #92（merge `a31f3718`）→ Runtime #187（merge `f193039e`）已串行合并；Gate B Freeze PR #94 已 MERGED（merge `deb3f31d4e5ccf3bb1568f4997371df40594a50a`），main `contracts/2/contract-package.json.status=FROZEN`。五份 Schema 的 `$id`、`apiVersion` 与字节未变；`version=3.0.0`、`apiFamily=2`、`languageTarget=connectionagent.io/v1.6.0` 保持不变。最终复核 `READY_FOR_FREEZE`（Compiler Issue #62 comment `7337595407`），最终 Head `907b9eb6` exact-head CI 3/3 success（runs `46828246828`、`46828246849`、`46828246843`）。该冻结仅锁定 API `/2` 契约，不代表 Compiler 3.0.0、Provider 2.0.0 或 SR-031 已发布，也不代表 Runtime/Studio 产品验收；未创建 Tag/Release。
 > 下一步：Gate A 与 Gate B 契约冻结已完成；按独立门槛继续推进 Gate C Compiler 3.0.0 发布、Gate D Provider 2.0.0 发布、Gate E SR-031 Owner 签认/发布，以及 Gate F Runtime `/2` 产品接线、Gate G Skill Studio 迁移。上述各项仍需各自授权与真实验收；不得把契约冻结升级为 AC-013-03 PASS 或产品发布。AC-013-01 仍仅为历史隔离 PoC/归档完整性 PASS。见 `ca-skill-compiler:docs/design/api2-authorization-decision-dossier-20261201.zh-CN.md` 与 Gate B 冻结记录。
 > 阶段依据：[独立评审 #77](https://github.com/odango-chan/ca-agent-next/issues/77#issuecomment-7209276846)，评审 Head `42a7fe2ce7826b7cda74110e843f39401571299c`；本轮登记与实施入口见 [SR 总索引 §2.4](../治理/SR%20总索引.md)。  
@@ -28,6 +28,21 @@
 
 目标仓：odango-chan/ca-skill-compiler。实施 Issue：[Compiler #62](https://github.com/odango-chan/ca-skill-compiler/issues/62)。文档刷新 Issue：[Next #14](https://github.com/odango-chan/ca-agent-next/issues/14)。目标代码基线：Compiler v2.1.0，commit 255ab85fa5abb4b0bf36656bf64250cafebf45cb。历史来源：[ca-skills #88](https://github.com/odango-chan/ca-skills/pull/88) 已合并，正式发布身份见 [ca-skills release record](https://github.com/odango-chan/ca-skills/blob/780497a2918ad3e7bdff554ab64b0ba627e867e0/docs/releases/ca-sl-v1alpha5.md)。
 
+## 0.C 2026-12-02 Gate B：Compiler API `/2` 契约正式冻结
+
+**Gate A 与 Gate B 均已完成；仅 Compiler API `/2` 契约族进入 FROZEN，不升级 SR-013 整项状态或任何产品 AC。**
+
+| 项目 | 固定结果 |
+|---|---|
+| Compiler Gate A | `APPROVE_FOR_READY`；A 组 Context Binding / Request Schema / when 语义已完成定向裁决 |
+| Runtime Gate A | `APPROVE_FOR_READY`；Compiler / Runtime A 组消费语义一致 |
+| Compiler Gate B | `READY_FOR_FREEZE`；最终定向复核记录见 [Compiler Issue #62 comment 7337595407](https://github.com/odango-chan/ca-skill-compiler/issues/62#issuecomment-7337595407) |
+| Freeze PR | [Compiler PR #94](https://github.com/odango-chan/ca-skill-compiler/pull/94)，最终 Head `907b9eb6af66fea63f83a7b932360907bc9b6e9d`，MERGED |
+| Merge commit | `deb3f31d4e5ccf3bb1568f4997371df40594a50a` |
+| Exact-head CI | Documentation integrity `46828246828`、official input gates `46828246849`、integration acceptance `46828246843`，3/3 SUCCESS |
+| 主干状态 | `contracts/2/contract-package.json.status=FROZEN`；`version=3.0.0`、`apiFamily=2`、`languageTarget=connectionagent.io/v1.6.0` 不变；五份 Schema 的字节、`$id`、`apiVersion` 未变 |
+
+**冻结边界：**只冻结 API `/2` 机器契约和本轮 A 组字段语义。B 组 `scripts[]` / `evidenceGuarantees[]` 仅保留 additive wire 形状，不定义 Script 执行或 Evidence 业务语义。未创建 Compiler Tag/Release、Provider Release 或 SR-031 Release；未启动 Runtime 产品接线或 Studio 迁移；AC-013-03 仍不能标记 PASS。
 ## 0.A G0-01～05 上游 Publisher/Owner 正式发布已满足（2026-11-30）
 
 正式上游语言输入已发布：[CA-SL 1.6.0 Release `ca-sl-1.6.0`](https://github.com/odango-chan/ca-skills/releases/tag/ca-sl-1.6.0)（ca-skills commit `ce6301fd83f7e214044c7c13c3dcc400a6ec0b95`、Next 设计 commit `9061fe45a5f36d529dc3060348355c6909ad98a7`）。Publisher 机器契约包含 `languageTarget=connectionagent.io/v1.6.0`、四份作者结构 Schema、CEL/G.4/OAS3 和 Event metadata Profile、21 项已执行作者结构正负例、24 项**声明式**语义 Golden 预期；后者尚未由 Compiler 3.0.0 实际执行，不能宣称 CEL/Resolver 产品符合性 PASS。
@@ -244,18 +259,35 @@ Contract 声明 requestSchema 时必须存在 dialect-aware 闭包描述，与 w
 - 新 API 与旧冻结 Artifact v1alpha5、Development v1alpha1 完全隔离。
 - 版本化 Schema、Golden 和文档同时更新；旧 Golden 不得被修改来适配新格式。
 
-### 5.5 Context Binding（`contextBindings[]`，additive 候选，未冻结）
+### 5.5 Context Binding（`contextBindings[]`，A 组冻结字段）
 
-中央设计已在 EC02 §10.6 定义 Context name → 精确 Schema export 的候选映射；本节把它纳入 AC-013-03 的验收范围，但不改变“候选、未冻结”状态。
+Gate A 对 Context Binding 语义作出最终裁决，Gate B 已将该 A 组 wire contract 随 Compiler PR #94 合入 main 并冻结。**契约冻结不等于 Runtime 产品接线或 AC-013-03 PASS。**
 
-- 每个已解析 Context 在 `skills[].contextBindings[]` 中至少记录 name、dependencyId、stablePackageId、schemaId、dialect、schemaPath、pointer。
-- 不变量：name 唯一；同一 schemaId 不得绑定到两个 name；dependencyId / stablePackageId 必须与 dependencyClosure 一致；schemaId 必须出现在该 dependency 的 `schemaExports[]`；dialect 必须与 `SchemaExportRef.dialect` 一致；schemaPath 必须是 `manifest.files[]` 声明的 Package 文件；pointer 必须为空 / `#` / 合法 RFC 6901 fragment。
-- Runtime 恢复：`context.<name>` → `contextBindings[name]` → `dependencyClosure[dependencyId].schemaExports[schemaId]` → pinned InterfacePackage `manifest.files[schemaPath]` + pointer；不一致必须 fail-closed，不得回退整文件或跨 Context 借用。
-- Compiler 依赖快照只解析 `manifest.files[]` 声明的文件；未声明额外文件 `DEPENDENCY_FILE_UNEXPECTED` fail-closed。依赖 Schema 的关键字级语义由 Publisher 负责，Compiler 只做身份、指针、闭包与类型一致性检查；该边界须在 SR-030 正式 Host Context Package 发布后以正式证据补齐。
-- 冻结条件：Runtime consumer 集成测试存在并通过；独立复评确认字段语义；在此之前 AC-013-03 保持候选，`FREEZE_CANDIDATE` 不是 RELEASED。
-- Compiler 仓已提供 `tests/runtime` 作为 consumer 侧复核：只使用 Artifact 字节 + pinned InterfacePackage snapshot，先执行 Manifest 自校验并拒绝重复 pinned snapshot alias / 同一 Skill 重复 Context name / 重复 dependencyClosure entry，再校验完整 identity tuple（alias + stablePackageId + version + publisher）、Schema ID、dialect、schemaPath、pointer 并解析 root；恢复结果按 Skill 作用域（skillName → contextName），两个 Skill 可合法使用同名 Context。它不等于 ca-runtime 仓的真实集成，后者仍是冻结前置。
-- SourcePath 逐层传播 `present` 与 `nonNull`；`required` 只证明存在，不证明非 null，required-but-nullable 中间对象（G.4 `[object,"null"]` / OAS3 `nullable:true`）不得无守卫继续解引用。
-- Publisher 侧的依赖 Schema 关键字级验证落到 SR-030 AC-030-08（G.4 闭合对象 / 禁止关键字 / `$ref` 同层断言 / 未解析或越界引用），当前 NOT_RUN；Compiler `dependency-schema-keyword-validation` 保持 notValidated。
+- 每个已解析 Context 在 `skills[].contextBindings[]` 中记录 `name`、`dependencyId`、`stablePackageId`、`schemaId`、`dialect`、`schemaPath`；`pointer` 为可选字段。
+- **唯一性按 Context name 约束，且只在单个 Skill 内唯一。** 同一个 Schema export 可以被同一 Skill 的多个不同 Context name 合法复用；不得再按裸 `schemaId` 做全 Skill 或跨 Package 去重。
+- Context binding 不重复携带 version / publisher；其身份由 `dependencyId + stablePackageId + schemaId` 与 `dependencyClosure` 中的 pinned version / publisher 共同确定，避免双份可漂移数据。
+- `dependencyId` / `stablePackageId` 必须与 `dependencyClosure` 一致；`schemaId` 必须出现在对应 dependency 的 `schemaExports[]`；dialect 必须与 `SchemaExportRef.dialect` 一致；`schemaPath` 必须是 `manifest.files[]` 声明的 Package 文件。
+- `contextBinding.pointer` 与 `schemaExport.pointer` 均可选；Compiler 投影 export pointer，Runtime recovery 精确比较。未提供/空 pointer 表示整个文件根；若提供，必须与 export pointer 完全相等。
+- Runtime 恢复按 Skill 作用域返回 `map[skillName]map[contextName]`：`context.<name>` → 当前 Skill 的 `contextBindings[name]` → dependency closure 的 Schema export → pinned InterfacePackage 文件与 pointer。不同 Skill 可以使用同名 Context；同一 Skill 内重名拒绝。
+- Compiler 依赖快照只解析 `manifest.files[]` 声明的文件；未声明额外文件必须 fail-closed。依赖 Schema 的关键字级语义由 Publisher 负责，Compiler 负责身份、指针、闭包与类型一致性。
+- Gate A 最终独立复核为 `APPROVE_FOR_READY`（Compiler #92 / Runtime #187 对应 review comments）；Runtime consumer Decode → Validate → Recover 测试已随 Runtime PR #187 合并。**这不是 RuntimeHost/ArtifactResolver 产品接线证据。**
+- SourcePath 逐层传播 `present` 与 `nonNull`；`required` 只证明存在，不证明非 null，required-but-nullable 中间对象不得无守卫继续解引用。
+- B 组 `scripts[]` / `evidenceGuarantees[]` 保持 additive wire 形状；Script 执行和 Evidence 业务语义不在本次 `/2` 冻结范围内，须由后续独立 Gate 定义和验收。
+
+### 5.6 Gate A/B 冻结的 Request Schema 与 `when` 语义
+
+Gate A 的八项裁决与 Gate B 冻结范围共同固定以下 A 组语义；Compiler、Runtime 与 JSON Schema 必须保持一致：
+
+1. Context pointer 可选，但必须与对应 Schema export pointer 精确一致；空值代表整文件根。
+2. 同一 Schema export 可被多个 Context name 复用；Context name 只要求在单个 Skill 内唯一。
+3. Context binding 不重复携带 version / publisher；从 pinned dependency closure 取得。
+4. Runtime Context recovery 按 Skill 作用域执行，不把 Context name 提升为 Artifact 全局唯一。
+5. OAS3 `requestSchema.rootLocation` 不含 `schemaId`；该键只要出现（包括显式空字符串及大小写变体）即拒绝。G.4 的 `schemaId` 规则独立保留。
+6. OAS3 `resources[]` 是完整 pinned closure，包含 root；元素唯一，顺序无业务语义，Compiler 输出确定性排序。G.4 resources 可以为空。
+7. `requestSchema.rootDialect` 与所有 resources 的 dialect 必须一致，禁止 G.4 / OAS3 混用。
+8. 当 `when` 引用 input 时，`when.resolvedRequestSchemaLocation` 必须与 `requestSchema.rootLocation` 完全相等；未引用 input 时不得携带该 location。
+
+冻结版本保持 `version=3.0.0`、`apiFamily=2`、五个 `apiVersion` 与五个 Schema `$id` 不变；不引入 digest、signature、trust registry 或旧版兼容。Compiler PR #94 merge `deb3f31d` 是 main 上 Gate B 生效点。**AC-013-03 仍需 Runtime 产品接线、真实产品 E2E 与独立验收，不因 wire contract FROZEN 自动变为 PASS。**
 
 ## 6. AC-013-04：Build / Verify 与产品门禁
 
