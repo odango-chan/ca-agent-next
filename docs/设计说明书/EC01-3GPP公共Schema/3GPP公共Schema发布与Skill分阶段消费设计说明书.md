@@ -44,9 +44,9 @@ OpenAPI `info.version` 是 API 文档版本，不是 3GPP TS 版本。TS 29.571 
 | Compiler OAS3 Resolver | Compiler / SR-013 | 对 Skill-owned G.4 Request 根中的精确外部 `components/schemas` 引用做 dialect-aware Link / Validate / Lock |
 | Codec READ + Output Schema | ca-client-tools / SR-026 | 按授权 artifact slot 解码已资格化 NAS/NGAP Profile，发布 Provider Output Schema |
 | Skill Request / Host Context | ca-skills / SR-029、SR-030 | Request 根归 Skill；Host Context 只经 `Contract.contexts`；Codec Result 只在 Procedure 执行期可用 |
+| Schema Source Catalog / Standard Operation Catalog | Next / IR-009、SR-038 | 分来源、分版本登记标准原件、OpenAMSM source、CA overlay、MAS Owner、Provider Codec Output；标准 Operation 直接引用，不另造同义 OpenAMSM ID |
 
 Source Bundle 不是 Interface Package，不授予 Tool Scope。SR-030 Host Context Schema-only Package 与 Source Bundle 不同，仍只经 `Contract.contexts`。
-| Schema Source Catalog / Standard Operation Catalog | Next / IR-009、SR-038 | 分来源、分版本登记标准原件、OpenAMSM source、CA overlay、MAS Owner、Provider Codec Output；标准 Operation 直接引用，不另造同义 OpenAMSM ID |
 
 ## 4. 原生 OpenAPI 3.0 引用规则
 

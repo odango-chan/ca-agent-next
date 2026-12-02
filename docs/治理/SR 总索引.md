@@ -54,8 +54,6 @@
 | [SR-030](../SR/SR-030-Host%20Context%201.6.0%20Schema-only%20Interface%20Package%20Publisher.md) | [IR-006](../IR/IR%20总登记册.md#ir-006) | Host Context 1.6.0 Schema-only Interface Package Publisher | DRAFT |
 | [SR-031](../SR/SR-031-3GPP公共Schema-only-Publisher.md) | [IR-009](../IR/IR%20总登记册.md#ir-009) | OpenAMSM 3GPP OpenAPI 原版 Source Bundle 原样代发布（当前 PostSmContexts requestBody 选定闭包 4 文件 / 102 Schema Component） | **DRAFT（增量设计待评审、Publisher / Consumer 产品 NOT_RUN）** |
 | [SR-032](../SR/SR-032-SKILL作者规范与Node设计原则.md) | [IR-008](../IR/IR%20总登记册.md#ir-008) | CA-SL 1.6.0 SKILL 作者规范、Node 拆分与注释原则；共享 Package 资源、Script Registry 与 Host system Capability | **DRAFT（PR #115 集成独立终审已完成并合入 main；产品/发布验收仍 NOT_RUN）** |
-
-
 | [SR-038](../SR/SR-038-3GPP标准Operation目录与OpenAMSM实现映射.md) | [IR-009](../IR/IR%20总登记册.md#ir-009) | Schema Source Catalog + 3GPP Standard Operation Catalog；OpenAMSM source-side、CA Client Tools per-operation SBI binding、Agent exposure 三轴分离；provider-neutral Binding Package；首批只读 GetNFInstance 候选 | DRAFT（v0.1.10；53 Operation；OpenAMSM 19/34，Nsmf 16 项 static_audit_passed、Nnrf/Namf 仍含 static_candidate；CA Client Tools 0/40；Inventory Schema v2 future-state regression PASS；GetNFInstance Pilot 的 307/308 redirect 支持 NOT_RUN；Publisher/Compiler/Studio/Runtime 产品 NOT_RUN） |
 
 **五项 SR 的阶段专项记录（以下为阶段 READY/REVIEW_REQUESTED，不提升整项主状态）：**
