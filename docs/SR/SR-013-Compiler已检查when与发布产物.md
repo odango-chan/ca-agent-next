@@ -382,7 +382,7 @@ ca-skills 的 Skill Bundle 组装与发布由 SR-027 负责；Next 导入与运�
 | 非法 Schema-only Package | 0 Capability / 0 Callable 且没有 Schema export，或夹带 ToolCatalog / Evidence / Runtime Binding | Package Schema / Link 拒绝；不得合成 Callable |
 | 误把 Schema-only 当 Capability | Procedure 引用某 Capability，但唯一依赖只提供 Schema export | CAPABILITY_UNRESOLVED；无部分 Artifact |
 | 依赖快照夹带未声明文件 | `manifest.files[]` 未列出某文件，但 snapshot 携带且 Context Schema `$ref` 指向它 | `DEPENDENCY_FILE_UNEXPECTED` fail-closed；该文件不得被解析 |
-| Context 重复 Schema / 非法指针 | 两个 Context name 指向同一 schemaId，或 pointer 含非法 `~` escape | `CONTEXT_SCHEMA_MISMATCH`；Build 失败 |
+| Context name 重复 / 非法指针 | 同一 Skill 内两个 Context 使用相同 name，或 pointer 含非法 `~` escape；不同 name 复用同一 Schema export 是合法正例 | 重名或非法指针拒绝；同一 Schema export 复用通过 |
 | 跨文件 OAS3 fragment | `$ref: common.yaml#/components/schemas/X`，common.yaml 已声明并入 pin 闭包 | 精确解析并纳入 Schema closure；未声明 / 越界则拒绝 |
 | 外部 OAS3 requestSchema 根别名（正例） | Skill `requestSchema: schemas/req.schema.yaml` 只含 `$ref: <declared-alias>::<export-id>`；依赖包 export 该 `openapi-3.0` Schema，Pointer 精确 | 校验 OAS 3.0 闭包；Artifact 记 `rootDialect=openapi-3.0` + `rootLocation` + `resources[]` 的 pinned 引用；原件 bytes 不进入 outputFiles；closure 含全部可达 exports，零 Capability / Callable |
 | 外部 OAS3 requestSchema 根别名（负例） | 未声明 alias、未知 export id、非 OAS3 target、dangling pointer、别名文件含兄弟关键字、`$ref` 逃逸 / 指向未声明文件 / 循环、重复 pinned alias | `SCHEMA_INVALID` / `SCHEMA_MISSING` / `DEPENDENCY_*` fail-closed；无部分 Artifact |
