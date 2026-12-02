@@ -92,7 +92,7 @@
 | SR-010 | APPROVE_FOR_READY（限定；模块已实现） | Host ArtifactStore/Channel 与 06A；AC-010-01～05 模块已合入 main（PR #126 merge `f23c7e7`）并完成合并后复核整改（PR #131 merge `131290b`；4 轮复核最终 APPROVE_FOR_READY，0 P0/0 P1）；AC-010-03 fail-closed 边界恢复 PASS；104 项模块测试/391 gate；AC-010-01/02/04（限定触发项）/05 模块 PASS；AC-010-06a/06b/07/08/09/10 与系统 E2E 仍 NOT_RUN/BLOCKED | DRAFT（AC-010-01～05 模块 IMPLEMENTED） |
 | SR-011 | CHANGES_REQUESTED | P1：AC-011-04 缺 N1/N2 乱序、交错、多事务与旧代际断言 | DRAFT |
 | SR-012 | APPROVE_FOR_READY（限定） | 固定源 docs/design=12、docs=218；源仓正文替换仍等默认分支链接 | DRAFT |
-| SR-013 | APPROVE_FOR_READY（限定历史快照）/ 当前增量复评 PENDING | AC-013-01 固定归档/历史 PoC 独立复验 PASS（58/58）；`vet.log` NOT_ARCHIVED；AC-013-02 已合并 main（#65 merge `fe0aeb1`）、独立复评已记录（0 P1；P2 待整改；不自称 PASS）；AC-013-03 候选；AC-013-04/06 PARTIAL；AC-013-05/07 BLOCKED | DRAFT |
+| SR-013 | APPROVE_FOR_READY（限定历史快照；Gate A / AC-013-03 A 组语义 2026-12-02 第四轮独立复核，非整项）/ 契约冻结 Gate B 未启动 | AC-013-01 固定归档/历史 PoC 独立复验 PASS（58/58）；`vet.log` NOT_ARCHIVED；AC-013-02 已合并 main（#65 merge `fe0aeb1`）、独立复评已记录（0 P1；P2 待整改；不自称 PASS）；AC-013-03 A 组语义 `APPROVE_FOR_READY`（PR #92 `90533cf` / #187 `93086c1`，未冻结）；AC-013-04/06 PARTIAL；AC-013-05/07 BLOCKED | DRAFT |
 | SR-016 | APPROVE_FOR_READY（限定历史快照）/ 当前增量复评 PENDING | AC-016-01 正式定义已补入 v0.3.39，但新定义下 14 组迁移配对 NOT_RUN；MIG-016-01 仅历史台账；AC-016-09 设计对照，六宿主未实测 | DRAFT |
 | SR-017 | APPROVE_FOR_READY（限定历史快照）/ 当前增量复评 PENDING | 业务 Plugin 静态移交；Host-only artifactRef 与单次 Invocation grant 边界已补充；AC-017-02 FAIL，运行验收 NOT_RUN | DRAFT |
 | SR-018 | APPROVE_FOR_READY（限定历史快照）/ 当前增量复评 PENDING | 固定 main AC-018-01/02 FAIL、AC-018-03 BLOCKED、AC-018-04 静态 PASS；历史 Owner/隔离 UE-requested Release E2E 限定 PASS；当前 Reconcile/Network Release/Next E2E NOT_RUN | DRAFT |
