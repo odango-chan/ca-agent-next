@@ -1,15 +1,15 @@
 # SR-026：Codec公开工具发布
 
 > 文档类型：软件需求（SR）  
-> SR 版本：0.2.5
+> SR 版本：0.2.6
 > 状态：整项 DRAFT；按独立设计复评 #171 完成 P1-01/02/03 设计修订，等待针对性复评；SR-029 仅 Provider 3/3 子集 READY_FOR_IMPLEMENTATION，SR-026 仍未 READY；Provider 2.0.0 正式 Package/Release 仍 BLOCKED_EXTERNAL_INPUT。
 > 下一步：对 v0.2.5 + F03.05 v0.4.14 修订快照做针对性独立复评；通过并合并后再创建 ca-client-tools 独立 T2 实施 Issue，不复用 #44/#45。
 > 阶段依据：[独立设计复评 #171](https://github.com/odango-chan/ca-agent-next/issues/171#issuecomment-7270489123)（Next main `a309537630c7c481208771147c3ea2a318144592`，SR-026 v0.2.3）；本轮修订见 §2.3。
 > 创建日期：2026-11-26  
-> 修订日期：2026-11-30\
+> 修订日期：2026-12-02\
 > 上游需求：IR-006  
 > 设计依据：F03.05 v0.4.14 §6.4/§6.7/§8.2.1、F05 v0.4.13、SR-010 v0.2.19 与 EC03 外部生产端复验。\
-> 关联 Issue：ca-agent-next#12（设计）、ca-agent-next#171（独立设计复评）  
+> 关联 Issue：ca-agent-next#12（设计）、ca-agent-next#171（独立设计复评）、ca-agent-next#191（0xC9 提案）  
 > 全局评审范围：继承根目录 Agent.md 的 review_scope
 > 本文局部非目标：见 §4；本批仅验收指定 NAS Decode。
 
@@ -132,6 +132,26 @@ Provider Interface Package 的公开闭包固定为 3 Capability / 3 Callable：
 
 本修订仍需针对性独立复评并合并；在此之前 SR-026 保持 DRAFT，不创建 T2 Issue，不开始 T2 产品实施，不合并 PR #46，不发布 Provider 2.0.0。SR-029 的 Provider 3/3 子集已由 #171 判为 `READY_FOR_IMPLEMENTATION`，但整项状态不变。
 
+### 2.4 后续批次提案：0xC9 Modify 单流 QoS（Issue #191）
+
+本节是独立的 DRAFT。实施目标为 ca-client-tools Provider。它为 Python Skill Next 和后续 MAS 1.6.0 Skill 提供同一个只读入口。现有 §2.2 的 0xD1 Profile 和 Provider 2.0.0 首批 3/3 契约继续独立验收。Owner 1.6.0 的旧 Parser 退役，0xC9 不走 Owner 调用作为回退。此处提出新增的下一版 Provider 公开成员，版本在独立评审后确定。[Issue #191](https://github.com/odango-chan/ca-agent-next/issues/191) · [Go 解码与 Oracle](https://github.com/odango-chan/ca-client-tools/pull/26)
+
+| 项目 | 提案 |
+|---|---|
+| Capability | `protocol.nas.5gsm.modification-request.decode` |
+| 唯一 Callable | `ca-client-tools.codec.nas.5gsm.modification-request.decode`，`observation / READ` |
+| 宿主注入 | 复用 v2 Artifact Channel，slot `n1Message`，pointer `/n1_sm`，`application/vnd.3gpp.5gnas`，required，零输出 slot。Skill 源参数为空，Host 按原 Invocation 注入引用。 |
+| Result | [拟议封闭 Output Schema](../设计说明书/F03-Plugin平台/schemas/codec/nas-pdu-session-modification-request-output.schema.json)，独立于 0xD1 的空 `message` 及其诊断契约 |
+| 实现依据 | 复用已合入的 Go `nas5gsm.DecodeModificationRequest` 和 `BitsPerSecond`，加限定 Profile 投影。运行在 Provider 进程内，通过现有 Artifact Slot 取得 N1。 |
+
+**成功范围。** 只接受 EPD 46、type 201、PSI 1–15、PTI 1–254，一个 Requested QoS flow descriptions IE，其中恰有一条 MODIFY flow，E 位为 1。五个参数 5QI、GFBR UL/DL、MFBR UL/DL 各出现一次且全部存在，QFI、5QI 与四项 bps 输出为规范无前导零十进制字符串。四项 bps 正数，首批取最多 13 位的历史 MAS 投影边界。不能精确转换到整数 bps 就不输出目标。CREATE、DELETE、部分参数、多个流及未知扩展都在首批范围外。该投影只证明已解码的请求，不证明 Owner 已应用目标。Codec 不执行 Owner Mutation，也不回传原始 N1。
+
+**结果分支。** `SUCCESS` 才携带完整 `message` 和 `qualified=true`。已解析但不满足受限 QoS Profile 为 `NOT_QUALIFIED`，保留合法 header。合法的其他消息类型为 `UNSUPPORTED_MESSAGE`，保留合法 header 和原 type code。错误或截断 header、截断 IE、重复 IE/参数或无法按受限解码器解释的编码为 `INVALID`，无 header 或 message。每个状态的诊断码见候选 Schema。Provider 传输、Artifact 授权及内容类型错误沿用 Provider 故障路径。
+
+**消费约束。** Host 用来源、消息类型、PSI、PTI 和会话 generation 绑定原 Invocation。只有 scope 匹配且 Codec 返回合格的六字段目标时，Procedure 可以调用 `UPN.MODIFY_QOS_DELTA`。将字段原样绑定到 Owner 的同名参数。Codec 不合格、错绑、缺失、错误媒体类型或未授权时，Owner 调用为零。Owner 原 Receipt 按原调用验证，`APPLIED` 与 `ALREADY` 是独立的业务结果。
+
+**资格化验收。** 现有独立 OpenAMSM Oracle 的 Modify Request 含四项比特率，缺少 5QI，可作为 `NOT_QUALIFIED` 基准，不能作为新 `SUCCESS` 证据。补齐含 5QI 的独立 OpenAMSM Oracle Golden 后，逐字段比较 PSI、PTI、QFI、5QI 和四项 bps；另覆盖多流、缺字段、重复、截断、未知 IE、非本消息和非精确 bps。Provider 验收要通过真实进程的 `catalog / invoke` 与 v2 Artifact GET，发布闭包按新 Profile 逐项校验，Skill 端单独实测零 Mutation 负例及成功后的原 Receipt。当前只提交候选设计，Provider 和 Python E2E 均为 `NOT_RUN`。
+
 ## 3. 验收与退出条件
 
 | ID | 入口与判据 |
@@ -201,3 +221,4 @@ Provider Interface Package 的公开闭包固定为 3 Capability / 3 Callable：
 | 2026-11-30 | 0.2.3 | GPT-6（ChatGPT） | 文档头、§0.A | 回填 ca-skills CA-SL 1.6.0 正式 Release 与 Codec Provider 2.0.0 尚缺的发行/资格化边界 | 避免将已解除的语言发布阻塞误作 Provider 3/3 / 0xD1 已发布，同时防止旧 T0/历史库冒充 Codec READ | Next #153/#113；SR-026；ca-skills #90 |
 | 2026-11-30 | 0.2.4 | ChatGPT / GPT-6.2（独立评审 #171 修订，含第二轮定向复评整改） | 文档头、§2.2、§2.3、设计依据、修订记录 | 按 #171 P1-01/02/03/P2-01 冻结 0xD1 Output Schema 规范性文件与状态/bit/诊断语义；对齐七字段 Artifact Channel；为 typed artifact input 引入私有 Catalog v3；第二轮补状态-诊断码联合约束、INVALID 无 header、Host descriptor 验证责任与 conformance fixtures；保持 DRAFT 并等待定向复评 | 将设计缺口在 Next 内闭合，避免 Host/Provider 契约留给实施者临时决定 | Issue #171/#113；F03.05 v0.4.13；F05；SR-010 |
 | 2026-11-30 | 0.2.5 | ChatGPT / GPT-6.2（第三轮定向复评整改） | 文档头、§2.3、设计依据、修订记录 | 修复 PARTIAL ieToDo 非空、complete/structuralParse/consumedBits 状态矩阵；补 artifactSlots RFC 6901 pointer 与 15 个 conformance cases；设计依据升至 F03.05 v0.4.14；保持 DRAFT | 关闭第二轮复评的 P1-01 IE/cursor 语义缺口与 P2 收尾项 | Issue #171/#172；F03.05 v0.4.14；F05；SR-010 |
+| 2026-12-02 | 0.2.6 | Codex | §2.4 | 增加独立 0xC9 单流 QoS Profile、候选输出 Schema 和资格化用例 | 为 MAS Modify 提供原 Run 的 QoS 目标 | Issue #191；SR-026 |
