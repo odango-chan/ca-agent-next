@@ -1,14 +1,14 @@
 # Tool Interface 与 Provider 集成设计说明书
 
 > 文档类型：功能子模块设计说明书
-> 文档版本：0.4.14
+> 文档版本：0.4.20
 > 状态：**设计待评审**（CA-SL 1.6.0 Capability-first 增量设计；实施及外部发布仍 NOT_RUN）
 > 功能归属：F03.05 — Tool Plugin 集成
 > 交叉功能：F03.01～F03.04、F04.01、F04.05、F05.02、F06
 > 关联 SR：SR-003、SR-007、SR-010、SR-015、SR-025、SR-026
 > 全局评审范围：继承根目录 Agent.md 的 review_scope。
 > 本文局部非目标：不实施 Provider/Host 代码迁移，不修改外部仓库，不完成 Codec Phase C，不声明生产资格；Demo 不做 SHA-256 / checksum / digest 校验、签名、Trust Registry 或生产准入。上游 digest 字段如存在仅作元数据，不由 Next 重新计算、比对或作为加载门禁。
-> 修订日期：2026-11-30
+> 修订日期：2026-12-03
 
 本文定义 CA Agent Next 如何消费 Tool Interface Package、Owner Contract Package 和 Provider Runtime Bindings，并将 Provider 作为唯一 Plugin Manager 管理的 Tools Extension 接入。本文是 **Next 消费侧架构与集成行为的权威设计**；外部包的实际字段、发布物和实现仍由各自所有者维护，Next 不复制其完整 Catalog 或 Schema。
 
@@ -489,13 +489,35 @@ JSON Schema 2020-12）。字段采用 3GPP 语义命名，不直接暴露 Free5G
 - 上述 status→`consumedBits`/`ieToDo`/`complete` 矩阵属于 **Producer 规范性不变量**，标准 JSON Schema 2020-12 无法表达动态乘法/跨字段关系；Provider conformance tests 与 Runtime Result 校验必须逐项断言，不能以 `check_schema` 通过代替。规范性 fixtures 见 [nas-pdu-session-release-request-output.conformance.json](schemas/codec/nas-pdu-session-release-request-output.conformance.json)，参考 runner 为 [validate_codec_output_conformance.py](schemas/codec/validate_codec_output_conformance.py)，当前覆盖 32 个正向/反向/跨字段用例。
 - 不返回原始字节或 Base64；只返回 `rawLength` 和保留/往返验证标志。原始 Artifact 仍由 Host Artifact Store 持有。
 
-只有 `status=SUCCESS` 且 `complete=true`、`qualified=true`、`rawPreserved=true`、`projectionValid=true`、`reencodeEligible=true`、`reencodeVerified=true` 时，Runtime 才能把解码结构作为有效 Observation；`reencodeVerified` 不能替代 qualification。其他状态是显式结果，不得提升为 PASS；传输、Artifact 引用或 Provider 失败仍按 Provider READ 错误处理。
+**按 Profile 判定的有效 Observation。** 对 0xD1 Release Request Profile（本节），只有 `status=SUCCESS` 且 `complete=true`、`qualified=true`、`rawPreserved=true`、`projectionValid=true`、`reencodeEligible=true`、`reencodeVerified=true` 时，Runtime 才能把解码结构作为有效 Observation。对 §8.2.2 的 0xC9 Requested QoS / 0xCB Authorized QoS Profile，有效条件为 `status=SUCCESS`、`complete=true`、`qualified=true`、`rawPreserved=true`、`projectionValid=true`，且 `qosAuthority` 等于该 Profile 的固定值；两者均为 lossy 投影，`reencodeEligible`/`reencodeVerified` 恒为 false 且不参与判定。`reencodeVerified` 不能替代 qualification。其他状态是显式结果，不得提升为 PASS；传输、Artifact 引用或 Provider 失败仍按 Provider READ 错误处理。
 
 **执行路径：**Host 注入 invocation-scoped artifact reference → Provider Artifact Channel v2 读取原字节 → Provider 进程内直接调用 Go protocol/codec NAS Facade → 显式映射到上述 3GPP Output Schema → 返回 READ Observation。Provider 不启动 Python codec-worker 子进程，不向远端 SBI 转发，不修改原始 Artifact。Python Worker 仅是独立开发/消费入口，不是 Agent Runtime 依赖。
 
 **首批范围与反例：**有效向量 2e 05 01 d1（PSI=5、PTI=1、Release Request）必须完整解析、字节往返一致并满足资格标志；截断输入 2e 05 01 必须 INVALID；Release Complete 向量 2e 05 07 d4 对本 Capability 必须 UNSUPPORTED_MESSAGE / MESSAGE_TYPE_OUT_OF_SCOPE，即使底层库能识别该消息也不得越过本次公开范围。其他 NAS / NGAP 类型不属于本次发布范围，扩展必须新增中央设计与 Golden，不得从底层库支持列表自动扩展公开 Schema。
 
 该 Codec Capability 与 Owner 的 mas.ssm.n1.modify.parse、mas.ssm.n1.release.parse 是不同层次：后两者仍是 Owner 业务能力；本 Codec 只提供协议级 READ 解码，不替代 Owner Receipt、Reconcile、状态判定或提交证明。
+
+### 8.2.2 Codec Modify Requested / Authorized QoS Profile（SR-026 §2.4 / Issue #191）
+
+NAS 5GSM Modify 的 QoS 解码拆成两个**独立、一对一**的 Codec READ Capability；它们不是同一 Capability 的两个标签，也不得合并成一个字段集合。语义依据是真实实现：0xC9 的 Requested QoS 只承载请求目标（QFI + GFBR/MFBR，SMF 对 wire 上的 5QI 参数不做处理），0xCB 的 Authorized QoS 才是网络授权的 5QI 与 GBR/MBR 来源（env-openamsm@989e064c `gsm-handler.c` / `gsm-build.c`；独立 OpenAMSM C Oracle 向量见 ca-client-tools@99541d9c）。
+
+| 项目 | Profile A：Requested QoS | Profile B：Authorized QoS |
+|---|---|---|
+| Capability | `protocol.nas.5gsm.modification-request.decode` | `protocol.nas.5gsm.modification-command.decode` |
+| 唯一 Callable | `ca-client-tools.codec.nas.5gsm.modification-request.decode` | `ca-client-tools.codec.nas.5gsm.modification-command.decode` |
+| 消息 / 结果主体 | 0xC9 / 201；`requestedQosFlow` | 0xCB / 203；`authorizedQosFlow` |
+| 5QI | 结果中不存在；wire 上出现只产生 `NAS_FIVE_QI_NOT_AUTHORITATIVE` 诊断 | 必须存在（唯一权威 5QI 来源）；GBR/MBR 为可选完整集合，non-GBR 授权 flow 只含 5QI |
+| `qosAuthority` | 常量 `REQUESTED_ONLY` | 常量 `AUTHORIZED` |
+| Output Schema | `schemas/codec/nas-pdu-session-modification-request-output.schema.json`，`$id=urn:wtlab:ca-client-tools:openamsm:codec-nas-pdu-session-modification-request-output:v1` | `schemas/codec/nas-pdu-session-modification-command-output.schema.json`，`$id=urn:wtlab:ca-client-tools:openamsm:codec-nas-pdu-session-modification-command-output:v1` |
+
+- **输入契约：**两个 Profile 都与 0xD1 相同：公开 Input Schema 为空闭合对象；Host 通过 Runtime Bindings 私有参数 `n1_sm` 注入当前 Invocation 的 `n1Message` Artifact（slot `n1Message`、pointer `/n1_sm`、mediaType `application/vnd.3gpp.5gnas`、required），零输出 slot。Codec 不接收路径/Base64/URL，不回传原始 N1，不修改 Owner 状态。
+- **有效性：**只有 §8.2.1 末段的 Profile 级有效 Observation 条件成立时，Runtime 才把结果作为 Observation。`status=SUCCESS` 之外的任何状态均为显式结果，不得提升为 PASS；`requestedQosFlow`/`authorizedQosFlow` 只在 `SUCCESS` 出现。
+- **5QI 禁令：**不得从 0xC9 结果、Owner 状态、会话配置或其他消息推断/合成 5QI；不得把 Profile B 的 5QI 作为 Profile A 的解码结果返回。Profile A 的 `qosAuthority` 固定 `REQUESTED_ONLY`，从结构上排除该误用。
+- **关联校验（消费端职责）：**Profile A 与 Profile B 的两个结果必须同 PSI、同 PTI、同 QFI、同会话 generation，并属于同一 Modify procedure（以 PSI/PTI/generation + 原 Run/Procedure 标识关联），才能合成授权结论。任一不一致、0xCB 缺失或不可解码 → 授权状态只能是 `AUTHORIZATION_UNRESOLVED`；`AUTHORIZED` 还要求两者均 `SUCCESS` 且关联通过。0xCB 产生于 mutation/N1 下发之后，通常晚于 0xC9，允许在后续 Run/Invocation 观测；关联是 procedure 级，各 Observation 仍绑定各自 Invocation 的 artifact slot，不得把后到的 0xCB 追溯塞进原 Invocation。只有 A 结果时只能声明 `REQUESTED_ONLY`。
+- **消费约束：**变更调用（`UPN.MODIFY_QOS_DELTA`）只使用 Profile A 的 QFI + 四项 bps，且不传 `five_qi`（Owner 契约中可选；未给出时保持现有 5QI）；GFBR ≤ MFBR（Owner 对反向值返回 VALIDATE），未知 QFI 仍由 Owner 判定。Owner Receipt/Commit Proof 只证明 mutation 结果，不构成 Profile B 的授权 Observation。
+- **分类职责（raw-frame）：**仅靠 codec sentinel error 不足以产生精确矩阵（`ErrUnsupported` / `ErrMalformed` 均多义）；Provider 投影须先从 raw frame 判定 header/type/顶层 IEI，再在 `0x79` 内按 `id + length` 遍历参数 framing。结构合法但超出首批参数的标识 → `NOT_QUALIFIED` + `NAS_QOS_PARAMETER_UNSUPPORTED`；bitrate unit 不在 1–25、`BitsPerSecond()` 溢出或 bps 超出 Owner 上限 4000000000000（`OGS_MAX_BITRATE_NGAP`）→ `NAS_BITRATE_OUT_OF_RANGE`；GFBR > MFBR（任一方向）→ `NOT_QUALIFIED` + `NAS_BITRATE_ORDER_INVALID`；重复参数 → `INVALID` + `NAS_ENCODING_INVALID`；`INVALID` 只用于 header/长度/重复 IE 等结构错误。
+- **失败语义：**Profile A 的 `NOT_QUALIFIED` 原因码为 `NAS_QOS_TARGET_INCOMPLETE`、`NAS_QOS_OPERATION_OUT_OF_SCOPE`、`NAS_QOS_FLOW_EXTENSION_UNSUPPORTED`、`NAS_MULTIPLE_QOS_FLOWS`、`NAS_QOS_PARAMETER_UNSUPPORTED`、`NAS_BITRATE_OUT_OF_RANGE`、`NAS_BITRATE_ORDER_INVALID`；结构错误为 `INVALID`（`NAS_HEADER_INVALID`/`NAS_LENGTH_INVALID`/`NAS_ENCODING_INVALID`，无 header）；其他已知消息类型为 `UNSUPPORTED_MESSAGE` + `MESSAGE_TYPE_OUT_OF_SCOPE`，未定义类型为 `MESSAGE_TYPE_UNKNOWN`；非 `0x79` IE 为 `UNSUPPORTED_IE` + `NAS_UNKNOWN_IEI`，重复 `0x79` 为 `DUPLICATE_IE` + `NAS_DUPLICATE_IEI`。Profile B 要求 5QI 必须存在；GBR/MBR 是可选完整集合（non-GBR 授权 flow 只含 5QI，属完整授权结果），出现但不完整（1–3 项）才 `NAS_QOS_TARGET_INCOMPLETE`，反向 GBR/MBR 为 `NAS_BITRATE_ORDER_INVALID`。
+- **范围与状态：**中央设计与机器 Schema/golden/conformance 已固定；Provider 入口、真实进程 `catalog/invoke`、v2 Artifact GET、Python/OpenAMSM E2E 与 0xCB 授权链路消费均 `NOT_RUN / BLOCKED_EXTERNAL_INPUT`。本节的机器契约只证明设计与字节级 fixture，不证明 Provider 产品发布。
 
 ### 8.3 1.6.0 Codec Provider 与 Owner N1 Parser 的唯一性审计
 
@@ -731,3 +753,9 @@ Runtime Action 以 Capability ID 为 Skill / Procedure 作者侧入口。Runtime
 | 2026-11-28 | 0.4.12 | GPT-6.2（ChatGPT） | §8.1～8.3、修订记录 | 收编 SR-026 Codec 公开 READ 的固定 Capability/Callable/Package 2.0.0 契约，并改用 no-hash Artifact Channel v2 | 将 Codec 生产接口从候选转为中央固定设计，同时消除 v1 SHA-256 与 Demo 限制冲突 | Issue #113；SR-026；SR-010；F05；SR-029；PR #115 |
 | 2026-11-30 | 0.4.13 | ChatGPT / GPT-6.2（独立评审 #171 修订，含第二轮定向复评整改） | §6.4、§6.7、§8.2.1、修订记录 | 按 #171 P1-01/02/03 修正：冻结 0xD1 Output Schema 规范性文件与状态/bit/诊断语义；artifactChannel 对齐 F05 七字段 apiVersion；为 typed artifact input 引入私有 Catalog v3 与闭合 artifactSlots。第二轮定向复评再补：UNSUPPORTED_MESSAGE/UNSUPPORTED_IE/DUPLICATE_IE/INVALID 的状态-诊断码联合约束、INVALID 不输出 header、RAW_BYTES_PRESERVED 固定诊断、Host 对 catalog descriptor 的逐字段验证责任、Catalog v3 字段类型/必需性、跨字段不变量与 conformance fixtures | 消除 Host/Provider v2 channel 六/七字段不一致、Output Schema 未闭合、typed artifact slot 不可表达及 Host/Provider descriptor 验证责任矛盾 | Issue #171/#113；SR-026；F05；SR-010；ca-client-tools #46 |
 | 2026-11-30 | 0.4.14 | ChatGPT / GPT-6.2（第三轮定向复评整改） | §6.7、§8.2.1、修订记录 | 修复 PARTIAL 的 ieToDo 必须非空、complete/structuralParse/consumedBits 状态矩阵（INVALID=0；UNSUPPORTED_MESSAGE=32；UNSUPPORTED_IE/DUPLICATE_IE 为 32≤cursor<total 且指向问题 IE；SUCCESS/PARTIAL/NOT_QUALIFIED=total）、artifactSlots RFC 6901 pointer 校验与 15 个 conformance cases；版本号由重复的 0.4.13 升至 0.4.14 | 消除第二轮复评发现的 PARTIAL/ieToDo 与 cursor/complete 语义矛盾，并补齐 Pointer/唯一性 conformance | Issue #171/#172；SR-026 v0.2.5；F05；SR-010 |
+| 2026-12-03 | 0.4.15 | Codex / DeepSeek Harness（独立源码复核） | 文档头、§8.2.1、§8.2.2、修订记录 | 新增 §8.2.2 Modify 双层 Codec Profile（0xC9 Requested QoS / 0xCB Authorized QoS），固定 5QI 唯一来源、qosAuthority、关联校验与失败语义；§8.2.1 的有效 Observation 条件改为按 Profile 判定；保持 Provider 实现 NOT_RUN | 修正 Requested QoS 与 Authorized QoS 被混为一个字段集合、以及 0xC9 结果伪装 0xCB 5QI 的语义错误 | Issue #191/#193；SR-026 v0.2.8；PR #192 |
+| 2026-12-03 | 0.4.16 | Codex / DeepSeek Harness（独立复核补正） | §8.2.2、修订记录 | 将 Authorized QoS 关联改为 procedure 级（0xCB 在 mutation 后到达，允许后续 Run/Invocation 观测，artifact 仍按各自 Invocation 绑定）；补参数 framing 分类职责（out-of-profile 为 NOT_QUALIFIED，结构错误才是 INVALID） | 避免错误要求 0xCB 绑定原 Invocation，或把合法越界参数误报为结构错误 | Issue #191/#193；SR-026 v0.2.10；PR #192 |
+| 2026-12-03 | 0.4.17 | Codex / DeepSeek Harness（codec 探针复核） | §8.2.2、修订记录 | 以 31 条 golden vectors 的 Go codec 实际行为补全 raw-frame 分类职责（sentinel error 多义、BitsPerSecond 溢出、重复参数分类） | 避免粗粒度错误映射导致 status/diagnostic 错位 | Issue #191/#193；SR-026 v0.2.11；PR #192 |
+| 2026-12-03 | 0.4.18 | Codex / DeepSeek Harness（Owner 契约复核） | §8.2.2、修订记录 | bps 上限对齐 Owner `OGS_MAX_BITRATE_NGAP=4000000000000`：超限归为 `NOT_QUALIFIED` + `NAS_BITRATE_OUT_OF_RANGE`，避免 Codec 产出 Owner 必然 VALIDATE 的目标 | 请求目标必须可被 Owner 实际接受，Codec 不得放宽到 Owner 拒绝的范围 | Issue #191/#193；SR-026 v0.2.12；PR #192 |
+| 2026-12-03 | 0.4.19 | Codex / DeepSeek Harness（Owner 契约复核） | §8.2.2、修订记录 | 补入 Owner `gbr > mbr` 拒绝规则：`NOT_QUALIFIED` + `NAS_BITRATE_ORDER_INVALID`，SUCCESS 需 GFBR ≤ MFBR；消费约束明确未知 QFI 由 Owner 判定 | Codec 目标必须可被 Owner 实际接受 | Issue #191/#193；SR-026 v0.2.13；PR #192 |
+| 2026-12-03 | 0.4.20 | Codex / DeepSeek Harness（编码器行为复核） | §8.2.2、修订记录 | 支持 non-GBR Authorized QoS：5QI 必含、GBR/MBR 可选完整集合（网络对零值不写），non-GBR 的完整授权结果为 5QI；部分 GBR 参数才 NOT_QUALIFIED | 不得把合法 non-GBR 授权结果误报为缺授权结果 | Issue #191/#193；SR-026 v0.2.14；PR #192 |
