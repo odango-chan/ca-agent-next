@@ -1,8 +1,8 @@
 # 3GPP 公共 OpenAPI 原版引用与 Skill 分阶段消费设计说明书
 
 > 文档类型：功能设计说明书（EC01.3GPP；关联 EC03/F02/F06/F08/F09）
-> 文档版本：0.4.7
-> 修订日期：2026-12-02
+> 文档版本：0.3.6
+> 修订日期：2026-12-03
 > 状态：DRAFT / REVIEW_REQUESTED；原版 Source Bundle、OAS3 Consumer、Compiler 外部引用与 Codec 产品均未完成产品验收
 > 全局评审范围：继承根目录 Agent.md 的 review_scope
 > 本文局部非目标：生产级资格、全量 NAS/NGAP、修改上游 YAML、重定义 3GPP 标准、旧 CA-SL 兼容
@@ -134,7 +134,7 @@ Standard Operation Binding Package 为 provider-neutral：实现包与 Callable 
 2. **CA Client Tools operation-specific SBI client binding**：CA 是否能以明确的标准引用、HTTP method/path、request/response/error mapping 和生产 Callable 调用该标准 Operation。共享 transport 或 Generic SBI Executor 仅是基础设施，不是逐项 Binding。
 3. **Agent exposure**：只有兼容的公开契约、唯一 Callable、Runtime Binding、Compiler/Studio 消费和所需 Golden 均通过后，才能标记 AVAILABLE。
 
-当前固定 CA Client Tools 快照为 `ca-client-tools@950067baee55e32ef7f57c92518ee6163bd8f333`，Provider Catalog v3 Blob `49e5884d6cdef10f3b24eae57ee17ba437e1f17f`。共享 h2c SBI Transport 与 Generic SBI Executor 已实现，但 production `genericSBI` Binding 数量为 0；Catalog 的三个公开 Callable（MAS context read、NF metrics、NAS Codec READ）均未逐项映射到这 53 个 3GPP standardRef。因此 40 个 Service Operation 当前为 **0/40 operation-specific client binding implemented**，13 个 callback 对 outbound SBI client 为 `NOT_APPLICABLE`。OpenAMSM 侧静态分类为 19/53 implemented、34/53 not_implemented（17/23 Service Operation、2/11 callback）；核验等级分布为 Nsmf 16 项全 `static_audit_passed`、Nnrf 仅 DeregisterNFInstance 1 项 `static_audit_passed`、Namf 23 项均为 `static_candidate`。该分类不代表 Runtime 验收。
+当前固定 CA Client Tools 快照为 `ca-client-tools@950067baee55e32ef7f57c92518ee6163bd8f333`，Provider Catalog v3 Blob `49e5884d6cdef10f3b24eae57ee17ba437e1f17f`。共享 h2c SBI Transport 与 Generic SBI Executor 已实现，但 production `genericSBI` Binding 数量为 0；Catalog 的三个公开 Callable（MAS context read、NF metrics、NAS Codec READ）均未逐项映射到这 55 个 3GPP standardRef。因此 40 个 Service Operation 当前为 **0/40 operation-specific client binding implemented**，15 个 callback 对 outbound SBI client 为 `NOT_APPLICABLE`。OpenAMSM 侧静态分类为 19/55 implemented、34/55 not_implemented、2/55 not_verified（17/23 Service Operation、2/11/2 callback）；核验等级分布为 Nsmf 16 项全 `static_audit_passed`、Nnrf 仅 DeregisterNFInstance 1 项 `static_audit_passed`、Namf 23 项均为 `static_candidate`。该分类不代表 Runtime 验收。
 
 `source.operationKind` 必须根据标准引用 JSON Pointer 判定：包含 `/callbacks/` 为 `CALLBACK_OPERATION`，否则为 `SERVICE_OPERATION`；不能仅依据 `source.direction` 统计，因为 callback 可能同时具有 OpenAMSM 双向行为。Callback receiver 若需由 CA 提供，属于 Host/Ingress 或专门的 callback server 责任，不得推定为 CA Client Tools outbound client 能力。Callback 不是 Skill 主动调用入口，Agent exposure 为 NOT_APPLICABLE。
 
@@ -146,9 +146,9 @@ OpenAMSM 2.8.0 当前 `standard/` 树的 PostSmContexts 选定闭包仍为 TS 29
 
 MAS Owner Package `urn:openamsm:mas:tool-contracts` v1.6.0 有 22 个公开 Capability / 22 个 Callable、1 个 internal-only `MAS.RECONCILE`、2 个退役 N1 Parser 和 7 个不发布的历史 OES Callable。22 个 MAS 条目先保持 Owner-defined public identities；`mas.*` namespace 不等于已经证明“没有 3GPP 标准等价项”。当前四文件 Bundle 未覆盖所有相关 TS（例如 SM Policy、Charging、PFCP、UECM、事件服务），逐项分类前必须保持 `CLASSIFICATION_PENDING`。`mas.sc.context.create` 等名称与 3GPP Operation 相似，不足以证明语义、输入、输出、方向和副作用等价；若证明精确等价，必须在新 Owner package version 中迁移身份，禁止双重 Callable 绑定。
 
-当前四文件 Source Bundle 的 53 个 `operationId` 已形成 SR-038 全量清单：TS 29.502 16、TS 29.510 14、TS 29.518 23、TS 29.571 0；40 个 Service Operation 与 13 个 callback 分开登记。OpenAMSM 侧静态分类为 19/34（17/23 Service Operation、2/11 callback）；CA Client Tools 侧为 0/40 Service Operation production client binding，13 个 callback 对 outbound client 为 NOT_APPLICABLE。Generic SBI transport/executor 已实现但没有 production genericSBI Binding，静态源码候选不等于 Runtime 验收。NAS 0xD1 Codec 的 Provider 2.0.0-rc.1 目前只有 PR #48 的 `TEST_FIXTURE_ONLY` Package Candidate，Compiler /2 正式 Build/Verify、Provider Release 和 Host E2E 仍 NOT_RUN.
+当前四文件 Source Bundle 的 55 个 Operation 已形成 SR-038 全量清单：TS 29.502 17、TS 29.510 15、TS 29.518 23、TS 29.571 0；40 个 Service Operation 与 15 个 callback 分开登记（其中 2 个 callback 未声明 operationId，以 callback key 为别名、身份仍由 method + callback expression + JSON Pointer 固定）。OpenAMSM 侧静态分类为 19/34/2（17/23 Service Operation、2/11/2 callback）；CA Client Tools 侧为 0/40 Service Operation production client binding，15 个 callback 对 outbound client 为 NOT_APPLICABLE。Generic SBI transport/executor 已实现但没有 production genericSBI Binding，静态源码候选不等于 Runtime 验收。NAS 0xD1 Codec 的 Provider `v2.0.0` 已于 2026-12-02T11:02:51Z 发布（含 Interface Package 与 normative Schema），但 Compiler /2 正式 Build/Verify、G0-06、Host E2E 与 Runtime 消费仍 NOT_RUN。
 
-详细来源、53 Operation 清单、22 MAS 对照和 AC 见 [SR-038](../../SR/SR-038-3GPP标准Operation目录与OpenAMSM实现映射.md)。SR-031/025/026/027 继续各自负责真实 Publisher/Package；SR-038 负责目录、标准引用和映射规则，不把设计登记当作产品发布。
+详细来源、55 Operation 清单、22 MAS 对照和 AC 见 [SR-038](../../SR/SR-038-3GPP标准Operation目录与OpenAMSM实现映射.md)。SR-031/025/026/027 继续各自负责真实 Publisher/Package；SR-038 负责目录、标准引用和映射规则，不把设计登记当作产品发布。
 
 ## 修订记录
 
@@ -161,4 +161,4 @@ MAS Owner Package `urn:openamsm:mas:tool-contracts` v1.6.0 有 22 个公开 Capa
 | 2026-11-27 | 0.3.2 | ChatGPT / GPT-6.2 | §4、DS-3GPP-03～04 | 收紧 union 类型推导到 required 字段；明确未引用 multipart part 的消费隔离与 ingress profile 策略 | 不把可选字段误判为必有，也不超出原版 OpenAPI Schema 施加隐含拒绝 | Issue #47；SR-010/013；CA-SL 1.6.0 |
 | 2026-11-27 | 0.3.3 | ChatGPT / GPT-6.2 | DS-3GPP-03 | 将未引用 part 的处理收敛为 Codec 隔离，额外 part 策略交由 ingress profile | 避免把 OpenAPI Schema 未声明的额外 part 一概判为非法 | Issue #47；SR-010/031；F06 |
 | 2026-11-27 | 0.3.4 | ChatGPT / GPT-6.2 | §2、§4 | 将 SBI Ingress Consumer 摘要补齐 N2 Ext1 原始 bytes staging，与三组 Content-ID 映射对齐 | 避免汇总表遗漏第三个二进制槽 | Issue #47；SR-010/031；F03.05/F06 |
-| 2026-12-02 | 0.4.7 | Codex | IR-009 / SR-038 | 从 #184 提取 SR-038 v0.1.10 与本文件的目录或追踪变更 | 在 main 基线上独立评审目录与映射设计 | Issue #177；PR #184；SR-038 |
+| 2026-12-03 | 0.3.6 | Codex / DeepSeek Harness（独立源码复核） | 文档头、§8.3、§8.4、修订记录 | 从 #184 提取 SR-038 并按 ca-schemas main `e5a9fd41` 刷新为 55 Operation（40 Service + 15 callback）、19/34/2 状态；Provider `v2.0.0` Release 状态与剩余 NOT_RUN 边界更新 | 旧 53 口径与已发布 inventory 不一致；未实现标准 callback 不得丢弃；Release 存在不等于产品验收 | Issue #177；PR #188；SR-038 v0.1.11；ca-client-tools v2.0.0 |
