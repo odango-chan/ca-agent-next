@@ -24,7 +24,7 @@
 |---|---|---|
 | Skill | CA-SL 1.6.0 YAML | assurance/procedure.yaml 是唯一确定性 Procedure；无 procedure.py |
 | Compiler | CA Skill Compiler 3.0.0 /2 | 不接受 v1alpha5、旧 Artifact、旧 Bundle 或 fallback |
-| Runtime / Host | ca-agent-next 既有 Host / Runtime | 不建立 ca-runtime-next Python-native Runtime |
+| Runtime / Host（当前 E2E） | ca-agent-next 既有 Host / Runtime | 当前 E2E 使用 CA-SL 1.6.0 YAML Artifact；ca-runtime-next 是独立 Python-native 下一阶段项目，待 YAML E2E 验收后继续，不与本轮绑定、不退役 |
 | Owner | owner-mas-1.6.0 | 22 Capability / 22 Callable；Reconcile 为 internal-only |
 | Provider | ca-client-tools 新 Interface Package | 新 SemVer 3.0.0；Provider wire protocol 仍为 v2 |
 | NAS / NGAP | Free5GC nas v1.3.1、ngap v1.2.0 | 固定依赖；不修改上游源码 |
@@ -141,7 +141,7 @@ Pinned Free5GC NAS 对 ePCO 的 typed projection 可能不能无损重新编码�
 2. **把 Capability↔Callable 一对一误读为 message↔Tool 一对一。** 该规则只约束公开能力身份和调用身份，不限制一个协议族 Codec 处理多个 message types。
 3. **重复造轮子。** 手写 protocol/nas5gsm 已有 C1 / C9 / CB / D1 等部分实现；之后又增加 Free5GC D1-only facade；Mock AMF 另有 N2 Transfer 实现。没有唯一 Codec owner 和迁移顺序，导致两套 NAS、两套 N2。
 4. **把语义资格问题错误拆成 Tool 边界。** C9 Requested 与 CB Authorized 的 5QI 权威差异真实存在，应保留在同一个 Codec 的 typed message profiles 中，不应拆成两个公开入口。
-5. **把探索性 Python 方案提升为 Runtime 路线。** procedure.py 原本是对写法 / 生成器的探索，未先对照已发布 CA-SL 1.6.0 YAML Procedure，就创建独立 Python-native Runtime；这违反了先验证 YAML Procedure、再决定是否需要生成器、最后才讨论决策模型的优先级。
+5. **把 Python 下一阶段与当前 E2E 混为一谈。** `ca-runtime-next` 是独立的 Python-native 下一阶段项目，本身不应退役。偏离发生在 YAML E2E 尚未完成时，就试图把 Python Procedure / Runtime 纳入当前生命周期验收或替换当前 YAML 执行路径。正确顺序是先完成 YAML E2E，再独立恢复 Python 方案推进。
 
 本版纠偏：先固定 YAML / Runtime / Owner / Codec 唯一边界，再按协议族设计、按生命周期验收，不再按 message type 拆项目。
 
