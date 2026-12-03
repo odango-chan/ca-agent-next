@@ -532,7 +532,7 @@ NAS / N2 协议解码唯一归 Provider family-level Codec READ；Owner 只消�
 ### 11.2 当前外部证据边界
 
 - ca-client-tools v1.2.0 已发布，Provider v2、公开 Interface Package 和 Runtime Bindings 是现行外部依赖。
-- ca-client-tools PR #39 OPEN；Phase C 未开始，不是当前可用 Codec 消费实现。
+- ca-client-tools PR #39 已 CLOSED / superseded；其 Go facade 与 qualification inventory 仅作为复验来源，Python Worker / Phase B-C 切片不进入目标实现。
 - ca-agent-demo main 提供参考代码与测试，不等于 Next 已实施或已验收。
 - Next 的 Plugin Manager、ProviderV2 Driver、Runtime Action Boundary 和跨仓集成验收均未由本 SR 执行；真实 Harness/代码执行保持 NOT_RUN。
 
@@ -601,7 +601,7 @@ Runtime Action 以 Capability ID 为 Skill / Procedure 作者侧入口。Runtime
 ### 12.7 版本边界
 
 - CA-SL v1alpha5 与 Compiler v2.1.0 已发布语义和字节完全冻结；其中 tool: alias::Callable 的历史语义不变。
-- CA-SL 1.6.0 是 Capability-first 唯一目标作者版本候选，尚未由 ca-skills 发布。
+- CA-SL 1.6.0 是 Capability-first 唯一目标作者版本，已由 ca-skills Release `ca-sl-1.6.0` 正式发布；不代表 Compiler / Runtime 产品验收自动 PASS。
 - Compiler Artifact / BuildResult / BuildRequest / DependencyInspection 的唯一机器身份由 Next 中央固定为 connectionagent.io/compiler-artifact/2、connectionagent.io/compiler-build-result/2、connectionagent.io/compiler-build-request/2、connectionagent.io/compiler-dependency-inspection/2；languageTarget=connectionagent.io/v1.6.0，Compiler Release=3.0.0。正式 Schema / Golden / CLI / Release 仍由 ca-skills / Compiler Owner 发布；未发布前不代表产品 PASS。
 - 不提供 v1alpha5 / 1.6.0 双语法兼容、自动迁移、旧 Artifact 回退或 Development Artifact 运行时回退。Development v1alpha1 继续 NOT_ADMITTED。
 - 本设计不修改任何下游仓；各仓实现必须由后续目标仓 SR 单独授权。
@@ -614,8 +614,8 @@ Runtime Action 以 Capability ID 为 Skill / Procedure 作者侧入口。Runtime
 | 输入类别 | 唯一 1.6.0 行为 |
 |---|---|
 | 合法 1:1 Capability / Callable，kind/Effect/Schema 匹配 | Compiler 构建唯一 Binding，Runtime 经 Artifact Scope 分发内部 Callable |
-| 旧 Owner 24 IDs/25 members（两个 Event Callable 共用一个 Capability） | 拒绝该旧一对二导出；Owner 必须拆分事件并对两个 Parser 分别签认，最终数量按 22/22、23/23、24/24 条件推导；未签认不得发布，不要求固定 24/24 |
-| 旧 Provider 2 Capability/11 READ Callable | 拒绝作为新版公开面；新 Provider 目标为两个通用 READ 1:1 加一个 Codec 1:1，合计 3/3；两个 READ 使用封闭 contextKind/resourceKind selector |
+| 旧 Owner v1alpha4 24 IDs/25 members | 仅作为历史审计；当前 owner-mas-1.6.0 已正式发布 22/22，MAS.RECONCILE internal-only；不再按旧 Parser 方案推导 22/23/24 多套候选 |
+| Provider v2.0.0 的 2 查询 + 1 D1-only Codec = 3/3 | 仅为历史发布面；新 Provider 3.0.0 目标为两个通用 READ + NAS family-level Codec + N2 family-level Codec，合计 4/4 |
 | 旧 v1alpha5 Alias::Callable、Artifact、旧 Development 1.0.0 ZIP | 新 Authoring/Compiler/Agent/Studio 都拒绝，不转换、不 fallback |
 | 模型指定 Callable/backendOperationId/URL 或自由文本 selector | IPC 前拒绝；Provider 只能用 Schema 闭合路由私有 handler |
 | Skill/LLM 直接调用 internal-only MAS.RECONCILE | `INTERNAL_RECONCILE_ONLY`、IPC=0；Coordinator 仅按原 Mutation Reconcile |
@@ -624,9 +624,9 @@ Runtime Action 以 Capability ID 为 Skill / Procedure 作者侧入口。Runtime
 
 - **标准来源**：ca-skills SR-031 原样代发布 OpenAMSM 实际支持的 OpenAPI 3.0 YAML Source Bundle；原始 bytes、相对路径和 `$ref` 不改。当前 `PostSmContexts.requestBody → multipart/related → jsonData → SmContextCreateData` 的可达闭包为四份原版 YAML / 102 个 Schema Component；只锁定选定根可达的跨文件 refs，不要求全目录 472 份 YAML。Source Bundle 不是 Interface Package，不导出 Capability / Callable。
 - **原生消费**：Plugin / SR-010 按 OAS 3.0 解析选定 operation / requestBody / multipart / JSON / binary parts / media type / Content-ID；仅 lazy resolve 选定 surface 的 refs，不 eager resolve 未选定 operation。CommonData `RefToBinaryData.contentId` 必须精确关联 `n1SmMsg`→N1、`n2SmInfo`→N2、`n2SmInfoExt1`→N2 Ext1 的对应 part；Content-ID 重复、引用目标缺失、错槽或媒体类型不符均拒绝。未被 JSON 引用的 part 不得交给 Codec；额外或未引用 part 的拒绝 / 忽略由 ingress profile 明确规定。Compiler / SR-013 对显式 pin 的 Source Bundle 中 `components/schemas` 直接引用，使用 dialect-aware Resolver。相对 `$ref` 按 RFC 3986、fragment 按 RFC 6901 解析；允许规范化后仍在 Source Root 内的 `../`，拒绝逃出 Source Root。CA-SL 本地 G.4 不因外部 OAS3 引用而放宽；外部 OAS3 Schema Object 不做 Adapter / projection。
-- **真正解码输出**：ca-client-tools / SR-026 拥有 Codec Tool Interface READ Capability ↔ 唯一 Callable 与正式 Output Schema；按与 OpenAMSM 支持基线一致的 NAS/NGAP Profile、授权 artifactRef/slot 返回结构化字段。TS 29.502 `format: binary` 与 MIME Content-ID 只定义传输和 part 关联，不能推断 NAS/NGAP Result Schema。首批仅 0xD1，Create / Modify / N2 需单独资格化；一个 Capability 覆盖多 Profile 时必须用 Golden 证明固定 selector 与单一 Output Schema 完整封闭且保持 1:1。
+- **真正解码输出**：ca-client-tools / SR-026 拥有两个协议族级 Codec READ Capability ↔ 唯一 Callable 与各自的 family-level Output Schema。NAS Capability 覆盖 Create / Modify / Release 的 12 个 lifecycle message types；N2 Capability 覆盖 Setup / Modify / Release 六个 SM Transfer roots。TS 29.502 `format: binary` 与 MIME Content-ID 只定义传输和 part 关联，不能推断 NAS/NGAP Result Schema。每个 message / root 的 qualification 由独立 Golden 与 conformance 证明；不按 message type 建立第二个 Tool。
 - **运行时**：T1 仅 Plugin Event / Skill-owned Request；T2 由已选 Procedure 经统一 Action Boundary / 唯一 Plugin Manager 使用 Codec READ，原 bytes 保留；Codec Result 不等于 Owner Receipt / Commit Proof。无 Codec 需求时 zero Codec IPC；需要但无发布时对应 AC BLOCKED。
-- **基数**：Provider 查询 2/2 + 首批 Codec READ 1/1 = 3/3；Source Bundle 不计 Capability。实际 Package / Schema IDs、SemVer、handler、Golden 和正式 OpenAMSM source lock 未正式确认，产品 NOT_RELEASED / NOT_RUN。
+- **基数**：Provider 3.0.0 目标为查询 2/2 + NAS Codec 1/1 + N2 Codec 1/1 = 4/4；Owner MAS 1.6.0 为 22/22；Source Bundle 不计 Capability。Provider 3.0.0 实现、正式 Host invoke 与 E2E 仍 NOT_RUN。
 
 [权威设计](../EC01-3GPP公共Schema/3GPP公共Schema发布与Skill分阶段消费设计说明书.md)。
 
