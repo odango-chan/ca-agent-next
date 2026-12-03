@@ -1,7 +1,7 @@
 # SR-026：Codec公开工具发布
 
 > 文档类型：软件需求（SR）  
-> SR 版本：0.2.13
+> SR 版本：0.2.14
 > 状态：整项 DRAFT；§2.3 已按独立设计复评 #171 完成 P1-01/02/03 设计修订；§2.4 已按真实 0xC9/0xCB 语义修订为 Requested / Authorized 双层 Profile（2026-12-03），等待针对性复评；SR-029 仅 Provider 3/3 子集 READY_FOR_IMPLEMENTATION，SR-026 仍未 READY；Provider 2.0.0 Release 已发布（ca-client-tools `v2.0.0`，0xD1 Interface Package 与 normative Schema 逐字节一致，见 §2.5），但 AC-026-02/03 产品验收与 G0-06 仍 NOT_RUN。
 > 下一步：对 v0.2.9（§2.3 0xD1 Profile + §2.4 Modify 双层 Profile + §2.5 Provider 2.0.0 发布物复核）修订快照做针对性独立复评；通过并合并后再创建 ca-client-tools 独立 T2 实施 Issue，不复用 #44/#45。
 > 阶段依据：[独立设计复评 #171](https://github.com/odango-chan/ca-agent-next/issues/171#issuecomment-7270489123)（Next main `a309537630c7c481208771147c3ea2a318144592`，SR-026 v0.2.3）；§2.3 修订见 #171，§2.4 修订见 #191/#193 与 env-openamsm@989e064c、ca-client-tools@99541d9c。
@@ -193,9 +193,9 @@ Provider Interface Package 的公开闭包固定为 3 Capability / 3 Callable：
 
 #### 2.4.4 Profile B（0xCB Authorized QoS）与关联校验
 
-**成功范围。** EPD 46、type 203、PSI 1–15、PTI 0–254；恰好一个 Authorized QoS flow descriptions IE（`0x79`，顶层唯一）；IE 内恰好一条 flow；operation = CREATE 或 MODIFY、E = 1；5QI 参数（id 1）必须存在且仅一次；四项 bps 必须存在且可精确表示；QFI 1–63；GFBR ≤ MFBR（授权集合出现反向 GBR/MBR 时不得作为授权结果）。`authorizedQosFlow` 输出 QFI、5QI 与四项 bps 的规范十进制字符串。
+**成功范围。** EPD 46、type 203、PSI 1–15、PTI 0–254；恰好一个 Authorized QoS flow descriptions IE（`0x79`，顶层唯一）；IE 内恰好一条 flow；operation = CREATE 或 MODIFY、E = 1；5QI 参数（id 1）必须存在且仅一次；QFI 1–63；**GBR/MBR 为可选完整集合**——non-GBR 授权 flow 只含 5QI（OpenAMSM `gsm_encode_qos_flow_description()` 对零值不写 GBR/MBR，这是完整的授权结果而非缺数据），GBR 授权 flow 才含四项 bps；一旦出现任一 GBR 参数，四项必须齐全且 GFBR ≤ MFBR；四项 bps 上限与 Profile A 相同（1..4000000000000）。`authorizedQosFlow` 输出 QFI、5QI 与（存在时的）四项 bps 规范十进制字符串。
 
-- 缺 5QI、缺任一授权 bps、或同时缺 5QI 与 bps → `NOT_QUALIFIED` + `NAS_QOS_TARGET_INCOMPLETE`；GFBR > MFBR（任一方向）→ `NOT_QUALIFIED` + `NAS_BITRATE_ORDER_INVALID`；DELETE 等无授权参数的操作 → `NOT_QUALIFIED` + `NAS_QOS_OPERATION_OUT_OF_SCOPE`；其余状态/诊断矩阵与 Profile A 同构（`MESSAGE_TYPE_*`、`NAS_UNKNOWN_IEI`、`NAS_DUPLICATE_IEI`、`NAS_HEADER_INVALID`/`NAS_LENGTH_INVALID`/`NAS_ENCODING_INVALID`）。Profile B 不会产生 `NAS_FIVE_QI_NOT_AUTHORITATIVE`。
+- 缺 5QI → `NOT_QUALIFIED` + `NAS_QOS_TARGET_INCOMPLETE`；GBR 参数出现但不完整（仅 1–3 项）→ `NOT_QUALIFIED` + `NAS_QOS_TARGET_INCOMPLETE`；GFBR > MFBR（任一方向）→ `NOT_QUALIFIED` + `NAS_BITRATE_ORDER_INVALID`；DELETE 等无授权参数的操作 → `NOT_QUALIFIED` + `NAS_QOS_OPERATION_OUT_OF_SCOPE`；其余状态/诊断矩阵与 Profile A 同构（`MESSAGE_TYPE_*`、`NAS_UNKNOWN_IEI`、`NAS_DUPLICATE_IEI`、`NAS_HEADER_INVALID`/`NAS_LENGTH_INVALID`/`NAS_ENCODING_INVALID`）。Profile B 不会产生 `NAS_FIVE_QI_NOT_AUTHORITATIVE`。
 - **关联校验由消费端执行，不写进单个 Result 伪造**：Profile A 与 Profile B 结果必须同 PSI、同 PTI、同 QFI、同会话 generation，并属于同一 Modify procedure（以 PSI/PTI/generation + 原 Run/Procedure 标识关联）。任一不等、0xCB 缺失、或 0xCB 属于其他 procedure → 授权状态未建立（`AUTHORIZATION_UNRESOLVED`）。
 - **到达时序**：0xCB 是网络在 mutation/N1 下发后产生的结果，通常晚于 0xC9，因此允许在**后续** Run/Invocation 中观测；关联是 procedure 级而非“同一原 Invocation 的 artifact”。每个 Observation 仍各自绑定其自身 Invocation 的 artifact slot，不得把后到的 0xCB artifact 追溯塞进原 Invocation，也不得用“原 Invocation 绑定”作为拒绝后续 0xCB 的理由。
 - 0xCB 通常晚于 0xC9 到达：Procedure 在只有 Profile A 结果时只能声明 `REQUESTED_ONLY`。
@@ -205,7 +205,7 @@ Provider Interface Package 的公开闭包固定为 3 Capability / 3 Callable：
 | 状态 | 成立条件 | 允许的上层声明 |
 |---|---|---|
 | `REQUESTED_ONLY` | 仅有 Profile A 的合格 `requestedQosFlow` | 已获得 UE 请求目标；**未**获得授权 QoS |
-| `AUTHORIZED` | Profile A 与 Profile B 均 `SUCCESS` 且四元关联一致 | 已获得完整、有效、经独立校验的 QoS 状态 |
+| `AUTHORIZED` | Profile A 与 Profile B 均 `SUCCESS` 且四元关联一致 | 已获得完整、有效、经独立校验的 QoS 状态。non-GBR 授权 flow 的完整授权结果就是 5QI（无 GBR/MBR 属合法，不是缺授权结果）；GBR 授权 flow 另含完整四项 bps |
 | `AUTHORIZATION_UNRESOLVED` | 0xCB 缺失、不可解码或关联失败 | 不得声明已授权；保留诊断与重试/等待语义 |
 
 1. 只有 `AUTHORIZED` 才能对上层声明“完整、有效的 QoS 状态”；`REQUESTED_ONLY` 不得被摘要成已授权。
@@ -215,7 +215,7 @@ Provider Interface Package 的公开闭包固定为 3 Capability / 3 Callable：
 
 #### 2.4.6 资格化验收与机器向量
 
-- 机器契约：[Profile A Schema](../设计说明书/F03-Plugin平台/schemas/codec/nas-pdu-session-modification-request-output.schema.json) + [37 个 conformance/golden cases](../设计说明书/F03-Plugin平台/schemas/codec/nas-pdu-session-modification-request-output.conformance.json)；[Profile B Schema](../设计说明书/F03-Plugin平台/schemas/codec/nas-pdu-session-modification-command-output.schema.json) + [19 个 cases](../设计说明书/F03-Plugin平台/schemas/codec/nas-pdu-session-modification-command-output.conformance.json)。参考 runner `validate_codec_output_conformance.py` 同时执行 0xD1 的 32 cases 与上述两套 Profile（合计 88 cases），并对内嵌 golden vector 重新计算 `sha256` 与字节长度。
+- 机器契约：[Profile A Schema](../设计说明书/F03-Plugin平台/schemas/codec/nas-pdu-session-modification-request-output.schema.json) + [37 个 conformance/golden cases](../设计说明书/F03-Plugin平台/schemas/codec/nas-pdu-session-modification-request-output.conformance.json)；[Profile B Schema](../设计说明书/F03-Plugin平台/schemas/codec/nas-pdu-session-modification-command-output.schema.json) + [21 个 cases](../设计说明书/F03-Plugin平台/schemas/codec/nas-pdu-session-modification-command-output.conformance.json)。参考 runner `validate_codec_output_conformance.py` 同时执行 0xD1 的 32 cases 与上述两套 Profile（合计 90 cases），并对内嵌 golden vector 重新计算 `sha256` 与字节长度。
 - Golden vectors：
 
 | ID | 输入 bytes | 来源 | 期望结果 |
@@ -223,6 +223,7 @@ Provider Interface Package 的公开闭包固定为 3 Capability / 3 Callable：
 | A-oracle | `2e0601c979001701604402030100c8030301019004030101f405030103e8`（30 B） | 独立 OpenAMSM 原生 C Oracle | `SUCCESS`；QFI 1；GFBR 200000/400000、MFBR 500000/1000000 bps；无 `five_qi` |
 | A-scheme-c | `2e0101c979001a0160450101010203010064030301006404030100c805030100c8`（33 B，`sha256:c174ea8d…`） | Scheme C 实跑账本事件 15 | `SUCCESS`；QFI 1；GFBR 100000/100000、MFBR 200000/200000 bps；仅附加 `NAS_FIVE_QI_NOT_AUTHORITATIVE`，**不输出 5QI** |
 | B-oracle | `2e0601cb79001a01604501010902030100c8030301019004030101f405030103e8`（33 B） | 独立 OpenAMSM 原生 C Oracle | `SUCCESS`；QFI 1；5QI 9；GFBR 200000/400000、MFBR 500000/1000000 bps |
+| B-non-gbr | `2e0601cb790006016041010109`（13 B） | 网络编码器逻辑（env-openamsm `gsm-build.c` `gsm_encode_qos_flow_description()` 对零值不写 GBR/MBR）导出的机器 fixture | `SUCCESS`；QFI 1；5QI 9；无 GBR/MBR（non-GBR 授权 flow 的完整授权结果） |
 
 - Provider 入口、真实进程 `catalog/invoke`、v2 Artifact GET、Python Skill E2E 与 0xCB 授权链路消费全部 `NOT_RUN`；不得因 Go 解码测试、历史 Scheme C 或本机 conformance runner 通过而宣称 Provider/产品 PASS。
 
@@ -330,3 +331,4 @@ Provider Interface Package 的公开闭包固定为 3 Capability / 3 Callable：
 | 2026-12-03 | 0.2.11 | Codex / DeepSeek Harness（codec 探针复核） | §2.4.3、修订记录 | 以 ca-client-tools@99541d9c 对 31 条 golden vectors 的实际解码行为补全 raw-frame 分类职责：sentinel error 多义（ErrUnsupported 覆盖类型/IEI/参数，ErrMalformed 覆盖截断/重复），Provider 投影必须自行判定 header/type/顶层 IEI/参数 framing，并区分 BitsPerSecond 溢出与结构错误；SUCCESS 字段与探针逐项一致 | 避免把 codec 的粗粒度错误直接映射成错误 status/diagnostic，或把合法 out-of-profile 参数误报为 INVALID | Issue #191/#193；ca-client-tools@99541d9c；PR #192 |
 | 2026-12-03 | 0.2.12 | Codex / DeepSeek Harness（Owner 契约复核） | §2.4.3、§2.4.5、§2.4.6、修订记录 | 按 env-openamsm@989e064c `lib/proto/types.h` 的 `OGS_MAX_BITRATE_NGAP=4000000000000` 收紧 bps 上限：Schema pattern 改为 1..4000000000000，NOT_QUALIFIED 原因与 raw-frame 分类同步；新增 over-owner-max 向量与 schema 负例（request cases 34→36，runner 84→86）；§2.4.5 明确 Owner 对超限值返回 VALIDATE | 上一版允许到 13 位（9.9e12），高于 Owner 实际接受上限；Codec 会把 Owner 必然拒绝的目标判为 SUCCESS，违反“请求参数与授权参数分别表达并各自可执行”的一致性原则 | Issue #191/#193；env-openamsm `0006/0007/0009`；PR #192 |
 | 2026-12-03 | 0.2.13 | Codex / DeepSeek Harness（Owner 契约复核） | §2.4.3～§2.4.6、修订记录 | 补入 Owner 的 `gbr > mbr` 拒绝规则（env-openamsm `0006` `target->gbr.* > target->mbr.*` → VALIDATE）：两个 Profile 的成功范围与 NOT_QUALIFIED 原因新增 `NAS_BITRATE_ORDER_INVALID`；新增 request/command 反向 GBR 向量与 SUCCESS 跨字段不变量（request cases 36→37，command 18→19，runner 86→88）；§2.4.5 明确未知 QFI 仍由 Owner 判定 | 上一版会把 Owner 必然拒绝的反向 GBR/MBR 目标判为 SUCCESS，违反“目标必须可执行”的一致性要求；Codec 不得放宽到 Owner 拒绝的范围 | Issue #191/#193；env-openamsm `0006`；PR #192 |
+| 2026-12-03 | 0.2.14 | Codex / DeepSeek Harness（编码器行为复核） | §2.4.4～§2.4.6、修订记录 | 按 env-openamsm `gsm_encode_qos_flow_description()` 的实际行为支持 non-GBR Authorized QoS：5QI 必含、GBR/MBR 仅在非零时出现；Profile B Schema 改为 `oneOf`（5QI-only / 5QI+完整四项 bps），缺 5QI 或部分 GBR 参数才 NOT_QUALIFIED；新增 B-non-gbr golden vector 与部分集合 schema 负例（command cases 19→21，runner 88→90）；§2.4.5 明确 non-GBR 的完整授权结果是 5QI | 上一版把合法的 non-GBR 授权结果判为 NOT_QUALIFIED，导致无法声明真实 non-GBR flow 的 AUTHORIZED 状态，违背“0xCB 可以包含 5QI 以及授权 QoS 参数”的语义 | Issue #191/#193；env-openamsm `gsm-build.c`；PR #192 |

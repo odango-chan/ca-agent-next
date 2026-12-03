@@ -264,6 +264,56 @@
       }
     },
     {
+      "id": "success_authorized_qos_non_gbr_5qi_only",
+      "expectSchemaValid": true,
+      "expectInvariantsValid": true,
+      "instance": {
+        "protocol": "NAS",
+        "status": "SUCCESS",
+        "messageType": "PDU_SESSION_MODIFICATION_COMMAND",
+        "messageTypeCode": 203,
+        "rawLength": 13,
+        "qosAuthority": "AUTHORIZED",
+        "qualification": {
+          "complete": true,
+          "qualified": true,
+          "rawPreserved": true,
+          "structuralParse": true,
+          "projectionValid": true,
+          "reencodeEligible": false,
+          "reencodeVerified": false,
+          "consumedBits": 104,
+          "totalBits": 104,
+          "ieToDo": []
+        },
+        "diagnostics": [
+          {
+            "code": "RAW_BYTES_PRESERVED",
+            "message": "raw_bytes_preserved"
+          }
+        ],
+        "header": {
+          "extendedProtocolDiscriminator": 46,
+          "pduSessionIdentity": 6,
+          "procedureTransactionIdentity": 1
+        },
+        "authorizedQosFlow": {
+          "qfi": "1",
+          "five_qi": "9"
+        }
+      },
+      "vector": {
+        "hex": "2e0601cb790006016041010109",
+        "sha256": "d2c8ce276aaf176d460b15cc90302b18af4ef868f5602d34023d4a392f3f9393",
+        "byteLength": 13
+      },
+      "provenance": {
+        "kind": "derived-from-encoder-behaviour",
+        "evidence": "env-openamsm@989e064cc02d4851d1e334a226bbcfd37524d5a3 upstream/openamsm/src/smf/gsm-build.c gsm_encode_qos_flow_description(): 5QI is always emitted; GFBR/MFBR only when the session values are non-zero.",
+        "note": "Constructed from the pinned network encoder logic, not an OpenAMSM C-oracle capture; kept as a machine fixture for the non-GBR authorized shape."
+      }
+    },
+    {
       "id": "not_qualified_bitrate_order_invalid",
       "expectSchemaValid": true,
       "expectInvariantsValid": true,
@@ -735,6 +785,47 @@
           "gfbr_dl": "400000",
           "mfbr_ul": "500000",
           "mfbr_dl": "1000000"
+        }
+      }
+    },
+    {
+      "id": "schema_reject_partial_authorized_bitrate_set",
+      "expectSchemaValid": false,
+      "expectInvariantsValid": false,
+      "instance": {
+        "protocol": "NAS",
+        "status": "SUCCESS",
+        "messageType": "PDU_SESSION_MODIFICATION_COMMAND",
+        "messageTypeCode": 203,
+        "rawLength": 33,
+        "qosAuthority": "AUTHORIZED",
+        "qualification": {
+          "complete": true,
+          "qualified": true,
+          "rawPreserved": true,
+          "structuralParse": true,
+          "projectionValid": true,
+          "reencodeEligible": false,
+          "reencodeVerified": false,
+          "consumedBits": 264,
+          "totalBits": 264,
+          "ieToDo": []
+        },
+        "diagnostics": [
+          {
+            "code": "RAW_BYTES_PRESERVED",
+            "message": "raw_bytes_preserved"
+          }
+        ],
+        "header": {
+          "extendedProtocolDiscriminator": 46,
+          "pduSessionIdentity": 6,
+          "procedureTransactionIdentity": 1
+        },
+        "authorizedQosFlow": {
+          "qfi": "1",
+          "five_qi": "9",
+          "gfbr_ul": "200000"
         }
       }
     },
