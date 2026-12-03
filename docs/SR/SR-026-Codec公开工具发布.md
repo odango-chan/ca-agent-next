@@ -1,7 +1,7 @@
 # SR-026：Codec 公开工具发布
 
-> SR 版本：0.3.1
-> 状态：**DESIGN RESET / DRAFT**。本版撤销此前按 0xD1、0xC9、0xCB 单消息拆分 Capability 的设计，统一为 NAS 5GSM 与 N2 SM Transfer 两个协议族级 Codec 能力。
+> SR 版本：0.3.2
+> 状态：**DESIGN RESET / DRAFT**。本版撤销此前按 0xD1、0xC9、0xCB 单消息拆分 Capability 的设计，统一为 NAS 5GSM 与 N2 SM Transfer 两个协议族级 Codec 能力。候选实现已由 [ca-client-tools PR #57](https://github.com/odango-chan/ca-client-tools/pull/57) 提交（DRAFT；base `99541d9c987ca867f289b98b6ba009eafe3c23af`、head `91c058ffe9983ad5226de5d0975bcf7ec82c7f4b`；exact-head CI linux/windows 均 success），并已完成**独立复评**：模型结论 `REQUEST_CHANGES`，合并计数 **0 P0 / 3 P1 / 10 P2**（模型评审结论，非 GitHub Review 状态；未提交任何 review event）。**该 PR 未合入、未发布、未资格化**，AC-026-16/18/19 仍 NOT_RUN。
 > 修订日期：2026-12-03
 > 中央纠偏：[ca-agent-next#197](https://github.com/odango-chan/ca-agent-next/issues/197)
 > 实施追踪：[ca-client-tools#55](https://github.com/odango-chan/ca-client-tools/issues/55)、[env-5gc-sim#92](https://github.com/odango-chan/env-5gc-sim/issues/92)、[ca-skills#104](https://github.com/odango-chan/ca-skills/issues/104)
@@ -182,3 +182,4 @@ Pinned Free5GC NAS 对 ePCO 的 typed projection 可能不能无损重新编码�
 |---|---|---|
 | 2026-12-03 | 0.3.0 | 撤销 0xD1-only 与 C9/CB 分别 Capability 设计；建立 NAS / N2 协议族级 Codec、完整 Create/Modify/Release 矩阵、根因和跨仓清理顺序（ca-agent-next#197） |
 | 2026-12-03 | 0.3.1 | 补齐治理头；以新 ID 追踪统一 Codec 验收并保留 IR-009 消费端 fail-closed 义务。 |
+| 2026-12-03 | 0.3.2 | 登记 ca-client-tools PR #57 固定快照（base `99541d9c` / head `91c058ff`）与 exact-head CI；登记独立复评结论 REQUEST_CHANGES（0 P0 / 3 P1 / 10 P2，模型结论非 GitHub Review 状态）；明确未合入/未发布/未资格化，AC-026-16/18/19 保持 NOT_RUN。 |

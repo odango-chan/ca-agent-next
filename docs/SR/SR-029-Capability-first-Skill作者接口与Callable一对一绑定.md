@@ -1,8 +1,8 @@
 # SR-029：Capability-first Skill 作者接口与 Callable 一对一绑定
 
 > 文档类型：软件需求（SR）  
-> SR 版本：0.2.17\
-> 状态：DRAFT / 设计待独立复评；CA-SL 1.6.0、Owner 1.6.0 和 Compiler 3.0.0 /2 已发布；Provider v2.0.0 的 D1 READ 为历史边界。Provider v3.0.0、生命周期 Codec 资格化和 Runtime/Studio/Bundle 产品验收均 NOT_RUN。
+> SR 版本：0.2.18\
+> 状态：DRAFT / 设计待独立复评；CA-SL 1.6.0、Owner 1.6.0 和 Compiler 3.0.0 /2 已发布；Provider v2.0.0 的 D1 READ 为历史边界。Provider v3.0.0 已由 [ca-client-tools PR #57](https://github.com/odango-chan/ca-client-tools/pull/57) 提交候选实现（DRAFT、head `91c058ffe9983ad5226de5d0975bcf7ec82c7f4b`、exact-head CI linux/windows success、4/4 能力 ID 已在 `provider-bindings/v3` 声明）；该 PR 独立复评结论 `REQUEST_CHANGES`（**0 P0 / 3 P1 / 10 P2**，模型评审结论、非 GitHub Review 状态），尚未合入。生命周期 Codec 资格化和 Runtime/Studio/Bundle 产品验收均 NOT_RUN。
 > 创建日期：2026-11-26  
 > 修订日期：2026-12-03\
 > 上游需求：[IR-008](../IR/IR%20总登记册.md#ir-008)；关联需求：[IR-003](../IR/IR%20总登记册.md#ir-003)  
@@ -329,3 +329,4 @@ Owner 待决事项在 Next [Issue #40](https://github.com/odango-chan/ca-agent-n
 | 2026-11-30 | 0.2.12 | GPT-6（ChatGPT） | 文档头、§0.A | 回填 CA-SL 1.6.0 GitHub Release 与 Owner 双移除待签认 22/22 候选；保留 Provider 3/3 未发布 | 防止已发布语言继续误报 NOT_RELEASED，同时避免把 Owner 推导成员数冒充正式 Package | Next #153/#113；ca-skills #90；SR-025/026 |
 | 2026-12-03 | 0.2.16 | Codex / DeepSeek Harness（发布状态复核） | 文档头、§1、§6、修订记录 | 按真实 Release 修正 Provider/Compiler 状态：Provider `v2.0.0`（含 0xD1 Codec READ 与 normative Schema）与 Compiler `v3.0.0` Acknowledge 已发布；仍保留 Runtime/Studio/Bundle 产品验收与 0xC9/NGAP Profile NOT_RUN | 旧文仍写“Provider/Compiler/Bundle 产品未发布”，与 2026-12-02 实际发布物矛盾；Release 存在不等于产品验收 | Issue #191/#193/SR-026 v0.2.16；PR #192 |
 | 2026-12-03 | 0.2.17 | Codex / GPT-6 | §3、§10、AC | 同步 Provider 4/4、Owner 22/22 和生命周期迁写边界 | 消除旧 D1 与 Owner Parser 口径漂移 | Next #197 / PR #198 |
+| 2026-12-03 | 0.2.18 | DeepSeek Harness（lead，文档同步） | 文档头、修订记录 | 登记 ca-client-tools PR #57 固定 head `91c058ff` 与 exact-head CI，4/4 能力 ID 已声明；登记独立复评 REQUEST_CHANGES（0 P0/3 P1/10 P2，模型结论非 GitHub Review 状态）；保持资格化与 Runtime/Studio/Bundle NOT_RUN | 区分"候选实现已提交"与"已合入/已资格化"，不升级任何 AC | ca-client-tools#55/PR #57；SR-026 |
