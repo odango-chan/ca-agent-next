@@ -1,7 +1,7 @@
 # SR 总索引
 
 > 文档类型：软件需求索引  
-> 文档版本：0.3.142
+> 文档版本：0.3.143
 > 状态：32 项 SR：4 VERIFIED（SR-001/002/003/024 限定模块）、2 IMPLEMENTED（SR-015 设计移交 / SR-028 uv 主干实现）、26 DRAFT、0 IN_PROGRESS。PR #115 已合入受保护 main（最终受审 Head `041e21ac8a4c99b509b09c809c156ed528455899`，merge `574ca51122b49e48be20fadedca225b5fad3137c`）；原作者/源 PR 的 CLOSED/superseded 不等于独立 MERGED。AC-028-01～10 原始证据见 Issue #96，合并后的 main SHA 产品独立复验仍待执行，不能升级 VERIFIED/RELEASED。 CI 和后续 PR 的最新状态必须按 GitHub 实时查询。
 > 修订日期：2026-12-03\
 > 权威规则：[SR 管理规范](../规范/SR%20管理规范.md)  
@@ -207,14 +207,14 @@
 - Phase F：SR-008。
 - Phase G：SR-009 增量设计已纳入 #115 主干集成；ca-client-tools v1.3.0 已发布且 Plugin PR #7 合并，AC-009-04 生产 T0 classifier 模块阻塞解除；不得将模块 PASS 外推为 Host/Owner/Next 系统产品 PASS。Host 三元义务、Ext1、Next Host 与真实系统 E2E 仍 NOT_RUN；SR-010 系统 OM 组合仍待真实 Host/Owner 对端。
 - Phase H：SR-011。
-- Capability-first 新版本设计：[SR-029 v0.2.6](../SR/SR-029-Capability-first-Skill作者接口与Callable一对一绑定.md) / [Issue #40](https://github.com/odango-chan/ca-agent-next/issues/40)：**CA-SL 1.6.0-only / 完全无旧版兼容**。Provider 目标由历史查询 2/2 扩展为含 Codec READ 的 **3/3**；Owner 两项历史 Parser 必须分别签认，双移除/一删一留/双保留为纯业务 READ 分别形成 **22/22、23/23、24/24** 条件候选；任一未签认则成员数未冻结、不得发布。T1 不读 T2 Codec Result；Modify 0xC9/NGAP 未资格化 BLOCKED。F02/F03.05/F04/F06/F08/F09/EC02 均按候选设计约束，Compiler/Publisher/Runtime/Studio/Bundle 新契约尚未发布，不启动代码实施；下游 PR #46/#48 冲突另设集成任务，不直接修改。
+- Capability-first 新版本设计：[SR-029](../SR/SR-029-Capability-first-Skill作者接口与Callable一对一绑定.md) / [阶段一 #197](https://github.com/odango-chan/ca-agent-next/issues/197)：CA-SL 1.6.0 YAML；Owner 1.6.0 已发布 22/22，两项旧 Parser 已退役；Provider v3.0.0 目标 4/4（两查询 + NAS 5GSM 与 N2 SM Transfer 两项 Codec READ）。T1 仅用当阶段输入，T2 消费已资格化的协议族结果。Compiler v3.0.0 /2 已发布；新版 Provider、Runtime/Studio/Bundle 产品验收及真实 E2E 仍待完成。
 - Compiler 外部发布依赖：SR-012、SR-013；SR-013 AC-013-01 当前修复后固定归档以 [PR #115 固定证据目录](../参考与审计/fixtures/ac-013-01/isolated-poc/README.md) 为唯一入口，完整 59 Blob（58 个清单覆盖文件 + SHA256SUMS）；Issue #102 detached checkout 复验 58/58、SHA256SUMS、audit_evidence.py、Python 18/18 PASS；`vet.log` NOT_ARCHIVED；不代表 Compiler 产品发布或整项 SR VERIFIED。
 
 阶段顺序仅约束实际实施依赖，不限制独立设计评审。每个 SR 达到 READY 后，只有当前实施阶段的直接实施依赖满足才可启动；未满足的依赖只阻塞其消费者，不得阻塞独立 SR/AC。Goal 模式可将同一依赖批次中的多个 READY SR 合并执行，但不得跨越未满足的实施依赖或把 DRAFT SR 当成可执行任务。
 
 ### 3.3 实质修订与设计复评追踪
 
-本轮 #46 以 1.6.0-only 的规范性内容实际替换旧 Compiler/Studio/Publisher 实施要求：EC02、SR-013 统一新 Parser/BuildRequest/Binding；F09/SR-016、SR-025 重写新版本验收；F02/F03/F03.05/F04/F06/F08 修正新旧规范冲突；SR-005～011 分开四类依赖、定义模块 AC；SR-012 和 SR-017～023 明确设计移交的独立静态 AC。设计评审与实际发布、实施和系统 E2E 分离，**当前 24 项实施 SR 仍为 DRAFT**；新 1.6.0 机器 Schema、正式 Owner/Compiler/Bundle 发布物尚未交付，产品验收 NOT_RUN。
+本轮 #46 以 1.6.0-only 的规范性内容实际替换旧 Compiler/Studio/Publisher 实施要求：EC02、SR-013 统一新 Parser/BuildRequest/Binding；F09/SR-016、SR-025 重写新版本验收；F02/F03/F03.05/F04/F06/F08 修正新旧规范冲突；SR-005～011 分开四类依赖、定义模块 AC；SR-012 和 SR-017～023 明确设计移交的独立静态 AC。设计评审与实际发布、实施和系统 E2E 分离，**当前 24 项实施 SR 仍为 DRAFT**；该历史轮次当时未交付新版发布物。当前 CA-SL、Owner 1.6.0 和 Compiler v3.0.0 /2 的发布事实见上文；Bundle 产品验收仍 NOT_RUN。
 
 ## 4. 当前基线说明
 - SR-002 设计 PR [#20](https://github.com/odango-chan/ca-agent-next/pull/20) 已 MERGED（`281ccb957b9222e72175e210d1afed177aa8a14f`）；实施 PR [#23](https://github.com/odango-chan/ca-agent-next/pull/23) 已 MERGED（`49964464e19d13d219ea0b3513d2223fe81d2435`）；设计 Issue #19 与治理 Issue #21 已关闭。SR-002 为 VERIFIED，AC-002-01～08 PASS；EX-01、CPython 3.11/3.12/3.13 矩阵及 DeepSeek Harness 仍 NOT_RUN。实施 Issue [#22](https://github.com/odango-chan/ca-agent-next/issues/22) 由本次证据回填 PR #25 合并关闭。
@@ -404,3 +404,4 @@
 | 2026-12-02 | 0.3.140 | ChatGPT（GPT-6.2） | SR-013 主清单、阶段专项明细、修订记录 | 同步 Compiler API `/2` Gate B 正式冻结：PR #94 merge `deb3f31d`，契约 `FROZEN`；AC-013-03 产品验收仍未 PASS，Compiler 3.0.0 Release 与 Runtime/Studio 接线仍需独立 Gate | 防止 SR 总索引继续把 API `/2` 标为候选，同时不把契约冻结扩大为产品验收 | Compiler #94；SR-013 v0.2.62；Next #153 |
 | 2026-12-03 | 0.3.141 | Codex / DeepSeek Harness（独立源码复核） | SR-038 行、IR-009 段落、修订记录 | 从 #184 提取 SR-038 并按 ca-schemas main `e5a9fd41` 刷新为 v0.1.11：55 Operation（40 Service + 15 callback）、19/34/2 状态、Provider `v2.0.0` Release 状态 | 旧 53 口径与已发布 inventory 不一致；未实现标准 callback 不得丢弃 | Issue #177；PR #188；SR-038 v0.1.11 |
 | 2026-12-03 | 0.3.142 | Codex / DeepSeek Harness（合入后同步） | SR-026/SR-029/SR-031 行、修订记录 | 按已合入 #192/#188/#194 同步索引：SR-026 双层 Profile 与 Provider 0xD1 发布状态；SR-029 的 Provider/Compiler Release 状态；SR-031 权利门禁与 Publisher 候选状态；状态均保持 DRAFT | 让中央索引与合并后的 SR 文件一致，不升级任何 AC | Issue #193；PR #192/#188/#194 |
+| 2026-12-03 | 0.3.143 | Codex / GPT-6 | §2、§3 | 同步 SR-019/026/027/029 | 保留既有模块证据与本轮产品 NOT_RUN | Next #197 / PR #198 |

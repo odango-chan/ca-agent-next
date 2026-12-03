@@ -1,6 +1,6 @@
 # SR-026：Codec 公开工具发布
 
-> SR 版本：0.3.0
+> SR 版本：0.3.1
 > 状态：**DESIGN RESET / DRAFT**。本版撤销此前按 0xD1、0xC9、0xCB 单消息拆分 Capability 的设计，统一为 NAS 5GSM 与 N2 SM Transfer 两个协议族级 Codec 能力。
 > 修订日期：2026-12-03
 > 中央纠偏：[ca-agent-next#197](https://github.com/odango-chan/ca-agent-next/issues/197)
@@ -149,18 +149,21 @@ Pinned Free5GC NAS 对 ePCO 的 typed projection 可能不能无损重新编码�
 
 ## 8. 验收条件
 
+本轮采用 AC-026-10～20，均未运行。AC-026-01～08 保留 [重置前固定正文](https://github.com/odango-chan/ca-agent-next/blob/2d88ee95f459040e253ab5d3accd79d546911b59/docs/SR/SR-026-Codec公开工具发布.md) 的原定义与证据归属。历史 AC-026-04 源证据由新 AC-026-10/11/13 复核；历史 AC-026-05 的正式契约由 AC-026-12/16 覆盖；历史 AC-026-06 消费端负例在 AC-026-18 独立验证。旧 D1 和逐消息快照不累计为本轮验收结果。
+
 | AC | 条件 |
 |---|---|
-| AC-026-01 | 一个 NAS family-level Capability / Callable 覆盖 Create / Modify / Release 的 12 个生命周期消息类型；每个消息的 typed projection、IE 支持和 qualification 独立可查 |
-| AC-026-02 | 一个 N2 SM Transfer family-level Capability / Callable 覆盖 Setup / Modify / Release 六个 Transfer roots |
-| AC-026-03 | Provider Package 3.0.0 对外 4/4 Capability↔Callable；Provider wire v2、Artifact Channel v2、private Catalog v3；无 D1-only compatibility |
-| AC-026-04 | Go facade 使用固定 Free5GC NAS / NGAP 版本；无 Python Worker；Provider 进程内执行 |
-| AC-026-05 | Mock AMF 使用同一 facade；迁移后删除本地 NAS / N2 parser / encoder |
-| AC-026-06 | ePCO lossy projection、NAS IEToDo、未知/重复/截断 IE、N2 extension risks 均有负向 conformance；原始 bytes 不被重编码替换 |
-| AC-026-07 | Host 真实 initialize/catalog/invoke 验证两个 family-level READ Capability，输出通过 Provider-owned Schema / conformance |
-| AC-026-08 | ca-skills 三个 MAS Skill 使用 CA-SL 1.6.0 YAML、Compiler 3.0.0 /2 与 Owner MAS 1.6.0；无 v1alpha5 fallback |
-| AC-026-09 | 同一 SUPI / PSI / generation 的真实 Create → Modify → Release E2E；PFCP / N1 / N2 / Owner Receipt / Commit Proof / exact-original Reconcile 证据闭合 |
-| AC-026-10 | 各仓 exact-head CI 与跨仓 pin 一致；NOT_RUN / BLOCKED 如实披露，不以单元测试或 Mock 结果冒充真实 E2E |
+| AC-026-10 | 一个 NAS family-level Capability / Callable 覆盖 Create / Modify / Release 的 12 个生命周期消息类型；每个消息的 typed projection、IE 支持和 qualification 独立可查 |
+| AC-026-11 | 一个 N2 SM Transfer family-level Capability / Callable 覆盖 Setup / Modify / Release 六个 Transfer roots |
+| AC-026-12 | Provider Package 3.0.0 对外 4/4 Capability↔Callable；Provider wire v2、Artifact Channel v2、private Catalog v3；无 D1-only compatibility |
+| AC-026-13 | Go facade 使用固定 Free5GC NAS / NGAP 版本；无 Python Worker；Provider 进程内执行 |
+| AC-026-14 | Mock AMF 使用同一 facade；迁移后删除本地 NAS / N2 parser / encoder |
+| AC-026-15 | ePCO lossy projection、NAS IEToDo、未知/重复/截断 IE、N2 extension risks 均有负向 conformance；原始 bytes 不被重编码替换 |
+| AC-026-16 | Host 真实 initialize/catalog/invoke 验证两个 family-level READ Capability，输出通过 Provider-owned Schema / conformance |
+| AC-026-17 | ca-skills 三个 MAS Skill 使用 CA-SL 1.6.0 YAML、Compiler 3.0.0 /2 与 Owner MAS 1.6.0；无 v1alpha5 fallback |
+| AC-026-18 | 同一发布包的消费端验收：T1 不读取 NAS-only 字段也不触发 Codec；T2 只在已声明且获授权时调用对应族 READ 并验证封闭结果 Schema。错协议族/消息/root、D4 当 D1、截断、未资格化、Schema 不符或越权均拒绝，Owner mutation=0。越权在派发前拒绝。 |
+| AC-026-19 | 同一 SUPI / PSI / generation 的真实 Create → Modify → Release E2E；PFCP / N1 / N2 / Owner Receipt / Commit Proof / exact-original Reconcile 证据闭合 |
+| AC-026-20 | 各仓 exact-head CI 与跨仓 pin 一致；NOT_RUN / BLOCKED 如实披露，不以单元测试或 Mock 结果冒充真实 E2E |
 
 ## 9. 实施顺序
 
@@ -178,3 +181,4 @@ Pinned Free5GC NAS 对 ePCO 的 typed projection 可能不能无损重新编码�
 | 日期 | 版本 | 修订 |
 |---|---|---|
 | 2026-12-03 | 0.3.0 | 撤销 0xD1-only 与 C9/CB 分别 Capability 设计；建立 NAS / N2 协议族级 Codec、完整 Create/Modify/Release 矩阵、根因和跨仓清理顺序（ca-agent-next#197） |
+| 2026-12-03 | 0.3.1 | 补齐治理头；以新 ID 追踪统一 Codec 验收并保留 IR-009 消费端 fail-closed 义务。 |
