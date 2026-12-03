@@ -1,12 +1,12 @@
 # 业务接入与 OpenAMSM 集成设计说明书
 
 > 文档类型：业务集成设计说明书  
-> 文档版本：0.3.19
+> 文档版本：0.3.20
 > 状态：**设计待评审**（CA-SL 1.6.0 Capability-first；实施及发布 NOT_RUN）
 > 功能归属：F06 — 业务接入与集成；EC04、EC05、EC07  
 > 关联 IR：IR-004、IR-005、IR-006  
 > 关联 SR：SR-009、SR-010、SR-011、SR-017、SR-018、SR-019、SR-026、SR-030、SR-031
-> 修订日期：2026-11-29
+> 修订日期：2026-12-03
 > 全局评审范围：继承根目录 Agent.md 的 review_scope。  
 > 本文局部非目标：生产级资格、完整 NAS/NGAP 和 Core 业务分支。
 
@@ -438,12 +438,13 @@ record-session-establishment-event:
 | 阶段 | 输入 | 产出与消费者 |
 |---|---|---|
 | T1 Resolve | 规范化 Event + 当前 SBI JSON + 0xC9 最小分类 | 选择 Modify Skill；不需要解码得到的 QFI/5QI/GBR |
-| T2 Codec READ Node | Host 授权的原始 N1 `artifactRef` + Publisher 冻结的 0xC9 profile/slot | ca-client-tools Codec Capability→唯一 Callable；按正式 Result Schema 返回 QFI、5QI、GFBR/MBR 等**在发布 Schema 中真实存在的字段** |
+| T2 Codec READ Node（Requested QoS） | Host 授权的原始 N1 `artifactRef` + Publisher 冻结的 0xC9 profile/slot | ca-client-tools Codec Capability→唯一 Callable；按正式 Result Schema 返回 **Requested QoS**：QFI 与 GFBR/MBR 四项，`qosAuthority=REQUESTED_ONLY`；结果**不含 5QI**，wire 上的 5QI 参数只体现为 `NAS_FIVE_QI_NOT_AUTHORITATIVE` 诊断 |
+| T2 Codec READ Node（Authorized QoS，独立 Profile） | 同一 Modify procedure 的 0xCB N1 `artifactRef` + 0xCB profile/slot | 独立的 Codec Capability 返回 **Authorized QoS**：QFI、5QI 与授权 GFBR/MBR，`qosAuthority=AUTHORIZED`；只有与 T2 Requested 结果按 PSI/PTI/QFI/session generation 关联成功后才成立授权状态 |
 | T2 Owner business-only READ（如需要） | **经过 Schema 校验的 Codec Result** 与 session identity | Owner 校验/业务决策，禁止重新解码 N1；具体 Callable/Schema 由 env-openamsm 后续冻结 |
 | T2 Owner Mutation | 经验证的业务参数/会话身份 | 现有 QoS Delta 的 Capability-only 调用；Effect/Receipt/Proof 仍由 Owner 合同决定 |
 | T3/T4 | Owner Receipt / correlated N1/N2 completion | commit 判定/原 Run 续跑；不触发第二次 mutation |
 
-`codec-n1` 之类的本地节点名、`codecResult.qfi` 等字段路径此处**不预先发明为正式 CA-SL 机器接口**；作者在实际 0xC9 Codec Result Schema、Callable.kind、Owner 业务参数 Schema 冻结后，再按正式语法将 Codec Node 输出绑定到后继 Node `arguments`。不得继续引用旧的 `parse-n1.operation.output` 作为 Owner 原始 NAS 解码结果。当前 0xC9 Profile、Codec 1.6.0 Release、Owner 冻结裁决均 NOT_RELEASED / BLOCKED。Modify 的 Goal、Receipt、QoS 和 N1/N2 业务语义不变。
+Requested QoS 与 Authorized QoS 是**两个独立 Capability / 两个封闭 Schema**：不得把 0xCB 的 5QI 伪装成 0xC9 的解码结果，也不得把两者合并成一个字段集合。只有 Requested 结果时为 `REQUESTED_ONLY`；0xCB 缺失或无法关联时为 `AUTHORIZATION_UNRESOLVED`，不得声明已获得完整有效 QoS 状态。Owner 变更调用只使用 Requested 的 QFI + GFBR/MBR 且不传 `five_qi`（保持现有 5QI）。`codec-n1` 之类的本地节点名、`codecResult.qfi` 等字段路径此处**不预先发明为正式 CA-SL 机器接口**；作者在实际 0xC9 Codec Result Schema、Callable.kind、Owner 业务参数 Schema 冻结后，再按正式语法将 Codec Node 输出绑定到后继 Node `arguments`。不得继续引用旧的 `parse-n1.operation.output` 作为 Owner 原始 NAS 解码结果。当前 0xC9 Profile、Codec 1.6.0 Release、Owner 冻结裁决均 NOT_RELEASED / BLOCKED。Modify 的 Goal、Receipt、QoS 和 N1/N2 业务语义不变。
 
 ### 13.3 UE-requested Release
 
@@ -538,3 +539,4 @@ Create → Modify → Release 的顺序、Owner authoritative state、Receipt / 
 | 2026-11-29 | 0.3.17 | DeepSeek Harness / deepseek-v4.1-flash-1017 | §4.2.6、§4.2.7、修订记录 | 按 PR #148 Round 4 修正：已知 Host 身份 key 优先于通用未知 key；N2 已知非 completion 与 free/unknown 标签彻底互斥；fixture 描述收窄 | 关闭 R4-02/R4-03；不改变实现或 AC 状态 | Issue #103；PR #148；R4-02/R4-03 |
 | 2026-11-29 | 0.3.18 | DeepSeek Harness / deepseek-v4.1-flash-1017 | §4.2.6、§4.2.7、修订记录 | 按 PR #148 Round 5 修正：步骤交叉引用改到第 5/4 步；UNKNOWN 限定非身份类未知 key；HOST fixture 写明 ingress.ack/delivery.result；revision 行补 §4.2.6 | 处理 R5-02/R5-03/R5-04；不改变实现或 AC 状态；R6 复核继续 | Issue #103；PR #148；R5-02～R5-04 |
 | 2026-11-29 | 0.3.19 | DeepSeek Harness / deepseek-v4.1-flash-1017 | §4.2.6、§4.2.7、修订记录 | 按 PR #4 Round 2 P2-06 修正：`0xC9`/`0xD1` + 已知非 completion N2 明确为有效新操作；N2-only/未知/自由字符串才归 `REJECT_N2_TYPE_UNSUPPORTED`；与 §4.2.3/§4.2.4/正例一致 | 关闭目标仓评审指出的设计 authority erratum；AC-017-02 仍 NOT PASS | Issue #103；ca-openamsm-plugin#4；P2-06 |
+| 2026-12-03 | 0.3.20 | Codex / DeepSeek Harness（独立源码复核） | 文档头、§13.2、修订记录 | 将 Modify 的 T2 Codec Node 拆为 Requested QoS（0xC9，不含 5QI）与 Authorized QoS（0xCB，唯一 5QI 来源）两个独立 Capability，补关联校验与 REQUESTED_ONLY/AUTHORIZED/AUTHORIZATION_UNRESOLVED 状态约束 | 修正 §13.2 把 0xC9 结果写成含 5QI 的错误消费契约 | Issue #191/#193；SR-026 v0.2.8；F03.05 v0.4.15；PR #192 |

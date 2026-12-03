@@ -1,10 +1,10 @@
 # SR-029：Capability-first Skill 作者接口与 Callable 一对一绑定
 
 > 文档类型：软件需求（SR）  
-> SR 版本：0.2.15  
-> 状态：待评审 / DESIGN_READY_FOR_REVIEW；非实施 READY；CA-SL 1.6.0 作者语言与 Owner 1.6.0 Package 已正式发布；Provider/Compiler/Bundle 产品未发布
+> SR 版本：0.2.16  
+> 状态：待评审 / DESIGN_READY_FOR_REVIEW；非实施 READY；CA-SL 1.6.0 作者语言与 Owner 1.6.0 Package 已正式发布；Provider `v2.0.0`（2026-12-02T11:02:51Z，含 0xD1 Codec READ 与 normative Schema）与 Compiler `v3.0.0`（2026-12-02T10:54:02Z）Release 已发布；Runtime/Studio/Bundle 产品验收、0xC9 Modify 与 NGAP Profile 仍 NOT_RUN
 > 创建日期：2026-11-26  
-> 修订日期：2026-11-30\
+> 修订日期：2026-12-03\
 > 上游需求：[IR-008](../IR/IR%20总登记册.md#ir-008)；关联需求：[IR-003](../IR/IR%20总登记册.md#ir-003)  
 > 功能：F02、F03.05、F04、F06、F08、F09、EC02  
 > 设计 Issue：[ca-agent-next #40](https://github.com/odango-chan/ca-agent-next/issues/40)  
@@ -18,7 +18,7 @@
 
 - 语言发布层已完成：[`ca-skills ca-sl-1.6.0`](https://github.com/odango-chan/ca-skills/releases/tag/ca-sl-1.6.0)，正式 tag 对应 commit `ce6301fd83f7e214044c7c13c3dcc400a6ec0b95`，Publisher CI SUCCESS；固定 Next 权威设计 commit `9061fe45a5f36d529dc3060348355c6909ad98a7`，机器 `languageTarget=connectionagent.io/v1.6.0`。G0-01～04 仅是语言发布物 PRESENT，24 项语义 Golden 尚未由 Compiler 产品执行，不能作为 Checker/Runtime PASS。
 - Owner 发布层已解除：`env-openamsm` 已发布 1.6.0 Owner Contract Package（[`owner-mas-1.6.0`](https://github.com/odango-chan/env-openamsm/releases/tag/owner-mas-1.6.0)，tag → `989e064cc02d4851d1e334a226bbcfd37524d5a3`）：22 Capability / 22 Callable、`languageTarget=connectionagent.io/v1.6.0`、manifest `openamsm.mas-publication/v2`、随包 4 份 `/2` DTO Schema。两项 Parser 按 [#30 D-01/D-02](https://github.com/odango-chan/env-openamsm/issues/30#issuecomment-7264986155) 移除，Reconcile internal-only，事件拆为两个 1:1；**G0-05 因此 PRESENT**。该 Release 不代替 Provider/Compiler Publisher、AC-025 产品验收或 5GC E2E。
-- Provider 发布层仍缺失：首批 0xD1 的 `Codec READ`、两个通用查询收敛为 **3/3** 的目标不变；0xC9、NGAP 另行资格化，不由首批 0xD1 自动推得；Provider 2.0.0 正式 Interface Package 尚未发布。
+- Provider 发布层仍缺失：首批 0xD1 的 `Codec READ`、两个通用查询收敛为 **3/3** 的目标不变；0xC9、NGAP 另行资格化，不由首批 0xD1 自动推得；Provider `v2.0.0` 的 Interface Package 已于 2026-12-02T11:02:51Z 发布（含 0xD1 Codec READ 与 normative Schema），0xC9 Modify Profile 属下一版本、尚未发布。
 - SR-029 设计与 Publisher、Compiler 实施状态**独立**：本 SR 当前仍非整项 READY；本段仅覆盖已发生的语言 Release 与候选 Owner 决策，不追认任何旧 v1alpha5/new 1.6.0 混合消费。
 
 ## 0. 设计评审与无兼容门槛
@@ -173,7 +173,7 @@ Owner 1.6.0 目标：
 Provider Interface 目标：
 
 - **Provider 目标 3 Capability / 3 公开 Callable：**SMF Context Read、NF Metrics Read 与 Codec READ（SR-026）。两个通用查询构成 2/2 子集；加 Codec 后 3/3 全量。逐 Package 与跨 Package 检查双向唯一，重复/缺项均 fail-closed。前两者的 8+3 个旧 backendOperationId 仅保留内部路由。
-- Codec Capability / 唯一 Callable 的实际 ID、Schema、消息 Profile、slot/mediaType、handler、版本及正反向向量由 ca-client-tools 发布者冻结；正式发布前标记 BLOCKED / NOT_RELEASED。任何 0xC9 Modify 或 NGAP 消费均须有各自资格化 Profile 和机器校验结果 Schema，不可由首批 0xD1 反推。
+- Codec Capability / 唯一 Callable 的实际 ID、Schema、消息 Profile、slot/mediaType、handler、版本及正反向向量由 ca-client-tools 发布者冻结；0xD1 Codec READ 已随 Provider `v2.0.0` 发布，0xC9 Modify 与 NGAP 仍各需资格化 Profile 与机器校验结果 Schema，未发布前标记 BLOCKED / NOT_RUN。任何 0xC9 Modify 或 NGAP 消费不可由首批 0xD1 反推。
 - 同一公开 Callable 仅允许按**封闭选择器和封闭 Input/Output Schema** 路由多个内部 handler；超出正式声明的 Profile 必须拒绝，不能使用 Owner Parser fallback。
 
 Package 版本由各 Publisher 在后续目标仓 SR 中固定；本 SR 不擅自发明 Owner / Provider 版本号，也不修改任何下游 Package。
@@ -332,3 +332,4 @@ Owner 待决事项在 Next [Issue #40](https://github.com/odango-chan/ca-agent-n
 | 2026-11-30 | 0.2.14 | GPT-6（ChatGPT） | 文档头、§0.A、§6、§10 | 引入 env-openamsm #30 两个旧 N1 Parser 分别移除的 Owner 新公开接口决定，22/22 从待决策候选转为设计目标 | 避免反复阻塞 Owner 决策；仍将机器成员/Schema/Golden/Release 与 Compiler G0-05 保留为未验证 | Owner #30/#31；Next #153/#159 |
 | 2026-11-30 | 0.2.13 | GPT-6（ChatGPT） | §5、文档头 | 移除当前作者语法正文中“下一正式版本尚未发布”“Schema/Golden 尚未发布”的旧时点断言，明确 Release 已冻结且 Compiler 产品另验 | 消除与已回填的 §0.A、ca-skills 发布身份和 G0 #153 的自相矛盾 | Next #153/#159；ca-skills #91 |
 | 2026-11-30 | 0.2.12 | GPT-6（ChatGPT） | 文档头、§0.A | 回填 CA-SL 1.6.0 GitHub Release 与 Owner 双移除待签认 22/22 候选；保留 Provider 3/3 未发布 | 防止已发布语言继续误报 NOT_RELEASED，同时避免把 Owner 推导成员数冒充正式 Package | Next #153/#113；ca-skills #90；SR-025/026 |
+| 2026-12-03 | 0.2.16 | Codex / DeepSeek Harness（发布状态复核） | 文档头、§1、§6、修订记录 | 按真实 Release 修正 Provider/Compiler 状态：Provider `v2.0.0`（含 0xD1 Codec READ 与 normative Schema）与 Compiler `v3.0.0` Acknowledge 已发布；仍保留 Runtime/Studio/Bundle 产品验收与 0xC9/NGAP Profile NOT_RUN | 旧文仍写“Provider/Compiler/Bundle 产品未发布”，与 2026-12-02 实际发布物矛盾；Release 存在不等于产品验收 | Issue #191/#193/SR-026 v0.2.16；PR #192 |
