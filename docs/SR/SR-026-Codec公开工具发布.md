@@ -1,7 +1,8 @@
 # SR-026：Codec 公开工具发布
 
-> SR 版本：0.3.1
+> SR 版本：0.3.2
 > 状态：**DESIGN RESET / DRAFT**。本版撤销此前按 0xD1、0xC9、0xCB 单消息拆分 Capability 的设计，统一为 NAS 5GSM 与 N2 SM Transfer 两个协议族级 Codec 能力。
+> 当前阶段：Provider 候选 READY（限 ca-client-tools#55）；整项 DRAFT。正式设计 main @ c9b77420236a5f2b2b20e800e2a12b940dbe0a6d；[阶段授权记录](https://github.com/odango-chan/ca-agent-next/issues/197#issuecomment-7373745062)。
 > 修订日期：2026-12-03
 > 中央纠偏：[ca-agent-next#197](https://github.com/odango-chan/ca-agent-next/issues/197)
 > 实施追踪：[ca-client-tools#55](https://github.com/odango-chan/ca-client-tools/issues/55)、[env-5gc-sim#92](https://github.com/odango-chan/env-5gc-sim/issues/92)、[ca-skills#104](https://github.com/odango-chan/ca-skills/issues/104)
@@ -167,7 +168,7 @@ Pinned Free5GC NAS 对 ePCO 的 typed projection 可能不能无损重新编码�
 
 ## 9. 实施顺序
 
-1. 本 SR 中央设计独立复评并达到 READY。
+1. 中央设计已合入；Provider 候选阶段获批 READY。其他阶段按各自依赖与授权推进。
 2. ca-client-tools#55：实现 family-level Free5GC facade 与 Provider 3.0.0。
 3. env-5gc-sim#92：迁移 Mock AMF，移除重复 NAS / N2 实现。
 4. ca-skills#104：将 main 收敛为 CA-SL 1.6.0 YAML 并重写三项生命周期 Skill。
@@ -182,3 +183,4 @@ Pinned Free5GC NAS 对 ePCO 的 typed projection 可能不能无损重新编码�
 |---|---|---|
 | 2026-12-03 | 0.3.0 | 撤销 0xD1-only 与 C9/CB 分别 Capability 设计；建立 NAS / N2 协议族级 Codec、完整 Create/Modify/Release 矩阵、根因和跨仓清理顺序（ca-agent-next#197） |
 | 2026-12-03 | 0.3.1 | 补齐治理头；以新 ID 追踪统一 Codec 验收并保留 IR-009 消费端 fail-closed 义务。 |
+| 2026-12-03 | 0.3.2 | 记录 Provider 候选阶段 READY，绑定正式设计与 #55；下游仍待各自验收。 |
