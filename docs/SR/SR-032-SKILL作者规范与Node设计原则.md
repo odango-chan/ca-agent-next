@@ -1,16 +1,16 @@
 # SR-032：SKILL 作者规范、Node 拆分与注释原则
 
 > 文档类型：软件需求（SR）  
-> SR 版本：0.1.23  
+> SR 版本：0.1.24  
 > 状态：**DRAFT / APPROVE_WITH_NON_BLOCKING_FOLLOWUPS**（PR #52 固定 Head `2dada9b1a5302e2e6fd7fbb36fb24c681ecc1d87` 的第四轮独立设计复评结论：P0=0 / P1=0 / P2=2 NON_BLOCKING；R4-P2-03 已由 SR-004 / SR-016 更新活动引用，R4-P2-04 已由 F09 §9.2 补齐 SchemaReference LSP；PR #115 集成后独立复评待完成；未授权 ca-skills / Compiler / Studio / Runtime 实施，产品 NOT_RUN）
 > 创建日期：2026-11-27  
-> 修订日期：2026-11-28  
+> 修订日期：2026-12-03  
 > 上游需求：IR-008（关联 IR-003）  
 > 功能：EC01 / F01 / F02 / F03 / F04 / F05 / F08 / F09（作者规范由 EC01 维护；Host、Importer、Runtime、Compiler、Studio 消费）  
-> 设计依据：[EC01 CA-SL 与 Skill 作者体系架构](../架构设计/外部能力域/EC01-CA-SL与Skill作者体系架构设计.md) v0.2.5；[CA-SL 1.6.0 完整语言规范](../规范/CA-SL%201.6.0完整语言规范.md) v0.2.11；[SKILL 作者规范](../规范/SKILL作者规范.md) v0.2.4  
+> 设计依据：[EC01 CA-SL 与 Skill 作者体系架构](../架构设计/外部能力域/EC01-CA-SL与Skill作者体系架构设计.md) v0.2.5；[CA-SL 1.6.0 完整语言规范](../规范/CA-SL%201.6.0完整语言规范.md) v0.2.11；[SKILL 作者规范](../规范/SKILL作者规范.md) v0.2.6  
 > 目标仓：odango-chan/ca-agent-next（仅中央设计和规范）  
 > 上游来源仓：odango-chan/ca-skills，固定 main 780497a2918ad3e7bdff554ab64b0ba627e867e0  
-> 关联 Issue：[ca-agent-next #49](https://github.com/odango-chan/ca-agent-next/issues/49)、父级迁移 Issue #12、CA-SL 设计 Issue #40  
+> 关联 Issue：[ca-agent-next #49](https://github.com/odango-chan/ca-agent-next/issues/49)、父级迁移 Issue #12、CA-SL 设计 Issue #40、YAML-only reset #197  
 > 固定设计基线：4873608f5ca854a6bb47cf1a83cb9214da4ae202
 > 下一步：复评 PR #115 当前集成快照；仅在本仓设计门槛满足且取得明确授权后，另行创建外部实施 Issue。
 > 全局评审范围：继承根目录 Agent.md 的 review_scope  
@@ -55,7 +55,7 @@ ca-skills 固定源提交：780497a2918ad3e7bdff554ab64b0ba627e867e0。
 
 ### 3.1 作者规范
 
-新增《SKILL 作者规范》，并明确其与 CA-SL 1.6.0 语言规范的权威边界：语言规范定义原有 Procedure / Node / routes / arguments / PredicateSet 结构、Package 根目录共享资源、Script Registry、Script 输入输出 / Evidence / 错误语义和 Host Script Execution；作者规范定义资源组织、粒度、表达、注释和质量要求。不得为作者新增 Wait / await / polling 语法。
+新增《SKILL 作者规范》，并明确其与 CA-SL 1.6.0 语言规范的权威边界：语言规范定义原有 Procedure / Node / routes / arguments / PredicateSet 结构、Package 根目录共享资源、Script Registry、Script 输入输出 / Evidence / 错误语义和 Host Script Execution；作者规范定义资源组织、粒度、表达、注释和质量要求。不得为作者新增 Wait / await / polling 语法。确定性编排唯一使用 CA-SL 1.6.0 的 assurance/procedure.yaml；不采用 procedure.py 或 Python-native Runtime。
 
 ### 3.2 Skill 与 Capability 粒度
 
@@ -77,7 +77,7 @@ ca-skills 固定源提交：780497a2918ad3e7bdff554ab64b0ba627e867e0。
 
 ### 3.5 共享资源与 Script Execution
 
-schemas/、scripts/、references/、assets/ 位于 Skill Package 根目录，不依赖 assurance/ 是否存在。Schema 使用 YAML 1.2 表示 JSON Schema 数据模型；Script 由 scripts/manifest.yaml 登记稳定 Script ID、精确包内入口、purpose、输入/输出 Schema。LLM 通过 Host Resource Read 按需读取当前 Package snapshot 的共享文本资源，并通过 Host-owned host.skill-script.execute system Capability 调用当前 Skill Registry 中登记的全部 transform / predicate Script；LLM、Procedure 与 Predicate 共用同一 Script Runner，不设置逐脚本标记或额外 Host 开关。Predicate Script 的直接 LLM 调用不产生 Evidence 或 Assurance Outcome。模型不得提交代码、路径、模块、函数、Evidence 或命令。Assurance Procedure / Predicate 与 LLM 使用同一脚本字节、Registry 和 Schema；脚本不得产生外部副作用。
+schemas/、scripts/、references/、assets/ 位于 Skill Package 根目录，不依赖 assurance/ 是否存在。Schema 使用 YAML 1.2 表示 JSON Schema 数据模型；Script 由 scripts/manifest.yaml 登记稳定 Script ID、精确包内入口、purpose、输入/输出 Schema。LLM 通过 Host Resource Read 按需读取当前 Package snapshot 的共享文本资源，并通过 Host-owned host.skill-script.execute system Capability 调用当前 Skill Registry 中登记的全部 transform / predicate Script；LLM、Procedure 与 Predicate 共用同一 Script Runner，不设置逐脚本标记或额外 Host 开关。Predicate Script 的直接 LLM 调用不产生 Evidence 或 Assurance Outcome。模型不得提交代码、路径、模块、函数、Evidence 或命令。Assurance Procedure / Predicate 与 LLM 使用同一脚本字节、Registry 和 Schema；脚本不得产生外部副作用。 确定性工作流 DAG 只能由 assurance/procedure.yaml 表达；scripts/*.py 仅是局部 transform / predicate helper，不能定义 Node、routes、业务流程或直接调用外部系统。禁止 procedure.py、模型生成 Python Procedure、YAML/Python 双轨和第二套 Runtime。
 
 ### 3.6 AI Authoring
 
@@ -87,6 +87,7 @@ F09 的 AI Authoring 必须使用同一作者规范和完整正向示例生成�
 
 - 不冻结 Compiler Build / Artifact wire DTO、Plugin IPC、Script Runner 的具体进程实现或生产级沙箱 / Admission；这些由对应 Owner 的后续设计与实施 SR 冻结。
 - 不支持 v1alpha5 / v1alpha6 兼容、双轨、自动迁移或旧包 fallback。
+- 不建立 Python-native Procedure Runtime；scripts/ 中的局部 helper 不得成为第二套编排语言。
 - 不修改 ca-skills、ca-skill-compiler、ca-skill-studio-demo 或其他兄弟仓。
 - 不实现注释 Linter、Node 自动拆分器或新的 AI Authoring Runtime。
 - 不把生产级 Admission、Trust、签名、额外 package digest 或完整 DFX 纳入 Demo。
@@ -132,6 +133,8 @@ F09 的 AI Authoring 必须使用同一作者规范和完整正向示例生成�
 - DeepSeek Harness Goal：本 SR 未达到实施 READY，不得派发代码实施提示词。
 
 ## 修订记录
+
+| 2026-12-03 | 0.1.24 | GPT-6.2（ChatGPT） | §3.1、§3.5、§4、依赖版本 | 明确 YAML procedure.yaml 是唯一确定性编排，Python 脚本只允许 Script Registry 中的局部 helper；禁止 procedure.py 与 Python-native Runtime | 落实 ca-agent-next#197 的作者格式纠偏 | ca-agent-next#197；SR-026 |
 
 | 日期 | 版本 | 修订者/模型 | 章节 | 修改内容 | 原因 | 关联 |
 |---|---|---|---|---|---|---|
