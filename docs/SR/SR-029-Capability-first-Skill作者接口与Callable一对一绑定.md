@@ -1,8 +1,8 @@
 # SR-029：Capability-first Skill 作者接口与 Callable 一对一绑定
 
 > 文档类型：软件需求（SR）  
-> SR 版本：0.2.16  
-> 状态：待评审 / DESIGN_READY_FOR_REVIEW；非实施 READY；CA-SL 1.6.0 作者语言与 Owner 1.6.0 Package 已正式发布；Provider `v2.0.0`（2026-12-02T11:02:51Z，含 0xD1 Codec READ 与 normative Schema）与 Compiler `v3.0.0`（2026-12-02T10:54:02Z）Release 已发布；Runtime/Studio/Bundle 产品验收、0xC9 Modify 与 NGAP Profile 仍 NOT_RUN
+> SR 版本：0.2.17\
+> 状态：DRAFT / 设计待独立复评；CA-SL 1.6.0、Owner 1.6.0 和 Compiler 3.0.0 /2 已发布；Provider v2.0.0 的 D1 READ 为历史边界。Provider v3.0.0、生命周期 Codec 资格化和 Runtime/Studio/Bundle 产品验收均 NOT_RUN。
 > 创建日期：2026-11-26  
 > 修订日期：2026-12-03\
 > 上游需求：[IR-008](../IR/IR%20总登记册.md#ir-008)；关联需求：[IR-003](../IR/IR%20总登记册.md#ir-003)  
@@ -10,7 +10,7 @@
 > 设计 Issue：[ca-agent-next #40](https://github.com/odango-chan/ca-agent-next/issues/40)  
 > 全局评审范围：继承根目录 Agent.md 的 review_scope
 > 本文局部非目标：见 §12（不包含下游仓代码修改、产品实施/发行或旧版兼容）
-> 历史设计起点：PR #44 原 Head `7f83bf6135d4572dca7d3d5bdb6243765440b0f6`（不包含本 SR 文件）；#44/#45 已合入恢复分支。当前整合设计快照为 PR #46 Head `c0d89e68371f0205a874873d6c277f31d10c019b` 与恢复分支 `c806def7ddc262b4b3c96574a78f360a679ac8d2`，后续独立评审必须重新固定实际新 SHA。
+> 历史设计起点：PR #44 原 Head `7f83bf6135d4572dca7d3d5bdb6243765440b0f6`（不包含本 SR 文件）；#44/#45 已合入恢复分支。历史恢复设计快照为 PR #46 Head `c0d89e68371f0205a874873d6c277f31d10c019b` 与恢复分支 `c806def7ddc262b4b3c96574a78f360a679ac8d2`，后续独立评审必须重新固定实际新 SHA。
 > 工作分支：docs/issue-40-casl-160-capability-design-review
 > 本 SR 性质：中央架构与规范设计；不授权修改任何下游实现仓
 
@@ -18,7 +18,7 @@
 
 - 语言发布层已完成：[`ca-skills ca-sl-1.6.0`](https://github.com/odango-chan/ca-skills/releases/tag/ca-sl-1.6.0)，正式 tag 对应 commit `ce6301fd83f7e214044c7c13c3dcc400a6ec0b95`，Publisher CI SUCCESS；固定 Next 权威设计 commit `9061fe45a5f36d529dc3060348355c6909ad98a7`，机器 `languageTarget=connectionagent.io/v1.6.0`。G0-01～04 仅是语言发布物 PRESENT，24 项语义 Golden 尚未由 Compiler 产品执行，不能作为 Checker/Runtime PASS。
 - Owner 发布层已解除：`env-openamsm` 已发布 1.6.0 Owner Contract Package（[`owner-mas-1.6.0`](https://github.com/odango-chan/env-openamsm/releases/tag/owner-mas-1.6.0)，tag → `989e064cc02d4851d1e334a226bbcfd37524d5a3`）：22 Capability / 22 Callable、`languageTarget=connectionagent.io/v1.6.0`、manifest `openamsm.mas-publication/v2`、随包 4 份 `/2` DTO Schema。两项 Parser 按 [#30 D-01/D-02](https://github.com/odango-chan/env-openamsm/issues/30#issuecomment-7264986155) 移除，Reconcile internal-only，事件拆为两个 1:1；**G0-05 因此 PRESENT**。该 Release 不代替 Provider/Compiler Publisher、AC-025 产品验收或 5GC E2E。
-- Provider 发布层仍缺失：首批 0xD1 的 `Codec READ`、两个通用查询收敛为 **3/3** 的目标不变；0xC9、NGAP 另行资格化，不由首批 0xD1 自动推得；Provider `v2.0.0` 的 Interface Package 已于 2026-12-02T11:02:51Z 发布（含 0xD1 Codec READ 与 normative Schema），0xC9 Modify Profile 属下一版本、尚未发布。
+- Provider v3.0.0 目标为 4 Capability / 4 Callable：SMF Context Read、NF Metrics Read、NAS 5GSM Decode、N2 SM Transfer Decode，各自双向一对一。 v2.0.0 的历史 3/3 是两查询加 D1 READ。新版实施追踪见 [ca-client-tools#55](https://github.com/odango-chan/ca-client-tools/issues/55)。当前 E2E 使用 CA-SL 1.6.0 YAML、Compiler 3.0.0 /2 和 Next 既有 YAML Artifact Runtime；ca-runtime-next 保持独立，待 YAML E2E 验收后继续。
 - SR-029 设计与 Publisher、Compiler 实施状态**独立**：本 SR 当前仍非整项 READY；本段仅覆盖已发生的语言 Release 与候选 Owner 决策，不追认任何旧 v1alpha5/new 1.6.0 混合消费。
 
 ## 0. 设计评审与无兼容门槛
@@ -66,25 +66,20 @@ Skill-facing Capability 与公开 Callable 严格双向一对一；Operation / O
 
 上述事件拆分及 internal-only Reconcile 收敛后的**未处理 N1 Parser 条件基数**为 24 Capability / 24 Callable membership；现有 Owner v1alpha4 ToolCatalog 的 25 contracts（21 MUTATION + 4 READ）仅是固定历史审计，不是新 1.6.0 发布承诺。
 
-**Codec/Owner 的待决权威边界（R6-P1-01）：**现有 `mas.ssm.n1.modify.parse → SSM.PARSE_N1_MODIFY` 和 `mas.ssm.n1.release.parse → SSM.PARSE_N1_RELEASE` 都是历史 Skill-facing READ。前者已在固定源 `env-openamsm@dc83ccbf5be54dcc7112dd43ba95ea6fa5975550` 的 `patches/openamsm/0007-ssm-n1-modify-parse.patch` 中直接调用 `ogs_nas_5gsm_decode`，所以**不能当作纯业务校验**。后者可在 CapabilityContracts/ToolCatalog 核实公开身份，仍需 Owner 提供 handler 源码和输入/输出实证，不能仅凭名称推定其解码行为。
+**Codec 与 Owner 权威边界（2026-12-03）：**Owner #30 已确认两项历史 N1 Parser 退出公开接口；正式 Owner 1.6.0 为 22 Capability / 22 Callable。T2 通过对应的 Provider 协议族 READ 解码，并校验发布的结果 Schema。Owner 业务步骤可以消费已验证的 Codec Result；原始 N1/N2 由 Host 保管。历史 Parser 仍用于审计原 Procedure 与迁写范围。
 
-1. **唯一协议权威：**正式 1.6.0 Skill 的 T2 NAS/NGAP 协议解码只可通过 ca-client-tools 正式发布、相应消息 Profile 已资格化的 Codec READ Capability；Owner 不得再次对原始 N1/N2 bytes 做协议解码，也不允许在 Codec 缺失时回退旧 Owner Parser。
-2. **Owner 冻结决策 A：**若这两个 Parser 只做协议解码，则从新 Skill-facing Owner CapabilityContracts 移出两个 Parser，其他变更不变时 Owner **目标 22 Capability / 22 membership**；其历史 callable 是否保留为内部兼容代码不属于 1.6.0 Runtime 可调用面，须在 Owner Issue 决定。
-3. **Owner 冻结决策 B：**若仍需要 Owner 业务校验/会话授权，则由 Owner 发布者把它们改造或替换为**只接受已验证 Codec Result 的纯业务 READ**，禁止接收原始 NAS bytes 或调用 NAS decoder；只有 Owner 正式冻结新的 ID、Schema、Evidence/业务语义后，才能决定是否保留两个 Skill-facing Capability。若保留两项且仍满足一对一，条件目标为 **24/24**；若合并或移除则重新计算。不得把旧 Parser 的输入/输出 Schema 原样视作新合同。
-4. 以上是两个互斥的设计分支，**未获得 Owner 冻结裁决之前，不宣称任何一种最终基数已经发布，也不自动删除历史契约**。Owner ToolCatalog/CapabilityContracts/Receipt/Reconcile 修改须由 env-openamsm 后续实施 Issue 单独追踪，Next 仅冻结设计边界。
+### 3.2 Provider Interface 历史与 v3.0.0 目标
 
-### 3.2 Provider Interface v1.2.0
-
-当前 Provider Interface 有 2 个 Capability、11 个公开 READ Observation Callable：
+历史 Provider Interface v1.2.0 有 2 个 Capability、11 个公开 READ Observation Callable：
 
 - openamsm.smf.mas.context.read：8 个 Callable，共用 mas-context-query-input 和 mas-context-result Schema。
 - openamsm.nf.metrics.read：3 个 Callable，共用 metrics-page-query 和 metrics-page Schema。
 
 目标把既有两个查询 Capability 各收敛为一个公开 Callable，Capability ID 分别保持 `openamsm.smf.mas.context.read` 和 `openamsm.nf.metrics.read`。SMF Context Read 的 Input 增加封闭 contextKind 枚举 sc / pa / upn / ssm / iam / ups / ca / saa；NF Metrics Read 的 Input 增加封闭 resourceKind 枚举 amf.ue-info / amf.gnb-info / smf.pdu-info。原 8+3 个 backendOperationId 只作为 Provider 私有路由保留。
 
-**新 1.6.0 Provider 目标为 3 个公开 Capability / 3 个唯一 Callable（3/3，不是 2/2）：**两个上述查询入口，加上 SR-026 设计的一个独立 NAS Codec READ Capability/唯一 Callable。Codec 的机器 ID、Schema、slot、mediaType、result Profile、handler 与纯数字 SemVer **均须由 ca-client-tools Publisher 正式冻结**，本文不得虚构；3/3 是设计目标而非现有 v1.2.0 发布事实。首个候选已核实向量是 0xD1 Release Request；Modify 0xC9、其他 NAS 和 NGAP 都不能因“同为 Codec”自动获得资格。若后续不同消息无法在**一个封闭选择器与封闭输出 Schema** 中表达，应在下一设计版本拆分新的 1:1 Capability/Callable，并同步重算基数，禁止动态任意 profile。
+Provider v3.0.0 目标为 4 Capability / 4 Callable：SMF Context Read、NF Metrics Read、NAS 5GSM Decode、N2 SM Transfer Decode，各自双向一对一。NAS 覆盖 Create C1/C2/C3、Modify C9/CA/CB/CC/CD、Release D1/D2/D3/D4；N2 覆盖 Setup/Modify/Release Request 与 Response 六种 Transfer root。协议族 ID 与私有参数见 SR-026；Encode 仅供受信任 Go 集成使用。 历史 D1 发布不覆盖全生命周期资格化。
 
-两个通用查询 READ 构成 2/2 子集。加入 SR-026 的一个 Codec READ 后，Provider 全量为 3 Capability / 3 公开 Callable。逐 Package 与跨 Package 合并均检查双向唯一，重复或缺项均失败。
+两个通用查询 READ 构成 2/2 子集；加两项协议族 READ 后为 4/4。逐包及跨包检查双向唯一，重复或缺项均失败。
 
 ## 4. 规范性设计决策
 
@@ -172,8 +167,8 @@ Owner 1.6.0 目标：
 
 Provider Interface 目标：
 
-- **Provider 目标 3 Capability / 3 公开 Callable：**SMF Context Read、NF Metrics Read 与 Codec READ（SR-026）。两个通用查询构成 2/2 子集；加 Codec 后 3/3 全量。逐 Package 与跨 Package 检查双向唯一，重复/缺项均 fail-closed。前两者的 8+3 个旧 backendOperationId 仅保留内部路由。
-- Codec Capability / 唯一 Callable 的实际 ID、Schema、消息 Profile、slot/mediaType、handler、版本及正反向向量由 ca-client-tools 发布者冻结；0xD1 Codec READ 已随 Provider `v2.0.0` 发布，0xC9 Modify 与 NGAP 仍各需资格化 Profile 与机器校验结果 Schema，未发布前标记 BLOCKED / NOT_RUN。任何 0xC9 Modify 或 NGAP 消费不可由首批 0xD1 反推。
+- Provider v3.0.0 目标为 4 Capability / 4 Callable：SMF Context Read、NF Metrics Read、NAS 5GSM Decode、N2 SM Transfer Decode，各自双向一对一。 查询的 8+3 个旧 backendOperationId 仅为内部路由。
+- [ca-client-tools#55](https://github.com/odango-chan/ca-client-tools/issues/55) 冻结两个协议族的发布 Schema、私有 slot/mediaType、handler 与正反向向量；Host 保管原始 N1/N2。每条消息、IE 与 N2 root 的资格化和 Host invoke 仍待验收。
 - 同一公开 Callable 仅允许按**封闭选择器和封闭 Input/Output Schema** 路由多个内部 handler；超出正式声明的 Profile 必须拒绝，不能使用 Owner Parser fallback。
 
 Package 版本由各 Publisher 在后续目标仓 SR 中固定；本 SR 不擅自发明 Owner / Provider 版本号，也不修改任何下游 Package。
@@ -212,9 +207,9 @@ Runtime 以 Capability ID 为 Skill / Procedure 作者侧 Action 入口，从当
 - AI Authoring 只能生成 Capability ID，不得生成 Callable ID 或 backendOperationId。
 - **新 Studio 仅接受 1.6.0 项目**。v1alpha5 作者源码和旧项目快照只能作为历史审计资料保留，不能导入新版 Studio，不提供转换/自动迁移、双语法或混合语言项目。
 
-## 10. OpenAMSM 示例映射
+## 10. OpenAMSM 历史示例与 1.6.0 迁写映射
 
-以下按原 Procedure 的节点顺序列出全部 `tool: mas::…` 引用。固定作者源为 ca-skills `780497a2918ad3e7bdff554ab64b0ba627e867e0`，对应 [Create Procedure](https://github.com/odango-chan/ca-skills/blob/780497a2918ad3e7bdff554ab64b0ba627e867e0/examples/skills/establish-pdu-session-mas/assurance/procedure.yaml)、[Modify Procedure](https://github.com/odango-chan/ca-skills/blob/780497a2918ad3e7bdff554ab64b0ba627e867e0/examples/skills/modify-pdu-session-mas/assurance/procedure.yaml)、[Release Procedure](https://github.com/odango-chan/ca-skills/blob/780497a2918ad3e7bdff554ab64b0ba627e867e0/examples/skills/release-pdu-session-mas/assurance/procedure.yaml)。Callable 列省略共同的 `mas::` 前缀。目标列取自 §2 固定 Owner CapabilityContracts，并应用 §3.1 的两项事件拆分。
+以下按原 Procedure 的节点顺序列出全部 `tool: mas::…` 引用。固定作者源为 ca-skills `780497a2918ad3e7bdff554ab64b0ba627e867e0`，对应 [Create Procedure](https://github.com/odango-chan/ca-skills/blob/780497a2918ad3e7bdff554ab64b0ba627e867e0/examples/skills/establish-pdu-session-mas/assurance/procedure.yaml)、[Modify Procedure](https://github.com/odango-chan/ca-skills/blob/780497a2918ad3e7bdff554ab64b0ba627e867e0/examples/skills/modify-pdu-session-mas/assurance/procedure.yaml)、[Release Procedure](https://github.com/odango-chan/ca-skills/blob/780497a2918ad3e7bdff554ab64b0ba627e867e0/examples/skills/release-pdu-session-mas/assurance/procedure.yaml)。Callable 列省略共同的 `mas::` 前缀。目标列映射历史业务引用和两项事件拆分；新 YAML 的实际引用必须核对正式 Owner 1.6.0 导出。
 
 | Skill | v1alpha5 Owner Callable | 1.6.0 设计目标 Capability |
 |---|---|---|
@@ -231,9 +226,9 @@ Runtime 以 Capability ID 为 Skill / Procedure 作者侧 Action 入口，从当
 | Create | `SSM.SIGNAL_UE_AN` | `mas.ssm.ue.an.signal` |
 | Create | `UPN.MODIFY_UP_SESSION` | `mas.upn.up.session.modify` |
 | Create | `SE.EMIT_EVENTS` | `mas.se.establishment-event.record` |
-| Modify | `SSM.PARSE_N1_MODIFY` | `mas.ssm.n1.modify.parse` |
+| Modify | `SSM.PARSE_N1_MODIFY` | 已退役；T2 使用 Provider NAS 5GSM Decode |
 | Modify | `UPN.MODIFY_QOS_DELTA` | `mas.upn.up.qos.delta` |
-| Release | `SSM.PARSE_N1_RELEASE` | `mas.ssm.n1.release.parse` |
+| Release | `SSM.PARSE_N1_RELEASE` | 已退役；T2 使用 Provider NAS 5GSM Decode |
 | Release | `SSM.BUILD_RELEASE_COMMAND` | `mas.ssm.n1.release.build` |
 | Release | `SSM.RELEASE_CONFIRM_N1` | `mas.ssm.n1.release.confirm.n1` |
 | Release | `SSM.RELEASE_CONFIRM_N2` | `mas.ssm.n1.release.confirm.n2` |
@@ -242,7 +237,7 @@ Runtime 以 Capability ID 为 Skill / Procedure 作者侧 Action 入口，从当
 | Release | `SE.EMIT_RELEASE_EVENT_C` | `mas.se.release-event-marker.write` |
 | Release | `SC.RELEASE_SM_CONTEXT_C` | `mas.sc.context.release` |
 
-AC-029-10 按 Skill 分别提取并去重 `mas::` 引用，与表中对应 Callable 集合做双向差集。Create 应有 13 项、Modify 2 项、Release 8 项；遗漏、额外引用或同一目标绑定多个 Callable 均不满足此项设计。按 §3.1 分别核对两项事件的 Schema 与 Evidence Guarantee，Modify 保留 QoS Delta、Receipt、UNKNOWN 与原 N1/N2 流程。表格只覆盖三个 Procedure 实际使用的 Owner Callable。Owner 已对两个旧 N1 Parser 分别记录公共导出移除决定，22/22 为新 Publisher 目标；**正式成员清单、Schema/Golden 和 Release 仍须以目标仓实际导出文件逐项资格化**，不能凭设计决定声称已冻结 22/22 Package；Provider 查询与 Codec 的闭包另见 AC-029-05。正式作者源、Owner 发布和运行验收仍按各自门槛取证。
+历史 v1alpha5 的 13/2/8 仅校验固定来源，两个退役 Parser 计入历史引用数。1.6.0 验收对三份新 YAML 分别核对业务节点、grants、正式 Owner Capability 及其唯一 Callable 映射，并校验两项退役 Parser 均无引用。逐项复核两种事件的 Schema 和 Evidence Guarantee、Modify 的 QoS Delta、Receipt、UNKNOWN 及 N1/N2 数据流。Provider 4/4 验收见 AC-029-05，协议族资格化见 SR-026。
 
 ### 10.1 Codec → Owner 的唯一 T2 数据流
 
@@ -258,7 +253,7 @@ Owner 待决事项在 Next [Issue #40](https://github.com/odango-chan/ca-agent-n
 
 1. ca-skills：1.6.0 规范、作者语法、Owner-linked Create / Modify / Release 示例和发布记录。
 2. env-openamsm：Owner CapabilityContracts 事件拆分、Reconcile Capability 移除及新 Owner Package 发布。
-3. ca-client-tools：Provider Interface 两个通用 Callable、selector Schema 和内部 backend 路由。
+3. ca-client-tools：统一 Go facade 与 Provider 4/4，Mock AMF 复用同一实现。
 4. ca-skill-compiler：1.6.0 Parser / Linker、Artifact v2 capabilityBindings、Build / Verify / Golden。
 5. ca-agent-next：F02 / F04 Runtime 消费和 Action Boundary。
 6. ca-skill-studio-demo：Package Explorer、LSP、Completion、AI Authoring。
@@ -280,16 +275,16 @@ Owner 待决事项在 Next [Issue #40](https://github.com/odango-chan/ca-agent-n
 | AC | 验收内容 | 结果 |
 |---|---|---|
 | AC-029-01 | Owner CapabilityContracts 当前 24/25 基数与唯一多成员关系有固定来源审计 | 来源审计已记录，待独立评审 |
-| AC-029-02 | Provider 历史 2/11 基数与 8+3 查询分组有固定来源；1.6.0 目标 **3/3（含 Codec）**，机器合同/发布仍 BLOCKED | 设计已记录；Codec Publisher 未冻结 |
+| AC-029-02 | 历史 v1.2.0 2/11 与 v2.0.0 3/3 可追溯；v3.0.0 目标 4/4（两查询 + 两 Codec READ），发布时核对完整映射 | 新版发布与产品验收 NOT_RUN |
 | AC-029-03 | Capability ↔ Callable 双向一对一、Operation/Observation kind、Effect、Schema 规则明确 | 设计已记录，待独立评审 |
 | AC-029-04 | Owner 事件 Capability 拆分、Reconcile internal-only、Receipt Query 保留规则明确 | 设计已记录，待独立评审 |
-| AC-029-05 | Provider 通用查询 2/2 与含 Codec 的全量 3/3；逐包、跨包双向唯一，重复绑定、漏 Codec 均失败；封闭 selector/Schema 仅路由私有 backend | 设计待独立评审；Codec Publisher 与产品验收 BLOCKED |
+| AC-029-05 | 查询子集 2/2、Provider 全量 4/4；逐包与跨包校验双向唯一、缺项/冲突失败，封闭 Schema 路由私有 backend | 待独立评审；发布与消费验收 NOT_RUN |
 | AC-029-06 | 1.6.0 正式命名、完全无兼容/自动迁移、准确机器标识与作者 Schema 发布责任清晰 | 待独立设计评审 |
 | AC-029-07 | Compiler Link、诊断、Artifact v2 capabilityBindings 与 Build/Verify 边界明确 | 设计已记录，待独立评审 |
 | AC-029-08 | Runtime Action、Callable allowlist、Reconcile 内部入口明确 | 设计已记录，待独立评审 |
 | AC-029-09 | Skill Studio Capability-only Explorer / LSP / AI Authoring 明确 | 设计已记录，待独立评审 |
-| AC-029-10 | MAS Create / Modify / Release 的原 Procedure Owner Callable 13/2/8 逐项双向差集、T1/T2 分层、Codec 唯一解码以及 Owner 两 Parser 22/22 或 24/24 条件目标；0xC9/NGAP 必须单独资格化 | 设计待独立评审；Owner/Codec 发布与产品验收 BLOCKED |
-| AC-029-11 | F02/F03/F03.05/F04/F06/F08/F09/EC02、IR/SR、版本规范/功能树/目录与 SR-004 一致；校验三层旧包拒绝、EC02 工具链、查询 2/2/全量 3/3、逐包与跨包双射，缺 Codec 不得计全量通过；新产品发布前仅验设计 | 待静态检查与独立评审 |
+| AC-029-10 | 历史 MAS Create / Modify / Release 的 Procedure Owner Callable 13/2/8 作为迁写参考；对新 YAML 的正式 Owner 引用执行逐项双向差集、T1/T2 分层、Codec 唯一解码以及已发布 Owner 1.6.0 的 22/22 与两项退役 Parser；两协议族逐消息、IE 与 root 资格化 | 设计待独立评审；Owner 1.6.0 已发布；Codec v3.0.0 发布与产品验收仍待执行 |
+| AC-029-11 | F02/F03/F03.05/F04/F06/F08/F09/EC02、IR/SR、版本规范/功能树/目录与 SR-004 一致；校验三层旧包拒绝、EC02 工具链、查询 2/2、Provider v3.0.0 全量 4/4、逐包与跨包双射，缺 Codec 不得计全量通过；新产品发布前仅验设计 | 待静态检查与独立评审 |
 | AC-029-12 | 未修改下游仓；未把设计目标误报为实现或 E2E PASS | 待独立评审 |
 
 ## 14. 依赖与状态边界
@@ -333,3 +328,4 @@ Owner 待决事项在 Next [Issue #40](https://github.com/odango-chan/ca-agent-n
 | 2026-11-30 | 0.2.13 | GPT-6（ChatGPT） | §5、文档头 | 移除当前作者语法正文中“下一正式版本尚未发布”“Schema/Golden 尚未发布”的旧时点断言，明确 Release 已冻结且 Compiler 产品另验 | 消除与已回填的 §0.A、ca-skills 发布身份和 G0 #153 的自相矛盾 | Next #153/#159；ca-skills #91 |
 | 2026-11-30 | 0.2.12 | GPT-6（ChatGPT） | 文档头、§0.A | 回填 CA-SL 1.6.0 GitHub Release 与 Owner 双移除待签认 22/22 候选；保留 Provider 3/3 未发布 | 防止已发布语言继续误报 NOT_RELEASED，同时避免把 Owner 推导成员数冒充正式 Package | Next #153/#113；ca-skills #90；SR-025/026 |
 | 2026-12-03 | 0.2.16 | Codex / DeepSeek Harness（发布状态复核） | 文档头、§1、§6、修订记录 | 按真实 Release 修正 Provider/Compiler 状态：Provider `v2.0.0`（含 0xD1 Codec READ 与 normative Schema）与 Compiler `v3.0.0` Acknowledge 已发布；仍保留 Runtime/Studio/Bundle 产品验收与 0xC9/NGAP Profile NOT_RUN | 旧文仍写“Provider/Compiler/Bundle 产品未发布”，与 2026-12-02 实际发布物矛盾；Release 存在不等于产品验收 | Issue #191/#193/SR-026 v0.2.16；PR #192 |
+| 2026-12-03 | 0.2.17 | Codex / GPT-6 | §3、§10、AC | 同步 Provider 4/4、Owner 22/22 和生命周期迁写边界 | 消除旧 D1 与 Owner Parser 口径漂移 | Next #197 / PR #198 |

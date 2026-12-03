@@ -1,8 +1,8 @@
 # Plugin 平台设计说明书
 
 > 文档类型：机制设计说明书  
-> 状态：**设计待评审**（CA-SL 1.6.0 Capability-first 增量设计；Provider v2 Driver 模块已合入 main（PR #126）并经 PR #131 完成复核整改（4 轮复核最终 APPROVE）；外部发布与正式互操作仍 NOT_RUN）
-> 文档版本：0.3.15
+> 状态：**设计待评审**（CA-SL 1.6.0 Capability-first；Provider v2 Driver 模块已合入 main（PR #126 / #131）；Codec 设计已按 SR-026 2026-12-03 reset 为 NAS / N2 family-level 两个 READ Capability，外部发布与正式互操作仍 NOT_RUN）
+> 文档版本：0.3.16
 > 功能归属：F03 — Plugin 平台  
 > 关联 SR：SR-003、SR-010、SR-032    
 > 全局评审范围：继承根目录 Agent.md 的 review_scope    
@@ -96,11 +96,11 @@ messageId、correlationId、eventId、invocationId、deliveryId、responseObliga
 
 ca-client-tools v1.2.0 当前发布的是独立 Provider 包，进程协议为 ca-client-tools.provider/v2（长生命周期 NDJSON）。Next 由唯一 Plugin Manager 内部的 ProviderV2 Tools Extension Driver 消费现有 provider.yaml 和 runtime-bindings.yaml，并把 Provider v2 的 initialize/catalog/invoke/cancel 适配为统一 Tools Extension 调用。Driver 只负责进程与协议适配，不得演变为永久 Provider Manager、第二套 Tool Registry 或第二条授权路径。Native Plugin 仍使用本仓统一 Plugin IPC v1alpha1。
 
-Plugin Manager 只转发 Runtime 已检查的内部 Callable。**1.6.0 Provider 的查询子集为 2/2，加上 SR-026 的一个 Codec READ 后全量为 3/3。单包内验证双向唯一，合并部署包后再验证 3/3 且无冲突，Owner 为 24/24（不含 internal-only Reconcile）**。历史 Provider v1.2.0 11 READ 与 Owner v1alpha4 Callable/alias 仅用于源审计，不能作为新 Skill-facing Package 或 Runtime Binding。Provider Runtime Bindings 只提供 backendOperationId、HostInvocation/privateArguments 来源和 Provider observation 定位。三类跨组件契约不得合并成一份 Next 自维护 Catalog；Provider Backend Binding Catalog v2 只在 Provider 进程内部使用，Host 通过显式 catalog 请求核对映射，不解析或复制它。
+Plugin Manager 只转发 Runtime 已检查的内部 Callable。**Provider 3.0.0 的目标公开闭包为 4/4：查询子集 2/2，加 NAS 5GSM family-level Codec READ 1/1 与 N2 SM Transfer family-level Codec READ 1/1。单包内验证双向唯一，合并部署包后再验证 4/4 且无冲突；Owner MAS 1.6.0 为 22/22（不含 internal-only Reconcile）**。Capability↔Callable 一对一不表示每个 NAS message type 都有独立 Tool。历史 Provider v1.2.0 11 READ 与 Owner v1alpha4 Callable/alias 仅用于源审计，不能作为新 Skill-facing Package 或 Runtime Binding。Provider Runtime Bindings 只提供 backendOperationId、HostInvocation/privateArguments 来源和 Provider observation 定位。三类跨组件契约不得合并成一份 Next 自维护 Catalog；Provider Backend Binding Catalog v3 只在 Provider 进程内部使用，Host 通过显式 catalog 请求核对映射，不解析或复制它。
 
 Tool Plugin 返回的传输成功不等于 Owner 业务 COMMITTED。Runtime 必须按 Owner Contract 验证 Receipt 与 Commit Proof；UNKNOWN 保持 UNKNOWN，并按原 Invocation 执行 exact-original Reconcile。
 
-Codec Operation 如正式发布，也通过同一个 tools Extension 暴露，不建立独立 Codec Plugin/Manager。Codec 只有在正式 Callable/Runtime Binding 发布后才可调用；当前 ca-client-tools PR #39 的 Phase C Consumer Migration 未开始。
+Codec Operation 通过同一个 tools Extension 暴露，不建立独立 Codec Plugin/Manager。SR-026 固定两个 family-level READ Capability：NAS 5GSM Decode 与 N2 SM Transfer Decode；各自覆盖 Create / Modify / Release 生命周期，不按 message type 拆 Tool。Provider 3.0.0 的 Callable / Runtime Binding 发布并经 Host catalog 核对后才可调用。旧 PR #39 已关闭并 superseded；其 Python Worker 不进入产品实现。
 
 ## 8. 错误处理
 
@@ -124,7 +124,7 @@ Demo 不增加签名、Trust Registry、包完整性哈希或生产级密钥体�
 
 ## 10. 当前实现状态
 
-Plugin Package/IPC v1alpha1 是 PR #1 中的目标契约，不等于已完成实现。ca-client-tools v1.2.0 已发布 Provider v2、Interface Package 与 Runtime Bindings；Next 侧 ProviderV2 Driver 的 SR-010 AC-010-01～05 模块实现已合入 main（PR #126 merge `f23c7e7`；initialize/catalog/invoke/cancel 与 v2 channel），并经 PR #131（merge `131290b`）完成合并后复核 P1-01/P2 整改与 4 轮独立复评（最终 APPROVE_FOR_READY，0 P0/0 P1）。正式 Provider 2.0.0 互操作、Codec 与系统 E2E 仍 NOT_RUN。Native 包走 host.initialize，现有 Provider 平台包走 Provider v2 initialize。部署选择包入口后只进入对应 Driver；启动失败不可换协议重试。
+Plugin Package/IPC v1alpha1 是 PR #1 中的目标契约，不等于已完成实现。ca-client-tools Provider v2.0.0 已发布 Interface Package 与 Runtime Bindings；Next 侧 ProviderV2 Driver 的 SR-010 AC-010-01～05 模块实现已合入 main（PR #126 merge `f23c7e7`；initialize/catalog/invoke/cancel 与 v2 channel），并经 PR #131（merge `131290b`）完成合并后复核 P1-01/P2 整改与 4 轮独立复评（最终 APPROVE_FOR_READY，0 P0/0 P1）。Provider 2.0.0 D1-only Codec 为历史发布物；Provider 3.0.0 family-level Codec、Host 真实互操作与系统 E2E 仍 NOT_RUN。Native 包走 host.initialize，现有 Provider 平台包走 Provider v2 initialize。部署选择包入口后只进入对应 Driver；启动失败不可换协议重试。
 
 
 
@@ -160,7 +160,7 @@ Host Script Execution 是 Host-owned system Capability（逻辑 ID：`host.skill
 
 ### 12.1 1.6.0 模块验收与历史隔离
 
-唯一业务能力路径：Skill 提出业务 Capability，Compiler Artifact 保有唯一 Callable Binding，经 Runtime Scope/kind/Effect/Schema 检查后再由 Plugin Manager Tools Extension 分发。Host Script Execution 是独立的 Host system Capability：Runtime 按当前 Skill 的 Script Registry 校验后，经同一 Plugin Manager 的内建 Tools Extension 执行精确包内 entrypoint；LLM 与 Assurance 共用同一 Script Runner。无业务绑定、重复、阶段不符、错误 Schema、越权 Script ID、任意代码/路径或 Reconcile 由普通 Skill 提出均在 dispatch 前拒绝。历史 11 READ/24:25/Development 1.0.0 仅为历史来源，不证明查询子集 2/2、含 Codec 的 Provider 全量 3/3 和 Owner 24/24 Package 已发布；Plugin IPC 宿主协议本身可继续使用现行冻结规范，不因语言版本更名而修改 IPC wire。
+唯一业务能力路径：Skill 提出业务 Capability，Compiler Artifact 保有唯一 Callable Binding，经 Runtime Scope/kind/Effect/Schema 检查后再由 Plugin Manager Tools Extension 分发。Host Script Execution 是独立的 Host system Capability：Runtime 按当前 Skill 的 Script Registry 校验后，经同一 Plugin Manager 的内建 Tools Extension 执行精确包内 entrypoint；LLM 与 Assurance 共用同一 Script Runner。无业务绑定、重复、阶段不符、错误 Schema、越权 Script ID、任意代码/路径或 Reconcile 由普通 Skill 提出均在 dispatch 前拒绝。历史 11 READ/24:25/Development 1.0.0 仅为历史来源，不证明查询子集 2/2、含 NAS / N2 Codec 的 Provider 3.0.0 全量 4/4 和 Owner MAS 1.6.0 的 22/22 Package 已发布；Plugin IPC 宿主协议本身可继续使用现行冻结规范，不因语言版本更名而修改 IPC wire。
 
 ## 修订记录
 
@@ -186,3 +186,6 @@ Host Script Execution 是 Host-owned system Capability（逻辑 ID：`host.skill
 | 2026-11-29 | 0.3.13 | DeepSeek Harness / deepseek-v4.1-flash-1017 | 文档头、§10、修订记录 | 将 Provider v2 Driver 模块从候选更新为已合入 main（PR #126 merge f23c7e7）；正式互操作/E2E 仍 NOT_RUN | 区分模块实现与外部发布 | Issue #94；SR-010；PR #126 |
 | 2026-11-29 | 0.3.14 | DeepSeek Harness / deepseek-v4.1-flash-1017 | 文档头、§10、修订记录 | 补充合并后独立复核 NEEDS_REVISION（P1-01，AC-010-03 边界 FAIL）与整改状态 | 不把模块合并等同于模块 PASS | Issue #94；SR-010；PR #126/#130 |
 | 2026-11-29 | 0.3.15 | DeepSeek Harness / deepseek-v4.1-flash-1017 | 文档头、§10、修订记录 | 登记 PR #131 复核整改完成与最终 APPROVE；模块由 NEEDS_REVISION 恢复为已实现 | 区分模块复核通过、外部发布未完成 | Issue #94；SR-010；PR #126/#131 |
+
+
+| 2026-12-03 | 0.3.16 | GPT-6.2（ChatGPT） | §7、§10、§12.1 | 将 Codec 公开面统一为 NAS 5GSM / N2 SM Transfer 两个 family-level READ Capability；更新 Provider 3.0.0 4/4 与 Owner MAS 1.6.0 22/22 基数；标记 PR #39 superseded | 修正按消息类型拆分 Codec Tool 的设计偏离 | SR-026；ca-agent-next#197；ca-client-tools#55 |

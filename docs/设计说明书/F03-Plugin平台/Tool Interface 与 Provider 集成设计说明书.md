@@ -1,13 +1,13 @@
 # Tool Interface 与 Provider 集成设计说明书
 
 > 文档类型：功能子模块设计说明书
-> 文档版本：0.4.20
-> 状态：**设计待评审**（CA-SL 1.6.0 Capability-first 增量设计；实施及外部发布仍 NOT_RUN）
+> 文档版本：0.4.22
+> 状态：**设计待评审 / Codec RESET**（CA-SL 1.6.0 Capability-first；撤销逐消息 Codec 入口，实施及外部发布仍 NOT_RUN）
 > 功能归属：F03.05 — Tool Plugin 集成
 > 交叉功能：F03.01～F03.04、F04.01、F04.05、F05.02、F06
 > 关联 SR：SR-003、SR-007、SR-010、SR-015、SR-025、SR-026
 > 全局评审范围：继承根目录 Agent.md 的 review_scope。
-> 本文局部非目标：不实施 Provider/Host 代码迁移，不修改外部仓库，不完成 Codec Phase C，不声明生产资格；Demo 不做 SHA-256 / checksum / digest 校验、签名、Trust Registry 或生产准入。上游 digest 字段如存在仅作元数据，不由 Next 重新计算、比对或作为加载门禁。
+> 本文局部非目标：不在 Next 内实现协议 Codec、不修改 env-openamsm 上游、不声明 Provider 生产资格；跨仓实施由 SR-026 与 ca-client-tools#55 / env-5gc-sim#92 追踪。Demo 不增加 SHA-256 / checksum / digest 校验、签名、Trust Registry 或生产准入。
 > 修订日期：2026-12-03
 
 本文定义 CA Agent Next 如何消费 Tool Interface Package、Owner Contract Package 和 Provider Runtime Bindings，并将 Provider 作为唯一 Plugin Manager 管理的 Tools Extension 接入。本文是 **Next 消费侧架构与集成行为的权威设计**；外部包的实际字段、发布物和实现仍由各自所有者维护，Next 不复制其完整 Catalog 或 Schema。
@@ -49,13 +49,13 @@
 | 来源 | 固定基线 | 本次使用内容 |
 |---|---|---|
 | ca-agent-next | `docs/restore-original-designs-20261125` @ `38192949829763ca5e73be031932bd590b6e4ebc` | 当前恢复分支的 F02/F03/F04、Plugin IPC、公共契约与治理基线；不是 `main` 集成状态 |
-| ca-client-tools | main 7bcb2614aa3615d8358df31eecefd0909e894e40；Release v1.2.0（2026-11-24） | Provider v2、Backend Binding Catalog v2、Interface Package、Runtime Bindings v1、Codec |
-| env-openamsm | main dc83ccbf5be54dcc7112dd43ba95ea6fa5975550 | OpenAMSM Owner v1alpha4 契约与 Receipt / Reconcile |
+| ca-client-tools | main 99541d9c；Release v2.0.0 | Provider v2、private Catalog v3、Compiler /2 Interface Package；v2.0.0 的 D1-only Codec 是历史发布物，后续以 SR-026 family-level 契约替换 |
+| env-openamsm | Release owner-mas-1.6.0 | 当前 Owner 公开 22 Capability / 22 Callable；Reconcile internal-only；不修改上游 |
 | ca-agent-demo | main 57e277ff9094dad93543df46910a12a1dbbaf560 | Generic Host、Tool Action Boundary、Provider v2 Consumer、Capability Scope 和测试；main 不含 provider.yaml / Runtime Bindings package loader |
 | ca-agent | commit 2c0b07f2eaff3bc1020bfc6775ef9bf09e3052ae | `ca-host.artifact-store/v1` 历史 Host Artifact Store contract（含 SHA-256）；与 Next 1.6.0 no-hash 目标不兼容，不作为新实施输入 |
-| ca-skills | main 780497a2918ad3e7bdff554ab64b0ba627e867e0 | CA-SL v1alpha5 MAS Skill 作者源：Owner dependency alias、Capability requirements、mas:: Callable 引用 |
-| ca-skill-compiler | main 255ab85fa5abb4b0bf36656bf64250cafebf45cb；产品 v2.1.0 | 冻结 v1alpha5 Build 的 ResolvedDependency / TrustedBuildContext Owner linking；Development v1alpha1 Interface Package/Lock 是独立 profile |
-| ca-client-tools PR #39 | OPEN，非 Draft；Phase B head eb1169f | Codec Phase B 候选证据；Phase C Consumer Migration 未开始 |
+| ca-skills | Release ca-sl-1.6.0；main 尚含 v1alpha5 历史作者源 | CA-SL 1.6.0 为唯一目标；v1alpha5 源由 ca-skills#104 归档并重写 |
+| ca-skill-compiler | Release v3.0.0 | 唯一消费 CA-SL 1.6.0 / API /2；不使用 v1alpha5 Build 或旧 Development profile |
+| ca-client-tools PR #39 | CLOSED / superseded；head eb1169f | 仅复用 Go facade 与资格化证据；Python Worker / Phase B-C 切片不进入目标实现 |
 | ca-agent-demo PR #246 | OPEN，非主线 | 仅作为未合并的 Provider Loader 方案参考，不作为本设计的实现基线 |
 
 主要源文件：
@@ -147,7 +147,7 @@
 
 冻结 CA-SL v1alpha5 Runtime 使用的 Owner Contract Package 与 Skill Studio / Compiler v2.1.0 Development profile 使用的 `interface-package/v1alpha1` 是两个不同消费面。Development package 是对 Owner v1alpha4 source snapshot 的静态包装，不替代 Owner 原始 ToolCatalog、CapabilityContracts、Evidence Guarantees，也不替代 Provider Interface Package 或 Provider Runtime Bindings。
 
-历史 Compiler v2.1.0 的 MAS Owner Development Interface Package 由 F09 §4（只读审计）记载，其 24/25 members、Provider v1.2.0 11 READ、旧 1.0.0 wrapper 均不是新目标。**当前 SR-025 负责全新 1.6.0 Owner Capability-first Publisher，最终公开成员数须由 Owner 对两项旧 Parser 分别签认后推导，不存在预先固定的 24/24 发布要求**；所需 Package Schema、Publisher version、合法身份与 Bindings 由 Owner/Compiler 正式发布；Provider 查询子集 2/2，加 Codec 后全量 3/3，由 ca-client-tools 发布，不能从旧数组直接转换。
+历史 Compiler v2.1.0 的 MAS Owner Development Interface Package 由 F09 §4（只读审计）记载，其 24/25 members、Provider v1.2.0 11 READ、旧 1.0.0 wrapper 均为历史来源。Owner MAS 1.6.0 已正式发布 22 Capability / 22 Callable，Reconcile 为 internal-only；旧 Parser 不得重新成为 Skill-facing Capability。Provider 新目标为查询 2/2 + NAS Codec 1/1 + N2 Codec 1/1，合计 4/4。
 
 **历史 Compiler v2.1.0 的** Development package version 必须为 exact SemVer，旧 wrapper 的 1.0.0 只供源审计；**新 1.6.0 Publisher 不得默认使用该版本或旧 package.json Schema**。Owner source version v1alpha4 不能冒充新语言或新 Package identity。必须保留 Owner source stable Package ID、ToolCatalog contract IDs、Owner outcomes、Receipt / Commit Proof / Reconcile 语义或冻结 v1alpha5 Runtime Owner linking。
 
@@ -193,7 +193,7 @@ Provider Package Loader、Provider initialize/catalog 是 **安装级生命周�
 5. **校验静态映射与 Reconcile 关系。** 每个 Provider public mapping 必须与 Provider Interface Package 的 Callable ID、Effect 和 Schema 一致；每个 Owner Runtime Binding 的 ownerCallableId、runtimeOperationId、Effect、Schema 和 Capability membership 必须与部署选定的 Owner Contract 一致。publicCallableId、runtimeBindingId、runtimeOperationId 和 backendOperationId 在各自身份空间必须唯一。对每个 MUTATION 的 `commitProof.reconcile.bindingId`，必须在同一 sidecar 中解析到唯一 READ binding，并将被引用的 binding ID 汇总为 Next Runtime 的 internal-only Reconcile 集合。目标缺失、重复、Effect 非 READ 或引用不一致时 fail-closed。此阶段只验证 sidecar/Owner 静态映射，不读取或猜测 Provider 内部 Backend Catalog，也不要求当前 Skill Artifact 已存在。
 6. **选择固定发布物并启动 Provider。** 部署配置 pin 精确 Provider Release tag、平台归档和安装目录；Demo 不下载 dynamic latest，不校验 `SHA256SUMS`、package checksum 或 executable digest。使用固定可执行文件和 argv（当前命令为 `provider serve`），不经 Shell 字符串解释。该流程依赖受控 Demo 环境，不构成生产级供应链验证。
 7. **Provider initialize。** 发送 Host/Provider instance identity 与 frame、in-flight、call-duration limits；核对 Provider ID、版本、catalogVersion 和显式 catalog 查询所需的声明信息。`buildDigest`、`backendCatalogDigest` 若由上游返回，仅作诊断元数据，不由 Host 计算、比较或作为加载门禁。缺失 Provider identity/version、catalogVersion 或显式 catalog 不完整时 fail-closed。
-8. **显式 catalog 查询。** 仅在 initialize 成功后，向 Provider 请求 provider.yaml 公开 bindings 与 Runtime Bindings sidecar 的精确 backendOperationId 去重并集（v1.2.0 历史预期 36 个 ID；Provider 2.0.0 按公开 3/3 闭包预期 3 个公开 binding，若 Runtime Bindings 另声明内部 binding，以声明集合为准，不硬编码数量）；校验 supported/unsupported 分区、描述符、Effect、catalogVersion 和请求顺序。对每个已声明 ID，Host 还必须逐项比较 catalog descriptor 的 `backendOperationId`、`Effect` 和 `artifactSlots`（`inputs`/`outputs`、`slot`、`pointer`、`mediaType`、`required`）与 provider.yaml / Runtime Bindings 的声明；任一差异使该 binding unavailable，禁止 invoke，零 Provider 业务调用。backend ID 是否实际存在只在此步骤确认。无需新增 list-all 方法，也不得用 catalog 响应发现未声明的公开 Callable；Host 不读取 Provider binary 内的 embedded Catalog 文件。
+8. **显式 catalog 查询。** 仅在 initialize 成功后，向 Provider 请求 provider.yaml 公开 bindings 与 Runtime Bindings sidecar 的精确 backendOperationId 去重并集（v1.2.0 历史预期 36 个 ID；Provider 3.0.0 按公开 4/4 闭包预期 4 个公开 binding，若 Runtime Bindings 另声明内部 binding，以声明集合为准，不硬编码数量）；校验 supported/unsupported 分区、描述符、Effect、catalogVersion 和请求顺序。对每个已声明 ID，Host 还必须逐项比较 catalog descriptor 的 `backendOperationId`、`Effect` 和 `artifactSlots`（`inputs`/`outputs`、`slot`、`pointer`、`mediaType`、`required`）与 provider.yaml / Runtime Bindings 的声明；任一差异使该 binding unavailable，禁止 invoke，零 Provider 业务调用。backend ID 是否实际存在只在此步骤确认。无需新增 list-all 方法，也不得用 catalog 响应发现未声明的公开 Callable；Host 不读取 Provider binary 内的 embedded Catalog 文件。
 9. **发布可用 Extension。** 将明确可用的公开 Callable 绑定到该 Provider Extension。未配置或未实现的 binding 保留明确 unavailable 诊断，不得切换到其他 Provider、旧注册文件或默认业务 adapter。
 
 **按 Skill 解析依赖。** Provider Package Loader 在安装期独立校验包。Importer 在产生 candidate 前拒绝旧版 Artifact。Resolver 对正式 1.6.0 Artifact 按 capabilityBindings 和部署快照核对 Package 身份、双向唯一映射、kind、Effect 和 I/O Schema，再为该 Skill 派生精确 Scope。Schema-only 闭包只导入声明的 Schema，不增加 Callable。任何缺失、歧义或不符都在激活前拒绝。
@@ -307,26 +307,17 @@ MUTATION observation 的 WIRE_OK 指向 RECEIPT；ACL_DENIED 指向 DENIED；OWN
 - Provider 启动时把 31 个 typed MAS Callables 和 2 个 evidence handlers 追加到基础 11 个 READ bindings，并把扩展后的 catalog digest 返回给 Host。Receipt Query 是只读 Owner evidence Callable；Reconcile 是专用只读 Reconcile target，均不重新派发 mutation。
 - Host 不读取或复制 Provider 内部 Catalog；Host 只通过 catalog 方法核对 provider.yaml 与 Runtime Bindings 已明确声明的 backendOperationIds。
 
-### 6.7 Provider Backend Binding Catalog v3（Provider 2.0.0 typed artifact input，私有）
+### 6.7 Provider Backend Binding Catalog v3（Provider 3.0.0，私有）
 
-Provider 2.0.0 为 typed artifact input 引入新的私有 Catalog identity `ca-client-tools.provider-bindings/v3` / `ProviderBackendBindingCatalogV3`。已冻结的 v2 身份不得静默修改；v2 继续作为历史/基础 typed READ Catalog，v3 仅增加 typed artifact binding 能力。
+Provider 保持私有 Catalog identity ca-client-tools.provider-bindings/v3 / ProviderBackendBindingCatalogV3。v3 已承载 typed artifactSlots；本次 Codec family-level reset 不改变其结构，也不改变 Provider wire v2。
 
-- v3 的 `spec.bindings[*]` 增加 `artifactSlots` 对象；对 typed artifact binding 该对象**必须存在**，`inputs`/`outputs` 均为必需数组，每项恰含 `slot`（非空字符串）、`pointer`（RFC 6901 JSON Pointer，仅允许 `~0`/`~1` 转义，拒绝 `~2` 等非法转义）、`mediaType`（非空 registered media type 字符串）、`required`（boolean），未知字段拒绝。同一方向内 `slot` 必须唯一。规范性形状见 [artifact-slots.schema.json](schemas/catalog/artifact-slots.schema.json)（`$id=urn:wtlab:ca-client-tools:provider:artifact-slots:v1`）；同方向 slot 唯一性与 Codec 固定值由 [artifact-slots.conformance.json](schemas/catalog/artifact-slots.conformance.json) 的 15 个用例及参考 runner [validate_artifact_slots_conformance.py](schemas/catalog/validate_artifact_slots_conformance.py) 断言。
-- Codec binding 的唯一输入为 `inputs=[{slot:n1Message,pointer:/n1_sm,mediaType:application/vnd.3gpp.5gnas,required:true}]`，`outputs=[]`；`required` 必须为 true。
-- **Host 的验证责任（与 §6.2 第 8 步一致）：** Host 不读取 Provider binary 内的 embedded Catalog 文件，也不发现未声明的 backendOperationId；但 Host 必须在显式 `catalog` 响应中，对 provider.yaml / Runtime Bindings 已声明的 ID 逐项验证 descriptor，并比较：
-
-  | 字段 | Host 比较对象 |
-  |---|---|
-  | backendOperationId | provider.yaml / Runtime Bindings 的声明 |
-  | Effect | Interface Package / Runtime Bindings |
-  | artifactSlots.inputs[].slot | `n1Message` |
-  | artifactSlots.inputs[].pointer | `/n1_sm` |
-  | artifactSlots.inputs[].mediaType | `application/vnd.3gpp.5gnas` |
-  | artifactSlots.inputs[].required | `true` |
-
-  任一不一致、缺项、重复 slot 或 descriptor 不可解析，该 binding 必须不可用，禁止 invoke，零 Provider 业务调用；Host 不得因为不读取 embedded Catalog 就跳过这项比较。
-- `artifactSlots` 只存在于私有 Catalog / Provider descriptor；不得进入公开 Capability Input Schema。公开 Input Schema 仍是空闭合对象，`n1_sm` 仍由 Runtime Bindings 以 `PRIVATE_MATERIAL` 注入。
-- Provider 在 initialize/catalog 中报告的 `catalogVersion` 为 `3`；catalog 响应仍只覆盖已声明 ID，不提供 list-all。v3 不改变 `ca-client-tools.provider/v2` 线协议、不改变 Compiler `/2` Interface Package 的公开 Schema closure；Provider 2.0.0 的公开 Capability/Callable 仍是 3/3。
+- 对 typed artifact binding，artifactSlots 必须存在，inputs / outputs 均为必需数组；每项恰含 slot、pointer（RFC 6901 JSON Pointer）、mediaType、required；同方向 slot 唯一。
+- NAS Codec 输入固定为 slot=n1Message、pointer=/n1_sm、mediaType=application/vnd.3gpp.5gnas、required=true。
+- N2 Codec 输入使用独立 n2Message slot 和 /n2_sm pointer；registered mediaType 必须由 Provider 在 ca-client-tools#55 冻结，不得猜测。N2 root 作为 Host-owned private argument 注入，不进入公开 Input Schema。
+- Host 在显式 catalog 响应中，对 provider.yaml / Runtime Bindings 已声明的 ID 逐项比较 backendOperationId、Effect、artifactSlots。缺项、差异、重复 slot 或不可解析描述符均使 binding unavailable，禁止 invoke。
+- artifactSlots 只存在于私有 Catalog / Provider descriptor；不进入公开 Capability Input Schema。公开输入仍为空闭合对象。
+- catalogVersion 保持 3；Provider wire protocol 保持 ca-client-tools.provider/v2；Runtime Bindings 保持 v2；Host Artifact Channel 保持 v2。
+- Provider Interface Package 新 SemVer 为 3.0.0，目标公开闭包为 4 Capability / 4 Callable（两个通用查询 + NAS Codec + N2 Codec）。v2.0.0 的 D1-only public interface 不提供兼容 fallback。
 
 ## 7. Tool Invocation 端到端流程
 
@@ -410,122 +401,65 @@ Next Runtime 必须从已验证 sidecar 中所有 Mutation 的 `commitProof.reco
 
 ### 8.1 二进制交接
 
-- Event Plugin 提取原始 N1/N2/multipart part；Host 负责 staging、ArtifactStore 和 opaque artifactRef。
-- Provider/Tool 只接收当前 Invocation 已授权的 artifactRef 和声明的 slot，不接收任意本地路径。
-- 原始二进制不放进 Plugin NDJSON，也不使用 Base64 搬运；按已发布的 Host Artifact Store contract 通过独立 channel 传输。
-- Provider 侧没有配置 artifactChannel 时，artifact-bearing binding 必须是 NOT_CONFIGURED，并在任何远端 I/O 前拒绝。
-- 原始输入字节保留为 Owner/Protocol 证据；Codec 解码出的语义投影不能替代原始字节，也不能自动授权重新编码后发送。
-Host Artifact Store 通过独立 loopback channel 管理 opaque reference、Invocation/direction/slot 绑定、原始 bytes、长度/数量配额、超时取消、过期清理和原子发布；新 1.6.0 Demo 目标为 ca-host.artifact-store/v2，不计算或校验 SHA-256 / checksum / digest。历史 ca-host.artifact-store/v1（commit 2c0b07f2eaff3bc1020bfc6775ef9bf09e3052ae）仍要求 SHA-256，仅作历史审计，不得复用；SR-010/F05 负责 v2 no-hash 设计与 Host 实现。
+- Event Plugin 提取原始 N1/N2/multipart part；Host 负责 staging、Artifact Store 和 opaque artifactRef。
+- Provider / Tool 只接收当前 Invocation 已授权的 artifactRef 和声明的 slot，不接收任意本地路径。
+- 原始二进制不放进 Plugin NDJSON，也不使用 Base64 搬运；通过已发布的 Host Artifact Store 独立 channel 传输。
+- 原始输入字节保留为 Owner / Protocol 证据；Codec typed projection 不能替代原始字节，也不能自动授权重新编码后发送。
 
-### 8.2 Codec
+Host Artifact Store 管理 opaque reference、Invocation / direction / slot 绑定、原始 bytes、配额、超时取消、过期清理和原子发布。新 1.6.0 Demo 目标为 ca-host.artifact-store/v2，不计算或校验 SHA-256 / checksum / digest；历史 v1 仅作审计，不复用。
 
-- Codec 的协议实现本身不是 Tool、Plugin 或授权机制；只有正式发布为 Callable Operation 后，才能作为现有 Tools Extension 的 Operation 使用。
-- Codec 不拥有 Skill 选择、网络传输、Owner 状态或 Runtime；不建立独立 Codec Plugin/Manager。
-- 只能使用发布契约明确标记并有证据支持的消息子集。reencodeVerified 不等于 qualified；不合格消息不得因 round-trip 相等而升级。
-- ca-client-tools PR #39 当前为 OPEN，Phase B facade/worker 证据已记录，Phase C Consumer Migration 未开始。本 SR 不依赖 PR #39 合并，不声明 Next 已消费该 Codec。
+### 8.2 唯一 Codec 公开边界
 
-### 8.2.1 Codec 公开 READ Operation（SR-026）
+Codec 是现有 ca-client-tools Provider Tools Extension 中的两个本地 READ Callable，不是第二个 Plugin、Manager 或远程网络 Tool。公开能力为协议族级，不按 message type 拆分：
 
-Codec 的公开入口是现有 ca-client-tools Provider Interface Package 中的一个本地 READ Callable Operation；它不是第二个 Plugin、Manager 或远程网络 Tool。Skill 只声明 Capability，Runtime 仍通过现有 Provider / Tool Action Boundary 派发；Codec 不执行 SBI 请求、不产生 Owner Mutation，也不替代 Owner 的业务解析能力。
-
-**固定身份（中央设计目标，尚未发布）：**
-
-| 项目 | 唯一目标值 |
-|---|---|
-| Capability ID | protocol.nas.5gsm.release-request.decode |
-| Callable ID | ca-client-tools.codec.nas.5gsm.release-request.decode |
-| Interface Package ID | urn:wtlab:ca-client-tools:openamsm-sbi-interface |
-| Interface Package / Provider 目标版本 | 2.0.0（11→3 的破坏性公开接口收敛；纯数字 SemVer） |
-| Runtime Bindings Sidecar | ca.tool-provider-runtime-bindings/v2 |
-| Provider Wire Protocol | ca-client-tools.provider/v2（不升级线协议） |
-| Host Artifact Channel | ca-host.artifact-store/v2（新 1.6.0 no-hash Demo Channel；v1 SHA-256 历史契约不复用） |
-| 首批消息 | NAS 5GSM PDU Session Release Request，消息类型 0xD1 / PDUSessRelReq |
-
-Provider Interface Package 的公开闭包固定为 3 Capability / 3 Callable：
-
-| Capability | Callable |
-|---|---|
-| openamsm.smf.mas.context.read | ca-client-tools.openamsm.smf.mas.context.read |
-| openamsm.nf.metrics.read | ca-client-tools.openamsm.nf.metrics.read |
-| protocol.nas.5gsm.release-request.decode | ca-client-tools.codec.nas.5gsm.release-request.decode |
-
-前两项分别用封闭的 contextKind、resourceKind selector 收敛历史私有 backend 路由；第三项是本 SR 新增的协议级 Codec 能力。每个 Capability 只能绑定一个 Callable；Callable 内部可使用私有 backend 选择，但 backend ID 不进入 Skill 作者源或公开 Capability 集合。
-
-**输入契约：**公开 inputSchema 是 type: object、properties: {}、additionalProperties: false 的空闭合对象。原始 NAS 字节不是 Skill / LLM 参数，不接受 Base64、文件路径或任意 URL。Host 在完成 Capability 授权和公开 Schema 校验后，通过 Provider Runtime Bindings 私有参数注入当前 Invocation 的材料：
-
-~~~yaml
-apiVersion: ca.tool-provider-runtime-bindings/v2
-privateArguments:
-  - name: n1_sm
-    source: PRIVATE_MATERIAL
-    artifact:
-      direction: INPUT
-      slot: n1Message
-      mediaType: application/vnd.3gpp.5gnas
-      required: true
-~~~
-
-Provider catalog 对应 descriptor 必须按 §6.7 的私有 Catalog v3 声明 `artifactSlots.inputs`，pointer 为 `/n1_sm`、slot 为 `n1Message`、mediaType 为 `application/vnd.3gpp.5gnas`、required 为 true；输出 slot 为空数组。Host 只注入绑定到当前 Invocation 的 artifactRef；该字段不进入公开 Input Schema，也不允许 Skill 自行构造。未配置 v2 Artifact Channel、slot 不匹配或引用不属于当前 Invocation 时，在派发前 fail-closed。
-
-**输出契约：**Provider Interface Package 必须原样导出规范性 Schema
-`schemas/codec/nas-pdu-session-release-request-output.schema.json`（本设计仓 normative source：
-[codec/nas-pdu-session-release-request-output.schema.json](schemas/codec/nas-pdu-session-release-request-output.schema.json)；
-`$id=urn:wtlab:ca-client-tools:openamsm:codec-nas-pdu-session-release-request-output:v1`，
-JSON Schema 2020-12）。字段采用 3GPP 语义命名，不直接暴露 Free5GC Go struct 字段名或 ProjectToJSON 的反射字段名：
-
-- 顶层闭合对象，required 为 `protocol`、`status`、`messageType`、`messageTypeCode`、`rawLength`、`qualification`、`diagnostics`；每层 `additionalProperties: false`。
-- `protocol` 固定 `NAS`。
-- `messageType` 枚举 `PDU_SESSION_RELEASE_REQUEST`、`PDU_SESSION_RELEASE_COMPLETE`、`UNKNOWN`；`messageTypeCode` 为 0～255。`SUCCESS` / `PARTIAL` / `NOT_QUALIFIED` / `UNSUPPORTED_IE` / `DUPLICATE_IE` 固定为 `PDU_SESSION_RELEASE_REQUEST` / 209；未知类型为 `UNKNOWN` / 原始字节值（不得为 209 或 212）；D4 为 `PDU_SESSION_RELEASE_COMPLETE` / 212；`INVALID` 固定为 `UNKNOWN` / 0。
-- `header` 在 `status != INVALID` 时必填，含 `extendedProtocolDiscriminator=46`、`pduSessionIdentity=1～15`、`procedureTransactionIdentity=0～254`。**`INVALID` 一律不输出 `header`**：错误 EPD、PSI/PTI 越界或短输入不能用合法 header 对象表达；不定义“非法 header”第二形状。
-- `message` 在 `SUCCESS` / `PARTIAL` / `NOT_QUALIFIED` 时必填；`INVALID` 禁止；其他状态省略。首批 `2e 05 01 d1` 是 header-only，`message` 固定为 `{}`；不得为填充字段而合成 Cause5GSM、ePCO 或其他未资格化 IE。
-- `qualification` 必含 `complete`、`qualified`、`rawPreserved`、`structuralParse`、`projectionValid`、`reencodeEligible`、`reencodeVerified`、`consumedBits`、`totalBits`、`ieToDo`。`rawPreserved` 恒为 true（原始 bytes 始终由 Host ArtifactStore 保留）。`totalBits = rawLength × 8`。`complete=true` 仅表示整条消息已结构性解析且没有 IEToDo/unsupported/duplicate；因此只有 `SUCCESS` 与结构性完整的 `NOT_QUALIFIED` 可为 true，`PARTIAL`/`UNSUPPORTED_MESSAGE`/`UNSUPPORTED_IE`/`DUPLICATE_IE`/`INVALID` 均为 false。`structuralParse=true` 表示已接受并解析四字节 header 并完成对应层级的结构检查；除 `INVALID` 外均为 true，`INVALID` 为 false。`consumedBits` 是结构解析器从原始 N1 起点已验证消费到的 bit cursor，冻结为：
-  - `INVALID`：`consumedBits=0`（没有可接受的 header）；
-  - `UNSUPPORTED_MESSAGE`：`consumedBits=32`（header 已解析，消息类型超出 Capability 范围，未继续解析 body）；
-  - `UNSUPPORTED_IE` / `DUPLICATE_IE`：`32 ≤ consumedBits < totalBits`，值等于第一个不支持/重复 IE 的 IE header 起始 bit；
-  - `SUCCESS` / `PARTIAL` / `NOT_QUALIFIED`：`consumedBits = totalBits`（framing 已完整走完）。
-  `ieToDo` 始终是数组：`PARTIAL` 必须非空并包含上游实际待处理 IEI；`SUCCESS` / `NOT_QUALIFIED` / `UNSUPPORTED_MESSAGE` / `UNSUPPORTED_IE` / `DUPLICATE_IE` / `INVALID` 必须为 `[]`，不得省略或 null。`reencodeVerified=true` 必须蕴含 `reencodeEligible=true`。
-- `status` 映射冻结为：短 header、错误 EPD、PSI=0 或 PSI>15、PTI>254、截断/非法 IE length → `INVALID`；未知 Message Type → `UNSUPPORTED_MESSAGE` + `MESSAGE_TYPE_UNKNOWN`；已知但不在本 Capability 范围内的 D4 → `UNSUPPORTED_MESSAGE` + `MESSAGE_TYPE_OUT_OF_SCOPE`；不支持的 IE → `UNSUPPORTED_IE` + `NAS_UNKNOWN_IEI`；重复 IE → `DUPLICATE_IE` + `NAS_DUPLICATE_IEI`；上游 IEToDo / 未实现 IE → `PARTIAL` + `NAS_IE_TODO`；结构可解析但不满足本 Profile 资格条件 → `NOT_QUALIFIED` + `NAS_NOT_QUALIFIED` 或 `NAS_ROUND_TRIP_MISMATCH`。**错误 EPD 必须是 INVALID，不得沿用 PR #39 候选的 UNSUPPORTED_MESSAGE 映射。**
-- `diagnostics` 使用闭合稳定 code 集合：`NAS_HEADER_INVALID`、`NAS_LENGTH_INVALID`、`MESSAGE_TYPE_UNKNOWN`、`MESSAGE_TYPE_OUT_OF_SCOPE`、`NAS_UNKNOWN_IEI`、`NAS_DUPLICATE_IEI`、`NAS_IE_TODO`、`NAS_NOT_QUALIFIED`、`NAS_ROUND_TRIP_MISMATCH`、`RAW_BYTES_PRESERVED`。不再保留无触发场景的 `NAS_UNSUPPORTED_MESSAGE`。`RAW_BYTES_PRESERVED` 在**每个结果中恰好出现一次**；其余 code 按上一条状态映射与 status 一一对应，不得为空或携带无关 code。每项可带 `iei`（0～255）和 `offset`（≥0）。`message` 为非规范性诊断文本，消费端不得解析。
-- 上述 status→`consumedBits`/`ieToDo`/`complete` 矩阵属于 **Producer 规范性不变量**，标准 JSON Schema 2020-12 无法表达动态乘法/跨字段关系；Provider conformance tests 与 Runtime Result 校验必须逐项断言，不能以 `check_schema` 通过代替。规范性 fixtures 见 [nas-pdu-session-release-request-output.conformance.json](schemas/codec/nas-pdu-session-release-request-output.conformance.json)，参考 runner 为 [validate_codec_output_conformance.py](schemas/codec/validate_codec_output_conformance.py)，当前覆盖 32 个正向/反向/跨字段用例。
-- 不返回原始字节或 Base64；只返回 `rawLength` 和保留/往返验证标志。原始 Artifact 仍由 Host Artifact Store 持有。
-
-**按 Profile 判定的有效 Observation。** 对 0xD1 Release Request Profile（本节），只有 `status=SUCCESS` 且 `complete=true`、`qualified=true`、`rawPreserved=true`、`projectionValid=true`、`reencodeEligible=true`、`reencodeVerified=true` 时，Runtime 才能把解码结构作为有效 Observation。对 §8.2.2 的 0xC9 Requested QoS / 0xCB Authorized QoS Profile，有效条件为 `status=SUCCESS`、`complete=true`、`qualified=true`、`rawPreserved=true`、`projectionValid=true`，且 `qosAuthority` 等于该 Profile 的固定值；两者均为 lossy 投影，`reencodeEligible`/`reencodeVerified` 恒为 false 且不参与判定。`reencodeVerified` 不能替代 qualification。其他状态是显式结果，不得提升为 PASS；传输、Artifact 引用或 Provider 失败仍按 Provider READ 错误处理。
-
-**执行路径：**Host 注入 invocation-scoped artifact reference → Provider Artifact Channel v2 读取原字节 → Provider 进程内直接调用 Go protocol/codec NAS Facade → 显式映射到上述 3GPP Output Schema → 返回 READ Observation。Provider 不启动 Python codec-worker 子进程，不向远端 SBI 转发，不修改原始 Artifact。Python Worker 仅是独立开发/消费入口，不是 Agent Runtime 依赖。
-
-**首批范围与反例：**有效向量 2e 05 01 d1（PSI=5、PTI=1、Release Request）必须完整解析、字节往返一致并满足资格标志；截断输入 2e 05 01 必须 INVALID；Release Complete 向量 2e 05 07 d4 对本 Capability 必须 UNSUPPORTED_MESSAGE / MESSAGE_TYPE_OUT_OF_SCOPE，即使底层库能识别该消息也不得越过本次公开范围。其他 NAS / NGAP 类型不属于本次发布范围，扩展必须新增中央设计与 Golden，不得从底层库支持列表自动扩展公开 Schema。
-
-该 Codec Capability 与 Owner 的 mas.ssm.n1.modify.parse、mas.ssm.n1.release.parse 是不同层次：后两者仍是 Owner 业务能力；本 Codec 只提供协议级 READ 解码，不替代 Owner Receipt、Reconcile、状态判定或提交证明。
-
-### 8.2.2 Codec Modify Requested / Authorized QoS Profile（SR-026 §2.4 / Issue #191）
-
-NAS 5GSM Modify 的 QoS 解码拆成两个**独立、一对一**的 Codec READ Capability；它们不是同一 Capability 的两个标签，也不得合并成一个字段集合。语义依据是真实实现：0xC9 的 Requested QoS 只承载请求目标（QFI + GFBR/MFBR，SMF 对 wire 上的 5QI 参数不做处理），0xCB 的 Authorized QoS 才是网络授权的 5QI 与 GBR/MBR 来源（env-openamsm@989e064c `gsm-handler.c` / `gsm-build.c`；独立 OpenAMSM C Oracle 向量见 ca-client-tools@99541d9c）。
-
-| 项目 | Profile A：Requested QoS | Profile B：Authorized QoS |
+| Capability | 唯一 Callable | 覆盖 |
 |---|---|---|
-| Capability | `protocol.nas.5gsm.modification-request.decode` | `protocol.nas.5gsm.modification-command.decode` |
-| 唯一 Callable | `ca-client-tools.codec.nas.5gsm.modification-request.decode` | `ca-client-tools.codec.nas.5gsm.modification-command.decode` |
-| 消息 / 结果主体 | 0xC9 / 201；`requestedQosFlow` | 0xCB / 203；`authorizedQosFlow` |
-| 5QI | 结果中不存在；wire 上出现只产生 `NAS_FIVE_QI_NOT_AUTHORITATIVE` 诊断 | 必须存在（唯一权威 5QI 来源）；GBR/MBR 为可选完整集合，non-GBR 授权 flow 只含 5QI |
-| `qosAuthority` | 常量 `REQUESTED_ONLY` | 常量 `AUTHORIZED` |
-| Output Schema | `schemas/codec/nas-pdu-session-modification-request-output.schema.json`，`$id=urn:wtlab:ca-client-tools:openamsm:codec-nas-pdu-session-modification-request-output:v1` | `schemas/codec/nas-pdu-session-modification-command-output.schema.json`，`$id=urn:wtlab:ca-client-tools:openamsm:codec-nas-pdu-session-modification-command-output:v1` |
+| protocol.nas.5gsm.decode | ca-client-tools.codec.nas.5gsm.decode | Create / Modify / Release 的 12 个 NAS 5GSM 生命周期消息 |
+| protocol.ngap.n2-sm-transfer.decode | ca-client-tools.codec.ngap.n2-sm-transfer.decode | Setup / Modify / Release 的六个 N2 SM Transfer roots |
 
-- **输入契约：**两个 Profile 都与 0xD1 相同：公开 Input Schema 为空闭合对象；Host 通过 Runtime Bindings 私有参数 `n1_sm` 注入当前 Invocation 的 `n1Message` Artifact（slot `n1Message`、pointer `/n1_sm`、mediaType `application/vnd.3gpp.5gnas`、required），零输出 slot。Codec 不接收路径/Base64/URL，不回传原始 N1，不修改 Owner 状态。
-- **有效性：**只有 §8.2.1 末段的 Profile 级有效 Observation 条件成立时，Runtime 才把结果作为 Observation。`status=SUCCESS` 之外的任何状态均为显式结果，不得提升为 PASS；`requestedQosFlow`/`authorizedQosFlow` 只在 `SUCCESS` 出现。
-- **5QI 禁令：**不得从 0xC9 结果、Owner 状态、会话配置或其他消息推断/合成 5QI；不得把 Profile B 的 5QI 作为 Profile A 的解码结果返回。Profile A 的 `qosAuthority` 固定 `REQUESTED_ONLY`，从结构上排除该误用。
-- **关联校验（消费端职责）：**Profile A 与 Profile B 的两个结果必须同 PSI、同 PTI、同 QFI、同会话 generation，并属于同一 Modify procedure（以 PSI/PTI/generation + 原 Run/Procedure 标识关联），才能合成授权结论。任一不一致、0xCB 缺失或不可解码 → 授权状态只能是 `AUTHORIZATION_UNRESOLVED`；`AUTHORIZED` 还要求两者均 `SUCCESS` 且关联通过。0xCB 产生于 mutation/N1 下发之后，通常晚于 0xC9，允许在后续 Run/Invocation 观测；关联是 procedure 级，各 Observation 仍绑定各自 Invocation 的 artifact slot，不得把后到的 0xCB 追溯塞进原 Invocation。只有 A 结果时只能声明 `REQUESTED_ONLY`。
-- **消费约束：**变更调用（`UPN.MODIFY_QOS_DELTA`）只使用 Profile A 的 QFI + 四项 bps，且不传 `five_qi`（Owner 契约中可选；未给出时保持现有 5QI）；GFBR ≤ MFBR（Owner 对反向值返回 VALIDATE），未知 QFI 仍由 Owner 判定。Owner Receipt/Commit Proof 只证明 mutation 结果，不构成 Profile B 的授权 Observation。
-- **分类职责（raw-frame）：**仅靠 codec sentinel error 不足以产生精确矩阵（`ErrUnsupported` / `ErrMalformed` 均多义）；Provider 投影须先从 raw frame 判定 header/type/顶层 IEI，再在 `0x79` 内按 `id + length` 遍历参数 framing。结构合法但超出首批参数的标识 → `NOT_QUALIFIED` + `NAS_QOS_PARAMETER_UNSUPPORTED`；bitrate unit 不在 1–25、`BitsPerSecond()` 溢出或 bps 超出 Owner 上限 4000000000000（`OGS_MAX_BITRATE_NGAP`）→ `NAS_BITRATE_OUT_OF_RANGE`；GFBR > MFBR（任一方向）→ `NOT_QUALIFIED` + `NAS_BITRATE_ORDER_INVALID`；重复参数 → `INVALID` + `NAS_ENCODING_INVALID`；`INVALID` 只用于 header/长度/重复 IE 等结构错误。
-- **失败语义：**Profile A 的 `NOT_QUALIFIED` 原因码为 `NAS_QOS_TARGET_INCOMPLETE`、`NAS_QOS_OPERATION_OUT_OF_SCOPE`、`NAS_QOS_FLOW_EXTENSION_UNSUPPORTED`、`NAS_MULTIPLE_QOS_FLOWS`、`NAS_QOS_PARAMETER_UNSUPPORTED`、`NAS_BITRATE_OUT_OF_RANGE`、`NAS_BITRATE_ORDER_INVALID`；结构错误为 `INVALID`（`NAS_HEADER_INVALID`/`NAS_LENGTH_INVALID`/`NAS_ENCODING_INVALID`，无 header）；其他已知消息类型为 `UNSUPPORTED_MESSAGE` + `MESSAGE_TYPE_OUT_OF_SCOPE`，未定义类型为 `MESSAGE_TYPE_UNKNOWN`；非 `0x79` IE 为 `UNSUPPORTED_IE` + `NAS_UNKNOWN_IEI`，重复 `0x79` 为 `DUPLICATE_IE` + `NAS_DUPLICATE_IEI`。Profile B 要求 5QI 必须存在；GBR/MBR 是可选完整集合（non-GBR 授权 flow 只含 5QI，属完整授权结果），出现但不完整（1–3 项）才 `NAS_QOS_TARGET_INCOMPLETE`，反向 GBR/MBR 为 `NAS_BITRATE_ORDER_INVALID`。
-- **范围与状态：**中央设计与机器 Schema/golden/conformance 已固定；Provider 入口、真实进程 `catalog/invoke`、v2 Artifact GET、Python/OpenAMSM E2E 与 0xCB 授权链路消费均 `NOT_RUN / BLOCKED_EXTERNAL_INPUT`。本节的机器契约只证明设计与字节级 fixture，不证明 Provider 产品发布。
+Capability↔Callable 一对一只约束能力身份与调用身份；一个 family-level Callable 可根据 messageType / root 返回不同 typed projection。不得为 0xC1、0xC9、0xCB、0xD1 或单个 N2 root 创建独立公开 Tool。
 
-### 8.3 1.6.0 Codec Provider 与 Owner N1 Parser 的唯一性审计
+Provider Interface Package 目标为 4/4：两个通用查询 READ + 两个 Codec READ。新 package SemVer 为 3.0.0；v2.0.0 D1-only export 仅为历史发布物，不提供兼容入口。Provider wire v2、Runtime Bindings v2、Host Artifact Channel v2、private Catalog v3 保持不变。
 
-现有 ca-client-tools v1.2.0 的 **2 Capability / 11 READ Callable** 只是历史基数；新 Provider 目标为 **3 Capability / 3 唯一 Callable**：两个收敛查询入口加一个 SR-026 Codec READ。Codec 的公开机器 ID、输入/输出 Schema、封闭消息 Profile、slot/mediaType、handler 与发行版本由 ca-client-tools Publisher 冻结，未发布前不可配置为可用。首批 0xD1 Release Request 向量不证明 0xC9 Modify 或 NGAP 资格；这两类业务依赖分开标记 BLOCKED。
+### 8.2.1 NAS 5GSM Decode
 
-`env-openamsm@dc83ccbf5be54dcc7112dd43ba95ea6fa5975550` 的 `SSM.PARSE_N1_MODIFY` 虽声明 Effect=READ，但在 `0007-ssm-n1-modify-parse.patch` 中实际调用 `ogs_nas_5gsm_decode`；`SSM.PARSE_N1_RELEASE` 也已存在历史 Owner ToolCatalog，但其 handler 输入/语义须进一步核验。**READ ≠ 纯业务校验**。新版 Skill 的 NAS/NGAP 解码唯一归已资格化 Provider Codec；Owner 只能消费经 Result Schema 校验的 typed projection 作业务验证，并保留业务状态、mutation、Receipt/Proof/Reconcile。Owner 必须分别签认两个旧 Parser：双移除为候选 22/22；一项移除、一项重构为只消费已验证 Codec Result 的纯业务 READ 为候选 23/23；两项均重构为纯业务 READ 为候选 24/24；任一项未签认时成员数未冻结且不得发布。任何其他导出变化都必须重新计数。相关冻结门槛见 SR-029 §3/§10.1、F06 §7.1；不得把历史 Parser 自动视作新版 Callable，也不能在 Codec 未发布时做 fallback。
+NAS family-level Capability 覆盖：
+- Create：0xC1 Establishment Request、0xC2 Accept、0xC3 Reject；
+- Modify：0xC9 Modification Request、0xCA Reject、0xCB Command、0xCC Complete、0xCD Command Reject；
+- Release：0xD1 Release Request、0xD2 Reject、0xD3 Command、0xD4 Complete。
 
-T1 只允许 Event Plugin 为共享 SBI Update 路径最小读取 NAS 消息类型作路由；正式协议 Decode 在绑定 Skill/Run 后的 T2 Provider READ 中执行，Host-owned Artifact channel 以 Invocation/slot 授权；Result Schema 未验证不得传给 Owner，不能构造 T1 when/input。二进制原始 bytes 保留为证据。
+Pinned Free5GC nas v1.3.1 能识别的其他 5GSM message types 由同一 facade 统一分类；上游可解码不等于 CA qualification。每个 message type / IE 的支持范围、独立向量、IEToDo、round-trip 与 qualification 均单独记录。没有独立证据时 qualified=false，不新建 message-specific Tool。
+
+0xC9 Requested QoS 与 0xCB Authorized QoS 是同一 Codec 内的不同 typed message profile：
+- 0xC9 表达 UE 请求目标 QFI + GFBR / MFBR，不得从中推断权威 5QI；
+- 0xCB 表达网络授权结果，5QI 的权威来源是 0xCB；
+- 消费端按 PSI、PTI、QFI、session generation 和原 Run / Procedure identity 关联；缺少或无法关联 0xCB 时只能报告 REQUESTED_ONLY / AUTHORIZATION_UNRESOLVED。
+语义差异必须保留在 projection / Schema / conformance，不要求两个 Capability。
+
+ePCO 若 Free5GC typed projection 无法无损 re-encode，保留原始 N1 bytes，标明 reencodeEligible=false、reencodeVerified=false、qualified=false；禁止回退旧 protocol/nas5gsm encoder。
+
+### 8.2.2 N2 SM Transfer Decode
+
+N2 family-level Capability 覆盖：
+- Create：PDUSessionResourceSetupRequestTransfer、PDUSessionResourceSetupResponseTransfer；
+- Modify：PDUSessionResourceModifyRequestTransfer、PDUSessionResourceModifyResponseTransfer；
+- Release：PDUSessionResourceReleaseCommandTransfer、PDUSessionResourceReleaseResponseTransfer。
+
+N2 root 由可信 Host context 显式提供，不由 LLM 指定，也不从 APER bytes 猜测。每个 root 的 allowed IE IDs、extensibility、bit consumption、byte-identical re-encode 和 qualification scope 独立测试。Pinned Free5GC NGAP 对 extensible SEQUENCE extension additions 的已知风险必须 fail-closed；完整 NGAP PDU 不因 parser 存在而自动进入本 Codec READ 资格范围。
+
+### 8.2.3 Output Schema 与 Observation
+
+NAS 与 N2 各由 Provider Package 发布一个 family-level Output Schema；Next 不再维护逐 message type Schema 副本，也不复制 Provider 内部 Catalog。Result 至少包含 protocol、messageType / root、typed projection、status、qualification flags 和稳定 diagnostics。
+
+状态至少区分 SUCCESS、PARTIAL、INVALID、UNSUPPORTED_MESSAGE、UNSUPPORTED_IE、DUPLICATE_IE、NOT_QUALIFIED。SUCCESS 不自动等于 qualified；结构可解析、byte-identical re-encode、projectionValid 和 CA qualification 是不同事实。UNKNOWN / unsupported / partial / unqualified 结果不得提升为有效 Observation 或 PASS。
+
+原始 N1/N2 bytes 由 Host Artifact Store 保留。Codec 不返回原始 bytes，不修改 Artifact，不发远端 SBI，不修改 Owner 状态。
+
+### 8.3 Owner N1 Parser 与 Codec 的唯一性
+
+Owner MAS 1.6.0 已正式发布 22 Capability / 22 Callable；MAS.RECONCILE 为 internal-only，不进入 Skill-facing Capability Package。旧 SSM.PARSE_N1_MODIFY / SSM.PARSE_N1_RELEASE 不再是新版 Skill 调用入口，不得重新引入。
+
+NAS / N2 协议解码唯一归 Provider family-level Codec READ；Owner 只消费经 Provider Result Schema 验证的 typed projection，继续负责业务状态、Mutation、Receipt、Commit Proof 与 exact-original Reconcile。不得在 Owner、Skill 或 Mock AMF 中保留第二套协议 parser / encoder。
 
 ## 9. 失败语义
 
@@ -598,7 +532,7 @@ T1 只允许 Event Plugin 为共享 SBI Update 路径最小读取 NAS 消息类�
 ### 11.2 当前外部证据边界
 
 - ca-client-tools v1.2.0 已发布，Provider v2、公开 Interface Package 和 Runtime Bindings 是现行外部依赖。
-- ca-client-tools PR #39 OPEN；Phase C 未开始，不是当前可用 Codec 消费实现。
+- ca-client-tools PR #39 已 CLOSED / superseded；其 Go facade 与 qualification inventory 仅作为复验来源，Python Worker / Phase B-C 切片不进入目标实现。
 - ca-agent-demo main 提供参考代码与测试，不等于 Next 已实施或已验收。
 - Next 的 Plugin Manager、ProviderV2 Driver、Runtime Action Boundary 和跨仓集成验收均未由本 SR 执行；真实 Harness/代码执行保持 NOT_RUN。
 
@@ -616,48 +550,32 @@ Codec PR #39 的固定候选 `eb1169fe1d0e2e691d101908aad08ee8801da754` 在 `pro
 
 每个 Skill-facing Capability ↔ 一个公开 Callable，双向基数均为 1。CapabilityContracts / capabilities.json 当前的数组字段可保留，但 Compiler 必须检查每个 Capability 的公开 Callable membership 数量恰好为 1，并检查每个 Callable 只归属一个 Skill-facing Capability。Callable ID 仍是 Package / Compiler / Runtime 内部调用身份，不出现在 Skill 作者源。
 
-### 12.2 当前 Owner CapabilityContracts v1alpha4 审计
+### 12.2 Owner MAS 1.6.0 当前公开基数
 
-来源：env-openamsm main dc83ccbf5be54dcc7112dd43ba95ea6fa5975550；capability-contracts.yaml blob 4fdd22f0eda2c2f2b5096cd167bc705f5a29e06e；ToolCatalog blob 88d9709aac62c6d608d057dc797ada6f2189611f。
+Owner 的唯一当前发布基线为 owner-mas-1.6.0：公开 22 Capability / 22 Callable。MAS.RECONCILE 保留为 Runtime internal-only target，不授予 Skill。旧 v1alpha4 ToolCatalog 的 24/25 历史成员数只作来源审计，不作为 1.6.0 发布基数，也不再根据旧 Parser 存在与否推导 22/23/24 三套候选方案。
 
-| 当前关系 | 真实成员 | 审计结果 | 1.6.0 目标 |
-|---|---|---|---|
-| 24 个 Capability 条目 / 25 个 membership | 23 个单成员 Capability + mas.se.events.emit 的 2 个成员 | 唯一多成员 Capability 为 mas.se.events.emit | 拆分事件及排除 Reconcile 后，两个 Parser 决策前仅作为推导基数；双移除候选 22/22、一删一留候选 23/23、双保留为纯业务 READ 候选 24/24；以逐项签认后的实际导出重算，不冻结固定数量 |
-| mas.se.events.emit | SE.EMIT_EVENTS；SE.EMIT_RELEASE_EVENT_C | Input Schema 不同：ESTABLISHED + sessionKeys；RELEASED marker。Evidence Guarantee 不同：se.establishment-event-recorded 与 se.release-event-marker-written | 分别导出 mas.se.establishment-event.record → SE.EMIT_EVENTS；mas.se.release-event-marker.write → SE.EMIT_RELEASE_EVENT_C |
-| mas.reconcile.exact_original | MAS.RECONCILE | 当前 CapabilityContracts 中存在，但它是 Mutation Reconcile 专用 READ target | 从 Skill-facing CapabilityContracts 移除；保留 ToolCatalog contract、mutation.reconcile binding 和 Runtime internal-only Coordinator 路径 |
-| mas.receipt.query | MAS.RECEIPT_QUERY | 普通 READ evidence Callable，受 Capability / Scope 约束 | 保留当前 Skill-facing Capability / Callable 一对一映射 |
+旧 SSM.PARSE_N1_MODIFY / SSM.PARSE_N1_RELEASE 不得重新成为 Skill-facing Capability。协议解码由 Provider family-level Codec READ 提供；Owner 仅承担业务校验和状态语义。
 
-现有 Owner ToolCatalog 的 **25 contracts（21 MUTATION + 4 READ）是 v1alpha4 历史基数**；MAS.RECONCILE 在新版仍为 internal-only，不可授予 Skill。拆分 `mas.se.events.emit` 并排除 Reconcile 后，必须以两项旧 Parser 的分别签认推导实际成员数，不设固定 24/24 门槛：
+### 12.3 Provider Interface Package 当前与目标基数
 
-| `SSM.PARSE_N1_MODIFY` | `SSM.PARSE_N1_RELEASE` | 1.6.0 候选成员数 | 发布条件 |
-|---|---|---|---|
-| 移除 | 移除 | 22/22 | 两项均有 Owner 正式移除签认 |
-| 移除 | 重构为纯业务 READ | 23/23 | 保留项只消费经 Codec Result Schema 验证的 typed projection，并有 Owner 正式签认 |
-| 重构为纯业务 READ | 移除 | 23/23 | 保留项只消费经 Codec Result Schema 验证的 typed projection，并有 Owner 正式签认 |
-| 重构为纯业务 READ | 重构为纯业务 READ | 24/24 | 两项均完成纯业务重构并分别签认 |
-| 任一未签认 | 任一未签认 | 未冻结 | Publisher 必须拒绝 Release，不得猜测、自动删除或自动补齐成员 |
+Provider v2.0.0 是历史发布物：两个通用查询 Capability + 一个 D1-only Codec Capability，合计 3/3。该公开 Codec 边界已被本次 reset supersede，不提供兼容导出。
 
-历史 ToolCatalog 成员数不等于新版公开 Package 成员数；不能未经签认就断言其余单成员身份均可原样沿用，任何其他导出变化均须重新计数，也不擅自修改旧 ToolCatalog。
+Provider 新目标为 SemVer 3.0.0，公开闭包为 4/4：
 
-事件拆分保留原有 ToolCatalog Schema 和 Evidence Guarantee，不把两种事件合并成泛化接口。建立事件仍使用 ESTABLISHED + sessionKeys 和 se.establishment-event-recorded；释放标记仍使用 RELEASED 与 se.release-event-marker-written。只替换 Skill-facing Capability ID，不更改 Owner 的业务副作用或保证含义。
+| Capability | Callable | 作用 |
+|---|---|---|
+| openamsm.smf.mas.context.read | ca-client-tools.openamsm.smf.mas.context.read | 封闭 contextKind selector |
+| openamsm.nf.metrics.read | ca-client-tools.openamsm.nf.metrics.read | 封闭 resourceKind selector |
+| protocol.nas.5gsm.decode | ca-client-tools.codec.nas.5gsm.decode | NAS 5GSM family-level Decode |
+| protocol.ngap.n2-sm-transfer.decode | ca-client-tools.codec.ngap.n2-sm-transfer.decode | N2 SM Transfer family-level Decode |
 
-### 12.3 当前 Provider Interface v1.2.0 审计
-
-来源：ca-client-tools tag v1.2.0；provider-bindings.yaml blob 8e42e24eedc9e3211171f76a674c6be6bd6b1984。
-
-| Capability | 当前公开 Callable | 当前契约 | 1.6.0 目标 |
-|---|---:|---|---|
-| openamsm.smf.mas.context.read | 8 | 全部 kind=observation、effect=READ；共用 mas-context-query-input 与 mas-context-result Schema | 一个公开 Callable；Input 增加封闭 contextKind 枚举 sc / pa / upn / ssm / iam / ups / ca / saa |
-| openamsm.nf.metrics.read | 3 | 全部 kind=observation、effect=READ；共用 metrics-page-query 与 metrics-page Schema | 一个公开 Callable；Input 增加封闭 resourceKind 枚举 amf.ue-info / amf.gnb-info / smf.pdu-info |
-| **Codec READ（ID 由 Provider 发布）** | **现有 v1.2.0 未发布** | PR #39 仅为内部 Codec 候选库/Worker，不等于 Interface Package | **一个独立 Capability 对应唯一 READ Callable**；0xD1 首批候选、0xC9/NGAP 均需各自资格化 Profile 与封闭 Result Schema |
-
-第一组当前 backendOperationId 分别为 sc.query、pa.query、upn.query、ssm.query、iam.query、ups.query、ca.query、saa.query；第二组为 amf.ue-info.list、amf.gnb-info.list、smf.pdu-info.list。它们保留为 Provider 私有 backend 路由，不再作为 11 个 Skill-facing Callable。两个历史查询 Capability 各收敛为一个公开 Callable，另增加独立 Codec READ Capability/唯一 Callable，**Provider 新目标合计 3/3**。Callable ID、Codec Schema、slot/mediaType、Profile、handler 和包版本均必须由 ca-client-tools Publisher 正式冻结，不得根据 Capability 名称推造 callableId，也不得从当前 0xD1 库向量推断 0xC9/NGAP 合格。
-
-封闭 selector 是 Callable Input Schema 的业务参数，不是 Callable 选择器。未知 selector、缺失 selector、跨组 selector 或 Schema 不匹配均在 Provider 调用前拒绝。不得使用任意字符串、动态 URL/path/header 或 Provider catalog 扩权。
+两个 Codec Capability 各自只有一个 Callable。一个 Callable 根据 messageType / root 返回不同 typed projection；不得按单个消息类型增加 Capability。Provider Interface Package 自身发布两个 family-level Output Schema，Next 不复制其机器 Schema。
 
 ### 12.3.1 Codec Capability 公开边界
 
-SR-026 在两个通用 READ Capability 之外新增一个 Codec Capability / Callable，首批仅发布 NAS Decode 的已冻结消息子集。Provider 新公开面为两个通用 READ 1:1 加一个 Codec 1:1，合计 **3 Capability / 3 Callable**。若 Publisher 拆包，跨包合计仍须 3/3，Codec 自身必须 1/1。不得把两个通用 READ 的 2/2 误报为包含 Codec 的最终总数。Codec Capability ID、Input / Output Schema、支持消息子集和 Package 归属由 SR-026 / Publisher 在发布前冻结；不得沿用旧 11 个 READ Callable 作为新 Codec 接口。
+NAS 与 N2 各为一个 family-level READ Capability / Callable。NAS 覆盖 Create / Modify / Release 的 12 个生命周期消息；N2 覆盖 Setup / Modify / Release 六个 Transfer roots。所有 message / root 的资格化状态独立记录；没有证据的消息不得因底层库支持而自动 qualified。Provider 3.0.0 总计 4/4；跨包部署仍须双向唯一且无冲突。
+
+
 
 ### 12.4 Provider / Owner Package 的职责
 
@@ -683,7 +601,7 @@ Runtime Action 以 Capability ID 为 Skill / Procedure 作者侧入口。Runtime
 ### 12.7 版本边界
 
 - CA-SL v1alpha5 与 Compiler v2.1.0 已发布语义和字节完全冻结；其中 tool: alias::Callable 的历史语义不变。
-- CA-SL 1.6.0 是 Capability-first 唯一目标作者版本候选，尚未由 ca-skills 发布。
+- CA-SL 1.6.0 是 Capability-first 唯一目标作者版本，已由 ca-skills Release `ca-sl-1.6.0` 正式发布；不代表 Compiler / Runtime 产品验收自动 PASS。
 - Compiler Artifact / BuildResult / BuildRequest / DependencyInspection 的唯一机器身份由 Next 中央固定为 connectionagent.io/compiler-artifact/2、connectionagent.io/compiler-build-result/2、connectionagent.io/compiler-build-request/2、connectionagent.io/compiler-dependency-inspection/2；languageTarget=connectionagent.io/v1.6.0，Compiler Release=3.0.0。正式 Schema / Golden / CLI / Release 仍由 ca-skills / Compiler Owner 发布；未发布前不代表产品 PASS。
 - 不提供 v1alpha5 / 1.6.0 双语法兼容、自动迁移、旧 Artifact 回退或 Development Artifact 运行时回退。Development v1alpha1 继续 NOT_ADMITTED。
 - 本设计不修改任何下游仓；各仓实现必须由后续目标仓 SR 单独授权。
@@ -696,8 +614,8 @@ Runtime Action 以 Capability ID 为 Skill / Procedure 作者侧入口。Runtime
 | 输入类别 | 唯一 1.6.0 行为 |
 |---|---|
 | 合法 1:1 Capability / Callable，kind/Effect/Schema 匹配 | Compiler 构建唯一 Binding，Runtime 经 Artifact Scope 分发内部 Callable |
-| 旧 Owner 24 IDs/25 members（两个 Event Callable 共用一个 Capability） | 拒绝该旧一对二导出；Owner 必须拆分事件并对两个 Parser 分别签认，最终数量按 22/22、23/23、24/24 条件推导；未签认不得发布，不要求固定 24/24 |
-| 旧 Provider 2 Capability/11 READ Callable | 拒绝作为新版公开面；新 Provider 目标为两个通用 READ 1:1 加一个 Codec 1:1，合计 3/3；两个 READ 使用封闭 contextKind/resourceKind selector |
+| 旧 Owner v1alpha4 24 IDs/25 members | 仅作为历史审计；当前 owner-mas-1.6.0 已正式发布 22/22，MAS.RECONCILE internal-only；不再按旧 Parser 方案推导 22/23/24 多套候选 |
+| Provider v2.0.0 的 2 查询 + 1 D1-only Codec = 3/3 | 仅为历史发布面；新 Provider 3.0.0 目标为两个通用 READ + NAS family-level Codec + N2 family-level Codec，合计 4/4 |
 | 旧 v1alpha5 Alias::Callable、Artifact、旧 Development 1.0.0 ZIP | 新 Authoring/Compiler/Agent/Studio 都拒绝，不转换、不 fallback |
 | 模型指定 Callable/backendOperationId/URL 或自由文本 selector | IPC 前拒绝；Provider 只能用 Schema 闭合路由私有 handler |
 | Skill/LLM 直接调用 internal-only MAS.RECONCILE | `INTERNAL_RECONCILE_ONLY`、IPC=0；Coordinator 仅按原 Mutation Reconcile |
@@ -706,9 +624,9 @@ Runtime Action 以 Capability ID 为 Skill / Procedure 作者侧入口。Runtime
 
 - **标准来源**：ca-skills SR-031 原样代发布 OpenAMSM 实际支持的 OpenAPI 3.0 YAML Source Bundle；原始 bytes、相对路径和 `$ref` 不改。当前 `PostSmContexts.requestBody → multipart/related → jsonData → SmContextCreateData` 的可达闭包为四份原版 YAML / 102 个 Schema Component；只锁定选定根可达的跨文件 refs，不要求全目录 472 份 YAML。Source Bundle 不是 Interface Package，不导出 Capability / Callable。
 - **原生消费**：Plugin / SR-010 按 OAS 3.0 解析选定 operation / requestBody / multipart / JSON / binary parts / media type / Content-ID；仅 lazy resolve 选定 surface 的 refs，不 eager resolve 未选定 operation。CommonData `RefToBinaryData.contentId` 必须精确关联 `n1SmMsg`→N1、`n2SmInfo`→N2、`n2SmInfoExt1`→N2 Ext1 的对应 part；Content-ID 重复、引用目标缺失、错槽或媒体类型不符均拒绝。未被 JSON 引用的 part 不得交给 Codec；额外或未引用 part 的拒绝 / 忽略由 ingress profile 明确规定。Compiler / SR-013 对显式 pin 的 Source Bundle 中 `components/schemas` 直接引用，使用 dialect-aware Resolver。相对 `$ref` 按 RFC 3986、fragment 按 RFC 6901 解析；允许规范化后仍在 Source Root 内的 `../`，拒绝逃出 Source Root。CA-SL 本地 G.4 不因外部 OAS3 引用而放宽；外部 OAS3 Schema Object 不做 Adapter / projection。
-- **真正解码输出**：ca-client-tools / SR-026 拥有 Codec Tool Interface READ Capability ↔ 唯一 Callable 与正式 Output Schema；按与 OpenAMSM 支持基线一致的 NAS/NGAP Profile、授权 artifactRef/slot 返回结构化字段。TS 29.502 `format: binary` 与 MIME Content-ID 只定义传输和 part 关联，不能推断 NAS/NGAP Result Schema。首批仅 0xD1，Create / Modify / N2 需单独资格化；一个 Capability 覆盖多 Profile 时必须用 Golden 证明固定 selector 与单一 Output Schema 完整封闭且保持 1:1。
+- **真正解码输出**：ca-client-tools / SR-026 拥有两个协议族级 Codec READ Capability ↔ 唯一 Callable 与各自的 family-level Output Schema。NAS Capability 覆盖 Create / Modify / Release 的 12 个 lifecycle message types；N2 Capability 覆盖 Setup / Modify / Release 六个 SM Transfer roots。TS 29.502 `format: binary` 与 MIME Content-ID 只定义传输和 part 关联，不能推断 NAS/NGAP Result Schema。每个 message / root 的 qualification 由独立 Golden 与 conformance 证明；不按 message type 建立第二个 Tool。
 - **运行时**：T1 仅 Plugin Event / Skill-owned Request；T2 由已选 Procedure 经统一 Action Boundary / 唯一 Plugin Manager 使用 Codec READ，原 bytes 保留；Codec Result 不等于 Owner Receipt / Commit Proof。无 Codec 需求时 zero Codec IPC；需要但无发布时对应 AC BLOCKED。
-- **基数**：Provider 查询 2/2 + 首批 Codec READ 1/1 = 3/3；Source Bundle 不计 Capability。实际 Package / Schema IDs、SemVer、handler、Golden 和正式 OpenAMSM source lock 未正式确认，产品 NOT_RELEASED / NOT_RUN。
+- **基数**：Provider 3.0.0 目标为查询 2/2 + NAS Codec 1/1 + N2 Codec 1/1 = 4/4；Owner MAS 1.6.0 为 22/22；Source Bundle 不计 Capability。Provider 3.0.0 实现、正式 Host invoke 与 E2E 仍 NOT_RUN。
 
 [权威设计](../EC01-3GPP公共Schema/3GPP公共Schema发布与Skill分阶段消费设计说明书.md)。
 
@@ -759,3 +677,5 @@ Runtime Action 以 Capability ID 为 Skill / Procedure 作者侧入口。Runtime
 | 2026-12-03 | 0.4.18 | Codex / DeepSeek Harness（Owner 契约复核） | §8.2.2、修订记录 | bps 上限对齐 Owner `OGS_MAX_BITRATE_NGAP=4000000000000`：超限归为 `NOT_QUALIFIED` + `NAS_BITRATE_OUT_OF_RANGE`，避免 Codec 产出 Owner 必然 VALIDATE 的目标 | 请求目标必须可被 Owner 实际接受，Codec 不得放宽到 Owner 拒绝的范围 | Issue #191/#193；SR-026 v0.2.12；PR #192 |
 | 2026-12-03 | 0.4.19 | Codex / DeepSeek Harness（Owner 契约复核） | §8.2.2、修订记录 | 补入 Owner `gbr > mbr` 拒绝规则：`NOT_QUALIFIED` + `NAS_BITRATE_ORDER_INVALID`，SUCCESS 需 GFBR ≤ MFBR；消费约束明确未知 QFI 由 Owner 判定 | Codec 目标必须可被 Owner 实际接受 | Issue #191/#193；SR-026 v0.2.13；PR #192 |
 | 2026-12-03 | 0.4.20 | Codex / DeepSeek Harness（编码器行为复核） | §8.2.2、修订记录 | 支持 non-GBR Authorized QoS：5QI 必含、GBR/MBR 可选完整集合（网络对零值不写），non-GBR 的完整授权结果为 5QI；部分 GBR 参数才 NOT_QUALIFIED | 不得把合法 non-GBR 授权结果误报为缺授权结果 | Issue #191/#193；SR-026 v0.2.14；PR #192 |
+
+| 2026-12-03 | 0.4.22 | GPT-6.2（ChatGPT） | §6.7、§8、§11.2、§12.2～§12.8 | 撤销逐消息 Codec 入口，改为 NAS / N2 family-level 4/4；Owner 对齐 MAS 1.6.0 22/22；修正 PR #39、CA-SL Release 与历史基数状态 | 消除旧 D1-only / C9-CB 双入口和 stale publication count | ca-agent-next#197；SR-026 v0.3.0；ca-client-tools#55 |

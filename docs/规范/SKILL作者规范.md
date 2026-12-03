@@ -5,7 +5,7 @@
 > 状态：**DRAFT / REVIEW_REQUESTED**（作者指导和示例仍待专项独立设计评审；CA-SL 1.6.0 作者语言已由 ca-skills 正式发布，Compiler/Bundle/Runtime 产品仍另行验收）  
 > 语言目标：CA-SL 1.6.0 only；不兼容任何历史作者语法  
 > 功能归属：EC01 — Skill 作者规范与业务 Skill；消费端关联 F02 / F09  
-> 关联需求：IR-008；Issue #49；SR-032；SR-023；SR-029  
+> 关联需求：IR-008；Issue #49；SR-032；SR-023；SR-029；CA-SL YAML-only reset：ca-agent-next#197  
 > 固定设计基线：ca-agent-next 分支 docs/issue-47-3gpp-schema-codec-boundary，基线 SHA 4873608f5ca854a6bb47cf1a83cb9214da4ae202  
 > 上游来源：ca-skills main 780497a2918ad3e7bdff554ab64b0ba627e867e0  
 > 全局评审范围：继承根目录 Agent.md 的 review_scope  
@@ -83,6 +83,12 @@ skill-root/
 `schemas/` 与 `scripts/` 是公共资源层，不随 Assurance 是否存在而移动。Schema 文件以 YAML 1.2 表示 JSON Schema 数据模型，扩展名使用 `.schema.yaml`；Contract、Script Registry 和脚本输入/输出 Schema 的路径均相对 Skill Package 根目录。
 
 `Script Registry` 每个条目必须声明 Script ID、包内文件、顶层 entrypoint、purpose（transform / predicate）、inputSchema 和适用时的 outputSchema。Procedure Script 只引用 transform；Predicate evaluator 只引用 predicate。LLM 可以通过同一 Host Script Runner 调用当前 Skill Registry 中登记的全部脚本，不按 purpose 过滤；LLM、Procedure 和 Predicate 共用同一脚本字节、Registry 和 I/O Schema，不设置逐脚本 LLM 标记或额外 Host 开关。Predicate Script 的 LLM 调用只返回普通计算结果，不产生 Evidence 或 Assurance 阶段 Outcome。Host 仅解析当前 Skill 的固定 Package snapshot 和 Registry ID，不接受模型提供代码、路径、模块名、函数名或命令。
+
+### 唯一确定性 Procedure 语言
+
+CA-SL 1.6.0 的确定性编排唯一写在 assurance/procedure.yaml，由 Compiler 3.0.0 /2 解析、检查并生成 Runtime Artifact。当前 CA-SL 1.6.0 Skill Package 与本轮 E2E 不使用 procedure.py、when.py、contract.py 作为第二套作者入口；不得由 SKILL.md 或模型临时生成 Python Procedure 后直接执行；不得在当前执行路径建立 YAML/Python 双轨、旧版 fallback 或自动迁移。此范围约束不否定 ca-runtime-next 独立的 Python-native 下一阶段项目；该项目待当前 YAML E2E 验收后继续。
+
+scripts/*.py 只允许作为 Script Registry 登记的 Skill-local transform / predicate helper。它们不能编排 Node、控制 Procedure DAG、直接调用 Provider / Owner、执行 HTTP / SBI / 文件 / 数据库副作用，也不能取代 procedure.yaml。Procedure 通过稳定 Script ID 引用 helper，并按 CA-SL 1.6.0 的 I/O Schema 与 Host Script Runner 执行。
 
 没有 Assurance 的 Skill 仍可拥有和使用这些公共资源，不需要 Compiler；Host Importer 负责共享资源与 Script Registry 的基本结构检查。存在 Assurance 时 Compiler 还必须验证其引用闭包。旧版 ca-skills 的其他目录（例如 cases/）不因此自动迁入新版；历史源结构只作追溯，不提供兼容。Skill Studio 的工作区目录（例如 lib / output）也不是 Skill Package 的作者文件。
 
@@ -612,6 +618,8 @@ Apply 前仍须由用户确认，并对同一候选源码与依赖锁执行正�
 4. CA-SL 1.6.0 语法权威仍是语言规范；本规范负责作者表达质量、Node 粒度和注释约束。
 
 ## 修订记录
+
+| 2026-12-03 | 0.2.6 | GPT-6.2（ChatGPT） | §3 | 明确当前 E2E 的 assurance/procedure.yaml 是唯一确定性 Procedure；scripts/*.py 仅是 transform / predicate helper；ca-runtime-next Python-native Runtime 保留为独立下一阶段，待 YAML E2E 验收后继续 | 防止探索性 Python 方案形成第二套作者和执行路径 | ca-agent-next#197；SR-026 |
 
 | 日期 | 版本 | 修订者/模型 | 章节 | 修改内容及原因 | 关联 |
 |---|---|---|---|---|---|
