@@ -55,7 +55,7 @@ ca-skills 固定源提交：780497a2918ad3e7bdff554ab64b0ba627e867e0。
 
 ### 3.1 作者规范
 
-新增《SKILL 作者规范》，并明确其与 CA-SL 1.6.0 语言规范的权威边界：语言规范定义原有 Procedure / Node / routes / arguments / PredicateSet 结构、Package 根目录共享资源、Script Registry、Script 输入输出 / Evidence / 错误语义和 Host Script Execution；作者规范定义资源组织、粒度、表达、注释和质量要求。不得为作者新增 Wait / await / polling 语法。确定性编排唯一使用 CA-SL 1.6.0 的 assurance/procedure.yaml；不采用 procedure.py 或 Python-native Runtime。
+新增《SKILL 作者规范》，并明确其与 CA-SL 1.6.0 语言规范的权威边界：语言规范定义原有 Procedure / Node / routes / arguments / PredicateSet 结构、Package 根目录共享资源、Script Registry、Script 输入输出 / Evidence / 错误语义和 Host Script Execution；作者规范定义资源组织、粒度、表达、注释和质量要求。不得为作者新增 Wait / await / polling 语法。当前 CA-SL 1.6.0 Skill 与本轮 E2E 的确定性编排唯一使用 assurance/procedure.yaml；不在当前 Skill Package / E2E 中混入 procedure.py。ca-runtime-next 的 Python-native Runtime 是独立下一阶段项目，待 YAML E2E 验收后继续，不因此退役。
 
 ### 3.2 Skill 与 Capability 粒度
 
@@ -77,7 +77,7 @@ ca-skills 固定源提交：780497a2918ad3e7bdff554ab64b0ba627e867e0。
 
 ### 3.5 共享资源与 Script Execution
 
-schemas/、scripts/、references/、assets/ 位于 Skill Package 根目录，不依赖 assurance/ 是否存在。Schema 使用 YAML 1.2 表示 JSON Schema 数据模型；Script 由 scripts/manifest.yaml 登记稳定 Script ID、精确包内入口、purpose、输入/输出 Schema。LLM 通过 Host Resource Read 按需读取当前 Package snapshot 的共享文本资源，并通过 Host-owned host.skill-script.execute system Capability 调用当前 Skill Registry 中登记的全部 transform / predicate Script；LLM、Procedure 与 Predicate 共用同一 Script Runner，不设置逐脚本标记或额外 Host 开关。Predicate Script 的直接 LLM 调用不产生 Evidence 或 Assurance Outcome。模型不得提交代码、路径、模块、函数、Evidence 或命令。Assurance Procedure / Predicate 与 LLM 使用同一脚本字节、Registry 和 Schema；脚本不得产生外部副作用。 确定性工作流 DAG 只能由 assurance/procedure.yaml 表达；scripts/*.py 仅是局部 transform / predicate helper，不能定义 Node、routes、业务流程或直接调用外部系统。禁止 procedure.py、模型生成 Python Procedure、YAML/Python 双轨和第二套 Runtime。
+schemas/、scripts/、references/、assets/ 位于 Skill Package 根目录，不依赖 assurance/ 是否存在。Schema 使用 YAML 1.2 表示 JSON Schema 数据模型；Script 由 scripts/manifest.yaml 登记稳定 Script ID、精确包内入口、purpose、输入/输出 Schema。LLM 通过 Host Resource Read 按需读取当前 Package snapshot 的共享文本资源，并通过 Host-owned host.skill-script.execute system Capability 调用当前 Skill Registry 中登记的全部 transform / predicate Script；LLM、Procedure 与 Predicate 共用同一 Script Runner，不设置逐脚本标记或额外 Host 开关。Predicate Script 的直接 LLM 调用不产生 Evidence 或 Assurance Outcome。模型不得提交代码、路径、模块、函数、Evidence 或命令。Assurance Procedure / Predicate 与 LLM 使用同一脚本字节、Registry 和 Schema；脚本不得产生外部副作用。 确定性工作流 DAG 只能由 assurance/procedure.yaml 表达；scripts/*.py 仅是局部 transform / predicate helper，不能定义 Node、routes、业务流程或直接调用外部系统。当前阶段禁止在 CA-SL 1.6.0 Skill Package 中引入 procedure.py、模型生成 Python Procedure 或 YAML/Python 双轨；该范围约束不取消独立的 ca-runtime-next 项目。
 
 ### 3.6 AI Authoring
 
@@ -87,7 +87,7 @@ F09 的 AI Authoring 必须使用同一作者规范和完整正向示例生成�
 
 - 不冻结 Compiler Build / Artifact wire DTO、Plugin IPC、Script Runner 的具体进程实现或生产级沙箱 / Admission；这些由对应 Owner 的后续设计与实施 SR 冻结。
 - 不支持 v1alpha5 / v1alpha6 兼容、双轨、自动迁移或旧包 fallback。
-- 不建立 Python-native Procedure Runtime；scripts/ 中的局部 helper 不得成为第二套编排语言。
+- 当前 E2E 不接入 Python-native Procedure Runtime；scripts/ 中的局部 helper 不得成为当前 YAML Procedure 的第二套编排语言。ca-runtime-next 保留为 E2E 完成后的独立下一阶段。
 - 不修改 ca-skills、ca-skill-compiler、ca-skill-studio-demo 或其他兄弟仓。
 - 不实现注释 Linter、Node 自动拆分器或新的 AI Authoring Runtime。
 - 不把生产级 Admission、Trust、签名、额外 package digest 或完整 DFX 纳入 Demo。
@@ -134,7 +134,7 @@ F09 的 AI Authoring 必须使用同一作者规范和完整正向示例生成�
 
 ## 修订记录
 
-| 2026-12-03 | 0.1.24 | GPT-6.2（ChatGPT） | §3.1、§3.5、§4、依赖版本 | 明确 YAML procedure.yaml 是唯一确定性编排，Python 脚本只允许 Script Registry 中的局部 helper；禁止 procedure.py 与 Python-native Runtime | 落实 ca-agent-next#197 的作者格式纠偏 | ca-agent-next#197；SR-026 |
+| 2026-12-03 | 0.1.24 | GPT-6.2（ChatGPT） | §3.1、§3.5、§4、依赖版本 | 明确当前 E2E 使用 YAML procedure.yaml，Python helper 仅为 Script Registry 局部能力；ca-runtime-next Python Runtime 保留为后续独立阶段，不与当前 E2E 绑定 | 落实 ca-agent-next#197 的作者格式纠偏 | ca-agent-next#197；SR-026 |
 
 | 日期 | 版本 | 修订者/模型 | 章节 | 修改内容 | 原因 | 关联 |
 |---|---|---|---|---|---|---|
