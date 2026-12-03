@@ -1,7 +1,7 @@
 # SR-031：3GPP OpenAPI 原版 Source Bundle 发布（权利门禁 + 授权通道模型）
 
 > 文档类型：软件需求（SR）
-> SR 版本：0.4.0
+> SR 版本：0.4.1
 > 创建日期：2026-11-27
 > 修订日期：2026-12-03
 > 状态：DRAFT / REVIEW_REQUESTED；Publisher / Compiler / Plugin / Codec 产品均 NOT_RUN 或 BLOCKED_EXTERNAL_INPUT；**公开仓只发布 metadata / lock / 候选 inventory，原始 3GPP 与 MAS payload 不经公开仓发布**
@@ -33,12 +33,12 @@ Source Bundle 不是 Interface Package，不导出 Capability / Callable，不�
 | 3GPP 原始 OAS3 YAML（`standard/`） | **禁止** | **禁止** | **禁止** | 允许（授权取得，本地构建） |
 | CA-derived Source Bundle（RATTYPE-001 overlay） | 仅 metadata / lock | 禁止 payload | 需单独权利记录 | 允许 |
 | MAS Owner 1.6.0 payload | 禁止 | 禁止 | 仅经私有 Owner 通道 | 允许（`env-openamsm` release `owner-mas-1.6.0`） |
-| CA-authored 候选 inventory（3 份） | 允许（metadata） | 允许（校验用） | 需 `rights_status: approved` + license | — |
+| CA-authored 候选 inventory（3 份） | 允许（metadata） | 允许（校验用） | 当前 main：需 `rights_status: approved` + `release_enabled` + license + `release.status: released`；开放中的 PR #26 拟放宽 `not-applicable`（未合并） | — |
 | Source Lock / manifest / portal 元数据 | 允许 | 允许 | — | — |
 
 规则：
 
-1. **公开可见性不是发布许可。** `audience` 字段不提供保密性；发布必须同时满足 `publication.release_enabled: true`、`publication.rights_status: approved`、`package.status: released`、`validation.status: passed` 与显式 license / 再分发许可。
+1. **公开可见性不是发布许可。** `audience` 字段不提供保密性；发布必须同时满足 `publication.release_enabled: true`、`publication.rights_status: approved`、`package.status: released`、`manifest.release.status: released`、`validation.status: passed` 与显式 license / 再分发许可（与 ca-schemas main `scripts/package_release.py` 的五类 fail-closed 门禁一致）。ca-schemas 现有开放 PR #26 提议对声明的 CA-authored 包允许 `rights_status: not-applicable` 通过权利门禁；该提案**尚未合并**，本 SR 以 main 现状为准，若合并需同步更新本节与 AC-031-08。
 2. 当前 ca-schemas main 的 5 个 package 全部 `status: candidate`、`release_enabled: false`、`release.status: not-released`；**0 tags、0 releases**。这不是完成态，而是权利与许可未决下的正确失败闭合。
 3. 历史暴露面必须处理：`docs/r05-exposure-inventory.md` 记录的既往公开 payload 需由仓库 owner 评估清理（历史 commit / PR ref / fork / cache / Actions artifact），不得默认已经安全。
 4. 原始 3GPP 文档只通过授权通道取得（例如组织内已授权的规范分发渠道，或在本环境中由 `CA_R19_STANDARD_DIR` 指向的独立取得副本），不得以“公开 Git 可读”替代授权。
@@ -106,7 +106,7 @@ Skill-owned `requestSchema` 根仍是本地 G.4。显式声明并 pin Source Bun
 | AC-031-05 | 向 SR-010 / SR-013 提供原始 OAS3 文档、operation + surface 身份、四文件闭包与 Content-ID slot mapping fixtures；不声称 Publisher 已完成消费端解析 | NOT_RUN |
 | AC-031-06 | NAS / NGAP 不因 SBI binary parts 自动生成 Schema；DOCX / ASN.1 仅为 Codec 源证据 | NOT_RUN |
 | AC-031-07 | source snapshot 升级发布新不可变 Bundle；旧版不覆盖；混源 / latest / byte mismatch 失败 | NOT_RUN |
-| AC-031-08 | **权利门禁**：公开树 / 公开 CI / 公开 Release 不含 3GPP 与 MAS payload；发布需 `rights_status: approved` + license + `release_enabled: true` + 显式 tag 授权；历史暴露面有处置记录 | 机制已实现（5 packages `release_enabled: false`、0 releases；`package_release.py` 五条件拒发）；实际发布 NOT_RUN |
+| AC-031-08 | **权利门禁**：公开树 / 公开 CI / 公开 Release 不含 3GPP 与 MAS payload；发布需 `rights_status: approved` + license + `release_enabled: true` + `release.status: released` + 显式 tag 授权；历史暴露面有处置记录 | 机制已实现（5 packages `release_enabled: false`、0 releases；`package_release.py` 五条件拒发）；实际发布 NOT_RUN；PR #26 放宽提案未合并，不作为当前依据 |
 | AC-031-09 | **来源族隔离**：原始包 / CA-derived 包 / MAS Owner / CA inventory 各自独立 ID/version/lock/visibility；derived 包只应用声明的 RATTYPE-001 overlay；`official_upstream_claim=false`；原始包 `overlay.kind: none` | 结构与 locks 已在 ca-schemas main 可核；产品发布与消费 NOT_RUN |
 | AC-031-10 | **授权通道可复现构建**：bundle 只从授权取得源构建；确定性 ZIP（同输入同字节）；不在公开 CI 上传 artifact；消费端 pin 精确 ID/version/snapshot 与 source commit/blob | 确定性 archive / no-digest 测试在 ca-schemas main 通过；正式发布路径 NOT_RUN |
 
@@ -147,3 +147,4 @@ SR-031 主状态保持 DRAFT；本设计可独立评审，但 Publisher、Compil
 | 2026-11-27 | 0.3.1 | ChatGPT / GPT-6.2 | §1～4、AC-031-01～05 | 补齐 PostSmContexts requestBody 四文件 / 102 Component 闭包、选定面 lazy refs、Git blob + byte-compare Lock、RefToBinaryData Content-ID 对应 | 修复漏锁跨文件依赖、全文件 eager resolve 和 multipart part 错配风险 | Issue #47；SR-010/013/027；EC01/EC02 |
 | 2026-11-27 | 0.3.2 | ChatGPT / GPT-6.2 | §2～4 | 统一 Git blob 仅作来源定位、byte-for-byte 为唯一原件比较；未引用 multipart part 不交 Codec，拒绝策略归 ingress profile | 避免额外哈希机制和超出原版 Schema 的隐含拒绝 | Issue #47；SR-010/013；EC01/EC02 |
 | 2026-12-03 | 0.4.0 | Codex / DeepSeek Harness（独立源码复核） | 文档头、§0、§1、§2、§4、§6、§7、§9 | 按 ca-schemas main `e5a9fd41` 的权利/发布政策重写：公开仓只发布 metadata/lock/候选 inventory，3GPP 与 MAS payload 走授权通道且不进公开 CI；新增 §1 权利边界、§4 两包模型（RATTYPE-001 overlay 独立身份）、§7 #175 迁移表；闭包证据升级为 102/97/49/119 三根重算；AC-031-01～07 全部保持 NOT_RUN，新增 AC-031-08～10（权利门禁 / 来源族隔离 / 授权通道可复现），撤销基于已关闭 ca-schemas PR #2 的 PASS 声明 | 上一版把“公开 Git 可读”当作发布依据，与 ca-schemas 现行权利政策冲突；#175 的 4 族设计可保留但证据链已失效，本版为继承者 | Issue #47/#177；PR #175（SUPERSEDED 待关闭）；ca-schemas `e5a9fd41`；SR-038 |
+| 2026-12-03 | 0.4.1 | Codex / DeepSeek Harness（发布门禁复核） | §1、AC-031-08、修订记录 | 按 ca-schemas main `scripts/package_release.py` 实际门禁补齐 `manifest.release.status: released` 条件；补记开放中的 PR #26（CA-authored 包 `rights_status: not-applicable` 放宽）尚未合并、不作为当前依据 | 发布门禁描述必须与现行脚本一致，不能把未合并提案当现行政策 | Issue #47；PR #194；ca-schemas main `e5a9fd41`；ca-schemas PR #26 |
