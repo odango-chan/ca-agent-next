@@ -1,9 +1,52 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:wtlab:ca-client-tools:openamsm:codec-nas-pdu-session-modification-request-output:v1",
-  "title": "5GSM PDU Session Modification Request — proposed Codec READ result",
-  "description": "Draft for SR-026 Issue #191. The SUCCESS profile carries one exact QoS target.",
-  "$defs": {
+  "$comment": "Normative source in ca-agent-next. The Provider Interface Package must export this file verbatim at package-relative path schemas/codec/nas-pdu-session-modification-request-output.schema.json.",
+  "title": "NAS 5GSM PDU Session Modification Request Codec READ Output (Requested QoS)",
+  "description": "Closed public Observation for protocol.nas.5gsm.modification-request.decode. Lossy projection of the single 0xC9 Requested QoS flow description that the profile qualifies. It carries the requested target only: QFI and the four GFBR/MFBR bitrates. It never carries 5QI. A 5QI parameter on the wire is not the requested target and is reported only via NAS_FIVE_QI_NOT_AUTHORITATIVE. Raw N1 bytes are retained by the Host ArtifactStore and never returned here. Cross-field status/qualification invariants are declared in the companion conformance fixtures and must be asserted by Provider conformance tests and Runtime Result validation.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "protocol",
+    "status",
+    "messageType",
+    "messageTypeCode",
+    "rawLength",
+    "qosAuthority",
+    "qualification",
+    "diagnostics"
+  ],
+  "properties": {
+    "protocol": {
+      "const": "NAS"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "SUCCESS",
+        "NOT_QUALIFIED",
+        "UNSUPPORTED_MESSAGE",
+        "UNSUPPORTED_IE",
+        "DUPLICATE_IE",
+        "INVALID"
+      ]
+    },
+    "messageType": {
+      "type": "string",
+      "enum": [
+        "PDU_SESSION_MODIFICATION_REQUEST",
+        "UNKNOWN"
+      ]
+    },
+    "messageTypeCode": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 255
+    },
+    "rawLength": {
+      "type": "integer",
+      "minimum": 0
+    },
     "header": {
       "type": "object",
       "additionalProperties": false,
@@ -28,12 +71,11 @@
         }
       }
     },
-    "message": {
+    "requestedQosFlow": {
       "type": "object",
       "additionalProperties": false,
       "required": [
         "qfi",
-        "five_qi",
         "gfbr_ul",
         "gfbr_dl",
         "mfbr_ul",
@@ -44,290 +86,140 @@
           "type": "string",
           "pattern": "^([1-9]|[1-5][0-9]|6[0-3])$"
         },
-        "five_qi": {
-          "type": "string",
-          "pattern": "^([1-9]|[1-9][0-9]|1[0-9]{2}|2[0-4][0-9]|25[0-5])$"
-        },
         "gfbr_ul": {
           "type": "string",
-          "pattern": "^[1-9][0-9]{0,12}$"
+          "pattern": "^[1-9][0-9]{0,12}$",
+          "description": "Canonical unsigned decimal bits per second, no leading zeros, 1..9999999999999."
         },
         "gfbr_dl": {
           "type": "string",
-          "pattern": "^[1-9][0-9]{0,12}$"
+          "pattern": "^[1-9][0-9]{0,12}$",
+          "description": "Canonical unsigned decimal bits per second, no leading zeros, 1..9999999999999."
         },
         "mfbr_ul": {
           "type": "string",
-          "pattern": "^[1-9][0-9]{0,12}$"
+          "pattern": "^[1-9][0-9]{0,12}$",
+          "description": "Canonical unsigned decimal bits per second, no leading zeros, 1..9999999999999."
         },
         "mfbr_dl": {
           "type": "string",
-          "pattern": "^[1-9][0-9]{0,12}$"
+          "pattern": "^[1-9][0-9]{0,12}$",
+          "description": "Canonical unsigned decimal bits per second, no leading zeros, 1..9999999999999."
         }
-      }
-    }
-  },
-  "oneOf": [
-    {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "protocol",
-        "status",
-        "messageType",
-        "messageTypeCode",
-        "rawLength",
-        "header",
-        "message",
-        "qualification",
-        "diagnostics"
-      ],
-      "properties": {
-        "protocol": {
-          "const": "NAS"
-        },
-        "status": {
-          "const": "SUCCESS"
-        },
-        "messageType": {
-          "const": "PDU_SESSION_MODIFICATION_REQUEST"
-        },
-        "messageTypeCode": {
-          "const": 201
-        },
-        "rawLength": {
-          "type": "integer",
-          "minimum": 4
-        },
-        "header": {
-          "$ref": "#/$defs/header"
-        },
-        "message": {
-          "$ref": "#/$defs/message"
-        },
-        "qualification": {
-          "type": "object",
-          "additionalProperties": false,
-          "required": [
-            "qualified"
-          ],
-          "properties": {
-            "qualified": {
-              "const": true
-            }
-          }
-        },
-        "diagnostics": {
-          "type": "array",
-          "minItems": 1,
-          "maxItems": 1,
-          "items": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "code"
-            ],
-            "properties": {
-              "code": {
-                "const": "RAW_BYTES_PRESERVED"
-              }
-            }
-          }
-        }
-      }
+      },
+      "description": "Lossy projection of the single 0xC9 Requested QoS flow description that the profile qualifies. It carries the requested target only: QFI and the four GFBR/MFBR bitrates. It never carries 5QI. A 5QI parameter on the wire is not the requested target and is reported only via NAS_FIVE_QI_NOT_AUTHORITATIVE."
     },
-    {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "protocol",
-        "status",
-        "messageType",
-        "messageTypeCode",
-        "rawLength",
-        "header",
-        "qualification",
-        "diagnostics"
-      ],
-      "properties": {
-        "protocol": {
-          "const": "NAS"
-        },
-        "status": {
-          "const": "NOT_QUALIFIED"
-        },
-        "messageType": {
-          "const": "PDU_SESSION_MODIFICATION_REQUEST"
-        },
-        "messageTypeCode": {
-          "const": 201
-        },
-        "rawLength": {
-          "type": "integer",
-          "minimum": 4
-        },
-        "header": {
-          "$ref": "#/$defs/header"
-        },
-        "qualification": {
-          "type": "object",
-          "additionalProperties": false,
-          "required": [
-            "qualified"
-          ],
-          "properties": {
-            "qualified": {
-              "const": false
-            }
-          }
-        },
-        "diagnostics": {
-          "type": "array",
-          "minItems": 1,
-          "maxItems": 1,
-          "items": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "code"
-            ],
-            "properties": {
-              "code": {
-                "const": "NAS_NOT_QUALIFIED"
-              }
-            }
-          }
-        }
-      }
+    "qosAuthority": {
+      "const": "REQUESTED_ONLY",
+      "description": "Fixed profile-level declaration. REQUESTED_ONLY means this result can never establish the authorized QoS state; the companion 0xCB Authorized QoS profile is the only authoritative 5QI source."
     },
-    {
+    "qualification": {
       "type": "object",
       "additionalProperties": false,
       "required": [
-        "protocol",
-        "status",
-        "messageType",
-        "messageTypeCode",
-        "rawLength",
-        "qualification",
-        "diagnostics"
+        "complete",
+        "qualified",
+        "rawPreserved",
+        "structuralParse",
+        "projectionValid",
+        "reencodeEligible",
+        "reencodeVerified",
+        "consumedBits",
+        "totalBits",
+        "ieToDo"
       ],
       "properties": {
-        "protocol": {
-          "const": "NAS"
+        "complete": {
+          "type": "boolean"
         },
-        "status": {
-          "const": "INVALID"
+        "qualified": {
+          "type": "boolean"
         },
-        "messageType": {
-          "const": "UNKNOWN"
+        "rawPreserved": {
+          "const": true
         },
-        "messageTypeCode": {
-          "const": 0
+        "structuralParse": {
+          "type": "boolean"
         },
-        "rawLength": {
+        "projectionValid": {
+          "type": "boolean"
+        },
+        "reencodeEligible": {
+          "const": false,
+          "description": "Always false: both profiles are lossy projections and never authorize re-encoding the projection back onto the wire."
+        },
+        "reencodeVerified": {
+          "const": false,
+          "description": "Always false: a lossy projection cannot be byte-identical to the original N1 message."
+        },
+        "consumedBits": {
           "type": "integer",
           "minimum": 0
         },
-        "qualification": {
-          "type": "object",
-          "additionalProperties": false,
-          "required": [
-            "qualified"
-          ],
-          "properties": {
-            "qualified": {
-              "const": false
-            }
-          }
+        "totalBits": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "rawLength multiplied by 8."
         },
-        "diagnostics": {
+        "ieToDo": {
           "type": "array",
-          "minItems": 1,
-          "maxItems": 1,
           "items": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "code"
-            ],
-            "properties": {
-              "code": {
-                "const": "NAS_MODIFY_INVALID"
-              }
-            }
-          }
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 255
+          },
+          "maxItems": 0,
+          "description": "Always []: closed first-batch decoders either consume the whole message or fail closed; there is no PARTIAL outcome."
         }
       }
     },
-    {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "protocol",
-        "status",
-        "messageType",
-        "messageTypeCode",
-        "rawLength",
-        "header",
-        "qualification",
-        "diagnostics"
-      ],
-      "properties": {
-        "protocol": {
-          "const": "NAS"
-        },
-        "status": {
-          "const": "UNSUPPORTED_MESSAGE"
-        },
-        "messageType": {
-          "const": "UNKNOWN"
-        },
-        "messageTypeCode": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 255,
-          "not": {
-            "const": 201
-          }
-        },
-        "rawLength": {
-          "type": "integer",
-          "minimum": 4
-        },
-        "header": {
-          "$ref": "#/$defs/header"
-        },
-        "qualification": {
-          "type": "object",
-          "additionalProperties": false,
-          "required": [
-            "qualified"
-          ],
-          "properties": {
-            "qualified": {
-              "const": false
-            }
-          }
-        },
-        "diagnostics": {
-          "type": "array",
-          "minItems": 1,
-          "maxItems": 1,
-          "items": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "code"
-            ],
-            "properties": {
-              "code": {
-                "const": "MESSAGE_TYPE_OUT_OF_SCOPE"
-              }
-            }
+    "diagnostics": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code",
+          "message"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "RAW_BYTES_PRESERVED",
+              "NAS_HEADER_INVALID",
+              "NAS_LENGTH_INVALID",
+              "NAS_ENCODING_INVALID",
+              "MESSAGE_TYPE_UNKNOWN",
+              "MESSAGE_TYPE_OUT_OF_SCOPE",
+              "NAS_UNKNOWN_IEI",
+              "NAS_DUPLICATE_IEI",
+              "NAS_QOS_OPERATION_OUT_OF_SCOPE",
+              "NAS_QOS_FLOW_EXTENSION_UNSUPPORTED",
+              "NAS_MULTIPLE_QOS_FLOWS",
+              "NAS_QOS_TARGET_INCOMPLETE",
+              "NAS_QOS_PARAMETER_UNSUPPORTED",
+              "NAS_BITRATE_OUT_OF_RANGE",
+              "NAS_FIVE_QI_NOT_AUTHORITATIVE"
+            ]
+          },
+          "message": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Non-normative diagnostic text. Consumers must not parse it."
+          },
+          "iei": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 255
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0
           }
         }
       }
     }
-  ]
+  }
 }

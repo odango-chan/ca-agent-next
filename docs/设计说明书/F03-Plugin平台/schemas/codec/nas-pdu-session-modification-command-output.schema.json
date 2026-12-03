@@ -1,0 +1,229 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:wtlab:ca-client-tools:openamsm:codec-nas-pdu-session-modification-command-output:v1",
+  "$comment": "Normative source in ca-agent-next. The Provider Interface Package must export this file verbatim at package-relative path schemas/codec/nas-pdu-session-modification-command-output.schema.json.",
+  "title": "NAS 5GSM PDU Session Modification Command Codec READ Output (Authorized QoS)",
+  "description": "Closed public Observation for protocol.nas.5gsm.modification-command.decode. Lossy projection of the single 0xCB Authorized QoS flow description. This is the authoritative 5QI source: the network-assigned 5QI plus the authorized GFBR/MFBR set. Raw N1 bytes are retained by the Host ArtifactStore and never returned here. Cross-field status/qualification invariants are declared in the companion conformance fixtures and must be asserted by Provider conformance tests and Runtime Result validation.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "protocol",
+    "status",
+    "messageType",
+    "messageTypeCode",
+    "rawLength",
+    "qosAuthority",
+    "qualification",
+    "diagnostics"
+  ],
+  "properties": {
+    "protocol": {
+      "const": "NAS"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "SUCCESS",
+        "NOT_QUALIFIED",
+        "UNSUPPORTED_MESSAGE",
+        "UNSUPPORTED_IE",
+        "DUPLICATE_IE",
+        "INVALID"
+      ]
+    },
+    "messageType": {
+      "type": "string",
+      "enum": [
+        "PDU_SESSION_MODIFICATION_COMMAND",
+        "UNKNOWN"
+      ]
+    },
+    "messageTypeCode": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 255
+    },
+    "rawLength": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "header": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "extendedProtocolDiscriminator",
+        "pduSessionIdentity",
+        "procedureTransactionIdentity"
+      ],
+      "properties": {
+        "extendedProtocolDiscriminator": {
+          "const": 46
+        },
+        "pduSessionIdentity": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 15
+        },
+        "procedureTransactionIdentity": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 254
+        }
+      }
+    },
+    "authorizedQosFlow": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "qfi",
+        "five_qi",
+        "gfbr_ul",
+        "gfbr_dl",
+        "mfbr_ul",
+        "mfbr_dl"
+      ],
+      "properties": {
+        "qfi": {
+          "type": "string",
+          "pattern": "^([1-9]|[1-5][0-9]|6[0-3])$"
+        },
+        "gfbr_ul": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]{0,12}$",
+          "description": "Canonical unsigned decimal bits per second, no leading zeros, 1..9999999999999."
+        },
+        "gfbr_dl": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]{0,12}$",
+          "description": "Canonical unsigned decimal bits per second, no leading zeros, 1..9999999999999."
+        },
+        "mfbr_ul": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]{0,12}$",
+          "description": "Canonical unsigned decimal bits per second, no leading zeros, 1..9999999999999."
+        },
+        "mfbr_dl": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]{0,12}$",
+          "description": "Canonical unsigned decimal bits per second, no leading zeros, 1..9999999999999."
+        },
+        "five_qi": {
+          "type": "string",
+          "pattern": "^([1-9]|[1-9][0-9]|1[0-9]{2}|2[0-4][0-9]|25[0-5])$"
+        }
+      },
+      "description": "Lossy projection of the single 0xCB Authorized QoS flow description. This is the authoritative 5QI source: the network-assigned 5QI plus the authorized GFBR/MFBR set."
+    },
+    "qosAuthority": {
+      "const": "AUTHORIZED",
+      "description": "Fixed profile-level declaration. AUTHORIZED means this result is the network-authorized QoS projection; it only establishes the authorized state when it is correlated with the paired Requested QoS result (PSI, PTI, QFI, session generation)."
+    },
+    "qualification": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "complete",
+        "qualified",
+        "rawPreserved",
+        "structuralParse",
+        "projectionValid",
+        "reencodeEligible",
+        "reencodeVerified",
+        "consumedBits",
+        "totalBits",
+        "ieToDo"
+      ],
+      "properties": {
+        "complete": {
+          "type": "boolean"
+        },
+        "qualified": {
+          "type": "boolean"
+        },
+        "rawPreserved": {
+          "const": true
+        },
+        "structuralParse": {
+          "type": "boolean"
+        },
+        "projectionValid": {
+          "type": "boolean"
+        },
+        "reencodeEligible": {
+          "const": false,
+          "description": "Always false: both profiles are lossy projections and never authorize re-encoding the projection back onto the wire."
+        },
+        "reencodeVerified": {
+          "const": false,
+          "description": "Always false: a lossy projection cannot be byte-identical to the original N1 message."
+        },
+        "consumedBits": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "totalBits": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "rawLength multiplied by 8."
+        },
+        "ieToDo": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 255
+          },
+          "maxItems": 0,
+          "description": "Always []: closed first-batch decoders either consume the whole message or fail closed; there is no PARTIAL outcome."
+        }
+      }
+    },
+    "diagnostics": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code",
+          "message"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "RAW_BYTES_PRESERVED",
+              "NAS_HEADER_INVALID",
+              "NAS_LENGTH_INVALID",
+              "NAS_ENCODING_INVALID",
+              "MESSAGE_TYPE_UNKNOWN",
+              "MESSAGE_TYPE_OUT_OF_SCOPE",
+              "NAS_UNKNOWN_IEI",
+              "NAS_DUPLICATE_IEI",
+              "NAS_QOS_OPERATION_OUT_OF_SCOPE",
+              "NAS_QOS_FLOW_EXTENSION_UNSUPPORTED",
+              "NAS_MULTIPLE_QOS_FLOWS",
+              "NAS_QOS_TARGET_INCOMPLETE",
+              "NAS_QOS_PARAMETER_UNSUPPORTED",
+              "NAS_BITRATE_OUT_OF_RANGE"
+            ]
+          },
+          "message": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Non-normative diagnostic text. Consumers must not parse it."
+          },
+          "iei": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 255
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      }
+    }
+  }
+}
