@@ -1,7 +1,7 @@
 # Tool Interface 与 Provider 集成设计说明书
 
 > 文档类型：功能子模块设计说明书
-> 文档版本：0.4.21
+> 文档版本：0.4.22
 > 状态：**设计待评审 / Codec RESET**（CA-SL 1.6.0 Capability-first；撤销逐消息 Codec 入口，实施及外部发布仍 NOT_RUN）
 > 功能归属：F03.05 — Tool Plugin 集成
 > 交叉功能：F03.01～F03.04、F04.01、F04.05、F05.02、F06
@@ -147,7 +147,7 @@
 
 冻结 CA-SL v1alpha5 Runtime 使用的 Owner Contract Package 与 Skill Studio / Compiler v2.1.0 Development profile 使用的 `interface-package/v1alpha1` 是两个不同消费面。Development package 是对 Owner v1alpha4 source snapshot 的静态包装，不替代 Owner 原始 ToolCatalog、CapabilityContracts、Evidence Guarantees，也不替代 Provider Interface Package 或 Provider Runtime Bindings。
 
-历史 Compiler v2.1.0 的 MAS Owner Development Interface Package 由 F09 §4（只读审计）记载，其 24/25 members、Provider v1.2.0 11 READ、旧 1.0.0 wrapper 均不是新目标。**当前 SR-025 负责全新 1.6.0 Owner Capability-first Publisher，最终公开成员数须由 Owner 对两项旧 Parser 分别签认后推导，不存在预先固定的 24/24 发布要求**；所需 Package Schema、Publisher version、合法身份与 Bindings 由 Owner/Compiler 正式发布；Provider 查询子集 2/2，加 Codec 后全量 3/3，由 ca-client-tools 发布，不能从旧数组直接转换。
+历史 Compiler v2.1.0 的 MAS Owner Development Interface Package 由 F09 §4（只读审计）记载，其 24/25 members、Provider v1.2.0 11 READ、旧 1.0.0 wrapper 均为历史来源。Owner MAS 1.6.0 已正式发布 22 Capability / 22 Callable，Reconcile 为 internal-only；旧 Parser 不得重新成为 Skill-facing Capability。Provider 新目标为查询 2/2 + NAS Codec 1/1 + N2 Codec 1/1，合计 4/4。
 
 **历史 Compiler v2.1.0 的** Development package version 必须为 exact SemVer，旧 wrapper 的 1.0.0 只供源审计；**新 1.6.0 Publisher 不得默认使用该版本或旧 package.json Schema**。Owner source version v1alpha4 不能冒充新语言或新 Package identity。必须保留 Owner source stable Package ID、ToolCatalog contract IDs、Owner outcomes、Receipt / Commit Proof / Reconcile 语义或冻结 v1alpha5 Runtime Owner linking。
 
@@ -677,3 +677,5 @@ Runtime Action 以 Capability ID 为 Skill / Procedure 作者侧入口。Runtime
 | 2026-12-03 | 0.4.18 | Codex / DeepSeek Harness（Owner 契约复核） | §8.2.2、修订记录 | bps 上限对齐 Owner `OGS_MAX_BITRATE_NGAP=4000000000000`：超限归为 `NOT_QUALIFIED` + `NAS_BITRATE_OUT_OF_RANGE`，避免 Codec 产出 Owner 必然 VALIDATE 的目标 | 请求目标必须可被 Owner 实际接受，Codec 不得放宽到 Owner 拒绝的范围 | Issue #191/#193；SR-026 v0.2.12；PR #192 |
 | 2026-12-03 | 0.4.19 | Codex / DeepSeek Harness（Owner 契约复核） | §8.2.2、修订记录 | 补入 Owner `gbr > mbr` 拒绝规则：`NOT_QUALIFIED` + `NAS_BITRATE_ORDER_INVALID`，SUCCESS 需 GFBR ≤ MFBR；消费约束明确未知 QFI 由 Owner 判定 | Codec 目标必须可被 Owner 实际接受 | Issue #191/#193；SR-026 v0.2.13；PR #192 |
 | 2026-12-03 | 0.4.20 | Codex / DeepSeek Harness（编码器行为复核） | §8.2.2、修订记录 | 支持 non-GBR Authorized QoS：5QI 必含、GBR/MBR 可选完整集合（网络对零值不写），non-GBR 的完整授权结果为 5QI；部分 GBR 参数才 NOT_QUALIFIED | 不得把合法 non-GBR 授权结果误报为缺授权结果 | Issue #191/#193；SR-026 v0.2.14；PR #192 |
+
+| 2026-12-03 | 0.4.22 | GPT-6.2（ChatGPT） | §6.7、§8、§11.2、§12.2～§12.8 | 撤销逐消息 Codec 入口，改为 NAS / N2 family-level 4/4；Owner 对齐 MAS 1.6.0 22/22；修正 PR #39、CA-SL Release 与历史基数状态 | 消除旧 D1-only / C9-CB 双入口和 stale publication count | ca-agent-next#197；SR-026 v0.3.0；ca-client-tools#55 |
