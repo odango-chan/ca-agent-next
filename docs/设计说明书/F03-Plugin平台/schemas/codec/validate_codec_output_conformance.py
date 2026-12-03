@@ -48,6 +48,7 @@ MODIFICATION_NOT_QUALIFIED_CODES = frozenset(
         "NAS_QOS_TARGET_INCOMPLETE",
         "NAS_QOS_PARAMETER_UNSUPPORTED",
         "NAS_BITRATE_OUT_OF_RANGE",
+        "NAS_BITRATE_ORDER_INVALID",
     }
 )
 
@@ -261,6 +262,15 @@ def modification_common_errors(instance: dict, *, is_request: bool) -> list[str]
     if status == "SUCCESS":
         if flow_key not in instance:
             errors.append(f"SUCCESS requires {flow_key}")
+        else:
+            flow = instance[flow_key]
+            try:
+                if int(flow["gfbr_ul"]) > int(flow["mfbr_ul"]):
+                    errors.append("SUCCESS requires gfbr_ul <= mfbr_ul (Owner rejects reversed GBR/MBR)")
+                if int(flow["gfbr_dl"]) > int(flow["mfbr_dl"]):
+                    errors.append("SUCCESS requires gfbr_dl <= mfbr_dl (Owner rejects reversed GBR/MBR)")
+            except (KeyError, ValueError):
+                errors.append(f"SUCCESS {flow_key} must carry numeric decimal bitrates")
         if q["qualified"] is not True:
             errors.append("SUCCESS requires qualified=true")
         if q["complete"] is not True:

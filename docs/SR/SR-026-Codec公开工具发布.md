@@ -1,7 +1,7 @@
 # SR-026：Codec公开工具发布
 
 > 文档类型：软件需求（SR）  
-> SR 版本：0.2.12
+> SR 版本：0.2.13
 > 状态：整项 DRAFT；§2.3 已按独立设计复评 #171 完成 P1-01/02/03 设计修订；§2.4 已按真实 0xC9/0xCB 语义修订为 Requested / Authorized 双层 Profile（2026-12-03），等待针对性复评；SR-029 仅 Provider 3/3 子集 READY_FOR_IMPLEMENTATION，SR-026 仍未 READY；Provider 2.0.0 Release 已发布（ca-client-tools `v2.0.0`，0xD1 Interface Package 与 normative Schema 逐字节一致，见 §2.5），但 AC-026-02/03 产品验收与 G0-06 仍 NOT_RUN。
 > 下一步：对 v0.2.9（§2.3 0xD1 Profile + §2.4 Modify 双层 Profile + §2.5 Provider 2.0.0 发布物复核）修订快照做针对性独立复评；通过并合并后再创建 ca-client-tools 独立 T2 实施 Issue，不复用 #44/#45。
 > 阶段依据：[独立设计复评 #171](https://github.com/odango-chan/ca-agent-next/issues/171#issuecomment-7270489123)（Next main `a309537630c7c481208771147c3ea2a318144592`，SR-026 v0.2.3）；§2.3 修订见 #171，§2.4 修订见 #191/#193 与 env-openamsm@989e064c、ca-client-tools@99541d9c。
@@ -175,10 +175,10 @@ Provider Interface Package 的公开闭包固定为 3 Capability / 3 Callable：
 
 #### 2.4.3 Profile A（0xC9 Requested QoS）成功范围与失败语义
 
-**成功范围。** EPD 46、type 201、PSI 1–15、PTI 1–254；恰好一个 Requested QoS flow descriptions IE（IEI `0x79`，TLV-E，顶层唯一）；IE 内恰好一条 flow；operation = MODIFY（`011`）、E = 1；GFBR UL/DL 与 MFBR UL/DL 四个参数各出现一次且全部存在；四项 bps 可精确转换为 `1..4000000000000` 的规范十进制字符串（无前导零；上限 = Owner `OGS_MAX_BITRATE_NGAP`，超出则 Owner 必然 VALIDATE，不得作为合格目标）；QFI 1–63。四项 bps 与该六项之外的信息不输出。
+**成功范围。** EPD 46、type 201、PSI 1–15、PTI 1–254；恰好一个 Requested QoS flow descriptions IE（IEI `0x79`，TLV-E，顶层唯一）；IE 内恰好一条 flow；operation = MODIFY（`011`）、E = 1；GFBR UL/DL 与 MFBR UL/DL 四个参数各出现一次且全部存在；四项 bps 可精确转换为 `1..4000000000000` 的规范十进制字符串（无前导零；上限 = Owner `OGS_MAX_BITRATE_NGAP`，超出则 Owner 必然 VALIDATE，不得作为合格目标）；QFI 1–63；GFBR ≤ MFBR（上行与下行分别比较；Owner 对 `gbr > mbr` 返回 VALIDATE）。四项 bps 与该六项之外的信息不输出。
 
 - **wire 上出现 5QI 参数（id 1）时**：不进入 `requestedQosFlow`，附加唯一诊断 `NAS_FIVE_QI_NOT_AUTHORITATIVE`，其余字段仍可按请求目标资格化。该规则覆盖真实 Scheme C 向量，同时从结构上保证输出中不存在 5QI。
-- **NOT_QUALIFIED**（保留合法 header 与原 type code，`requestedQosFlow` 不输出）：四个 bps 任一缺失 → `NAS_QOS_TARGET_INCOMPLETE`；operation 非 MODIFY → `NAS_QOS_OPERATION_OUT_OF_SCOPE`；E=0 → `NAS_QOS_FLOW_EXTENSION_UNSUPPORTED`；多于一条 flow → `NAS_MULTIPLE_QOS_FLOWS`；参数标识超出 1–5 → `NAS_QOS_PARAMETER_UNSUPPORTED`；bps 无法精确表示或超出 Owner 上限 4000000000000（`OGS_MAX_BITRATE_NGAP`）→ `NAS_BITRATE_OUT_OF_RANGE`。
+- **NOT_QUALIFIED**（保留合法 header 与原 type code，`requestedQosFlow` 不输出）：四个 bps 任一缺失 → `NAS_QOS_TARGET_INCOMPLETE`；operation 非 MODIFY → `NAS_QOS_OPERATION_OUT_OF_SCOPE`；E=0 → `NAS_QOS_FLOW_EXTENSION_UNSUPPORTED`；多于一条 flow → `NAS_MULTIPLE_QOS_FLOWS`；参数标识超出 1–5 → `NAS_QOS_PARAMETER_UNSUPPORTED`；bps 无法精确表示或超出 Owner 上限 4000000000000（`OGS_MAX_BITRATE_NGAP`）→ `NAS_BITRATE_OUT_OF_RANGE`；GFBR > MFBR（任一方向）→ `NAS_BITRATE_ORDER_INVALID`。
 - **INVALID**（无 header）：错误 EPD、PSI 0 或 >15、PTI 0 或 >254、短 header → `NAS_HEADER_INVALID`；截断 IE、IE 长度溢出、空 IE → `NAS_LENGTH_INVALID`；重复 IE/参数、非零 spare bits、非法 bitrate unit 等无法按受限解码器解释的编码 → `NAS_ENCODING_INVALID`。
 - **UNSUPPORTED_MESSAGE**（保留 header 与原 type code）：TS 24.501 已定义但不是 0xC9 的类型（0xCB、0xCC、0xD1 等）→ `MESSAGE_TYPE_OUT_OF_SCOPE`；未定义类型 → `MESSAGE_TYPE_UNKNOWN`。
 - **UNSUPPORTED_IE**：出现非 `0x79` 的 IE（例如 Requested QoS rules `0x7A`）→ `NAS_UNKNOWN_IEI`；**DUPLICATE_IE**：重复 `0x79` → `NAS_DUPLICATE_IEI`。
@@ -187,15 +187,15 @@ Provider Interface Package 的公开闭包固定为 3 Capability / 3 Callable：
 - **raw-frame 分类与参数 framing（Provider 实现要求，2026-12-03 以 Go codec 探针验证）。** 仅靠 Go decoder 的 sentinel error 不足以产生本 Profile 的精确 status/diagnostic 矩阵：`ErrUnsupported` 同时覆盖“消息类型不支持”与“未知 IEI / 未知参数标识”，`ErrMalformed` 同时覆盖截断、重复 IEI 与重复参数；`BitsPerSecond()` 另会对 64 位溢出返回错误。Provider 限定投影必须依次完成：
   1. 判定 EPD/PSI/PTI 与 `msg[3]`：header 问题 → `INVALID` + `NAS_HEADER_INVALID`；type 不是 0xC9 → `UNSUPPORTED_MESSAGE`（TS 24.501 已定义类型 → `MESSAGE_TYPE_OUT_OF_SCOPE`，未定义 → `MESSAGE_TYPE_UNKNOWN`）；
   2. 自行遍历顶层 IEI 序列：非 `0x79` → `UNSUPPORTED_IE` + `NAS_UNKNOWN_IEI`；重复 `0x79` → `DUPLICATE_IE` + `NAS_DUPLICATE_IEI`；长度溢出/截断/空 IE → `INVALID` + `NAS_LENGTH_INVALID`；
-  3. 在 `0x79` 内按 `id + length` 遍历参数 framing：未知参数标识 → `NOT_QUALIFIED` + `NAS_QOS_PARAMETER_UNSUPPORTED`；重复参数 → `INVALID` + `NAS_ENCODING_INVALID`；bitrate unit 不在 1–25、或 `BitsPerSecond()` 溢出、或 bps 超出 Owner 上限 4000000000000（`OGS_MAX_BITRATE_NGAP`）→ `NOT_QUALIFIED` + `NAS_BITRATE_OUT_OF_RANGE`；
-  4. 仅当恰一条 flow、operation=MODIFY、E=1、且只含四项 bps（optional 5QI 只进诊断）时 → `SUCCESS`。
+  3. 在 `0x79` 内按 `id + length` 遍历参数 framing：未知参数标识 → `NOT_QUALIFIED` + `NAS_QOS_PARAMETER_UNSUPPORTED`；重复参数 → `INVALID` + `NAS_ENCODING_INVALID`；bitrate unit 不在 1–25、或 `BitsPerSecond()` 溢出、或 bps 超出 Owner 上限 4000000000000（`OGS_MAX_BITRATE_NGAP`）→ `NOT_QUALIFIED` + `NAS_BITRATE_OUT_OF_RANGE`；GFBR > MFBR（任一方向）→ `NOT_QUALIFIED` + `NAS_BITRATE_ORDER_INVALID`；
+  4. 仅当恰一条 flow、operation=MODIFY、E=1、只含四项 bps（optional 5QI 只进诊断）、且 GFBR ≤ MFBR 时 → `SUCCESS`。
   可复用 codec 的字段解析，但不得把其粗粒度 sentinel error 直接当作最终 status；若采用 additive codec 扩展（例如可跳过的未知参数），必须保持既有公开 Go API 不破坏并在 conformance runner 上实测。`INVALID` 只保留给 header、长度、重复 IE/参数等结构错误。
 
 #### 2.4.4 Profile B（0xCB Authorized QoS）与关联校验
 
-**成功范围。** EPD 46、type 203、PSI 1–15、PTI 0–254；恰好一个 Authorized QoS flow descriptions IE（`0x79`，顶层唯一）；IE 内恰好一条 flow；operation = CREATE 或 MODIFY、E = 1；5QI 参数（id 1）必须存在且仅一次；四项 bps 必须存在且可精确表示；QFI 1–63。`authorizedQosFlow` 输出 QFI、5QI 与四项 bps 的规范十进制字符串。
+**成功范围。** EPD 46、type 203、PSI 1–15、PTI 0–254；恰好一个 Authorized QoS flow descriptions IE（`0x79`，顶层唯一）；IE 内恰好一条 flow；operation = CREATE 或 MODIFY、E = 1；5QI 参数（id 1）必须存在且仅一次；四项 bps 必须存在且可精确表示；QFI 1–63；GFBR ≤ MFBR（授权集合出现反向 GBR/MBR 时不得作为授权结果）。`authorizedQosFlow` 输出 QFI、5QI 与四项 bps 的规范十进制字符串。
 
-- 缺 5QI、缺任一授权 bps、或同时缺 5QI 与 bps → `NOT_QUALIFIED` + `NAS_QOS_TARGET_INCOMPLETE`；DELETE 等无授权参数的操作 → `NOT_QUALIFIED` + `NAS_QOS_OPERATION_OUT_OF_SCOPE`；其余状态/诊断矩阵与 Profile A 同构（`MESSAGE_TYPE_*`、`NAS_UNKNOWN_IEI`、`NAS_DUPLICATE_IEI`、`NAS_HEADER_INVALID`/`NAS_LENGTH_INVALID`/`NAS_ENCODING_INVALID`）。Profile B 不会产生 `NAS_FIVE_QI_NOT_AUTHORITATIVE`。
+- 缺 5QI、缺任一授权 bps、或同时缺 5QI 与 bps → `NOT_QUALIFIED` + `NAS_QOS_TARGET_INCOMPLETE`；GFBR > MFBR（任一方向）→ `NOT_QUALIFIED` + `NAS_BITRATE_ORDER_INVALID`；DELETE 等无授权参数的操作 → `NOT_QUALIFIED` + `NAS_QOS_OPERATION_OUT_OF_SCOPE`；其余状态/诊断矩阵与 Profile A 同构（`MESSAGE_TYPE_*`、`NAS_UNKNOWN_IEI`、`NAS_DUPLICATE_IEI`、`NAS_HEADER_INVALID`/`NAS_LENGTH_INVALID`/`NAS_ENCODING_INVALID`）。Profile B 不会产生 `NAS_FIVE_QI_NOT_AUTHORITATIVE`。
 - **关联校验由消费端执行，不写进单个 Result 伪造**：Profile A 与 Profile B 结果必须同 PSI、同 PTI、同 QFI、同会话 generation，并属于同一 Modify procedure（以 PSI/PTI/generation + 原 Run/Procedure 标识关联）。任一不等、0xCB 缺失、或 0xCB 属于其他 procedure → 授权状态未建立（`AUTHORIZATION_UNRESOLVED`）。
 - **到达时序**：0xCB 是网络在 mutation/N1 下发后产生的结果，通常晚于 0xC9，因此允许在**后续** Run/Invocation 中观测；关联是 procedure 级而非“同一原 Invocation 的 artifact”。每个 Observation 仍各自绑定其自身 Invocation 的 artifact slot，不得把后到的 0xCB artifact 追溯塞进原 Invocation，也不得用“原 Invocation 绑定”作为拒绝后续 0xCB 的理由。
 - 0xCB 通常晚于 0xC9 到达：Procedure 在只有 Profile A 结果时只能声明 `REQUESTED_ONLY`。
@@ -209,13 +209,13 @@ Provider Interface Package 的公开闭包固定为 3 Capability / 3 Callable：
 | `AUTHORIZATION_UNRESOLVED` | 0xCB 缺失、不可解码或关联失败 | 不得声明已授权；保留诊断与重试/等待语义 |
 
 1. 只有 `AUTHORIZED` 才能对上层声明“完整、有效的 QoS 状态”；`REQUESTED_ONLY` 不得被摘要成已授权。
-2. 变更调用（`UPN.MODIFY_QOS_DELTA`）只使用 `requestedQosFlow` 的 QFI + 四项 bps；**不传 `five_qi`**（Owner 契约中 `five_qi` 可选，未给出时保持现有 5QI；见 env-openamsm `0006/0009` 的 typed QoS delta 与 bitrate-only 语义）。四项 bps 还必须 ≤ Owner `OGS_MAX_BITRATE_NGAP=4000000000000`（Owner 对超限值返回 VALIDATE）；Profile A 的成功范围已按该上限收紧，避免把 Owner 必然拒绝的目标当作合格结果。不得把请求目标、Owner Receipt 或 `/pdu-info` 快照当作 Profile B 的授权结果。
+2. 变更调用（`UPN.MODIFY_QOS_DELTA`）只使用 `requestedQosFlow` 的 QFI + 四项 bps；**不传 `five_qi`**（Owner 契约中 `five_qi` 可选，未给出时保持现有 5QI；见 env-openamsm `0006/0009` 的 typed QoS delta 与 bitrate-only 语义）。四项 bps 还必须 ≤ Owner `OGS_MAX_BITRATE_NGAP=4000000000000`（Owner 对超限值返回 VALIDATE）；Profile A 的成功范围已按该上限收紧，避免把 Owner 必然拒绝的目标当作合格结果。GFBR 必须 ≤ MFBR（上行/下行分别；Owner 对反向值返回 VALIDATE）；Profile A 不证明该 QFI 在 Owner 会话中存在，未知 QFI 仍按 Owner `VALIDATE`/`not_committed` 处理。不得把请求目标、Owner Receipt 或 `/pdu-info` 快照当作 Profile B 的授权结果。
 3. Owner Receipt / Commit Proof 只证明 mutation 结果（`APPLIED` / `ALREADY`），不构成授权 QoS 的独立 Observation。
 4. Codec 不合格、Profile 错绑、PSI/PTI/QFI 不一致、0xCB 缺失或未授权时，Owner 调用为零或不得声明成功状态；该零 Mutation 负例属于验收要求。
 
 #### 2.4.6 资格化验收与机器向量
 
-- 机器契约：[Profile A Schema](../设计说明书/F03-Plugin平台/schemas/codec/nas-pdu-session-modification-request-output.schema.json) + [36 个 conformance/golden cases](../设计说明书/F03-Plugin平台/schemas/codec/nas-pdu-session-modification-request-output.conformance.json)；[Profile B Schema](../设计说明书/F03-Plugin平台/schemas/codec/nas-pdu-session-modification-command-output.schema.json) + [18 个 cases](../设计说明书/F03-Plugin平台/schemas/codec/nas-pdu-session-modification-command-output.conformance.json)。参考 runner `validate_codec_output_conformance.py` 同时执行 0xD1 的 32 cases 与上述两套 Profile（合计 86 cases），并对内嵌 golden vector 重新计算 `sha256` 与字节长度。
+- 机器契约：[Profile A Schema](../设计说明书/F03-Plugin平台/schemas/codec/nas-pdu-session-modification-request-output.schema.json) + [37 个 conformance/golden cases](../设计说明书/F03-Plugin平台/schemas/codec/nas-pdu-session-modification-request-output.conformance.json)；[Profile B Schema](../设计说明书/F03-Plugin平台/schemas/codec/nas-pdu-session-modification-command-output.schema.json) + [19 个 cases](../设计说明书/F03-Plugin平台/schemas/codec/nas-pdu-session-modification-command-output.conformance.json)。参考 runner `validate_codec_output_conformance.py` 同时执行 0xD1 的 32 cases 与上述两套 Profile（合计 88 cases），并对内嵌 golden vector 重新计算 `sha256` 与字节长度。
 - Golden vectors：
 
 | ID | 输入 bytes | 来源 | 期望结果 |
@@ -329,3 +329,4 @@ Provider Interface Package 的公开闭包固定为 3 Capability / 3 Callable：
 | 2026-12-03 | 0.2.10 | Codex / DeepSeek Harness（独立复核补正） | §2.4.3、§2.4.4、修订记录 | 把 Authorized QoS 的关联从“绑定同一原 Invocation”改为 procedure 级关联（PSI/PTI/QFI/generation + 原 Run/Procedure 标识），明确 0xCB 在 mutation 之后到达、允许在后续 Run/Invocation 观测，且各 Observation 仍绑定各自 Invocation 的 slot；新增参数 framing 要求，规定 out-of-profile 但结构合法的参数为 NOT_QUALIFIED 而非 INVALID | 0xCB 产生于 mutation 之后，不能作为原 Invocation 的 artifact 追溯绑定；否则真实授权链会被错误拒绝，或被迫把 5QI 提前塞进 0xC9；同时固定 Provider 投影的分类职责，避免把合法的越界参数误报为结构错误 | Issue #191/#193；env-openamsm 0006/0007/0009；SR-026 v0.2.10 |
 | 2026-12-03 | 0.2.11 | Codex / DeepSeek Harness（codec 探针复核） | §2.4.3、修订记录 | 以 ca-client-tools@99541d9c 对 31 条 golden vectors 的实际解码行为补全 raw-frame 分类职责：sentinel error 多义（ErrUnsupported 覆盖类型/IEI/参数，ErrMalformed 覆盖截断/重复），Provider 投影必须自行判定 header/type/顶层 IEI/参数 framing，并区分 BitsPerSecond 溢出与结构错误；SUCCESS 字段与探针逐项一致 | 避免把 codec 的粗粒度错误直接映射成错误 status/diagnostic，或把合法 out-of-profile 参数误报为 INVALID | Issue #191/#193；ca-client-tools@99541d9c；PR #192 |
 | 2026-12-03 | 0.2.12 | Codex / DeepSeek Harness（Owner 契约复核） | §2.4.3、§2.4.5、§2.4.6、修订记录 | 按 env-openamsm@989e064c `lib/proto/types.h` 的 `OGS_MAX_BITRATE_NGAP=4000000000000` 收紧 bps 上限：Schema pattern 改为 1..4000000000000，NOT_QUALIFIED 原因与 raw-frame 分类同步；新增 over-owner-max 向量与 schema 负例（request cases 34→36，runner 84→86）；§2.4.5 明确 Owner 对超限值返回 VALIDATE | 上一版允许到 13 位（9.9e12），高于 Owner 实际接受上限；Codec 会把 Owner 必然拒绝的目标判为 SUCCESS，违反“请求参数与授权参数分别表达并各自可执行”的一致性原则 | Issue #191/#193；env-openamsm `0006/0007/0009`；PR #192 |
+| 2026-12-03 | 0.2.13 | Codex / DeepSeek Harness（Owner 契约复核） | §2.4.3～§2.4.6、修订记录 | 补入 Owner 的 `gbr > mbr` 拒绝规则（env-openamsm `0006` `target->gbr.* > target->mbr.*` → VALIDATE）：两个 Profile 的成功范围与 NOT_QUALIFIED 原因新增 `NAS_BITRATE_ORDER_INVALID`；新增 request/command 反向 GBR 向量与 SUCCESS 跨字段不变量（request cases 36→37，command 18→19，runner 86→88）；§2.4.5 明确未知 QFI 仍由 Owner 判定 | 上一版会把 Owner 必然拒绝的反向 GBR/MBR 目标判为 SUCCESS，违反“目标必须可执行”的一致性要求；Codec 不得放宽到 Owner 拒绝的范围 | Issue #191/#193；env-openamsm `0006`；PR #192 |

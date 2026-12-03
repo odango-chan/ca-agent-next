@@ -201,6 +201,7 @@
               "NAS_QOS_TARGET_INCOMPLETE",
               "NAS_QOS_PARAMETER_UNSUPPORTED",
               "NAS_BITRATE_OUT_OF_RANGE",
+              "NAS_BITRATE_ORDER_INVALID",
               "NAS_FIVE_QI_NOT_AUTHORITATIVE"
             ]
           },

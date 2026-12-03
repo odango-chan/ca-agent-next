@@ -416,6 +416,51 @@
       }
     },
     {
+      "id": "not_qualified_bitrate_order_invalid",
+      "expectSchemaValid": true,
+      "expectInvariantsValid": true,
+      "instance": {
+        "protocol": "NAS",
+        "status": "NOT_QUALIFIED",
+        "messageType": "PDU_SESSION_MODIFICATION_REQUEST",
+        "messageTypeCode": 201,
+        "rawLength": 30,
+        "qosAuthority": "REQUESTED_ONLY",
+        "qualification": {
+          "complete": true,
+          "qualified": false,
+          "rawPreserved": true,
+          "structuralParse": true,
+          "projectionValid": true,
+          "reencodeEligible": false,
+          "reencodeVerified": false,
+          "consumedBits": 240,
+          "totalBits": 240,
+          "ieToDo": []
+        },
+        "diagnostics": [
+          {
+            "code": "RAW_BYTES_PRESERVED",
+            "message": "raw_bytes_preserved"
+          },
+          {
+            "code": "NAS_BITRATE_ORDER_INVALID",
+            "message": "nas_bitrate_order_invalid"
+          }
+        ],
+        "header": {
+          "extendedProtocolDiscriminator": 46,
+          "pduSessionIdentity": 6,
+          "procedureTransactionIdentity": 1
+        }
+      },
+      "vector": {
+        "hex": "2e0601c979001701604402030100c80303010190040301006405030101f4",
+        "sha256": "9fe13da09035782039209e058ad5ffa84180fd24464cd31cf8ed924a5692ff2f",
+        "byteLength": 30
+      }
+    },
+    {
       "id": "not_qualified_unsupported_parameter",
       "expectSchemaValid": true,
       "expectInvariantsValid": true,
