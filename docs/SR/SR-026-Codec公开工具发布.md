@@ -1,7 +1,7 @@
 # SR-026：Codec公开工具发布
 
 > 文档类型：软件需求（SR）  
-> SR 版本：0.2.14
+> SR 版本：0.2.15
 > 状态：整项 DRAFT；§2.3 已按独立设计复评 #171 完成 P1-01/02/03 设计修订；§2.4 已按真实 0xC9/0xCB 语义修订为 Requested / Authorized 双层 Profile（2026-12-03），等待针对性复评；SR-029 仅 Provider 3/3 子集 READY_FOR_IMPLEMENTATION，SR-026 仍未 READY；Provider 2.0.0 Release 已发布（ca-client-tools `v2.0.0`，0xD1 Interface Package 与 normative Schema 逐字节一致，见 §2.5），但 AC-026-02/03 产品验收与 G0-06 仍 NOT_RUN。
 > 下一步：对 v0.2.9（§2.3 0xD1 Profile + §2.4 Modify 双层 Profile + §2.5 Provider 2.0.0 发布物复核）修订快照做针对性独立复评；通过并合并后再创建 ca-client-tools 独立 T2 实施 Issue，不复用 #44/#45。
 > 阶段依据：[独立设计复评 #171](https://github.com/odango-chan/ca-agent-next/issues/171#issuecomment-7270489123)（Next main `a309537630c7c481208771147c3ea2a318144592`，SR-026 v0.2.3）；§2.3 修订见 #171，§2.4 修订见 #191/#193 与 env-openamsm@989e064c、ca-client-tools@99541d9c。
@@ -230,6 +230,7 @@ Provider Interface Package 的公开闭包固定为 3 Capability / 3 Callable：
 #### 2.4.7 跨仓发现与边界（本次不改上游）
 
 - **Owner 契约不一致（登记，不修改）**：env-openamsm v1alpha4 的 `SSM.PARSE_N1_MODIFY` output Schema 把 `five_qi` 列为 required，但真实 0xC9 的请求语义不含授权 5QI；该契约只有在输入恰好带 5QI 时成立。Next 新链路不依赖该 Owner 输出；本次不修改 env-openamsm 固定上游、固定版本或其 patch，仅作为跨仓发现记录（Owner 契约的后续修正或退役另行决策）。
+- **Owner 退役理由与本 Profile 职责划分一致（发布物证据）**：`env-openamsm` Release `owner-mas-1.6.0` 的 `manifest.json` 在 `retiredFromPublic` 中记录 `SSM.PARSE_N1_MODIFY` 的移除理由为 “NAS 0xC9 decoding is assigned to a qualified Provider Codec READ; no Skill-facing Owner READ is retained”，`SSM.PARSE_N1_RELEASE` 同理退役；同一 manifest 记录 22 个公开发布 Operation、1 个 internal-only `MAS.RECONCILE`、7 个 notPublished。该记录与 §2.4 的“NAS 解码归 Provider Codec READ、Owner 不再提供 Skill-facing N1 Parser”一致，也与 SR-038 的 22/22 + 1 internal + 2 retired + 7 notPublished 对账一致（2026-12-03 独立复核 release asset `openamsm-mas-owner-1.6.0.zip`，35 872 B）。
 - **MAS Skill 同步（NOT_STARTED）**：ca-skills 当前 `examples/skills/modify-pdu-session-mas`（CA-SL v1alpha5，Scheme C 历史 occurrence）把 `SSM.PARSE_N1_MODIFY.five_qi` 当作必需输出并绑定到 `UPN.MODIFY_QOS_DELTA`。CA-SL 1.6.0 新 Skill 不得复制该约束，必须按 §2.4.5 使用 Requested QoS 目标并单独表达授权状态；该同步属消费端实施，本次只登记。
 - **设计依据不变**：F03.05 v0.4.14 §6.4/§6.7/§8.2.1、F05 v0.4.13、SR-010 v0.2.19；本节的语义证据来自 env-openamsm@989e064c 与 ca-client-tools@99541d9c。
 
@@ -332,3 +333,4 @@ Provider Interface Package 的公开闭包固定为 3 Capability / 3 Callable：
 | 2026-12-03 | 0.2.12 | Codex / DeepSeek Harness（Owner 契约复核） | §2.4.3、§2.4.5、§2.4.6、修订记录 | 按 env-openamsm@989e064c `lib/proto/types.h` 的 `OGS_MAX_BITRATE_NGAP=4000000000000` 收紧 bps 上限：Schema pattern 改为 1..4000000000000，NOT_QUALIFIED 原因与 raw-frame 分类同步；新增 over-owner-max 向量与 schema 负例（request cases 34→36，runner 84→86）；§2.4.5 明确 Owner 对超限值返回 VALIDATE | 上一版允许到 13 位（9.9e12），高于 Owner 实际接受上限；Codec 会把 Owner 必然拒绝的目标判为 SUCCESS，违反“请求参数与授权参数分别表达并各自可执行”的一致性原则 | Issue #191/#193；env-openamsm `0006/0007/0009`；PR #192 |
 | 2026-12-03 | 0.2.13 | Codex / DeepSeek Harness（Owner 契约复核） | §2.4.3～§2.4.6、修订记录 | 补入 Owner 的 `gbr > mbr` 拒绝规则（env-openamsm `0006` `target->gbr.* > target->mbr.*` → VALIDATE）：两个 Profile 的成功范围与 NOT_QUALIFIED 原因新增 `NAS_BITRATE_ORDER_INVALID`；新增 request/command 反向 GBR 向量与 SUCCESS 跨字段不变量（request cases 36→37，command 18→19，runner 86→88）；§2.4.5 明确未知 QFI 仍由 Owner 判定 | 上一版会把 Owner 必然拒绝的反向 GBR/MBR 目标判为 SUCCESS，违反“目标必须可执行”的一致性要求；Codec 不得放宽到 Owner 拒绝的范围 | Issue #191/#193；env-openamsm `0006`；PR #192 |
 | 2026-12-03 | 0.2.14 | Codex / DeepSeek Harness（编码器行为复核） | §2.4.4～§2.4.6、修订记录 | 按 env-openamsm `gsm_encode_qos_flow_description()` 的实际行为支持 non-GBR Authorized QoS：5QI 必含、GBR/MBR 仅在非零时出现；Profile B Schema 改为 `oneOf`（5QI-only / 5QI+完整四项 bps），缺 5QI 或部分 GBR 参数才 NOT_QUALIFIED；新增 B-non-gbr golden vector 与部分集合 schema 负例（command cases 19→21，runner 88→90）；§2.4.5 明确 non-GBR 的完整授权结果是 5QI | 上一版把合法的 non-GBR 授权结果判为 NOT_QUALIFIED，导致无法声明真实 non-GBR flow 的 AUTHORIZED 状态，违背“0xCB 可以包含 5QI 以及授权 QoS 参数”的语义 | Issue #191/#193；env-openamsm `gsm-build.c`；PR #192 |
+| 2026-12-03 | 0.2.15 | Codex / DeepSeek Harness（发布物复核） | §2.4.7、修订记录 | 补入 `owner-mas-1.6.0` manifest 的 `retiredFromPublic` 证据：`SSM.PARSE_N1_MODIFY` 因 NAS 0xC9 解码移交合格 Provider Codec READ 而退役；同 manifest 记录 22 public + 1 internal + 2 retired + 7 notPublished，与 SR-038 对账一致 | 用发布物证据固定“NAS 解码归 Codec、Owner 不再提供 Skill-facing Parser”的职责划分，避免被误读为本轮自创 | Issue #191/#193；env-openamsm `owner-mas-1.6.0`；SR-038；PR #192 |
