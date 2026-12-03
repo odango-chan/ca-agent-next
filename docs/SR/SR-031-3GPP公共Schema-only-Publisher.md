@@ -1,7 +1,7 @@
 # SR-031：3GPP OpenAPI 原版 Source Bundle 发布（权利门禁 + 授权通道模型）
 
 > 文档类型：软件需求（SR）
-> SR 版本：0.5.0
+> SR 版本：0.5.1
 > 创建日期：2026-11-27
 > 修订日期：2026-12-03
 > 状态：DRAFT / REVIEW_REQUESTED；ca-skills 已有 SR-031 Publisher **候选实现**（lock 0alpha1 / fail-closed release workflow / interim `/2` bridge），但为 **PROPOSED / NOT_RELEASED / RELEASE_NOT_AUTHORIZED**（Owner sign-off `PENDING_EXTERNAL`）；Compiler / Plugin / Codec 产品均 NOT_RUN 或 BLOCKED_EXTERNAL_INPUT；**公开仓只发布 metadata / lock / 候选 inventory，原始 3GPP 与 MAS payload 不经公开仓发布**
@@ -82,6 +82,14 @@ NAS / NGAP 是 Codec 源证据，不是本 SR 的 OpenAPI 发布对象：NAS TS 
 
 ca-skills `tests/fixtures/sr-031/**` 中的 `standard/` 为合成测试 fixture，不是 pinned 3GPP payload，不改变公开树权利边界。
 
+**独立执行结果（2026-12-03）**：在授权取得的 `env-openamsm@dc83ccb` archive 上（未修改任何上游文件）运行 ca-skills `scripts/verify_sr031_source_bundle.py --source-root <pinned source root> --json`：
+
+- structural `PASS`：4 locked files、closure **102** Components / **154** edges / **49** cross-file refs、3 Content-ID slots；
+- audited gate `PASS`：`lockRebuild=PASS`、`byteCompare=PASS`（4/4）、`bundleBuild=PASS`、`deterministicRebuild=PASS`、`filesCopied=4`；
+- `sourceSignOff=PENDING_EXTERNAL`、`consumerParsing=NOT_RUN`。
+
+即：候选 Publisher 对 pinned source 的字节身份、闭包与确定性重建在本机可复现；但 Owner sign-off、hosted CI（私有源）与任何 Release/消费验收仍未完成。hosted CI 中的同类 gate 仍为 `NOT_RUN`，本结果不能替代发布授权。
+
 ## 3. Source Lock 与复制规则
 
 Source Lock 必须固定：OpenAMSM repo / commit、源码根（`upstream/openamsm/lib/sbi/support/r19-20260402-openapitools-7.20.0/`）、标准版本证据、OpenAPI `openapi` / `info.version`、所选 HTTP method / path / operationId、选定消费 surface、每个文件的原始相对路径 / Git blob ID / byte length、Schema Component JSON Pointer 与该选定根的本地及跨文件 `$ref` 闭包。只使用 Git 原生 commit / blob 作为来源定位，不增加 per-file SHA-256 / digest、package hash、签名或 Trust Registry；Publisher 通过直接 byte-for-byte 比较验证原件。一个 Release 只对应一个 OpenAMSM snapshot，不得跨 commit 混源。
@@ -122,15 +130,15 @@ Skill-owned `requestSchema` 根仍是本地 G.4。显式声明并 pin Source Bun
 | AC | 正反向断言 | 当前状态（2026-12-03） |
 |---|---|---|
 | AC-031-01 | 固定 OpenAMSM commit、四 TS 版本、四文件 Git blob、三个请求根与选定 requestBody surface、完整可达 refs；跨 commit / 缺 ref 失败 | Owner source lock 未签认，NOT_RUN |
-| AC-031-02 | 每个源文件与发行文件 byte-for-byte 相同；单字节 / 空格 / 注释 / CRLF 反例失败；不新增 per-file digest / package hash | 授权通道快照 4/4 已重算一致（`standard/`）；Publisher CI NOT_RUN |
-| AC-031-03 | 仅对选定 surface 递归闭包；缺文件 / 错 pointer / 循环 / 规范化后逃出 Source Root 失败；`../` 在根内允许；未选定 refs 不 eager resolve | closure 102/97/49/119 已独立重算、0 unresolved；Publisher CI NOT_RUN |
+| AC-031-02 | 每个源文件与发行文件 byte-for-byte 相同；单字节 / 空格 / 注释 / CRLF 反例失败；不新增 per-file digest / package hash | 授权通道本地 audited run `PASS`（ca-skills verifier：`byteCompare=PASS`、4/4）；hosted CI `NOT_RUN`（私有源）；无 Release |
+| AC-031-03 | 仅对选定 surface 递归闭包；缺文件 / 错 pointer / 循环 / 规范化后逃出 Source Root 失败；`../` 在根内允许；未选定 refs 不 eager resolve | 本地 verifier `PASS`：选定 Create 根 closure 102 Components / 154 edges / 49 cross-file；三根 102/97/49/119 属 Catalog 证据；hosted CI `NOT_RUN` |
 | AC-031-04 | 不经 load/dump / format / generator / normalization；manifest 在 YAML 树外 | NOT_RUN |
 | AC-031-05 | 向 SR-010 / SR-013 提供原始 OAS3 文档、operation + surface 身份、四文件闭包与 Content-ID slot mapping fixtures；不声称 Publisher 已完成消费端解析 | NOT_RUN |
 | AC-031-06 | NAS / NGAP 不因 SBI binary parts 自动生成 Schema；DOCX / ASN.1 仅为 Codec 源证据 | NOT_RUN |
 | AC-031-07 | source snapshot 升级发布新不可变 Bundle；旧版不覆盖；混源 / latest / byte mismatch 失败 | NOT_RUN |
 | AC-031-08 | **权利门禁**：公开树 / 公开 CI / 公开 Release 不含 3GPP 与 MAS payload；发布需 `rights_status: approved` + license + `release_enabled: true` + `release.status: released` + 显式 tag 授权；历史暴露面有处置记录 | 机制已实现（5 packages `release_enabled: false`、0 releases；`package_release.py` 五条件拒发）；实际发布 NOT_RUN；PR #26 放宽提案未合并，不作为当前依据 |
 | AC-031-09 | **来源族隔离**：原始包 / CA-derived 包 / MAS Owner / CA inventory 各自独立 ID/version/lock/visibility；derived 包只应用声明的 RATTYPE-001 overlay；`official_upstream_claim=false`；原始包 `overlay.kind: none` | 结构与 locks 已在 ca-schemas main 可核；产品发布与消费 NOT_RUN |
-| AC-031-10 | **授权通道可复现构建**：bundle 只从授权取得源构建；确定性 ZIP（同输入同字节）；不在公开 CI 上传 artifact；消费端 pin 精确 ID/version/snapshot 与 source commit/blob | ca-skills main 已有候选 bundle/verify CLI 与确定性 zip/no-digest 结构测试；hosted audited byte-compare `NOT_RUN`（私有源），正式发布路径 `NOT_RUN` |
+| AC-031-10 | **授权通道可复现构建**：bundle 只从授权取得源构建；确定性 ZIP（同输入同字节）；不在公开 CI 上传 artifact；消费端 pin 精确 ID/version/snapshot 与 source commit/blob | 本地 audited gate `PASS`：`lockRebuild` / `bundleBuild` / `deterministicRebuild` 全 PASS、`filesCopied=4`；hosted CI `NOT_RUN`；正式发布与消费端 pin `NOT_RUN` |
 | AC-031-11 | **发布候选与 fail-closed gate**：lock 契约/实例、release workflow、sign-off 状态与 no-release 事实可复核；sign-off 未签认或证据缺失时必须拒绝发布（`SOURCE_SNAPSHOT_SIGN_OFF_EVIDENCE_MISSING` / `LOCK_STATUS_NOT_RELEASE_READY` / `BUNDLE_ARTIFACT_NOT_PROVIDED`）；不得把 main 中的 proposal 冒充 Release | ca-skills main `8f5679af` 已核：lock `PROPOSED_PENDING_SOURCE_SIGN_OFF`、`signOff=PENDING_EXTERNAL`、workflow fail-closed、无 tag/Release；门禁行为成立，发布 `NOT_RUN` |
 
 Publisher 的**候选实现**（lock 契约 `0alpha1`、lock 实例、`sr031_bundle.py` / `verify_sr031_source_bundle.py` / interim `/2` bridge 与 fail-closed release workflow）已在 ca-skills main 落地并可复核；但 Owner sign-off、lock 格式冻结、再分发许可、发布授权与正式 Release 均未完成，当前为 `PROPOSED / NOT_RELEASED / RELEASE_NOT_AUTHORIZED`。不得把 main 中的候选实现或测试 fixture 当作正式 Release、消费端 pin 或产品 PASS。实施 Issue 必须绑定本设计 SHA、OpenAMSM source SHA、授权目标仓、byte-compare 命令与远端发行证据。
@@ -172,3 +180,4 @@ SR-031 主状态保持 DRAFT；本设计可独立评审，但 Publisher、Compil
 | 2026-12-03 | 0.4.0 | Codex / DeepSeek Harness（独立源码复核） | 文档头、§0、§1、§2、§4、§6、§7、§9 | 按 ca-schemas main `e5a9fd41` 的权利/发布政策重写：公开仓只发布 metadata/lock/候选 inventory，3GPP 与 MAS payload 走授权通道且不进公开 CI；新增 §1 权利边界、§4 两包模型（RATTYPE-001 overlay 独立身份）、§7 #175 迁移表；闭包证据升级为 102/97/49/119 三根重算；AC-031-01～07 全部保持 NOT_RUN，新增 AC-031-08～10（权利门禁 / 来源族隔离 / 授权通道可复现），撤销基于已关闭 ca-schemas PR #2 的 PASS 声明 | 上一版把“公开 Git 可读”当作发布依据，与 ca-schemas 现行权利政策冲突；#175 的 4 族设计可保留但证据链已失效，本版为继承者 | Issue #47/#177；PR #175（SUPERSEDED 待关闭）；ca-schemas `e5a9fd41`；SR-038 |
 | 2026-12-03 | 0.4.1 | Codex / DeepSeek Harness（发布门禁复核） | §1、AC-031-08、修订记录 | 按 ca-schemas main `scripts/package_release.py` 实际门禁补齐 `manifest.release.status: released` 条件；补记开放中的 PR #26（CA-authored 包 `rights_status: not-applicable` 放宽）尚未合并、不作为当前依据 | 发布门禁描述必须与现行脚本一致，不能把未合并提案当现行政策 | Issue #47；PR #194；ca-schemas main `e5a9fd41`；ca-schemas PR #26 |
 | 2026-12-03 | 0.5.0 | Codex / DeepSeek Harness（发布候选复核） | §0、§2、§2.2、§4、§6、修订记录 | 按 ca-skills main `8f5679af` 补记 SR-031 Publisher 候选实现：lock 契约 0alpha1 / lock 实例 `PROPOSED_PENDING_SOURCE_SIGN_OFF` / `signOff=PENDING_EXTERNAL` / bundle identity / 确定性 zip / fail-closed release workflow / interim `/2` bridge；明确当前无 tag/Release 且发布授权未授予；把 Publisher 锁定 surface（Create 根 102 Components）与三根 Catalog 证据（102/97/49/119）分开；§4 标注 CA-derived builder 仍 NOT_IMPLEMENTED；新增 AC-031-11（发布候选与 fail-closed gate），更新 AC-031-10 状态 | 旧文把 Publisher 写成“尚未实现/尚未发布”，与 ca-skills main 已落地的候选契约与 fail-closed 流水线不符；同时三根闭包数字被误读为当前 bundle 范围。需以真实发布候选状态描述，但不得把 proposal 冒充 Release | Issue #47；PR #194；ca-skills `8f5679af`；SR-031 v0.5.0 |
+| 2026-12-03 | 0.5.1 | Codex / DeepSeek Harness（授权通道复核） | §2.2、§6、修订记录 | 在授权取得的 `env-openamsm@dc83ccb` archive 上独立运行 ca-skills verifier：structural PASS（102 Components/154 edges/49 cross-file/3 slots）、audited gate PASS（lockRebuild/byteCompare 4/4/bundleBuild/deterministicRebuild）、signOff PENDING_EXTERNAL、consumerParsing NOT_RUN；据此刷新 AC-031-02/03/10 状态（本地证据 PASS，hosted CI 与发布仍 NOT_RUN） | 让“可复现构建”从引用他人报告升级为本机可复验证据，同时明确它不等于 sign-off、Release 或消费验收 | Issue #47；PR #194；ca-skills `8f5679af`；env-openamsm `dc83ccb`；SR-031 v0.5.1 |
