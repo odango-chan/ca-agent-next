@@ -1,10 +1,10 @@
 # SR-031：3GPP OpenAPI 原版 Source Bundle 发布（权利门禁 + 授权通道模型）
 
 > 文档类型：软件需求（SR）
-> SR 版本：0.4.1
+> SR 版本：0.5.0
 > 创建日期：2026-11-27
 > 修订日期：2026-12-03
-> 状态：DRAFT / REVIEW_REQUESTED；Publisher / Compiler / Plugin / Codec 产品均 NOT_RUN 或 BLOCKED_EXTERNAL_INPUT；**公开仓只发布 metadata / lock / 候选 inventory，原始 3GPP 与 MAS payload 不经公开仓发布**
+> 状态：DRAFT / REVIEW_REQUESTED；ca-skills 已有 SR-031 Publisher **候选实现**（lock 0alpha1 / fail-closed release workflow / interim `/2` bridge），但为 **PROPOSED / NOT_RELEASED / RELEASE_NOT_AUTHORIZED**（Owner sign-off `PENDING_EXTERNAL`）；Compiler / Plugin / Codec 产品均 NOT_RUN 或 BLOCKED_EXTERNAL_INPUT；**公开仓只发布 metadata / lock / 候选 inventory，原始 3GPP 与 MAS payload 不经公开仓发布**
 > 全局评审范围：继承根目录 Agent.md 的 review_scope
 > 本文局部非目标：修改原版 YAML、改写 3GPP 标准、伪造 NAS/NGAP YAML、实现消费端、全量协议资格、旧版兼容、公开再分发未获授权的第三方 payload
 > 上游：[IR-009](../IR/IR%20总登记册.md#ir-009)、[Issue #47](https://github.com/odango-chan/ca-agent-next/issues/47)
@@ -56,9 +56,31 @@ Source Bundle 不是 Interface Package，不导出 Capability / Callable，不�
 
 不得把 OpenAPI `info.version` 误认为 3GPP TS 版本。
 
-**闭包（可复现，2026-12-03 复核）**：从三个请求根分别遍历 `$ref`，`SmContextCreateData` **102**、`SmContextUpdateData` **97**、`SmContextReleaseData` **49**，四文件去重并集 **119** 个可达 Schema Component；closure 内 **0 unresolved** 目标、无循环。四份文档共 **943** 个 Component，119 是可达子集而非语料全集；四文档整体另有 **53** 个跨文件引用指向本集合之外的文档（例如 TS 29.512、TS 29.572），按设计不可解析，不属于 closure 失败。以上数字已由 ca-schemas main 的独立 walker 重算一致（`docs/release-status.md`）。
+**闭包（可复现，2026-12-03 复核）**：SR-031 Publisher 当前**锁定 surface** 是 `PostSmContexts.requestBody`（Create 根）：4 份原版 YAML、**102** 个可达 Schema Component、154 个 `$ref` edges（49 跨文件），与 ca-skills lock 实例 `dc83ccb…` 一致。另作为 Catalog 证据（归 SR-038 / ca-schemas），从三个请求根分别遍历得到 `SmContextCreateData` 102、`SmContextUpdateData` 97、`SmContextReleaseData` 49，并集 119；四份文档共 943 Components，119 是可达子集；四文档整体另有 53 个跨文件引用指向本集合之外（不可解析，按设计不属 closure 失败）。**三个根的数字不是当前 SR-031 bundle 的发布范围**：Update/Release 根只有在未来作为独立选定 surface 登记后才进入 Publisher 范围。
 
 NAS / NGAP 是 Codec 源证据，不是本 SR 的 OpenAPI 发布对象：NAS TS 24.501 R19.6.2 DOCX blob `82dcc4c97436ec85c3da14bb35f022385c9484b6`；NGAP TS 38.413 R19.2.0 ASN.1 blob `3fa6da460a85bb2054316afec3da37d2b7043fe0`。不得伪造 NAS / NGAP 官方 YAML，也不得把 DOCX / ASN.1 加入公开树。
+
+## 2.2 发布候选状态（ca-skills main，2026-12-03 复核）
+
+`ca-skills` main `8f5679afe4bc434333ec6e028f7bf7f06b199c1b` 已包含 SR-031 Publisher 的**候选实现与 fail-closed 发布流水线**（proposal，不是 Release）：
+
+| 项目 | 固定值 |
+|---|---|
+| Lock 契约 | `contracts/sr-031/openapi-source-bundle-lock.schema.json`，`apiVersion=connectionagent.io/openapi-source-bundle-lock/0alpha1`（提案，未冻结） |
+| Lock 实例 | `contracts/sr-031/openapi-source-bundle-lock.json`，`status=PROPOSED_PENDING_SOURCE_SIGN_OFF`；`signOff.status=PENDING_EXTERNAL`（`signedBy=null`） |
+| Bundle identity | `urn:connectionagent:openamsm:openapi-3gpp:dc83ccbf5be54dcc7112dd43ba95ea6fa5975550:postsmcontexts-requestbody-jsondata` |
+| 选中 surface | `POST /sm-contexts` `PostSmContexts.requestBody` → `multipart/related` → `jsonData` → `#/components/schemas/SmContextCreateData` |
+| 闭包 | 4 文件 / 102 Components / 154 `$ref` edges（49 跨文件） |
+| Content-ID slots | `n1SmMsg→binaryDataN1SmMessage`、`n2SmInfo→binaryDataN2SmInformation`、`n2SmInfoExt1→binaryDataN2SmInformationExt1` |
+| Archive | `ca-openapi-3gpp-sr031-dc83ccbf5be5.zip`（确定性 zip；无 per-file digest） |
+| 脚本 | `scripts/sr031_bundle.py`、`scripts/verify_sr031_source_bundle.py`、`scripts/sr031_schema_only_package.py` |
+| 流水线 | `sr-031-source-bundle.yml`、`sr-031-source-bundle-release.yml`（release 默认 `dry_run=true` / `confirm_release=false`；tag 必须指向实际 checkout；私有源不可用时 audited byte-compare/构建显式 `NOT_RUN`） |
+| 临时 `/2` bridge | Schema-only Interface Package：`publisher.kind=3gpp-common`，单一 schema export（`dialect: openapi-3.0`、pointer `SmContextCreateData`），四文件逐字节复制；不是 Capability/Callable 包 |
+| Release | **无**：ca-skills 现有 tags 仅 `v0.1.0` / `skill-authoring-v1` / `ca-sl-1.6.0`，无 SR-031 tag 或 GitHub Release |
+
+发布就绪清单（ca-skills `docs/releases/sr-031-source-bundle-release-readiness.md`）当前：① Owner source sign-off `PENDING_EXTERNAL`；② lock wire 格式 `0alpha1` 未冻结；③ hosted CI 的 audited byte-compare `NOT_RUN`（私有源）；④ 再分发/许可决策未决；⑤ 发布授权未授予；⑥ 签名/来源证明流程未定义。因此 **PROPOSED / NOT_RELEASED / RELEASE_NOT_AUTHORIZED** 是当前正确状态，不是完成态。
+
+ca-skills `tests/fixtures/sr-031/**` 中的 `standard/` 为合成测试 fixture，不是 pinned 3GPP payload，不改变公开树权利边界。
 
 ## 3. Source Lock 与复制规则
 
@@ -78,10 +100,10 @@ Source Lock 必须固定：OpenAMSM repo / commit、源码根（`upstream/openam
 
 | 产物 | package identity（ca-schemas） | base | overlay | 当前状态 |
 |---|---|---|---|---|
-| 3GPP 原始 Source Bundle | `3gpp.5gc.sm-lifecycle.r19@0.1.0` | 固定 `standard/` 四文件 | `overlay.kind: none` | payload 不公开；未发布 |
-| CA-derived Source Bundle | `ca.3gpp.5gc.sm-lifecycle.r19@0.1.0`，snapshot `ca-r19-sm-lifecycle-20261201` | 同一 base | 仅 RATTYPE-001 | payload 不公开；未发布 |
+| 3GPP 原始 Source Bundle | `3gpp.5gc.sm-lifecycle.r19@0.1.0` | 固定 `standard/` 四文件 | `overlay.kind: none` | ca-skills 候选 builder/lock 已入 main（`PROPOSED_PENDING_SOURCE_SIGN_OFF`）；payload 不公开；未发布 |
+| CA-derived Source Bundle | `ca.3gpp.5gc.sm-lifecycle.r19@0.1.0`，snapshot `ca-r19-sm-lifecycle-20261201` | 同一 base | 仅 RATTYPE-001 | 仅设计提案；ca-skills 尚无 derived builder；不发布 |
 
-RATTYPE-001 归因：3GPP/ETSI 原始 `RatType` 的 `HSPA_EVOLUTION` 值在 OpenAPI 解析器下需拆分；overlay 为 248 010 B → 248 011 B（在 `RatType`/`HSPA_EVOLUTION` 块 byte 59 477 处新增一个 newline），依据 CR-0722 Rev.1（C4-262281 / CP-261046，V19.7.0）。该 overlay 属 CA-maintained derived source，`official_upstream_claim=false`，必须有独立 package ID / version / Source Lock 与修订记录；原件字节不变。
+RATTYPE-001 归因：3GPP/ETSI 原始 `RatType` 的 `HSPA_EVOLUTION` 值在 OpenAPI 解析器下需拆分；overlay 为 248 010 B → 248 011 B（在 `RatType`/`HSPA_EVOLUTION` 块 byte 59 477 处新增一个 newline），依据 CR-0722 Rev.1（C4-262281 / CP-261046，V19.7.0）。该 overlay 属 CA-maintained derived source，`official_upstream_claim=false`，必须有独立 package ID / version / Source Lock 与修订记录；原件字节不变。ca-skills 当前只实现 **original** bundle builder；CA-derived overlay builder 仍为设计提案（`NOT_IMPLEMENTED`），不得宣称已实现。
 
 ## 5. 原生 OAS 3.0 消费契约
 
@@ -108,9 +130,10 @@ Skill-owned `requestSchema` 根仍是本地 G.4。显式声明并 pin Source Bun
 | AC-031-07 | source snapshot 升级发布新不可变 Bundle；旧版不覆盖；混源 / latest / byte mismatch 失败 | NOT_RUN |
 | AC-031-08 | **权利门禁**：公开树 / 公开 CI / 公开 Release 不含 3GPP 与 MAS payload；发布需 `rights_status: approved` + license + `release_enabled: true` + `release.status: released` + 显式 tag 授权；历史暴露面有处置记录 | 机制已实现（5 packages `release_enabled: false`、0 releases；`package_release.py` 五条件拒发）；实际发布 NOT_RUN；PR #26 放宽提案未合并，不作为当前依据 |
 | AC-031-09 | **来源族隔离**：原始包 / CA-derived 包 / MAS Owner / CA inventory 各自独立 ID/version/lock/visibility；derived 包只应用声明的 RATTYPE-001 overlay；`official_upstream_claim=false`；原始包 `overlay.kind: none` | 结构与 locks 已在 ca-schemas main 可核；产品发布与消费 NOT_RUN |
-| AC-031-10 | **授权通道可复现构建**：bundle 只从授权取得源构建；确定性 ZIP（同输入同字节）；不在公开 CI 上传 artifact；消费端 pin 精确 ID/version/snapshot 与 source commit/blob | 确定性 archive / no-digest 测试在 ca-schemas main 通过；正式发布路径 NOT_RUN |
+| AC-031-10 | **授权通道可复现构建**：bundle 只从授权取得源构建；确定性 ZIP（同输入同字节）；不在公开 CI 上传 artifact；消费端 pin 精确 ID/version/snapshot 与 source commit/blob | ca-skills main 已有候选 bundle/verify CLI 与确定性 zip/no-digest 结构测试；hosted audited byte-compare `NOT_RUN`（私有源），正式发布路径 `NOT_RUN` |
+| AC-031-11 | **发布候选与 fail-closed gate**：lock 契约/实例、release workflow、sign-off 状态与 no-release 事实可复核；sign-off 未签认或证据缺失时必须拒绝发布（`SOURCE_SNAPSHOT_SIGN_OFF_EVIDENCE_MISSING` / `LOCK_STATUS_NOT_RELEASE_READY` / `BUNDLE_ARTIFACT_NOT_PROVIDED`）；不得把 main 中的 proposal 冒充 Release | ca-skills main `8f5679af` 已核：lock `PROPOSED_PENDING_SOURCE_SIGN_OFF`、`signOff=PENDING_EXTERNAL`、workflow fail-closed、无 tag/Release；门禁行为成立，发布 `NOT_RUN` |
 
-Publisher CLI、Source Bundle identity 与正式 Golden 尚未由 ca-skills / ca-schemas Owner 发布，不得由 Harness 猜测。实施 Issue 必须绑定本设计 SHA、OpenAMSM source SHA、授权目标仓、byte-compare 命令与远端发行证据。
+Publisher 的**候选实现**（lock 契约 `0alpha1`、lock 实例、`sr031_bundle.py` / `verify_sr031_source_bundle.py` / interim `/2` bridge 与 fail-closed release workflow）已在 ca-skills main 落地并可复核；但 Owner sign-off、lock 格式冻结、再分发许可、发布授权与正式 Release 均未完成，当前为 `PROPOSED / NOT_RELEASED / RELEASE_NOT_AUTHORIZED`。不得把 main 中的候选实现或测试 fixture 当作正式 Release、消费端 pin 或产品 PASS。实施 Issue 必须绑定本设计 SHA、OpenAMSM source SHA、授权目标仓、byte-compare 命令与远端发行证据。
 
 ## 7. 迁移关系：#175 → 本 SR
 
@@ -148,3 +171,4 @@ SR-031 主状态保持 DRAFT；本设计可独立评审，但 Publisher、Compil
 | 2026-11-27 | 0.3.2 | ChatGPT / GPT-6.2 | §2～4 | 统一 Git blob 仅作来源定位、byte-for-byte 为唯一原件比较；未引用 multipart part 不交 Codec，拒绝策略归 ingress profile | 避免额外哈希机制和超出原版 Schema 的隐含拒绝 | Issue #47；SR-010/013；EC01/EC02 |
 | 2026-12-03 | 0.4.0 | Codex / DeepSeek Harness（独立源码复核） | 文档头、§0、§1、§2、§4、§6、§7、§9 | 按 ca-schemas main `e5a9fd41` 的权利/发布政策重写：公开仓只发布 metadata/lock/候选 inventory，3GPP 与 MAS payload 走授权通道且不进公开 CI；新增 §1 权利边界、§4 两包模型（RATTYPE-001 overlay 独立身份）、§7 #175 迁移表；闭包证据升级为 102/97/49/119 三根重算；AC-031-01～07 全部保持 NOT_RUN，新增 AC-031-08～10（权利门禁 / 来源族隔离 / 授权通道可复现），撤销基于已关闭 ca-schemas PR #2 的 PASS 声明 | 上一版把“公开 Git 可读”当作发布依据，与 ca-schemas 现行权利政策冲突；#175 的 4 族设计可保留但证据链已失效，本版为继承者 | Issue #47/#177；PR #175（SUPERSEDED 待关闭）；ca-schemas `e5a9fd41`；SR-038 |
 | 2026-12-03 | 0.4.1 | Codex / DeepSeek Harness（发布门禁复核） | §1、AC-031-08、修订记录 | 按 ca-schemas main `scripts/package_release.py` 实际门禁补齐 `manifest.release.status: released` 条件；补记开放中的 PR #26（CA-authored 包 `rights_status: not-applicable` 放宽）尚未合并、不作为当前依据 | 发布门禁描述必须与现行脚本一致，不能把未合并提案当现行政策 | Issue #47；PR #194；ca-schemas main `e5a9fd41`；ca-schemas PR #26 |
+| 2026-12-03 | 0.5.0 | Codex / DeepSeek Harness（发布候选复核） | §0、§2、§2.2、§4、§6、修订记录 | 按 ca-skills main `8f5679af` 补记 SR-031 Publisher 候选实现：lock 契约 0alpha1 / lock 实例 `PROPOSED_PENDING_SOURCE_SIGN_OFF` / `signOff=PENDING_EXTERNAL` / bundle identity / 确定性 zip / fail-closed release workflow / interim `/2` bridge；明确当前无 tag/Release 且发布授权未授予；把 Publisher 锁定 surface（Create 根 102 Components）与三根 Catalog 证据（102/97/49/119）分开；§4 标注 CA-derived builder 仍 NOT_IMPLEMENTED；新增 AC-031-11（发布候选与 fail-closed gate），更新 AC-031-10 状态 | 旧文把 Publisher 写成“尚未实现/尚未发布”，与 ca-skills main 已落地的候选契约与 fail-closed 流水线不符；同时三根闭包数字被误读为当前 bundle 范围。需以真实发布候选状态描述，但不得把 proposal 冒充 Release | Issue #47；PR #194；ca-skills `8f5679af`；SR-031 v0.5.0 |
