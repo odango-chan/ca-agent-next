@@ -86,7 +86,7 @@ skill-root/
 
 ### 唯一确定性 Procedure 语言
 
-CA-SL 1.6.0 的确定性编排唯一写在 assurance/procedure.yaml，由 Compiler 3.0.0 /2 解析、检查并生成 Runtime Artifact。不得使用 procedure.py、when.py、contract.py 作为第二套作者入口；不得由 SKILL.md 或模型临时生成 Python Procedure 后直接执行；不得建立 Python-native Runtime、YAML/Python 双轨、旧版 fallback 或自动迁移。
+CA-SL 1.6.0 的确定性编排唯一写在 assurance/procedure.yaml，由 Compiler 3.0.0 /2 解析、检查并生成 Runtime Artifact。当前 CA-SL 1.6.0 Skill Package 与本轮 E2E 不使用 procedure.py、when.py、contract.py 作为第二套作者入口；不得由 SKILL.md 或模型临时生成 Python Procedure 后直接执行；不得在当前执行路径建立 YAML/Python 双轨、旧版 fallback 或自动迁移。此范围约束不否定 ca-runtime-next 独立的 Python-native 下一阶段项目；该项目待当前 YAML E2E 验收后继续。
 
 scripts/*.py 只允许作为 Script Registry 登记的 Skill-local transform / predicate helper。它们不能编排 Node、控制 Procedure DAG、直接调用 Provider / Owner、执行 HTTP / SBI / 文件 / 数据库副作用，也不能取代 procedure.yaml。Procedure 通过稳定 Script ID 引用 helper，并按 CA-SL 1.6.0 的 I/O Schema 与 Host Script Runner 执行。
 
@@ -619,7 +619,7 @@ Apply 前仍须由用户确认，并对同一候选源码与依赖锁执行正�
 
 ## 修订记录
 
-| 2026-12-03 | 0.2.6 | GPT-6.2（ChatGPT） | §3 | 明确 assurance/procedure.yaml 是唯一确定性 Procedure；scripts/*.py 仅是 transform / predicate helper，禁止 procedure.py、动态生成 Procedure 与 Python-native Runtime | 防止探索性 Python 方案形成第二套作者和执行路径 | ca-agent-next#197；SR-026 |
+| 2026-12-03 | 0.2.6 | GPT-6.2（ChatGPT） | §3 | 明确当前 E2E 的 assurance/procedure.yaml 是唯一确定性 Procedure；scripts/*.py 仅是 transform / predicate helper；ca-runtime-next Python-native Runtime 保留为独立下一阶段，待 YAML E2E 验收后继续 | 防止探索性 Python 方案形成第二套作者和执行路径 | ca-agent-next#197；SR-026 |
 
 | 日期 | 版本 | 修订者/模型 | 章节 | 修改内容及原因 | 关联 |
 |---|---|---|---|---|---|
