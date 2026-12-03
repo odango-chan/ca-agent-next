@@ -340,6 +340,22 @@ def vector_errors(case: dict, instance: dict) -> list[str]:
     digest = hashlib.sha256(raw).hexdigest()
     if vector.get("sha256") != digest:
         errors.append(f"vector.sha256 {vector.get('sha256')} != recomputed {digest}")
+    # The instance header must describe the same bytes the vector carries.
+    if "header" in instance:
+        h = instance["header"]
+        if len(raw) < 4:
+            errors.append("vector shorter than the 4-octet 5GSM header")
+        else:
+            if raw[0] != 0x2E:
+                errors.append(f"vector EPD 0x{raw[0]:02x} != 46")
+            if raw[1] != h["pduSessionIdentity"]:
+                errors.append(f"vector PSI {raw[1]} != header {h['pduSessionIdentity']}")
+            if raw[2] != h["procedureTransactionIdentity"]:
+                errors.append(f"vector PTI {raw[2]} != header {h['procedureTransactionIdentity']}")
+            if raw[3] != instance["messageTypeCode"]:
+                errors.append(f"vector type {raw[3]} != messageTypeCode {instance['messageTypeCode']}")
+    elif instance.get("status") != "INVALID":
+        errors.append("non-INVALID vector case must declare a header matching the bytes")
     return errors
 
 
