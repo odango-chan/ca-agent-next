@@ -96,7 +96,7 @@ messageId、correlationId、eventId、invocationId、deliveryId、responseObliga
 
 ca-client-tools v1.2.0 当前发布的是独立 Provider 包，进程协议为 ca-client-tools.provider/v2（长生命周期 NDJSON）。Next 由唯一 Plugin Manager 内部的 ProviderV2 Tools Extension Driver 消费现有 provider.yaml 和 runtime-bindings.yaml，并把 Provider v2 的 initialize/catalog/invoke/cancel 适配为统一 Tools Extension 调用。Driver 只负责进程与协议适配，不得演变为永久 Provider Manager、第二套 Tool Registry 或第二条授权路径。Native Plugin 仍使用本仓统一 Plugin IPC v1alpha1。
 
-Plugin Manager 只转发 Runtime 已检查的内部 Callable。**Provider 3.0.0 的目标公开闭包为 4/4：查询子集 2/2，加 NAS 5GSM family-level Codec READ 1/1 与 N2 SM Transfer family-level Codec READ 1/1。单包内验证双向唯一，合并部署包后再验证 4/4 且无冲突；Owner MAS 1.6.0 为 22/22（不含 internal-only Reconcile）**。Capability↔Callable 一对一不表示每个 NAS message type 都有独立 Tool。历史 Provider v1.2.0 11 READ 与 Owner v1alpha4 Callable/alias 仅用于源审计，不能作为新 Skill-facing Package 或 Runtime Binding。Provider Runtime Bindings 只提供 backendOperationId、HostInvocation/privateArguments 来源和 Provider observation 定位。三类跨组件契约不得合并成一份 Next 自维护 Catalog；Provider Backend Binding Catalog v2 只在 Provider 进程内部使用，Host 通过显式 catalog 请求核对映射，不解析或复制它。
+Plugin Manager 只转发 Runtime 已检查的内部 Callable。**Provider 3.0.0 的目标公开闭包为 4/4：查询子集 2/2，加 NAS 5GSM family-level Codec READ 1/1 与 N2 SM Transfer family-level Codec READ 1/1。单包内验证双向唯一，合并部署包后再验证 4/4 且无冲突；Owner MAS 1.6.0 为 22/22（不含 internal-only Reconcile）**。Capability↔Callable 一对一不表示每个 NAS message type 都有独立 Tool。历史 Provider v1.2.0 11 READ 与 Owner v1alpha4 Callable/alias 仅用于源审计，不能作为新 Skill-facing Package 或 Runtime Binding。Provider Runtime Bindings 只提供 backendOperationId、HostInvocation/privateArguments 来源和 Provider observation 定位。三类跨组件契约不得合并成一份 Next 自维护 Catalog；Provider Backend Binding Catalog v3 只在 Provider 进程内部使用，Host 通过显式 catalog 请求核对映射，不解析或复制它。
 
 Tool Plugin 返回的传输成功不等于 Owner 业务 COMMITTED。Runtime 必须按 Owner Contract 验证 Receipt 与 Commit Proof；UNKNOWN 保持 UNKNOWN，并按原 Invocation 执行 exact-original Reconcile。
 
@@ -124,7 +124,7 @@ Demo 不增加签名、Trust Registry、包完整性哈希或生产级密钥体�
 
 ## 10. 当前实现状态
 
-Plugin Package/IPC v1alpha1 是 PR #1 中的目标契约，不等于已完成实现。ca-client-tools v1.2.0 已发布 Provider v2、Interface Package 与 Runtime Bindings；Next 侧 ProviderV2 Driver 的 SR-010 AC-010-01～05 模块实现已合入 main（PR #126 merge `f23c7e7`；initialize/catalog/invoke/cancel 与 v2 channel），并经 PR #131（merge `131290b`）完成合并后复核 P1-01/P2 整改与 4 轮独立复评（最终 APPROVE_FOR_READY，0 P0/0 P1）。Provider 2.0.0 D1-only Codec 为历史发布物；Provider 3.0.0 family-level Codec、Host 真实互操作与系统 E2E 仍 NOT_RUN。Native 包走 host.initialize，现有 Provider 平台包走 Provider v2 initialize。部署选择包入口后只进入对应 Driver；启动失败不可换协议重试。
+Plugin Package/IPC v1alpha1 是 PR #1 中的目标契约，不等于已完成实现。ca-client-tools Provider v2.0.0 已发布 Interface Package 与 Runtime Bindings；Next 侧 ProviderV2 Driver 的 SR-010 AC-010-01～05 模块实现已合入 main（PR #126 merge `f23c7e7`；initialize/catalog/invoke/cancel 与 v2 channel），并经 PR #131（merge `131290b`）完成合并后复核 P1-01/P2 整改与 4 轮独立复评（最终 APPROVE_FOR_READY，0 P0/0 P1）。Provider 2.0.0 D1-only Codec 为历史发布物；Provider 3.0.0 family-level Codec、Host 真实互操作与系统 E2E 仍 NOT_RUN。Native 包走 host.initialize，现有 Provider 平台包走 Provider v2 initialize。部署选择包入口后只进入对应 Driver；启动失败不可换协议重试。
 
 
 
