@@ -1,7 +1,7 @@
 # SR-031：3GPP OpenAPI 原版 Source Bundle 发布（权利门禁 + 授权通道模型）
 
 > 文档类型：软件需求（SR）
-> SR 版本：0.5.1
+> SR 版本：0.5.2
 > 创建日期：2026-11-27
 > 修订日期：2026-12-03
 > 状态：DRAFT / REVIEW_REQUESTED；ca-skills 已有 SR-031 Publisher **候选实现**（lock 0alpha1 / fail-closed release workflow / interim `/2` bridge），但为 **PROPOSED / NOT_RELEASED / RELEASE_NOT_AUTHORIZED**（Owner sign-off `PENDING_EXTERNAL`）；Compiler / Plugin / Codec 产品均 NOT_RUN 或 BLOCKED_EXTERNAL_INPUT；**公开仓只发布 metadata / lock / 候选 inventory，原始 3GPP 与 MAS payload 不经公开仓发布**
@@ -33,12 +33,12 @@ Source Bundle 不是 Interface Package，不导出 Capability / Callable，不�
 | 3GPP 原始 OAS3 YAML（`standard/`） | **禁止** | **禁止** | **禁止** | 允许（授权取得，本地构建） |
 | CA-derived Source Bundle（RATTYPE-001 overlay） | 仅 metadata / lock | 禁止 payload | 需单独权利记录 | 允许 |
 | MAS Owner 1.6.0 payload | 禁止 | 禁止 | 仅经私有 Owner 通道 | 允许（`env-openamsm` release `owner-mas-1.6.0`） |
-| CA-authored 候选 inventory（3 份） | 允许（metadata） | 允许（校验用） | 当前 main：需 `rights_status: approved` + `release_enabled` + license + `release.status: released`；开放中的 PR #26 拟放宽 `not-applicable`（未合并） | — |
+| CA-authored 候选 inventory（3 份） | 允许（metadata） | 允许（校验用） | 当前 main：需 `rights_status: approved` + `release_enabled` + license + `release.status: released`；开放中的 PR #26 拟在 manifest source class 与 source lock kind 同为 `ca-authored` 且身份匹配时接受 `not-applicable`（未合并，第三方 payload 不适用） | — |
 | Source Lock / manifest / portal 元数据 | 允许 | 允许 | — | — |
 
 规则：
 
-1. **公开可见性不是发布许可。** `audience` 字段不提供保密性；发布必须同时满足 `publication.release_enabled: true`、`publication.rights_status: approved`、`package.status: released`、`manifest.release.status: released`、`validation.status: passed` 与显式 license / 再分发许可（与 ca-schemas main `scripts/package_release.py` 的五类 fail-closed 门禁一致）。ca-schemas 现有开放 PR #26 提议对声明的 CA-authored 包允许 `rights_status: not-applicable` 通过权利门禁；该提案**尚未合并**，本 SR 以 main 现状为准，若合并需同步更新本节与 AC-031-08。
+1. **公开可见性不是发布许可。** `audience` 字段不提供保密性；发布必须同时满足 `publication.release_enabled: true`、`publication.rights_status: approved`、`package.status: released`、`manifest.release.status: released`、`validation.status: passed` 与显式 license / 再分发许可（与 ca-schemas main `scripts/package_release.py` 的五类 fail-closed 门禁一致）。ca-schemas 现有开放 PR #26 提议允许 `rights_status: not-applicable`，但**仅在** manifest 的 source class 与 package 自身 source lock 的 kind **同为 `ca-authored`**、且 lock 的 package id/version 匹配时放行（这是声明性一致性检查，不是权利证明；第三方 class、第三方 lock、缺 lock 或 lock 不匹配仍拒绝）。该提案**尚未合并**，本 SR 以 main 现状为准；若合并需同步更新本节与 AC-031-08，且第三方 3GPP 与 MAS payload 仍必须 `rights_status: approved`。
 2. 当前 ca-schemas main 的 5 个 package 全部 `status: candidate`、`release_enabled: false`、`release.status: not-released`；**0 tags、0 releases**。这不是完成态，而是权利与许可未决下的正确失败闭合。
 3. 历史暴露面必须处理：`docs/r05-exposure-inventory.md` 记录的既往公开 payload 需由仓库 owner 评估清理（历史 commit / PR ref / fork / cache / Actions artifact），不得默认已经安全。
 4. 原始 3GPP 文档只通过授权通道取得（例如组织内已授权的规范分发渠道，或在本环境中由 `CA_R19_STANDARD_DIR` 指向的独立取得副本），不得以“公开 Git 可读”替代授权。
@@ -181,3 +181,4 @@ SR-031 主状态保持 DRAFT；本设计可独立评审，但 Publisher、Compil
 | 2026-12-03 | 0.4.1 | Codex / DeepSeek Harness（发布门禁复核） | §1、AC-031-08、修订记录 | 按 ca-schemas main `scripts/package_release.py` 实际门禁补齐 `manifest.release.status: released` 条件；补记开放中的 PR #26（CA-authored 包 `rights_status: not-applicable` 放宽）尚未合并、不作为当前依据 | 发布门禁描述必须与现行脚本一致，不能把未合并提案当现行政策 | Issue #47；PR #194；ca-schemas main `e5a9fd41`；ca-schemas PR #26 |
 | 2026-12-03 | 0.5.0 | Codex / DeepSeek Harness（发布候选复核） | §0、§2、§2.2、§4、§6、修订记录 | 按 ca-skills main `8f5679af` 补记 SR-031 Publisher 候选实现：lock 契约 0alpha1 / lock 实例 `PROPOSED_PENDING_SOURCE_SIGN_OFF` / `signOff=PENDING_EXTERNAL` / bundle identity / 确定性 zip / fail-closed release workflow / interim `/2` bridge；明确当前无 tag/Release 且发布授权未授予；把 Publisher 锁定 surface（Create 根 102 Components）与三根 Catalog 证据（102/97/49/119）分开；§4 标注 CA-derived builder 仍 NOT_IMPLEMENTED；新增 AC-031-11（发布候选与 fail-closed gate），更新 AC-031-10 状态 | 旧文把 Publisher 写成“尚未实现/尚未发布”，与 ca-skills main 已落地的候选契约与 fail-closed 流水线不符；同时三根闭包数字被误读为当前 bundle 范围。需以真实发布候选状态描述，但不得把 proposal 冒充 Release | Issue #47；PR #194；ca-skills `8f5679af`；SR-031 v0.5.0 |
 | 2026-12-03 | 0.5.1 | Codex / DeepSeek Harness（授权通道复核） | §2.2、§6、修订记录 | 在授权取得的 `env-openamsm@dc83ccb` archive 上独立运行 ca-skills verifier：structural PASS（102 Components/154 edges/49 cross-file/3 slots）、audited gate PASS（lockRebuild/byteCompare 4/4/bundleBuild/deterministicRebuild）、signOff PENDING_EXTERNAL、consumerParsing NOT_RUN；据此刷新 AC-031-02/03/10 状态（本地证据 PASS，hosted CI 与发布仍 NOT_RUN） | 让“可复现构建”从引用他人报告升级为本机可复验证据，同时明确它不等于 sign-off、Release 或消费验收 | Issue #47；PR #194；ca-skills `8f5679af`；env-openamsm `dc83ccb`；SR-031 v0.5.1 |
+| 2026-12-03 | 0.5.2 | Codex / DeepSeek Harness（开放提案复核） | §1、AC-031-08、修订记录 | 按 ca-schemas PR #26 实际 diff 精确化 `not-applicable` 提案：仅当 manifest source class 与 package 自身 source lock kind 同为 `ca-authored` 且 lock 身份匹配时放行，属声明性检查而非权利证明；第三方 payload 仍必须 approved；提案未合并 | 避免把未合并的窄放行提案误述为“CA-authored 即放行”，同时保留权利门禁边界 | Issue #47；PR #194；ca-schemas PR #26；SR-031 v0.5.2 |
