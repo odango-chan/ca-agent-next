@@ -1,7 +1,7 @@
 # 3GPP 公共 OpenAPI 原版引用与 Skill 分阶段消费设计说明书
 
 > 文档类型：功能设计说明书（EC01.3GPP；关联 EC03/F02/F06/F08/F09）
-> 文档版本：0.3.6
+> 文档版本：0.3.7
 > 修订日期：2026-12-03
 > 状态：DRAFT / REVIEW_REQUESTED；原版 Source Bundle、OAS3 Consumer、Compiler 外部引用与 Codec 产品均未完成产品验收
 > 全局评审范围：继承根目录 Agent.md 的 review_scope
@@ -150,6 +150,19 @@ MAS Owner Package `urn:openamsm:mas:tool-contracts` v1.6.0 有 22 个公开 Capa
 
 详细来源、55 Operation 清单、22 MAS 对照和 AC 见 [SR-038](../../SR/SR-038-3GPP标准Operation目录与OpenAMSM实现映射.md)。SR-031/025/026/027 继续各自负责真实 Publisher/Package；SR-038 负责目录、标准引用和映射规则，不把设计登记当作产品发布。
 
+## 9. 权利与发布边界（SR-031 授权通道模型）
+
+3GPP 原始 OpenAPI 与 MAS Owner payload 的公开再分发权利**未确立**，因此消费链路必须区分两层：
+
+| 层 | 内容 | 公开树 / 公开 CI / 公开 Release | 消费方式 |
+|---|---|---|---|
+| 公开元数据层 | package identity/version、Source Lock、候选 capability inventory、portal | 允许（CA-authored metadata） | 直接读取与校验 |
+| 授权载荷层 | 3GPP `standard/` 原版 YAML、CA-derived overlay、MAS Owner payload | **禁止**（不得提交、不得上传公开 CI、不得公开 Release） | 经授权通道取得后本地构建/校验 |
+
+发布门禁与 ca-schemas main `scripts/package_release.py` 一致：`package.status=released`、`publication.release_enabled=true`、`rights_status=approved`、`validation.status=passed`、`manifest.release.status=released`、显式 license。ca-schemas 开放中的 PR #26 拟在 manifest source class 与 package 自身 source lock kind 同为 `ca-authored` 且身份匹配时接受 `not-applicable`（声明性检查、非权利证明；第三方 payload 仍须 `approved`）；该提案**未合并**，不作为当前政策。
+
+SR-031 Publisher 当前为**候选实现**：`ca-skills` main 的 Source Lock 为 `PROPOSED_PENDING_SOURCE_SIGN_OFF`、`signOff=PENDING_EXTERNAL`，无 tag/Release；在授权取得的 `env-openamsm@dc83ccb` 上本地执行发布器 gate 的结果为 PASS（4 文件 / 102 Components / 154 edges / 49 cross-file refs；lockRebuild、byteCompare 4/4、bundleBuild、deterministicRebuild），但该结果**不替代** Owner sign-off、hosted CI 或发布授权，也不构成消费端 pin 或产品验收。
+
 ## 修订记录
 
 | 日期 | 版本 | 修订者/模型 | 章节 | 修改内容 | 原因 | 关联 |
@@ -162,3 +175,4 @@ MAS Owner Package `urn:openamsm:mas:tool-contracts` v1.6.0 有 22 个公开 Capa
 | 2026-11-27 | 0.3.3 | ChatGPT / GPT-6.2 | DS-3GPP-03 | 将未引用 part 的处理收敛为 Codec 隔离，额外 part 策略交由 ingress profile | 避免把 OpenAPI Schema 未声明的额外 part 一概判为非法 | Issue #47；SR-010/031；F06 |
 | 2026-11-27 | 0.3.4 | ChatGPT / GPT-6.2 | §2、§4 | 将 SBI Ingress Consumer 摘要补齐 N2 Ext1 原始 bytes staging，与三组 Content-ID 映射对齐 | 避免汇总表遗漏第三个二进制槽 | Issue #47；SR-010/031；F03.05/F06 |
 | 2026-12-03 | 0.3.6 | Codex / DeepSeek Harness（独立源码复核） | 文档头、§8.3、§8.4、修订记录 | 从 #184 提取 SR-038 并按 ca-schemas main `e5a9fd41` 刷新为 55 Operation（40 Service + 15 callback）、19/34/2 状态；Provider `v2.0.0` Release 状态与剩余 NOT_RUN 边界更新 | 旧 53 口径与已发布 inventory 不一致；未实现标准 callback 不得丢弃；Release 存在不等于产品验收 | Issue #177；PR #188；SR-038 v0.1.11；ca-client-tools v2.0.0 |
+| 2026-12-03 | 0.3.7 | Codex / DeepSeek Harness（合入后同步） | §9、修订记录 | 按已合入 SR-031 v0.5.2 增加权利与发布边界章节：公开元数据层 vs 授权载荷层、发布门禁、ca-schemas PR #26 窄放宽提案、ca-skills Publisher 候选状态与本地 audited gate 证据；不升级任何 AC | EC01 必须与 SR-031 的权利模型一致，否则消费端会误以为可直接公开分发 payload | Issue #193；PR #194 |

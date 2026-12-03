@@ -1,7 +1,7 @@
 # SR 总索引
 
 > 文档类型：软件需求索引  
-> 文档版本：0.3.141
+> 文档版本：0.3.142
 > 状态：32 项 SR：4 VERIFIED（SR-001/002/003/024 限定模块）、2 IMPLEMENTED（SR-015 设计移交 / SR-028 uv 主干实现）、26 DRAFT、0 IN_PROGRESS。PR #115 已合入受保护 main（最终受审 Head `041e21ac8a4c99b509b09c809c156ed528455899`，merge `574ca51122b49e48be20fadedca225b5fad3137c`）；原作者/源 PR 的 CLOSED/superseded 不等于独立 MERGED。AC-028-01～10 原始证据见 Issue #96，合并后的 main SHA 产品独立复验仍待执行，不能升级 VERIFIED/RELEASED。 CI 和后续 PR 的最新状态必须按 GitHub 实时查询。
 > 修订日期：2026-12-02\
 > 权威规则：[SR 管理规范](../规范/SR%20管理规范.md)  
@@ -47,12 +47,12 @@
 | [SR-023](../SR/SR-023-技能作者源与语言规范移交.md) | [IR-006](../IR/IR%20总登记册.md#ir-006) | 技能作者源与语言规范移交 | DRAFT |
 | [SR-024](../SR/SR-024-Host%20Context%20Interface%20Package%20Publisher.md) | [IR-006](../IR/IR%20总登记册.md#ir-006) | Host Context Interface Package Publisher（历史 v1alpha5） | VERIFIED（历史范围） |
 | [SR-025](../SR/SR-025-MAS%20Owner%20Interface%20Package%20Publisher.md) | [IR-006](../IR/IR%20总登记册.md#ir-006) | MAS Owner 1.6.0 Capability-first Interface Package Publisher | DRAFT |
-| [SR-026](../SR/SR-026-Codec公开工具发布.md) | [IR-006](../IR/IR%20总登记册.md#ir-006) | Codec 公开工具发布（AC-026-04～06） | DRAFT |
+| [SR-026](../SR/SR-026-Codec公开工具发布.md) | [IR-006](../IR/IR%20总登记册.md#ir-006) | Codec 公开工具发布；0xC9/0xCB Requested/Authorized QoS 双层 Profile（PR #192 已合并） | DRAFT（Provider v2.0.0 的 0xD1 Codec READ 已发布；Modify Provider 入口与 E2E NOT_RUN） |
 | [SR-027](../SR/SR-027-技能Bundle构建与发布.md) | [IR-006](../IR/IR%20总登记册.md#ir-006) | 技能 Bundle 构建与发布（AC-027-05 Source Bundle 闭包） | DRAFT |
 | [SR-028](../SR/SR-028-Python工程工具链与uv环境管理.md) | [IR-007](../IR/IR%20总登记册.md#ir-007) | Python 工程工具链与 uv 环境管理 | IMPLEMENTED（PR #115 已合入 main；#96 AC 原始证据已归档，main SHA 复验待办） |
-| [SR-029](../SR/SR-029-Capability-first-Skill作者接口与Callable一对一绑定.md) | [IR-008](../IR/IR%20总登记册.md#ir-008)（关联 IR-003） | CA-SL 1.6.0 Capability-first 作者模型与 Callable 双向一对一；完全无旧版兼容 | **DRAFT（设计待评审，非实施 READY）** |
+| [SR-029](../SR/SR-029-Capability-first-Skill作者接口与Callable一对一绑定.md) | [IR-008](../IR/IR%20总登记册.md#ir-008)（关联 IR-003） | CA-SL 1.6.0 Capability-first 作者模型与 Callable 双向一对一；完全无旧版兼容 | **DRAFT（设计待评审，非实施 READY）；Provider v2.0.0 与 Compiler v3.0.0 Release 已发布，Runtime/Studio/Bundle 产品与 0xC9/NGAP Profile NOT_RUN** |
 | [SR-030](../SR/SR-030-Host%20Context%201.6.0%20Schema-only%20Interface%20Package%20Publisher.md) | [IR-006](../IR/IR%20总登记册.md#ir-006) | Host Context 1.6.0 Schema-only Interface Package Publisher | DRAFT |
-| [SR-031](../SR/SR-031-3GPP公共Schema-only-Publisher.md) | [IR-009](../IR/IR%20总登记册.md#ir-009) | OpenAMSM 3GPP OpenAPI 原版 Source Bundle 原样代发布（当前 PostSmContexts requestBody 选定闭包 4 文件 / 102 Schema Component） | **DRAFT（增量设计待评审、Publisher / Consumer 产品 NOT_RUN）** |
+| [SR-031](../SR/SR-031-3GPP公共Schema-only-Publisher.md) | [IR-009](../IR/IR%20总登记册.md#ir-009) | 3GPP OpenAPI Source Bundle 权利门禁 + 授权通道模型（Create 根 4 文件 / 102 Components / 154 edges） | **DRAFT（Publisher 候选 PROPOSED_PENDING_SOURCE_SIGN_OFF，无 Tag/Release；公开仓只发 metadata/lock，payload 走授权通道）** |
 | [SR-032](../SR/SR-032-SKILL作者规范与Node设计原则.md) | [IR-008](../IR/IR%20总登记册.md#ir-008) | CA-SL 1.6.0 SKILL 作者规范、Node 拆分与注释原则；共享 Package 资源、Script Registry 与 Host system Capability | **DRAFT（PR #115 集成独立终审已完成并合入 main；产品/发布验收仍 NOT_RUN）** |
 | [SR-038](../SR/SR-038-3GPP标准Operation目录与OpenAMSM实现映射.md) | [IR-009](../IR/IR%20总登记册.md#ir-009) | Schema Source Catalog + 3GPP Standard Operation Catalog；OpenAMSM source-side、CA Client Tools per-operation SBI binding、Agent exposure 三轴分离；provider-neutral Binding Package；首批只读 GetNFInstance 候选 | DRAFT（v0.1.11；55 Operation = 40 Service + 15 callback，含 2 个未声明 operationId 的 callback；OpenAMSM 19/34/2，Nsmf 已核验 16 项 static_audit_passed、Nnrf/Namf 仍含 static_candidate；CA Client Tools 0/40、15 callback N/A；Inventory Schema v2 future-state regression PASS（ca-schemas main `e5a9fd41`/PR #3）；Provider `v2.0.0` Release 已发布但 Compiler/Studio/Runtime 产品与 Host E2E NOT_RUN；GetNFInstance Pilot 的 307/308 redirect 支持 NOT_RUN） |
 
@@ -107,7 +107,7 @@
 | SR-026 | BLOCKED_EXTERNAL_INPUT | AC-026-04～06：NAS/NGAP 原生源、正式 Codec READ 1:1 Capability/Callable/Output Schema 与 T2 Result 验收均 BLOCKED_EXTERNAL_INPUT | DRAFT |
 | SR-027 | BLOCKED_EXTERNAL_INPUT | 五根同批 1.6.0 作者提交、Echo Interface、新 Compiler Release/argv、Bundle 资产及授权缺失；新增 AC-027-05 Source Bundle / Build Verify snapshot NOT_RUN | DRAFT |
 | SR-028 | APPROVE_FOR_READY（第七轮设计） | #96 AC-028-01～10 来源候选验收 PASS；uv 工具链随 PR #115 进入 main；主干固定 SHA 产品独立复验仍待执行 | IMPLEMENTED（非 VERIFIED） |
-| SR-029 | APPROVE_FOR_READY（限定） | 中央 1.6.0 Capability-first 设计；生产者机器契约未发布 | DRAFT |
+| SR-029 | APPROVE_FOR_READY（限定） | 中央 1.6.0 Capability-first 设计；Provider `v2.0.0` 与 Compiler `v3.0.0` Release 已发布，Runtime/Studio/Bundle 产品验收与 0xC9/NGAP Profile 仍 NOT_RUN | DRAFT |
 | SR-030 | APPROVE_FOR_READY（限定） | Schema-only 设计与 AC-030-01 固定源审计；新版 Publisher 未发布 | DRAFT |
 
 
@@ -403,3 +403,4 @@
 | 2026-12-01 | 0.3.139 | DeepSeek Harness（lead） | SR-013 行、修订记录 | 同步 Compiler 合并后最终状态（#65 `fe0aeb1` / #66 `0ddfc8b`，独立复评已记录）；AC-013-02 不再写 PARTIAL「待独立复评」；SR-013 / AC-013-07 记录 SR-031 工具 + interim `/2` bridge 已落地但正式 Bundle 未发布；状态不升级 | 中央索引与 SR-013 v0.2.60 一致，且不把合并/复评/bridge 写成 AC PASS | Compiler #65/#66/#74；ca-skills #93/#94；Issue #62 |
 | 2026-12-02 | 0.3.140 | ChatGPT（GPT-6.2） | SR-013 主清单、阶段专项明细、修订记录 | 同步 Compiler API `/2` Gate B 正式冻结：PR #94 merge `deb3f31d`，契约 `FROZEN`；AC-013-03 产品验收仍未 PASS，Compiler 3.0.0 Release 与 Runtime/Studio 接线仍需独立 Gate | 防止 SR 总索引继续把 API `/2` 标为候选，同时不把契约冻结扩大为产品验收 | Compiler #94；SR-013 v0.2.62；Next #153 |
 | 2026-12-03 | 0.3.141 | Codex / DeepSeek Harness（独立源码复核） | SR-038 行、IR-009 段落、修订记录 | 从 #184 提取 SR-038 并按 ca-schemas main `e5a9fd41` 刷新为 v0.1.11：55 Operation（40 Service + 15 callback）、19/34/2 状态、Provider `v2.0.0` Release 状态 | 旧 53 口径与已发布 inventory 不一致；未实现标准 callback 不得丢弃 | Issue #177；PR #188；SR-038 v0.1.11 |
+| 2026-12-03 | 0.3.142 | Codex / DeepSeek Harness（合入后同步） | SR-026/SR-029/SR-031 行、修订记录 | 按已合入 #192/#188/#194 同步索引：SR-026 双层 Profile 与 Provider 0xD1 发布状态；SR-029 的 Provider/Compiler Release 状态；SR-031 权利门禁与 Publisher 候选状态；状态均保持 DRAFT | 让中央索引与合并后的 SR 文件一致，不升级任何 AC | Issue #193；PR #192/#188/#194 |
