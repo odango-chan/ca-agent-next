@@ -1,9 +1,9 @@
 # SR-026：Codec公开工具发布
 
 > 文档类型：软件需求（SR）  
-> SR 版本：0.2.8
-> 状态：整项 DRAFT；§2.3 已按独立设计复评 #171 完成 P1-01/02/03 设计修订；§2.4 已按真实 0xC9/0xCB 语义修订为 Requested / Authorized 双层 Profile（2026-12-03），等待针对性复评；SR-029 仅 Provider 3/3 子集 READY_FOR_IMPLEMENTATION，SR-026 仍未 READY；Provider 2.0.0 正式 Package/Release 仍 BLOCKED_EXTERNAL_INPUT。
-> 下一步：对 v0.2.8（§2.3 0xD1 Profile + §2.4 Modify 双层 Profile）修订快照做针对性独立复评；通过并合并后再创建 ca-client-tools 独立 T2 实施 Issue，不复用 #44/#45。
+> SR 版本：0.2.9
+> 状态：整项 DRAFT；§2.3 已按独立设计复评 #171 完成 P1-01/02/03 设计修订；§2.4 已按真实 0xC9/0xCB 语义修订为 Requested / Authorized 双层 Profile（2026-12-03），等待针对性复评；SR-029 仅 Provider 3/3 子集 READY_FOR_IMPLEMENTATION，SR-026 仍未 READY；Provider 2.0.0 Release 已发布（ca-client-tools `v2.0.0`，0xD1 Interface Package 与 normative Schema 逐字节一致，见 §2.5），但 AC-026-02/03 产品验收与 G0-06 仍 NOT_RUN。
+> 下一步：对 v0.2.9（§2.3 0xD1 Profile + §2.4 Modify 双层 Profile + §2.5 Provider 2.0.0 发布物复核）修订快照做针对性独立复评；通过并合并后再创建 ca-client-tools 独立 T2 实施 Issue，不复用 #44/#45。
 > 阶段依据：[独立设计复评 #171](https://github.com/odango-chan/ca-agent-next/issues/171#issuecomment-7270489123)（Next main `a309537630c7c481208771147c3ea2a318144592`，SR-026 v0.2.3）；§2.3 修订见 #171，§2.4 修订见 #191/#193 与 env-openamsm@989e064c、ca-client-tools@99541d9c。
 > 创建日期：2026-11-26  
 > 修订日期：2026-12-03\
@@ -17,7 +17,7 @@
 
 CA-SL 1.6.0 作者语言已由 ca-skills 正式发布：[Release `ca-sl-1.6.0`](https://github.com/odango-chan/ca-skills/releases/tag/ca-sl-1.6.0)（Tag commit `ce6301fd83f7e214044c7c13c3dcc400a6ec0b95`），其 `languageTarget=connectionagent.io/v1.6.0` 可作为新 Provider Package 的固定语言输入。**本项上游语言阻塞已解除，但本 SR 的产品阶段仍 DRAFT / BLOCKED_EXTERNAL_INPUT**。
 
-生产者仍应按 §2.2 固定的唯一目标实现 Provider **2.0.0、3/3 Capability↔Callable（2 个查询 READ + 1 个 Codec READ）、v2 no-hash Artifact Channel**。首批 `0xD1` NAS Release Request 只准在正式 Codec READ 机器 Schema、Slot、Result Profile、handler、正反 Golden 与测试/Release 均具备后计为 G0-07 可用；现有 `protocol/nas5gsm` 库、T0 预选择 discriminator 和历史 PR #39 不等同于 Agent Tool。0xC9 Modify、NGAP 需要各自独立资格化。缺少 Provider Publisher 正式发布物和 0xD1 Profile 证据时，AC-026-04～06 仍 NOT_RUN/BLOCKED，不因语言发布自动转为 PASS。
+生产者仍应按 §2.2 固定的唯一目标实现 Provider **2.0.0、3/3 Capability↔Callable（2 个查询 READ + 1 个 Codec READ）、v2 no-hash Artifact Channel**。首批 `0xD1` NAS Release Request 只准在正式 Codec READ 机器 Schema、Slot、Result Profile、handler、正反 Golden 与测试/Release 均具备后计为 G0-07 可用；现有 `protocol/nas5gsm` 库、T0 预选择 discriminator 和历史 PR #39 不等同于 Agent Tool。0xC9 Modify、NGAP 需要各自独立资格化。Provider 2.0.0 Release 已发布（v2.0.0，见 §2.5），但 0xD1 真实进程 `initialize/catalog/invoke`、SR-010 消费 E2E 与 G0-06 资格化证据仍缺；AC-026-02/03 与 AC-026-04～06 保持 NOT_RUN/BLOCKED，不因语言发布或发布包存在自动转为 PASS。
 
 ## 0. 本轮设计评审入口（2026-11-26）
 
@@ -225,6 +225,25 @@ Provider Interface Package 的公开闭包固定为 3 Capability / 3 Callable：
 - **MAS Skill 同步（NOT_STARTED）**：ca-skills 当前 `examples/skills/modify-pdu-session-mas`（CA-SL v1alpha5，Scheme C 历史 occurrence）把 `SSM.PARSE_N1_MODIFY.five_qi` 当作必需输出并绑定到 `UPN.MODIFY_QOS_DELTA`。CA-SL 1.6.0 新 Skill 不得复制该约束，必须按 §2.4.5 使用 Requested QoS 目标并单独表达授权状态；该同步属消费端实施，本次只登记。
 - **设计依据不变**：F03.05 v0.4.14 §6.4/§6.7/§8.2.1、F05 v0.4.13、SR-010 v0.2.19；本节的语义证据来自 env-openamsm@989e064c 与 ca-client-tools@99541d9c。
 
+### 2.5 Provider 2.0.0 发布物复核（2026-12-03）
+
+本轮同时核对 §2.2/§2.3 冻结契约的**实际发布状态**，修正文档头与 §0.A 中“Provider 2.0.0 正式 Package/Release 仍 BLOCKED_EXTERNAL_INPUT”的过期表述。核实对象是 GitHub Release asset 与 `SHA256SUMS`，不是分支代码声明：
+
+| 项目 | 核实结果 |
+|---|---|
+| Release | ca-client-tools `v2.0.0`，published `2026-12-02T11:02:51Z`；资产含 linux/amd64、linux/arm64、windows/amd64、`ca-client-tools_interface_2.0.0.zip`（7 506 B）、`mas-runtime-compatibility.json`、`SHA256SUMS` |
+| Interface Package | `connectionagent.io/interface-package/2`，`packageId=urn:wtlab:ca-client-tools:openamsm-sbi-interface`，`version=2.0.0`，`languageTarget=connectionagent.io/v1.6.0`，`dependencies=[]` |
+| 公开闭包 | 3 Capability / 3 Callable，严格一对一（`openamsm.smf.mas.context.read`、`openamsm.nf.metrics.read`、`protocol.nas.5gsm.release-request.decode`） |
+| 规范性 Schema | 发布包内 `schemas/codec/nas-pdu-session-release-request-output.schema.json` 与本设计仓 HEAD 同名文件 **逐字节一致**：sha256 `3ae226587514205d1c303aeff747e1375a666030da87955fed8bd69320ae5e80`，24 692 B，931 行 |
+| 未包含（预期） | 本 PR 的 0xC9/0xCB Modify Profile 属下一版本公开成员，不在 2.0.0 闭包内；发布物也不证明其已实现 |
+
+据此固定：
+
+1. “Provider 2.0.0 Release 不存在”不再成立；但 **AC-026-02/03 仍 NOT_RUN**：尚无真实进程 `initialize/catalog/invoke` 证据、SR-010 消费 E2E、0xD1 产品验收与 G0-06 `PRESENT` 登记。Release 存在不等于产品资格化完成。
+2. Provider 2.0.0 发布不改变 0xC9/0xCB Modify Profile 的 `NOT_RUN`，也不证明 Python E2E 或授权链路可运行。
+3. `SHA256SUMS` 只用于发布包装完整性复核（二进制/zip），不改变 Demo 的 `ca-host.artifact-store/v2` no-hash 语义，也不引入代码路径上的 digest 校验。
+4. Provider Interface Package 的版本推进必须与公开闭包变更一致：新增 Modify 两个 Profile 时，Capability/Callable 从 3/3 变为 5/5，需要新 Package 版本、独立评审与重新导出 normative Schema；不得在 2.0.0 上静默追加。
+
 ## 3. 验收与退出条件
 
 | ID | 入口与判据 |
@@ -299,3 +318,4 @@ Provider Interface Package 的公开闭包固定为 3 Capability / 3 Callable：
 | 2026-12-02 | 0.2.6 | Codex | §2.4 | 增加独立 0xC9 单流 QoS Profile、候选输出 Schema 和资格化用例 | 为 MAS Modify 提供原 Run 的 QoS 目标 | Issue #191；SR-026 |
 | 2026-12-02 | 0.2.7 | Codex | §2.4 | 固定 Scheme C 字节与 Owner 解码、补充机器向量 | 关闭 0xC9 成功向量的 5QI 证据缺口 | Issue #191；PR #192 |
 | 2026-12-03 | 0.2.8 | Codex / DeepSeek Harness（独立源码复核） | 文档头、§2.4、§3 | 重写 §2.4：以 env-openamsm@989e064c 与 ca-client-tools@99541d9c 的真实源码/Oracle 证据拆分 Requested QoS（0xC9，QFI+四项 bps，不含 5QI）与 Authorized QoS（0xCB，唯一 5QI 来源）两个独立 Capability；新增双层 Schema、golden vectors 与 conformance（34+18 cases，runner 44+32 cases 全通过）；固定 QoS 状态模型 REQUESTED_ONLY/AUTHORIZED/AUTHORIZATION_UNRESOLVED 与 PSI/PTI/QFI/generation 关联校验；登记 Owner 契约 five_qi required 的跨仓不一致与 MAS Skill 同步项；新增 AC-026-07/08 保持 NOT_RUN | 修正把 0xCB 的 5QI 伪装成 0xC9 解码结果、以及由 Codec 推断 5QI 的语义错误；不得为让既有测试通过而保留错误协议语义 | Issue #191/#193；env-openamsm@989e064c；ca-client-tools@99541d9c；PR #192 |
+| 2026-12-03 | 0.2.9 | Codex / DeepSeek Harness（发布物复核） | 文档头、§0.A、§2.5、修订记录 | 核实并记录 ca-client-tools `v2.0.0` Release 的真实存在与 Interface Package 内容：3/3 公开闭包、normative 0xD1 Output Schema 与设计仓逐字节一致（sha256 `3ae22658…`）；同时保持 AC-026-02/03、G0-06 与 Modify Profile 实现 NOT_RUN，说明下一版本闭包将变为 5/5 | 修正“Provider 2.0.0 正式 Package/Release 仍 BLOCKED”的过期表述，同时不把 Release 存在当作产品验收 PASS | PR #192；ca-client-tools v2.0.0；Issue #191/#193 |
