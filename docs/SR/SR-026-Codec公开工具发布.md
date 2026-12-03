@@ -1,7 +1,7 @@
 # SR-026：Codec公开工具发布
 
 > 文档类型：软件需求（SR）  
-> SR 版本：0.2.9
+> SR 版本：0.2.10
 > 状态：整项 DRAFT；§2.3 已按独立设计复评 #171 完成 P1-01/02/03 设计修订；§2.4 已按真实 0xC9/0xCB 语义修订为 Requested / Authorized 双层 Profile（2026-12-03），等待针对性复评；SR-029 仅 Provider 3/3 子集 READY_FOR_IMPLEMENTATION，SR-026 仍未 READY；Provider 2.0.0 Release 已发布（ca-client-tools `v2.0.0`，0xD1 Interface Package 与 normative Schema 逐字节一致，见 §2.5），但 AC-026-02/03 产品验收与 G0-06 仍 NOT_RUN。
 > 下一步：对 v0.2.9（§2.3 0xD1 Profile + §2.4 Modify 双层 Profile + §2.5 Provider 2.0.0 发布物复核）修订快照做针对性独立复评；通过并合并后再创建 ca-client-tools 独立 T2 实施 Issue，不复用 #44/#45。
 > 阶段依据：[独立设计复评 #171](https://github.com/odango-chan/ca-agent-next/issues/171#issuecomment-7270489123)（Next main `a309537630c7c481208771147c3ea2a318144592`，SR-026 v0.2.3）；§2.3 修订见 #171，§2.4 修订见 #191/#193 与 env-openamsm@989e064c、ca-client-tools@99541d9c。
@@ -184,13 +184,15 @@ Provider Interface Package 的公开闭包固定为 3 Capability / 3 Callable：
 - **UNSUPPORTED_IE**：出现非 `0x79` 的 IE（例如 Requested QoS rules `0x7A`）→ `NAS_UNKNOWN_IEI`；**DUPLICATE_IE**：重复 `0x79` → `NAS_DUPLICATE_IEI`。
 - 每个结果恰好包含一次 `RAW_BYTES_PRESERVED`。本 Profile 是 lossy 投影：`reencodeEligible=false`、`reencodeVerified=false` 恒成立，禁止据投影重编码后发回 wire。
 - Provider 必须按解码器 sentinel 错误类别映射上述矩阵，不得依赖错误字符串，也不得把 0xC9 的失败降级成其他消息类型的结果；任何未映射错误一律 fail-closed。
+- **参数 framing 与 out-of-profile 分类（Provider 实现要求）。** Profile A 的投影必须在 `0x79` IE 内按 `id + length` 自行遍历参数 framing，把“结构合法但超出首批 5 个参数标识”的参数分类为 `NOT_QUALIFIED` + `NAS_QOS_PARAMETER_UNSUPPORTED`，把不可转换的 bitrate unit（0 或 >25）分类为 `NAS_BITRATE_OUT_OF_RANGE`，而不是把它们降级为 `INVALID`。当前 Go `DecodeModificationRequest` 对未知参数 id 返回 `ErrUnsupported`、对非法 bitrate unit 返回 `ErrInvalidField` 且不产出部分结果；Provider 限定投影需在不改变既有公开 Go API 的前提下实现该遍历（或做 additive codec 扩展），并在 conformance case `not_qualified_unsupported_parameter` / `not_qualified_bitrate_out_of_range` 上实测。`INVALID` 只保留给 header、长度、重复 IE/参数等结构错误。
 
 #### 2.4.4 Profile B（0xCB Authorized QoS）与关联校验
 
 **成功范围。** EPD 46、type 203、PSI 1–15、PTI 0–254；恰好一个 Authorized QoS flow descriptions IE（`0x79`，顶层唯一）；IE 内恰好一条 flow；operation = CREATE 或 MODIFY、E = 1；5QI 参数（id 1）必须存在且仅一次；四项 bps 必须存在且可精确表示；QFI 1–63。`authorizedQosFlow` 输出 QFI、5QI 与四项 bps 的规范十进制字符串。
 
 - 缺 5QI、缺任一授权 bps、或同时缺 5QI 与 bps → `NOT_QUALIFIED` + `NAS_QOS_TARGET_INCOMPLETE`；DELETE 等无授权参数的操作 → `NOT_QUALIFIED` + `NAS_QOS_OPERATION_OUT_OF_SCOPE`；其余状态/诊断矩阵与 Profile A 同构（`MESSAGE_TYPE_*`、`NAS_UNKNOWN_IEI`、`NAS_DUPLICATE_IEI`、`NAS_HEADER_INVALID`/`NAS_LENGTH_INVALID`/`NAS_ENCODING_INVALID`）。Profile B 不会产生 `NAS_FIVE_QI_NOT_AUTHORITATIVE`。
-- **关联校验由消费端执行，不写进单个 Result 伪造**：Profile A 结果与 Profile B 结果必须同 PSI、同 PTI、同 QFI、同会话 generation 且绑定同一原 Invocation。任一不等、0xCB 缺失、或 0xCB 属于其他 procedure → 授权状态未建立（`AUTHORIZATION_UNRESOLVED`）；不得把两个独立 Observation 拼成一个“已授权”结论。
+- **关联校验由消费端执行，不写进单个 Result 伪造**：Profile A 与 Profile B 结果必须同 PSI、同 PTI、同 QFI、同会话 generation，并属于同一 Modify procedure（以 PSI/PTI/generation + 原 Run/Procedure 标识关联）。任一不等、0xCB 缺失、或 0xCB 属于其他 procedure → 授权状态未建立（`AUTHORIZATION_UNRESOLVED`）。
+- **到达时序**：0xCB 是网络在 mutation/N1 下发后产生的结果，通常晚于 0xC9，因此允许在**后续** Run/Invocation 中观测；关联是 procedure 级而非“同一原 Invocation 的 artifact”。每个 Observation 仍各自绑定其自身 Invocation 的 artifact slot，不得把后到的 0xCB artifact 追溯塞进原 Invocation，也不得用“原 Invocation 绑定”作为拒绝后续 0xCB 的理由。
 - 0xCB 通常晚于 0xC9 到达：Procedure 在只有 Profile A 结果时只能声明 `REQUESTED_ONLY`。
 
 #### 2.4.5 QoS 状态模型与消费约束
@@ -319,3 +321,4 @@ Provider Interface Package 的公开闭包固定为 3 Capability / 3 Callable：
 | 2026-12-02 | 0.2.7 | Codex | §2.4 | 固定 Scheme C 字节与 Owner 解码、补充机器向量 | 关闭 0xC9 成功向量的 5QI 证据缺口 | Issue #191；PR #192 |
 | 2026-12-03 | 0.2.8 | Codex / DeepSeek Harness（独立源码复核） | 文档头、§2.4、§3 | 重写 §2.4：以 env-openamsm@989e064c 与 ca-client-tools@99541d9c 的真实源码/Oracle 证据拆分 Requested QoS（0xC9，QFI+四项 bps，不含 5QI）与 Authorized QoS（0xCB，唯一 5QI 来源）两个独立 Capability；新增双层 Schema、golden vectors 与 conformance（34+18 cases，runner 44+32 cases 全通过）；固定 QoS 状态模型 REQUESTED_ONLY/AUTHORIZED/AUTHORIZATION_UNRESOLVED 与 PSI/PTI/QFI/generation 关联校验；登记 Owner 契约 five_qi required 的跨仓不一致与 MAS Skill 同步项；新增 AC-026-07/08 保持 NOT_RUN | 修正把 0xCB 的 5QI 伪装成 0xC9 解码结果、以及由 Codec 推断 5QI 的语义错误；不得为让既有测试通过而保留错误协议语义 | Issue #191/#193；env-openamsm@989e064c；ca-client-tools@99541d9c；PR #192 |
 | 2026-12-03 | 0.2.9 | Codex / DeepSeek Harness（发布物复核） | 文档头、§0.A、§2.5、修订记录 | 核实并记录 ca-client-tools `v2.0.0` Release 的真实存在与 Interface Package 内容：3/3 公开闭包、normative 0xD1 Output Schema 与设计仓逐字节一致（sha256 `3ae22658…`）；同时保持 AC-026-02/03、G0-06 与 Modify Profile 实现 NOT_RUN，说明下一版本闭包将变为 5/5 | 修正“Provider 2.0.0 正式 Package/Release 仍 BLOCKED”的过期表述，同时不把 Release 存在当作产品验收 PASS | PR #192；ca-client-tools v2.0.0；Issue #191/#193 |
+| 2026-12-03 | 0.2.10 | Codex / DeepSeek Harness（独立复核补正） | §2.4.3、§2.4.4、修订记录 | 把 Authorized QoS 的关联从“绑定同一原 Invocation”改为 procedure 级关联（PSI/PTI/QFI/generation + 原 Run/Procedure 标识），明确 0xCB 在 mutation 之后到达、允许在后续 Run/Invocation 观测，且各 Observation 仍绑定各自 Invocation 的 slot；新增参数 framing 要求，规定 out-of-profile 但结构合法的参数为 NOT_QUALIFIED 而非 INVALID | 0xCB 产生于 mutation 之后，不能作为原 Invocation 的 artifact 追溯绑定；否则真实授权链会被错误拒绝，或被迫把 5QI 提前塞进 0xC9；同时固定 Provider 投影的分类职责，避免把合法的越界参数误报为结构错误 | Issue #191/#193；env-openamsm 0006/0007/0009；SR-026 v0.2.10 |
