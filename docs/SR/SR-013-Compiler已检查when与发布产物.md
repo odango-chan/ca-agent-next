@@ -1,13 +1,13 @@
 # SR-013 Compiler 已检查 when 与发布产物
 
-> 文档版本：0.2.62\
-> 状态：整项 DRAFT；阶段 READY（中央只读核验，仅 AC-013-01 历史隔离 PoC/归档完整性范围）；AC-013-01 固定归档完整性与历史 PoC 独立复验 PASS（Issue #102；PR #110 修复快照 `39ccb00be8d14f7f1be7b02061454e9b927471b8`）；`vet.log` NOT_ARCHIVED / NOT_INDEPENDENTLY_VERIFIABLE；**AC-013-02 已合并（Compiler PR #65；独立复评已记录、P2 待整改；不自称 PASS）**；AC-013-03 A 组语义 Gate A `APPROVE_FOR_READY`；Compiler API `/2` 契约族 Gate B 已通过 PR #94 冻结（merge `deb3f31d4e5ccf3bb1568f4997371df40594a50a`，main `status=FROZEN`）；`contextBindings[]` / `requestSchema` 属冻结 A 组，`scripts[]` / `evidenceGuarantees[]` 仅保留 additive wire 形状、执行语义不在本次冻结范围；AC-013-03 产品验收仍非 PASS；AC-013-04、AC-013-06 PARTIAL（AC-013-06 的外部 OAS3 requestSchema 根别名与 07d CEL 输入类型推导已由 Compiler #66 合并（merge `0ddfc8b`）、独立复评已记录（P2 待整改））；AC-013-05、AC-013-07 BLOCKED（AC-013-07 的 07c/07d/07f/07h/07i/07j 实现切片已合并；SR-031 发布工具 + interim Schema-only `/2` bridge 已落地（ca-skills #93/#94、Compiler #74），正式 Source Bundle 仍未发布，07a/07b/07g 仍待正式 Bundle）；when 唯一来自 assurance/contract.yaml。**2026-12-02 Gate B 冻结状态（0.2.62）**：Compiler #92（merge `a31f3718`）→ Runtime #187（merge `f193039e`）已串行合并；Gate B Freeze PR #94 已 MERGED（merge `deb3f31d4e5ccf3bb1568f4997371df40594a50a`），main `contracts/2/contract-package.json.status=FROZEN`。五份 Schema 的 `$id`、`apiVersion` 与字节未变；`version=3.0.0`、`apiFamily=2`、`languageTarget=connectionagent.io/v1.6.0` 保持不变。最终复核 `READY_FOR_FREEZE`（Compiler Issue #62 comment `7337595407`），最终 Head `907b9eb6` exact-head CI 3/3 success（runs `46828246828`、`46828246849`、`46828246843`）。该冻结仅锁定 API `/2` 契约，不代表 Compiler 3.0.0、Provider 2.0.0 或 SR-031 已发布，也不代表 Runtime/Studio 产品验收；未创建 Tag/Release。
-> 下一步：Gate A 与 Gate B 契约冻结已完成；按独立门槛继续推进 Gate C Compiler 3.0.0 发布、Gate D Provider 2.0.0 发布、Gate E SR-031 Owner 签认/发布，以及 Gate F Runtime `/2` 产品接线、Gate G Skill Studio 迁移。上述各项仍需各自授权与真实验收；不得把契约冻结升级为 AC-013-03 PASS 或产品发布。AC-013-01 仍仅为历史隔离 PoC/归档完整性 PASS。见 `ca-skill-compiler:docs/design/api2-authorization-decision-dossier-20261201.zh-CN.md` 与 Gate B 冻结记录。
+> 文档版本：0.2.64\
+> 状态：整项 DRAFT；阶段 READY（中央只读核验，仅 AC-013-01 历史隔离 PoC/归档完整性范围）；AC-013-01 固定归档完整性与历史 PoC 独立复验 PASS（Issue #102；PR #110 修复快照 `39ccb00be8d14f7f1be7b02061454e9b927471b8`）；`vet.log` NOT_ARCHIVED / NOT_INDEPENDENTLY_VERIFIABLE；**AC-013-02 已合并（Compiler PR #65；独立复评已记录、P2 待整改；不自称 PASS）**；AC-013-03 A 组语义 Gate A `APPROVE_FOR_READY`；Compiler API `/2` 契约族 Gate B 已通过 PR #94 冻结（merge `deb3f31d4e5ccf3bb1568f4997371df40594a50a`，main `status=FROZEN`）；`contextBindings[]` / `requestSchema` 属冻结 A 组，`scripts[]` / `evidenceGuarantees[]` 仅保留 additive wire 形状、执行语义不在本次冻结范围；AC-013-03 产品验收仍非 PASS；AC-013-04、AC-013-06 PARTIAL（AC-013-06 的外部 OAS3 requestSchema 根别名与 07d CEL 输入类型推导已由 Compiler #66 合并（merge `0ddfc8b`）、独立复评已记录（P2 待整改））；AC-013-05、AC-013-07 BLOCKED（AC-013-07 的 07c/07d/07f/07h/07i/07j 实现切片已合并；SR-031 发布工具 + interim Schema-only `/2` bridge 已落地（ca-skills #93/#94、Compiler #74），正式 Source Bundle 仍未发布，07a/07b/07g 仍待正式 Bundle）；when 唯一来自 assurance/contract.yaml。**2026-12-02 Gate B 冻结状态（0.2.62）**：Compiler #92（merge `a31f3718`）→ Runtime #187（merge `f193039e`）已串行合并；Gate B Freeze PR #94 已 MERGED（merge `deb3f31d4e5ccf3bb1568f4997371df40594a50a`），main `contracts/2/contract-package.json.status=FROZEN`。五份 Schema 的 `$id`、`apiVersion` 与字节未变；`version=3.0.0`、`apiFamily=2`、`languageTarget=connectionagent.io/v1.6.0` 保持不变。最终复核 `READY_FOR_FREEZE`（Compiler Issue #62 comment `7337595407`），最终 Head `907b9eb6` exact-head CI 3/3 success（runs `46828246828`、`46828246849`、`46828246843`）。该冻结仅锁定 API `/2` 契约，不代表产品验收。**2026-12-03 状态更正（见 §0.D）**：Compiler `v3.0.0`（2026-12-02T10:54:02Z）与 Provider `v2.0.0`（2026-12-02T11:02:51Z）Release 已发布，但 Gate C 授权/验收、post-release 复跑与 AC-013-05 仍 `NOT_RUN`/`BLOCKED`；SR-031 Release 仍 `BLOCKED`。
+> 下一步：Gate A/B 契约冻结与 Gate C Compiler `v3.0.0` Release、Gate D Provider `v2.0.0` Release 已完成；继续推进 Gate C 的 post-release tag-rebuild/§10 复跑与独立资产复核、Gate C 显式授权/验收记录、G0-06 `PRESENT` 登记、Gate E SR-031 Owner 签认与正式 Bundle、Gate F Runtime `/2` 产品接线、Gate G Skill Studio 迁移。AC-013-03 产品 AC、AC-013-05 与 AC-013-07 不因 Release 存在而升级；AC-013-01 仍仅为历史隔离 PoC/归档完整性 PASS。状态与分支处置见 §0.D。
 > 阶段依据：[独立评审 #77](https://github.com/odango-chan/ca-agent-next/issues/77#issuecomment-7209276846)，评审 Head `42a7fe2ce7826b7cda74110e843f39401571299c`；本轮登记与实施入口见 [SR 总索引 §2.4](../治理/SR%20总索引.md)。  
 > 工作项：[阶段工作项 #95](https://github.com/odango-chan/ca-agent-next/issues/95)。
 
 > 创建日期：2026-11-25  
-> 修订日期：2026-12-02\
+> 修订日期：2026-12-03\
 > 全局评审范围：继承根目录 Agent.md 的 review_scope  
 > 本文局部非目标：Next 消费端实现、生产准入、Owner Trust 治理、自动发布及真实 5GC/MAS 资格。
 
@@ -43,6 +43,42 @@
 | 主干状态 | `contracts/2/contract-package.json.status=FROZEN`；`version=3.0.0`、`apiFamily=2`、`languageTarget=connectionagent.io/v1.6.0` 不变；五份 Schema 的字节、`$id`、`apiVersion` 未变 |
 
 **冻结边界：**只冻结 API `/2` 机器契约和本轮 A 组字段语义。B 组 `scripts[]` / `evidenceGuarantees[]` 仅保留 additive wire 形状，不定义 Script 执行或 Evidence 业务语义。未创建 Compiler Tag/Release、Provider Release 或 SR-031 Release；未启动 Runtime 产品接线或 Studio 迁移；AC-013-03 仍不能标记 PASS。
+## 0.D 2026-12-03 Gate A / B / C 真实状态与分支处置
+
+本节纠正 main 上仍把 Compiler Tag/Release 写成“尚未创建”的过期口径，按当前 main `e8c8dcbe0c5df2e8f3b3f24bf545e8a84c9cf79f` 与 GitHub 实际发布物固定状态。历史小节（§0.B/§0.C/§0.A）按其时间点保留，不改写。
+
+### 0.D.1 三 Gate 状态矩阵
+
+| Gate | 真实状态 | 证据 | 缺口 |
+|---|---|---|---|
+| **A** | PASS（限定）：独立 COMMENT 复核，非 GitHub APPROVED，不等于 AC-013-03 PASS | Reviews `6144396344`（`90533cf`）/`6144396639`（`93086c16`）；comment `7334169604` `APPROVE_FOR_READY`；exact-head CI `46803294182`/`46803294141`/`46803294123`、`46803330173` success；handoff 4/4 SHA-256 复核 | reviewed head ≠ merge：Compiler #92 head `a376c4bd` → merge `a31f3718`；Runtime #187 head `b9c36a41` → merge `f193039e`；Gate A 的两项 P2 follow-up 仍开 |
+| **B** | PASS（仅 API `/2` 契约冻结） | `contracts/2/contract-package.json.status=FROZEN`；PR #94 merge `deb3f31d`；comment `7337595407`；exact-head CI 3/3 @ `907b9eb6`；main 由 PR #190 `e8c8dcbe` 记录 | 契约冻结不代表产品验收 |
+| **C** | PARTIAL：Release 已发布，验收 NOT_RUN | tag `v3.0.0` → annotated tag object `8108593e` → commit `15935d34`；published `2026-12-02T10:54:02Z`；8 assets（3 平台二进制、WASM、contracts zip、SHA256SUMS 等）；guarded release run `46865460061` success；SHA256SUMS 7/7 与资产 digest 匹配 | 无 post-release tag-rebuild/§10 复跑记录；无 GitHub 可见的 Gate C 授权/验收记录；release notes 字段仍待回填；非门禁 Archify run `46865460250` failed |
+
+**AC 处理：** AC-013-01 维持历史隔离 PoC/归档完整性 PASS；AC-013-02 维持“已合并、独立复评已记录、P2 待整改、不自称 PASS”；AC-013-03 API `/2` 契约 `FROZEN`、产品 AC 仍非 PASS；AC-013-04/06 PARTIAL；**AC-013-05 保持 BLOCKED**（post-release 复跑、独立资产复核与显式授权/验收未完成）；AC-013-07 BLOCKED（SR-031 正式 Bundle 未发布）。**Release 存在不等于 AC PASS。**
+
+### 0.D.2 分支 / PR 处置（Gate A/B/C 相关）
+
+| 分支 / PR | 状态 | 处置 | 依据 |
+|---|---|---|---|
+| #176 / #178 / #183 / #185 / #186 / #187 / #190 | MERGED | 已合并，不重复实现 | merge `2ec7389e`/`084d1fc5`/`b64aa58e`/`3a29d8bb`/`6d3f12db`/`44039ac0`/`e8c8dcbe` |
+| `docs/issue-62-compiler-ac-gate-matrix-20261130`（#169） | OPEN / Draft | **过时**：Gate A/B 冻结前的矩阵，已被 §0.C 与 main 取代；不合入 | PR #169 未合并；main `contracts/2` 已 FROZEN |
+| `docs/issue-62-nullable-wire-proposal-20261130`（#173） | OPEN / Draft | 主要命题已由 main §5.1 的 Nullable 三态 `oneof { value, is_null }` PASS 记录吸收；proposal 文档不并入本收尾 | main SR-013 §5.1（L115/L181） |
+| #184 `docs/issue-177-sr-038-schema-source-standard-operations-20261201` | OPEN / Draft | 由 #188 取代（SR-038 提取到 main） | PR #188 head `f66c20e1` |
+| #189 `docs/gate-a-closeout-20261202` | OPEN / Draft | **由本 PR SUPERSEDED**：其状态回退与冲突不再合入；Gate A 证据细节以 §0.D.1 保留 | merge-tree 冲突 SR-013 + SR 总索引；本 PR |
+| `integration/issue-62-next-docs-178-183-20261201` | 未合并 | **过时**：仅为已合并 #178/#183 的预览 | 对应 PR 已 MERGED |
+| `docs/issue-14-sr-013-when-compiler-design`、`docs/f09-skill-studio-compiler-integration-20261125` | 未合并 | **过时**：已被后续 SR-013 / F09 设计取代 | main SR-013/F09 |
+
+### 0.D.3 披露（非阻断但必须可见）
+
+- Owner official-inputs 证据为 `NOT_RUN`（trusted workflow 因缺少 `OWNER_RELEASE_TOKEN` 跳过），不得计为 PASS。
+- `vet.log` 仍 `NOT_ARCHIVED / NOT_INDEPENDENTLY_VERIFIABLE`（AC-013-01 限定范围之外）。
+- Gate C 的 tag-push 非门禁 Archify run `46865460250` failed；属非门禁工具失败，已披露。
+- **Compiler 仓发布文档的过期口径（外部 Owner 同步项，本轮已验证）**：`ca-skill-compiler` main `15935d34`（即 v3.0.0 release commit）仍保留发布前文本——`docs/releases/ca-skill-compiler-v3.0.0-readiness.zh-CN.md` L3/L5/L39/L55/L72-75 仍写 `CONTRACT_FROZEN / NOT_RELEASED / RELEASE_NOT_AUTHORIZED`、Tag/Release 未创建、需单独授权；`docs/releases/ca-skill-compiler-v3.0.0-release-notes.zh-CN.md` L4/L17/L169 同样写 NOT_RELEASED，L174 还写“Provider 最新发布仍为 v1.2.0，2.0.0 仅 RC（`TEST_FIXTURE_ONLY`）”，与 `ca-client-tools v2.0.0` 已于 2026-12-02T11:02:51Z 发布的事实矛盾；该 release notes 的 Tag SHA / run id / SHA256SUMS / 发布后复跑四个字段（L194-197）仍“待发布授权后回填”。这些是外部仓的发布记录滞后，本仓不回写外部仓；在 Compiler Owner 更正前，任何引用这些文档的读者都会被误导为“未发布”。
+- **Owner official-inputs 的 NOT_RUN 有明确机制**：`ca-skill-compiler` `.github/workflows/compiler-3.0.0-official-inputs.yml` 在 secret `OWNER_RELEASE_TOKEN` 缺失时显式输出 “Owner 1.6.0 gate NOT_RUN: OWNER_RELEASE_TOKEN is not configured”（L98-100），因此该门禁是 `NOT_RUN` 而不是产品失败；不得计入 PASS。
+- **`vet.log` 不存在于归档**：`ca-agent-next` main 树中无 `vet.log` 文件（`git ls-tree` 无命中），与 SR-013 自身记录的 `NOT_ARCHIVED / NOT_INDEPENDENTLY_VERIFIABLE` 一致；`go vet` 的历史退出码不可独立复核。
+- Gate D：Provider `v2.0.0` Release 已发布（2026-12-02T11:02:51Z，含 0xD1 Interface Package 与 normative Schema），但 G0-06 未登记为 `PRESENT`、Host/System E2E 与 Runtime 消费仍 `NOT_RUN`。Gate E（SR-031 Bundle）仍 `BLOCKED`；Gate F/G `NOT_RUN`。SR-031 的公开/授权通道模型见本轮 PR #194。
+
 ## 0.A G0-01～05 上游 Publisher/Owner 正式发布已满足（2026-11-30）
 
 正式上游语言输入已发布：[CA-SL 1.6.0 Release `ca-sl-1.6.0`](https://github.com/odango-chan/ca-skills/releases/tag/ca-sl-1.6.0)（ca-skills commit `ce6301fd83f7e214044c7c13c3dcc400a6ec0b95`、Next 设计 commit `9061fe45a5f36d529dc3060348355c6909ad98a7`）。Publisher 机器契约包含 `languageTarget=connectionagent.io/v1.6.0`、四份作者结构 Schema、CEL/G.4/OAS3 和 Event metadata Profile、21 项已执行作者结构正负例、24 项**声明式**语义 Golden 预期；后者尚未由 Compiler 3.0.0 实际执行，不能宣称 CEL/Resolver 产品符合性 PASS。
@@ -222,7 +258,7 @@ PoC 中复用 Development Schema/Lock fixture 只证明共享 Schema 解析机�
 
 ### 5.1 版本决策
 
-CA-SL 1.6.0 语言资产（机器 Schema/Profile/Golden）已由 ca-skills 正式发布。Compiler `/2` 机器契约已由 Compiler Owner 实现并在 main 冻结：Compiler languageTarget=`connectionagent.io/v1.6.0`；BuildRequest=`connectionagent.io/compiler-build-request/2`；DependencyInspection=`connectionagent.io/compiler-dependency-inspection/2`；BuildResult=`connectionagent.io/compiler-build-result/2`；Runtime Artifact=`connectionagent.io/compiler-artifact/2`；Compiler SemVer=`3.0.0`。Gate B Freeze PR #94 merge `deb3f31d`，`contracts/2.status=FROZEN`；但 Compiler 3.0.0 Tag/Release 尚未创建，正式发布与产品验收仍受 Gate C 及各 AC 门槛约束。
+CA-SL 1.6.0 语言资产（机器 Schema/Profile/Golden）已由 ca-skills 正式发布。Compiler `/2` 机器契约已由 Compiler Owner 实现并在 main 冻结：Compiler languageTarget=`connectionagent.io/v1.6.0`；BuildRequest=`connectionagent.io/compiler-build-request/2`；DependencyInspection=`connectionagent.io/compiler-dependency-inspection/2`；BuildResult=`connectionagent.io/compiler-build-result/2`；Runtime Artifact=`connectionagent.io/compiler-artifact/2`；Compiler SemVer=`3.0.0`。Gate B Freeze PR #94 merge `deb3f31d`，`contracts/2.status=FROZEN`；Compiler `v3.0.0` Release 已于 2026-12-02T10:54:02Z 发布（8 assets、SHA256SUMS 7/7），但 Gate C 授权/验收、post-release §10 复跑与各 AC 门槛仍未完成（见 §0.D）。
 
 新 Compiler Runtime Build 只产生 2 BuildResult / Artifact，VerifyBuildResult 只接受该新结果契约；不在同一二进制中双轨支持旧/新 Runtime BuildResult，不增加版本 dispatch、fallback 或兼容路由。旧 v2.1.0 Release 保留冻结 Artifact/BuildResult v1alpha5 历史行为；历史 Compiler v2.1.0 的 Development Build 及 v1alpha1 API/Artifact 只留在**旧版发布物**中作审计，不作为新 Compiler 的输入/备用实现。
 
@@ -590,3 +626,5 @@ OpenAPI operation / multipart ingress 验证由 SR-010 负责；Compiler 负责 
 | 2026-12-01 | 0.2.60 | DeepSeek Harness（lead） | 文档头、§0.A、§2 AC 表、§8.2/§8.3、§13、修订记录 | 同步 Compiler 合并后最终状态：#65 merge `fe0aeb1`、#66 merge `0ddfc8b`（代码 head `f19d724`）且独立复评已记录（0 P1，P2 待整改）；AC-013-07 记录 SR-031 发布工具 + interim Schema-only `/2` bridge（ca-skills #93/#94、Compiler #74）已落地但正式 Bundle 未发布；AC 状态不升级 | 避免中央设计继续写「待独立复评」而与已合并/已复评事实矛盾；同时不把实现或 bridge 写成 AC PASS | Compiler #65/#66/#74；ca-skills #93/#94；Issue #62 |
 | 2026-12-01 | 0.2.61 | DeepSeek Harness（lead） | 文档头、§0.B、修订记录 | 同步 API `/2` 收尾真实状态：Compiler 3.0.0 实现合并 main `3197573`（独立复评 0 P1，AC 不升级）；三条发布路径 fail-closed + dry-run 真实执行；发布二进制逐字节复现 Runtime handoff；WASM 功能验证；新增 §0.B 证据索引（闭环矩阵、AC 证据、冻结输入、七项 Gate 卷宗、各仓 readiness） | 让 SR-013 指向可复核的最终证据与授权入口，同时保持 AC-013-02/03 未 PASS、未发布、未冻结的既有结论 | Compiler #86/#87/#88/#89；Issue #62；Next #95 |
 | 2026-12-02 | 0.2.62 | ChatGPT（GPT-6.2） | 文档头、§2、§5.1、§5.5～§5.6、修订记录 | 回填 Compiler #92 → Runtime #187 → Freeze PR #94 串行合并与 Gate B FROZEN 生效证据；固定 API `/2` A 组 Context/Request Schema/when 语义及 B 组 additive 边界；明确契约冻结不等于 AC-013-03 PASS、Compiler 3.0.0 Release 或 Runtime/Studio 产品验收 | 消除 SR-013 继续标记 `contracts/2` 为候选/未冻结的过期口径；保持 Gate C–G 独立授权与验收边界 | Compiler #92/#94；Runtime #187；Issue #62 comment 7337595407；Next #153 |
+| 2026-12-03 | 0.2.63 | Codex / DeepSeek Harness（独立源码复核） | 文档头、§2、§0.D、修订记录 | 新增 §0.D Gate A/B/C 真实状态矩阵与分支/PR 处置；修正“Compiler 3.0.0 Tag/Release 尚未创建”的过期口径为已发布 `v3.0.0`（2026-12-02T10:54:02Z，8 assets、SHA256SUMS 7/7、guarded run `46865460061`），同时保持 Gate C 授权/验收、post-release §10 复跑、AC-013-05 BLOCKED；登记 #189 SUPERSEDED 及 #169/#173/#184 处置；披露 Owner official-inputs NOT_RUN、vet.log NOT_ARCHIVED、Archify red | 以当前 main 与真实发布物为准修正治理失真；Release 存在不等于 AC PASS | Issue #153/#62；PR #190；#189（superseded）；ca-skill-compiler `v3.0.0`；ca-client-tools `v2.0.0` |
+| 2026-12-03 | 0.2.64 | Codex / DeepSeek Harness（外部证据复核） | §0.D.3、修订记录 | 将 disclose 项升级为可直接复核的证据：ca-skill-compiler@15935d34 的 readiness/release-notes 仍写 NOT_RELEASED（并误称 Provider 2.0.0 仅 RC）；official-inputs workflow 因 OWNER_RELEASE_TOKEN 缺失显式 NOT_RUN；ca-agent-next main 无 vet.log | 披露必须可验证，不能被当作笼统免责；同时保持“不回写外部仓、不升级任何 AC”的边界 | Issue #153；ca-skill-compiler `15935d34`；PR #195 |
