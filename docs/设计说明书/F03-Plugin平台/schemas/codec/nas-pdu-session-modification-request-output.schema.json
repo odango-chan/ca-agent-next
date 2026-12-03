@@ -88,23 +88,23 @@
         },
         "gfbr_ul": {
           "type": "string",
-          "pattern": "^[1-9][0-9]{0,12}$",
-          "description": "Canonical unsigned decimal bits per second, no leading zeros, 1..9999999999999."
+          "pattern": "^([1-9][0-9]{0,11}|[1-3][0-9]{12}|4000000000000)$",
+          "description": "Canonical unsigned decimal bits per second, no leading zeros, 1..4000000000000 (Owner OGS_MAX_BITRATE_NGAP)."
         },
         "gfbr_dl": {
           "type": "string",
-          "pattern": "^[1-9][0-9]{0,12}$",
-          "description": "Canonical unsigned decimal bits per second, no leading zeros, 1..9999999999999."
+          "pattern": "^([1-9][0-9]{0,11}|[1-3][0-9]{12}|4000000000000)$",
+          "description": "Canonical unsigned decimal bits per second, no leading zeros, 1..4000000000000 (Owner OGS_MAX_BITRATE_NGAP)."
         },
         "mfbr_ul": {
           "type": "string",
-          "pattern": "^[1-9][0-9]{0,12}$",
-          "description": "Canonical unsigned decimal bits per second, no leading zeros, 1..9999999999999."
+          "pattern": "^([1-9][0-9]{0,11}|[1-3][0-9]{12}|4000000000000)$",
+          "description": "Canonical unsigned decimal bits per second, no leading zeros, 1..4000000000000 (Owner OGS_MAX_BITRATE_NGAP)."
         },
         "mfbr_dl": {
           "type": "string",
-          "pattern": "^[1-9][0-9]{0,12}$",
-          "description": "Canonical unsigned decimal bits per second, no leading zeros, 1..9999999999999."
+          "pattern": "^([1-9][0-9]{0,11}|[1-3][0-9]{12}|4000000000000)$",
+          "description": "Canonical unsigned decimal bits per second, no leading zeros, 1..4000000000000 (Owner OGS_MAX_BITRATE_NGAP)."
         }
       },
       "description": "Lossy projection of the single 0xC9 Requested QoS flow description that the profile qualifies. It carries the requested target only: QFI and the four GFBR/MFBR bitrates. It never carries 5QI. A 5QI parameter on the wire is not the requested target and is reported only via NAS_FIVE_QI_NOT_AUTHORITATIVE."

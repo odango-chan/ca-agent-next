@@ -371,6 +371,51 @@
       }
     },
     {
+      "id": "not_qualified_bitrate_over_owner_max",
+      "expectSchemaValid": true,
+      "expectInvariantsValid": true,
+      "instance": {
+        "protocol": "NAS",
+        "status": "NOT_QUALIFIED",
+        "messageType": "PDU_SESSION_MODIFICATION_REQUEST",
+        "messageTypeCode": 201,
+        "rawLength": 30,
+        "qosAuthority": "REQUESTED_ONLY",
+        "qualification": {
+          "complete": true,
+          "qualified": false,
+          "rawPreserved": true,
+          "structuralParse": true,
+          "projectionValid": true,
+          "reencodeEligible": false,
+          "reencodeVerified": false,
+          "consumedBits": 240,
+          "totalBits": 240,
+          "ieToDo": []
+        },
+        "diagnostics": [
+          {
+            "code": "RAW_BYTES_PRESERVED",
+            "message": "raw_bytes_preserved"
+          },
+          {
+            "code": "NAS_BITRATE_OUT_OF_RANGE",
+            "message": "nas_bitrate_out_of_range"
+          }
+        ],
+        "header": {
+          "extendedProtocolDiscriminator": 46,
+          "pduSessionIdentity": 6,
+          "procedureTransactionIdentity": 1
+        }
+      },
+      "vector": {
+        "hex": "2e0601c9790017016044020309ffff030301019004030101f405030103e8",
+        "sha256": "ef3b1b1d2c70c2756490a4d46432b34469e78d5a05ac5ae5ef93c95aaf543a67",
+        "byteLength": 30
+      }
+    },
+    {
       "id": "not_qualified_unsupported_parameter",
       "expectSchemaValid": true,
       "expectInvariantsValid": true,
@@ -1129,6 +1174,49 @@
         "requestedQosFlow": {
           "qfi": "0",
           "gfbr_ul": "200000",
+          "gfbr_dl": "400000",
+          "mfbr_ul": "500000",
+          "mfbr_dl": "1000000"
+        }
+      }
+    },
+    {
+      "id": "schema_reject_bitrate_over_owner_max",
+      "expectSchemaValid": false,
+      "expectInvariantsValid": false,
+      "instance": {
+        "protocol": "NAS",
+        "status": "SUCCESS",
+        "messageType": "PDU_SESSION_MODIFICATION_REQUEST",
+        "messageTypeCode": 201,
+        "rawLength": 30,
+        "qosAuthority": "REQUESTED_ONLY",
+        "qualification": {
+          "complete": true,
+          "qualified": true,
+          "rawPreserved": true,
+          "structuralParse": true,
+          "projectionValid": true,
+          "reencodeEligible": false,
+          "reencodeVerified": false,
+          "consumedBits": 240,
+          "totalBits": 240,
+          "ieToDo": []
+        },
+        "diagnostics": [
+          {
+            "code": "RAW_BYTES_PRESERVED",
+            "message": "raw_bytes_preserved"
+          }
+        ],
+        "header": {
+          "extendedProtocolDiscriminator": 46,
+          "pduSessionIdentity": 6,
+          "procedureTransactionIdentity": 1
+        },
+        "requestedQosFlow": {
+          "qfi": "1",
+          "gfbr_ul": "5000000000000",
           "gfbr_dl": "400000",
           "mfbr_ul": "500000",
           "mfbr_dl": "1000000"
