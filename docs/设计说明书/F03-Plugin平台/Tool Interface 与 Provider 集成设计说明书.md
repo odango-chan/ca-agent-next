@@ -1,7 +1,7 @@
 # Tool Interface 与 Provider 集成设计说明书
 
 > 文档类型：功能子模块设计说明书
-> 文档版本：0.4.16
+> 文档版本：0.4.17
 > 状态：**设计待评审**（CA-SL 1.6.0 Capability-first 增量设计；实施及外部发布仍 NOT_RUN）
 > 功能归属：F03.05 — Tool Plugin 集成
 > 交叉功能：F03.01～F03.04、F04.01、F04.05、F05.02、F06
@@ -515,7 +515,7 @@ NAS 5GSM Modify 的 QoS 解码拆成两个**独立、一对一**的 Codec READ C
 - **5QI 禁令：**不得从 0xC9 结果、Owner 状态、会话配置或其他消息推断/合成 5QI；不得把 Profile B 的 5QI 作为 Profile A 的解码结果返回。Profile A 的 `qosAuthority` 固定 `REQUESTED_ONLY`，从结构上排除该误用。
 - **关联校验（消费端职责）：**Profile A 与 Profile B 的两个结果必须同 PSI、同 PTI、同 QFI、同会话 generation，并属于同一 Modify procedure（以 PSI/PTI/generation + 原 Run/Procedure 标识关联），才能合成授权结论。任一不一致、0xCB 缺失或不可解码 → 授权状态只能是 `AUTHORIZATION_UNRESOLVED`；`AUTHORIZED` 还要求两者均 `SUCCESS` 且关联通过。0xCB 产生于 mutation/N1 下发之后，通常晚于 0xC9，允许在后续 Run/Invocation 观测；关联是 procedure 级，各 Observation 仍绑定各自 Invocation 的 artifact slot，不得把后到的 0xCB 追溯塞进原 Invocation。只有 A 结果时只能声明 `REQUESTED_ONLY`。
 - **消费约束：**变更调用（`UPN.MODIFY_QOS_DELTA`）只使用 Profile A 的 QFI + 四项 bps，且不传 `five_qi`（Owner 契约中可选；未给出时保持现有 5QI）。Owner Receipt/Commit Proof 只证明 mutation 结果，不构成 Profile B 的授权 Observation。
-- **分类职责：**Profile A 投影在 `0x79` IE 内按 `id + length` 遍历参数 framing；结构合法但超出首批参数的标识为 `NOT_QUALIFIED` + `NAS_QOS_PARAMETER_UNSUPPORTED`，不可转换 bitrate unit 为 `NAS_BITRATE_OUT_OF_RANGE`，`INVALID` 只用于 header/长度/重复 IE 等结构错误。
+- **分类职责（raw-frame）：**仅靠 codec sentinel error 不足以产生精确矩阵（`ErrUnsupported` / `ErrMalformed` 均多义）；Provider 投影须先从 raw frame 判定 header/type/顶层 IEI，再在 `0x79` 内按 `id + length` 遍历参数 framing。结构合法但超出首批参数的标识 → `NOT_QUALIFIED` + `NAS_QOS_PARAMETER_UNSUPPORTED`；bitrate unit 不在 1–25、`BitsPerSecond()` 溢出或 bps 超出 13 位 → `NAS_BITRATE_OUT_OF_RANGE`；重复参数 → `INVALID` + `NAS_ENCODING_INVALID`；`INVALID` 只用于 header/长度/重复 IE 等结构错误。
 - **失败语义：**Profile A 的 `NOT_QUALIFIED` 原因码为 `NAS_QOS_TARGET_INCOMPLETE`、`NAS_QOS_OPERATION_OUT_OF_SCOPE`、`NAS_QOS_FLOW_EXTENSION_UNSUPPORTED`、`NAS_MULTIPLE_QOS_FLOWS`、`NAS_QOS_PARAMETER_UNSUPPORTED`、`NAS_BITRATE_OUT_OF_RANGE`；结构错误为 `INVALID`（`NAS_HEADER_INVALID`/`NAS_LENGTH_INVALID`/`NAS_ENCODING_INVALID`，无 header）；其他已知消息类型为 `UNSUPPORTED_MESSAGE` + `MESSAGE_TYPE_OUT_OF_SCOPE`，未定义类型为 `MESSAGE_TYPE_UNKNOWN`；非 `0x79` IE 为 `UNSUPPORTED_IE` + `NAS_UNKNOWN_IEI`，重复 `0x79` 为 `DUPLICATE_IE` + `NAS_DUPLICATE_IEI`。Profile B 另要求 5QI 与四 bps 同时存在，缺失即 `NAS_QOS_TARGET_INCOMPLETE`。
 - **范围与状态：**中央设计与机器 Schema/golden/conformance 已固定；Provider 入口、真实进程 `catalog/invoke`、v2 Artifact GET、Python/OpenAMSM E2E 与 0xCB 授权链路消费均 `NOT_RUN / BLOCKED_EXTERNAL_INPUT`。本节的机器契约只证明设计与字节级 fixture，不证明 Provider 产品发布。
 
@@ -755,3 +755,4 @@ Runtime Action 以 Capability ID 为 Skill / Procedure 作者侧入口。Runtime
 | 2026-11-30 | 0.4.14 | ChatGPT / GPT-6.2（第三轮定向复评整改） | §6.7、§8.2.1、修订记录 | 修复 PARTIAL 的 ieToDo 必须非空、complete/structuralParse/consumedBits 状态矩阵（INVALID=0；UNSUPPORTED_MESSAGE=32；UNSUPPORTED_IE/DUPLICATE_IE 为 32≤cursor<total 且指向问题 IE；SUCCESS/PARTIAL/NOT_QUALIFIED=total）、artifactSlots RFC 6901 pointer 校验与 15 个 conformance cases；版本号由重复的 0.4.13 升至 0.4.14 | 消除第二轮复评发现的 PARTIAL/ieToDo 与 cursor/complete 语义矛盾，并补齐 Pointer/唯一性 conformance | Issue #171/#172；SR-026 v0.2.5；F05；SR-010 |
 | 2026-12-03 | 0.4.15 | Codex / DeepSeek Harness（独立源码复核） | 文档头、§8.2.1、§8.2.2、修订记录 | 新增 §8.2.2 Modify 双层 Codec Profile（0xC9 Requested QoS / 0xCB Authorized QoS），固定 5QI 唯一来源、qosAuthority、关联校验与失败语义；§8.2.1 的有效 Observation 条件改为按 Profile 判定；保持 Provider 实现 NOT_RUN | 修正 Requested QoS 与 Authorized QoS 被混为一个字段集合、以及 0xC9 结果伪装 0xCB 5QI 的语义错误 | Issue #191/#193；SR-026 v0.2.8；PR #192 |
 | 2026-12-03 | 0.4.16 | Codex / DeepSeek Harness（独立复核补正） | §8.2.2、修订记录 | 将 Authorized QoS 关联改为 procedure 级（0xCB 在 mutation 后到达，允许后续 Run/Invocation 观测，artifact 仍按各自 Invocation 绑定）；补参数 framing 分类职责（out-of-profile 为 NOT_QUALIFIED，结构错误才是 INVALID） | 避免错误要求 0xCB 绑定原 Invocation，或把合法越界参数误报为结构错误 | Issue #191/#193；SR-026 v0.2.10；PR #192 |
+| 2026-12-03 | 0.4.17 | Codex / DeepSeek Harness（codec 探针复核） | §8.2.2、修订记录 | 以 31 条 golden vectors 的 Go codec 实际行为补全 raw-frame 分类职责（sentinel error 多义、BitsPerSecond 溢出、重复参数分类） | 避免粗粒度错误映射导致 status/diagnostic 错位 | Issue #191/#193；SR-026 v0.2.11；PR #192 |
