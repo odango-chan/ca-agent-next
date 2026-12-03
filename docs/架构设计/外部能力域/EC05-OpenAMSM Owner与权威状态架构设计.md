@@ -1,12 +1,12 @@
 # EC05 — OpenAMSM Owner 与权威状态架构设计
 
 > 文档类型：外部能力域架构设计（实现派生重建）  
-> 文档版本：0.1.7\
+> 文档版本：0.1.8\
 > 状态：依据当前 main 代码、Owner 声明、契约和验收材料重建；源仓没有独立总体架构文档  
 > 功能归属：EC05；关联 F04、F05、F06、F07  
 > 关联需求：IR-004、IR-005；SR-007、SR-010、SR-011、SR-018、SR-025\
-> 修订日期：2026-11-25  
-> 实现基线：env-openamsm main dc83ccbf5be54dcc7112dd43ba95ea6fa5975550\
+> 修订日期：2026-12-03  
+> 实现基线：env-openamsm main dc83ccbf5be54dcc7112dd43ba95ea6fa5975550；Owner package release `owner-mas-1.6.0`（snapshot `989e064cc02d4851d1e334a226bbcfd37524d5a3`）\
 > 全局评审范围：继承根目录 Agent.md 的 review_scope
 > 本文局部非目标：不重建 Agent Runtime、Provider、Plugin 或 Studio 内部实现；不扩展到生产级 DFX 或全量 3GPP 资格
 
@@ -68,6 +68,8 @@ Owner 声明源、发布产物、Provider 绑定与 Skill 作者源分别归属�
 
 其他导出变化须重新计算最终数量；以上均为条件候选，不是已发布事实。
 
+**2026-12-03 状态更新（发布物证据）**：`owner-mas-1.6.0` 已正式发布，公开发布面固定为 **22 Capability / 22 Callable**；两个旧 N1 Parser（`SSM.PARSE_N1_MODIFY`、`SSM.PARSE_N1_RELEASE`）均已从公开面退役（manifest `retiredFromPublic`），另有 1 个 internal-only `MAS.RECONCILE` 与 7 个 notPublished。上表 22/23/24 候选矩阵保留为历史决策记录，不再是当前待签认门槛。
+
 新作者不得写 Owner Callable ID。Compiler 必须从显式依赖 Package 唯一解析 Capability→Callable，并校验 kind、Effect、Schema、Owner identity；不得以旧 24/25 membership 或旧 Artifact 作为新输入。具体新 Package Schema / Publisher 版本由 SR-025 与 Compiler 1.6.0 契约冻结。
 
 ## 3. Owner 组件边界
@@ -113,7 +115,7 @@ Reconcile 是只读、精确绑定的结果判定，不是重放业务操作。�
 
 ### 6.2 Modify
 
-UE Modify 的输入是 5GSM PDU Session Modification Request，NAS message type 0xC9。只读 parse 得到 QFI、5QI、GFBR/MBR；UPN 按 typed QoS delta 执行 QER modification（PFCP 52/53），再由 SSM 完成 N1/N2 delivery。PFCP 已应用但 N1/N2 transfer 失败时，Owner 必须返回失败/未知语义，不得报成功。Agent 不解码 NAS、不计算 QER、不直接修改 Owner state。
+UE Modify 的输入是 5GSM PDU Session Modification Request（0xC9）。按 SR-026 v0.2.15 与 Provider Codec READ 的职责划分：0xC9 的 Requested QoS 只承载请求目标（QFI + GFBR/MBR，**不含 5QI**），其解码归 Provider Codec READ（`protocol.nas.5gsm.modification-request.decode`），不再由 Owner 的 Skill-facing N1 Parser 提供——`owner-mas-1.6.0` manifest 的 `retiredFromPublic` 已记录 `SSM.PARSE_N1_MODIFY` 的退役理由为 “NAS 0xC9 decoding is assigned to a qualified Provider Codec READ”。授权 5QI（以及可选的授权 GBR/MBR）只能来自独立的 0xCB Authorized QoS Profile（`protocol.nas.5gsm.modification-command.decode`），并与 0xC9 结果按 PSI/PTI/QFI/session generation 关联；缺少 0xCB 时只能声明 `REQUESTED_ONLY`，不得宣称完整授权状态。Owner 的 `UPN.MODIFY_QOS_DELTA` 仍执行 typed QoS delta（PFCP 52/53），由 SSM 完成 N1 0xCB / N2 delivery；PFCP 已应用但 N1/N2 transfer 失败时，Owner 必须返回失败/未知语义，不得报成功。Agent 只消费已资格化的 Codec Result、不自行解码 NAS、不计算 QER、不直接修改 Owner state。
 
 ### 6.3 UE-requested Release
 
@@ -179,3 +181,4 @@ PR #114 记录的候选修复源为 `fix/sr-018-owner-evidence-exact-reconcile` 
 | 2026-11-28 | 0.1.5 | GLM-5.3（DeepSeek Harness） | 修订记录 | 将 6 列历史修订表统一为 7 列标准结构 | 关闭 R3-LEDGER-01/R8-09 同族列宽失配，保证原因/关联列渲染可见 | Issue #12；PR #46；Review #6095143611 |
 | 2026-11-28 | 0.1.6 | GPT-6.2（ChatGPT） | 当前实现审计、Release 证据与修订记录 | 以固定 harness 成功谓词、PFCP 54/55、MAS Trace、UPF=0 和 SMF 时间线解释历史 UE-requested Release 限定 PASS；明确 `smf_pfcp_del=false` 为非门禁子检查，并保留候选 #28 BLOCKED/NOT_STARTED | 关闭历史证据误判，同时不将旧 E2E 外推到当前 Reconcile、Next 或 Production | env-openamsm#21/#28；env-5gc-sim@6ba1dc4；ca-agent-next#104/#114/#115 |
 | 2026-11-28 | 0.1.7 | GPT-6（ChatGPT） | §8、修订记录 | 从 PR #114 选择性补入固定 Owner main 审计 FAIL 与候选 Reconcile 静态修正/NOT_RUN 责任，保留现行 Parser 22/23/24 条件决策和 Release 历史限定 PASS | 避免把跨仓旧候选静态状态误报为当前产品验证，闭合第三批源文档独有信息 | Issue #50/#104；PR #107/#114/#115；env-openamsm#28 |
+| 2026-12-03 | 0.1.8 | Codex / DeepSeek Harness（发布物复核） | 文档头、§2.1、§6.2、修订记录 | 按 `owner-mas-1.6.0` 发布物修正 Owner 架构：公开面固定 22/22、两个旧 N1 Parser 退役、1 internal + 7 notPublished；§6.2 改为 0xC9 Requested QoS 不含 5QI、授权 5QI 只能来自独立 0xCB Profile、缺 0xCB 只能 REQUESTED_ONLY | 旧文把 0xC9 只读 parse 写成可得到 5QI，与 3GPP 语义及已发布 Owner 退役记录矛盾；中央架构文档须与真实契约一致 | Issue #191/#193；SR-026 v0.2.15；env-openamsm owner-mas-1.6.0；PR #192 |
