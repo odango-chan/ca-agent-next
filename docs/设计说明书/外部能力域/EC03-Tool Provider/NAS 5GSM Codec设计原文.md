@@ -6,6 +6,8 @@
 > Provider 实施：[ca-client-tools#55](https://github.com/odango-chan/ca-client-tools/issues/55)
 > Mock AMF 迁移：[env-5gc-sim#92](https://github.com/odango-chan/env-5gc-sim/issues/92)
 > 本文替代旧的 Scoped 5GSM codec（protocol/nas5gsm）设计；旧设计不再是活动 API 或兼容承诺。
+> 全局评审范围：继承根目录 Agent.md 的 review_scope
+> 本文局部非目标：Skill 选择、Owner 业务状态、SBI 传输与业务 Mutation。
 
 ## 1. 设计目标
 

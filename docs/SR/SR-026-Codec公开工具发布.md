@@ -6,6 +6,8 @@
 > 中央纠偏：[ca-agent-next#197](https://github.com/odango-chan/ca-agent-next/issues/197)
 > 实施追踪：[ca-client-tools#55](https://github.com/odango-chan/ca-client-tools/issues/55)、[env-5gc-sim#92](https://github.com/odango-chan/env-5gc-sim/issues/92)、[ca-skills#104](https://github.com/odango-chan/ca-skills/issues/104)
 > 唯一基线：CA-SL 1.6.0 YAML、Compiler 3.0.0 /2、Owner MAS 1.6.0
+> 全局评审范围：继承根目录 Agent.md 的 review_scope
+> 本文局部非目标：Skill 选择、Owner 业务状态、SBI 传输与业务 Mutation。
 
 ## 1. 目标与边界
 
