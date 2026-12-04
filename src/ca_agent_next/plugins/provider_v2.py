@@ -33,6 +33,7 @@ from concurrent.futures import Future
 from concurrent.futures import TimeoutError as FutureTimeoutError
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
+from types import MappingProxyType
 from typing import Any
 
 from jsonschema import Draft202012Validator
@@ -61,6 +62,7 @@ from .manager import (
 
 __all__ = [
     "ArtifactSlotSpec",
+    "PrivateArgumentSpec",
     "ProviderBindingSpec",
     "ProviderLimits",
     "ProviderV2Config",
@@ -73,6 +75,9 @@ _RESPONSE_KEYS = frozenset(
     {"protocolVersion", "type", "requestId", "ok", "result", "error"}
 )
 _DEFAULT_HOST_INSTANCE = "ca-agent-next-host"
+# Provider v2 catalog 的闭合 ``unsupported[].reason`` 词表
+# （ca-client-tools docs/provider-protocol-v2.md §3）。
+_CATALOG_UNSUPPORTED_REASONS = frozenset({"NOT_IMPLEMENTED", "NOT_CONFIGURED"})
 
 
 @dataclass(frozen=True)
@@ -141,6 +146,55 @@ class ArtifactSlotSpec:
 
 
 @dataclass(frozen=True)
+class PrivateArgumentSpec:
+    """Host 拥有、非 Artifact 的私有 invoke 参数声明。
+
+    Provider v3.0.0 的 Codec READ 只用顶层 ``arguments`` 对象接收私有参数
+    （例如 N2 的 ``n2_root`` 六值闭合枚举）。它们既不是公开 QueryContext/LLM
+    参数，也不是 Artifact slot：值由 Host 在每次 Invocation 时单独提供，Driver
+    在派发前注入 ``arguments`` 顶层，模型 ``arguments`` 中的同名键一律剥离。
+
+    ``allowed_values`` 为空元组表示不声明闭合枚举；显式声明时必须是非空、
+    无重复的非空字符串元组（fail-closed，不接受开放集合）。
+    """
+
+    name: str
+    required: bool = True
+    allowed_values: tuple[str, ...] = ()
+
+    def validate(self) -> None:
+        if not isinstance(self.name, str) or not self.name.strip():
+            raise PluginError(
+                PluginErrorCode.PROVIDER_CONFIGURATION_INVALID,
+                "private argument name must be a non-empty string",
+            )
+        if not isinstance(self.required, bool):
+            raise PluginError(
+                PluginErrorCode.PROVIDER_CONFIGURATION_INVALID,
+                "private argument required must be a boolean",
+            )
+        if not isinstance(self.allowed_values, tuple):
+            raise PluginError(
+                PluginErrorCode.PROVIDER_CONFIGURATION_INVALID,
+                "private argument allowedValues must be a tuple",
+            )
+        if self.allowed_values:
+            seen: set[str] = set()
+            for value in self.allowed_values:
+                if not isinstance(value, str) or not value:
+                    raise PluginError(
+                        PluginErrorCode.PROVIDER_CONFIGURATION_INVALID,
+                        "private argument allowedValues entries must be non-empty strings",
+                    )
+                if value in seen:
+                    raise PluginError(
+                        PluginErrorCode.PROVIDER_CONFIGURATION_INVALID,
+                        "private argument allowedValues must be unique",
+                    )
+                seen.add(value)
+
+
+@dataclass(frozen=True)
 class ProviderBindingSpec:
     """部署选定的 public Callable → private backendOperationId 投影。"""
 
@@ -149,6 +203,7 @@ class ProviderBindingSpec:
     effect: str = "READ"
     input_slots: tuple[ArtifactSlotSpec, ...] = ()
     output_slots: tuple[ArtifactSlotSpec, ...] = ()
+    private_arguments: tuple[PrivateArgumentSpec, ...] = ()
 
     def validate(self) -> None:
         for name, value in (
@@ -166,6 +221,7 @@ class ProviderBindingSpec:
                 "this driver only dispatches READ; MUTATION requires the typed MAS handler",
             )
         seen_slots: set[str] = set()
+        pointer_roots: set[str] = set()
         for spec in (*self.input_slots, *self.output_slots):
             if not isinstance(spec, ArtifactSlotSpec):
                 raise PluginError(
@@ -179,6 +235,28 @@ class ProviderBindingSpec:
                     "artifact slot names must be unique per binding",
                 )
             seen_slots.add(spec.slot)
+            root = spec.pointer.lstrip("/").split("/", 1)[0]
+            if root:
+                pointer_roots.add(root)
+        seen_private: set[str] = set()
+        for spec in self.private_arguments:
+            if not isinstance(spec, PrivateArgumentSpec):
+                raise PluginError(
+                    PluginErrorCode.PROVIDER_CONFIGURATION_INVALID,
+                    "private arguments must be PrivateArgumentSpec instances",
+                )
+            spec.validate()
+            if spec.name in seen_private:
+                raise PluginError(
+                    PluginErrorCode.PROVIDER_CONFIGURATION_INVALID,
+                    "private argument names must be unique per binding",
+                )
+            if spec.name in pointer_roots:
+                raise PluginError(
+                    PluginErrorCode.PROVIDER_CONFIGURATION_INVALID,
+                    "private argument name must not collide with an artifact pointer",
+                )
+            seen_private.add(spec.name)
 
     @property
     def artifact_bearing(self) -> bool:
@@ -498,6 +576,22 @@ class StdioProviderV2Driver(ProviderV2ToolsExtensionDriver):
                 if state.status == "READY"
             )
 
+    def catalog_entries(self) -> Mapping[str, Mapping[str, Any]]:
+        """只读观测：已验证 catalog descriptor 的 ``callableId`` → 快照。
+
+        返回值是 ``MappingProxyType``，descriptor 为深拷贝快照；调用方修改
+        返回值不会影响 Driver 内部的 catalog 状态。未发布（``NOT_IMPLEMENTED``）
+        的 binding 没有 descriptor，因此不出现在结果中。该访问器只用于验收
+        观测，不新增注册表、不改变派发路径。
+        """
+        with self._lock:
+            entries = {
+                callable_id: copy.deepcopy(dict(state.descriptor))
+                for callable_id, state in self._bindings.items()
+                if state.descriptor is not None
+            }
+        return MappingProxyType(entries)
+
     # -- lifecycle ----------------------------------------------------
 
     def start(self) -> None:
@@ -555,11 +649,19 @@ class StdioProviderV2Driver(ProviderV2ToolsExtensionDriver):
         *,
         invocation_id: str,
         timeout: float,
+        private_arguments: Mapping[str, Any] | None = None,
     ) -> ToolInvocationHandle:
         if not isinstance(invocation_id, str) or not invocation_id.strip():
             raise PluginError(
                 PluginErrorCode.INVALID_ARGUMENT,
                 "invocationId must be a non-empty string",
+            )
+        if private_arguments is not None and not isinstance(
+            private_arguments, Mapping
+        ):
+            raise PluginError(
+                PluginErrorCode.INVALID_ARGUMENT,
+                "privateArguments must be a JSON object",
             )
         raw_timeout = self._config.request_timeout if timeout is None else timeout
         if (
@@ -617,7 +719,9 @@ class StdioProviderV2Driver(ProviderV2ToolsExtensionDriver):
             self._reserving.add(invocation_id)
         self._sweep()
         try:
-            prepared = self._prepare_arguments(binding, arguments, invocation_id)
+            prepared = self._prepare_arguments(
+                binding, arguments, invocation_id, private_arguments
+            )
         except BaseException:
             # 预派发失败不终结 invocationId：修正输入后可用同一 ID 重试。
             with self._lock:
@@ -939,32 +1043,32 @@ class StdioProviderV2Driver(ProviderV2ToolsExtensionDriver):
             )
         supported = result.get("supported")
         unsupported = result.get("unsupported")
-        if not isinstance(supported, list) or not isinstance(unsupported, list):
+        bindings = result.get("bindings")
+        if (
+            not isinstance(supported, list)
+            or not isinstance(unsupported, list)
+            or not isinstance(bindings, list)
+        ):
             raise PluginError(
                 PluginErrorCode.PROVIDER_BINDING_CATALOG_INVALID,
-                "catalog supported/unsupported must be arrays",
+                "catalog supported/unsupported/bindings must be arrays",
             )
-        descriptors: dict[str, Mapping[str, Any]] = {}
+        # 公开契约（ca-client-tools docs/provider-protocol-v2.md §3）：
+        # ``supported[]`` 是 backend id 字符串；descriptor 只存在于兄弟
+        # ``bindings[]``，并且与 ``supported`` 按同一顺序一一对应。
         supported_ids: list[str] = []
         for item in supported:
-            if not isinstance(item, Mapping):
+            if not isinstance(item, str) or not item:
                 raise PluginError(
                     PluginErrorCode.PROVIDER_BINDING_CATALOG_INVALID,
-                    "catalog descriptor must be an object",
+                    "catalog supported entries must be backend id strings",
                 )
-            backend_id = item.get("backendOperationId")
-            if (
-                not isinstance(backend_id, str)
-                or backend_id not in backend_ids
-                or backend_id in descriptors
-                or backend_id in supported_ids
-            ):
+            if item not in backend_ids or item in supported_ids:
                 raise PluginError(
                     PluginErrorCode.PROVIDER_BINDING_CATALOG_INVALID,
-                    "catalog returned an unexpected or duplicate backend id",
+                    "catalog supported returned an unexpected or duplicate backend id",
                 )
-            supported_ids.append(backend_id)
-            descriptors[backend_id] = item
+            supported_ids.append(item)
         unsupported_ids: list[str] = []
         for item in unsupported:
             if not isinstance(item, Mapping):
@@ -982,6 +1086,15 @@ class StdioProviderV2Driver(ProviderV2ToolsExtensionDriver):
                 raise PluginError(
                     PluginErrorCode.PROVIDER_BINDING_CATALOG_INVALID,
                     "catalog unsupported ids must be unique and disjoint",
+                )
+            reason = item.get("reason")
+            if (
+                not isinstance(reason, str)
+                or reason not in _CATALOG_UNSUPPORTED_REASONS
+            ):
+                raise PluginError(
+                    PluginErrorCode.PROVIDER_BINDING_CATALOG_INVALID,
+                    "catalog unsupported reason is not in the closed vocabulary",
                 )
             unsupported_ids.append(backend_id)
         if sorted(supported_ids + unsupported_ids) != sorted(backend_ids):
@@ -1002,6 +1115,28 @@ class StdioProviderV2Driver(ProviderV2ToolsExtensionDriver):
                 PluginErrorCode.PROVIDER_BINDING_CATALOG_INVALID,
                 "catalog unsupported order does not match the request",
             )
+        if len(bindings) != len(supported_ids):
+            raise PluginError(
+                PluginErrorCode.PROVIDER_BINDING_CATALOG_INVALID,
+                "catalog bindings must describe exactly the supported backend ids",
+            )
+        descriptors: dict[str, Mapping[str, Any]] = {}
+        for index, descriptor in enumerate(bindings):
+            if not isinstance(descriptor, Mapping):
+                raise PluginError(
+                    PluginErrorCode.PROVIDER_BINDING_CATALOG_INVALID,
+                    "catalog binding descriptor must be an object",
+                )
+            backend_id = descriptor.get("backendOperationId")
+            if (
+                not isinstance(backend_id, str)
+                or backend_id != supported_ids[index]
+            ):
+                raise PluginError(
+                    PluginErrorCode.PROVIDER_BINDING_CATALOG_INVALID,
+                    "catalog binding descriptor does not match the supported id order",
+                )
+            descriptors[backend_id] = descriptor
         for binding in self._config.bindings:
             descriptor = descriptors.get(binding.backend_operation_id)
             state = self._bindings[binding.callable_id]
@@ -1160,6 +1295,7 @@ class StdioProviderV2Driver(ProviderV2ToolsExtensionDriver):
         binding: ProviderBindingSpec,
         arguments: Mapping[str, Any],
         invocation_id: str,
+        private_arguments: Mapping[str, Any] | None = None,
     ) -> dict[str, Any]:
         if not isinstance(arguments, Mapping):
             raise PluginError(
@@ -1170,7 +1306,13 @@ class StdioProviderV2Driver(ProviderV2ToolsExtensionDriver):
         # 模型不可自行构造 artifactRef：所有调用参数中的该字段一律移除，
         # 只有 Host 在声明的私有 slot 上重新注入当前 Invocation 的授权引用。
         _strip_artifact_refs(prepared)
+        # 私有参数由 Host 单独提供：模型 arguments 里的同名键一律剥离，注入值
+        # 只能来自本次 Host 调用参数。校验在触碰 ArtifactStore 之前完成。
+        resolved_private = self._private_argument_values(binding, private_arguments)
+        for spec in binding.private_arguments:
+            prepared.pop(spec.name, None)
         if not binding.artifact_bearing:
+            prepared.update(resolved_private)
             return prepared
         store = self._store
         if store is None:  # pragma: no cover - 由 available 状态先行拦截
@@ -1223,7 +1365,62 @@ class StdioProviderV2Driver(ProviderV2ToolsExtensionDriver):
                     details={"slot": spec.slot},
                 ) from None
             _set_pointer(prepared, spec.pointer, {"artifactRef": item.artifact_ref})
+        prepared.update(resolved_private)
         return prepared
+
+    def _private_argument_values(
+        self,
+        binding: ProviderBindingSpec,
+        supplied: Mapping[str, Any] | None,
+    ) -> dict[str, Any]:
+        """校验并解析 Host 私有参数；错误信息绝不包含参数值。"""
+        declared = binding.private_arguments
+        if not declared:
+            if supplied:
+                raise PluginError(
+                    PluginErrorCode.BACKEND_ARGUMENTS_INVALID,
+                    "binding does not declare any private argument",
+                )
+            return {}
+        if supplied is None:
+            supplied = {}
+        elif not isinstance(supplied, Mapping):
+            raise PluginError(
+                PluginErrorCode.BACKEND_ARGUMENTS_INVALID,
+                "privateArguments must be a JSON object",
+            )
+        known = {spec.name for spec in declared}
+        for name in supplied:
+            if not isinstance(name, str) or name not in known:
+                # 不回显 Host 提供的键：未知键可能误放的是私有值。
+                raise PluginError(
+                    PluginErrorCode.BACKEND_ARGUMENTS_INVALID,
+                    "unknown private argument for this binding",
+                )
+        resolved: dict[str, Any] = {}
+        for spec in declared:
+            if spec.name in supplied:
+                value = supplied[spec.name]
+                if not _is_json_scalar(value):
+                    raise PluginError(
+                        PluginErrorCode.BACKEND_ARGUMENTS_INVALID,
+                        "private argument must be a JSON scalar",
+                        details={"name": spec.name},
+                    )
+                if spec.allowed_values and value not in spec.allowed_values:
+                    raise PluginError(
+                        PluginErrorCode.BACKEND_ARGUMENTS_INVALID,
+                        "private argument value is not in the closed allowed set",
+                        details={"name": spec.name},
+                    )
+                resolved[spec.name] = value
+            elif spec.required:
+                raise PluginError(
+                    PluginErrorCode.BACKEND_ARGUMENTS_INVALID,
+                    "required private argument is missing",
+                    details={"name": spec.name},
+                )
+        return resolved
 
     def _outcome_for(
         self, invocation_id: str, request_id: str, future: Future[Any]
@@ -1916,6 +2113,17 @@ def _strip_artifact_refs(document: Any) -> None:
     elif isinstance(document, list):
         for value in document:
             _strip_artifact_refs(value)
+
+
+def _is_json_scalar(value: Any) -> bool:
+    """私有参数值只允许非容器 JSON 标量；非有限浮点无法编码，必须拒绝。"""
+    if value is None or isinstance(value, (bool, str)):
+        return True
+    if isinstance(value, int):
+        return True
+    if isinstance(value, float):
+        return math.isfinite(value)
+    return False
 
 
 def _reject_json_constant(value: str) -> None:

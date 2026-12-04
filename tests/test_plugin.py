@@ -1947,6 +1947,7 @@ class _FakeToolsDriver(ToolsExtensionDriver):
         self._state = "CONFIGURED"
         self.started = False
         self.closed = False
+        self.last_private_arguments = None
 
     @property
     def plugin_id(self) -> str:
@@ -1983,7 +1984,9 @@ class _FakeToolsDriver(ToolsExtensionDriver):
         *,
         invocation_id: str,
         timeout: float,
+        private_arguments=None,
     ):
+        self.last_private_arguments = private_arguments
         return _FakeInvocation(invocation_id, callable_id)
 
     def dispatch_delivery(self, **kwargs) -> DeliveryOutcome:
@@ -2105,6 +2108,41 @@ class DriverBoundaryTests(unittest.TestCase):
         self.assertIsNone(manager.driver("driver.broken"))
         self.assertNotIn("driver.broken", manager.plugin_ids())
         self.assertTrue(driver.closed)
+
+    def test_manager_passes_host_private_arguments_to_driver(self) -> None:
+        host = support.FakeHost()
+        manager = PluginManager(host, timeouts=_timeouts())
+        driver = _FakeToolsDriver("driver.private")
+        manager.register_driver(driver)
+        try:
+            outcome = manager.invoke_tool(
+                "driver.private",
+                "n2.decode",
+                {},
+                invocation_id="inv-private",
+                private_arguments={"n2_root": "PDUSessionResourceSetupRequestTransfer"},
+            )
+            self.assertEqual(outcome.status, ToolStatus.RESULT)
+            self.assertEqual(
+                driver.last_private_arguments,
+                {"n2_root": "PDUSessionResourceSetupRequestTransfer"},
+            )
+            # 未显式提供时保持旧 Driver 调用形态（关键字缺省 None）。
+            manager.invoke_tool("driver.private", "plain", {}, invocation_id="inv-plain")
+            self.assertIsNone(driver.last_private_arguments)
+            with self.assertRaises(PluginError) as context:
+                manager.invoke_tool(
+                    "driver.private",
+                    "n2.decode",
+                    {},
+                    invocation_id="inv-bad",
+                    private_arguments=["n2_root"],
+                )
+            self.assertEqual(
+                context.exception.code, PluginErrorCode.INVALID_ARGUMENT
+            )
+        finally:
+            manager.shutdown_all()
 
 
 if __name__ == "__main__":  # pragma: no cover

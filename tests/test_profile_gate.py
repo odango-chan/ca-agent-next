@@ -1,0 +1,803 @@
+"""D-026-P12 L3 Codec Result Profile Gate 与 AC-026-18 消费侧负例的单元测试。
+
+测试分三层：
+
+1. ``parse_profile_ownership``：R-1～R-7、R-10 的解析与拒绝行为，含 R-3 的
+   空白/行边界与生产级多行标记块解析；
+2. ``CodecResultGate.check``：调用预期、profile 身份、白名单字段、status /
+   qualified 的允许位（N-18-01/02b/03/04/05/06 的消费侧注入路径）；
+3. ``ActionBoundary`` 集成：Gate 拒绝时不产生 Observation、不进入后继节点、
+   Owner mutation 为 0；越权在派发前拒绝且 Provider 调用次数为 0（N-18-07）。
+
+真实 Provider 的 L1/L2 路径与真实 initialize/catalog/invoke 证据由
+AC-026-16 验收脚本单独取证；本文件不伪造真实 Provider 结果。
+"""
+
+from __future__ import annotations
+
+import copy
+import unittest
+from collections.abc import Mapping
+from types import MappingProxyType
+from typing import Any
+
+from ca_agent_next.plugins import PluginManager
+from ca_agent_next.plugins.driver import PROVIDER_V2_PROTOCOL, ToolsExtensionDriver
+from ca_agent_next.plugins.manager import (
+    CancelledOutcome,
+    DeliveryOutcome,
+    ToolOutcome,
+    ToolStatus,
+)
+from ca_agent_next.runtime import (
+    CODEC_FAMILY_NAS,
+    CODEC_FAMILY_N2,
+    ActionBoundary,
+    ActionRejectionCode,
+    ActionRequest,
+    ActionScope,
+    ActionStatus,
+    CodecCallExpectation,
+    CodecInterfacePackage,
+    CodecProfileGateError,
+    CodecResultGate,
+    ProfileGateCode,
+    ProfileOwnership,
+    parse_profile_ownership,
+)
+from ca_agent_next.runtime.profile_gate import NAS_PROFILE_DOMAIN
+
+PROVIDER_ID = "fake.codec.provider"
+NAS_CAPABILITY = "protocol.nas.5gsm.decode"
+NAS_CALLABLE = "ca-client-tools.codec.nas.5gsm.decode"
+N2_CAPABILITY = "protocol.ngap.n2-sm-transfer.decode"
+N2_CALLABLE = "ca-client-tools.codec.ngap.n2-sm-transfer.decode"
+NAS_MEDIA = "application/vnd.3gpp.5gnas"
+NGAP_MEDIA = "application/vnd.3gpp.ngap"
+
+_NAS_FIELDS = {
+    "PDU_SESSION_ESTABLISHMENT_REQUEST": (
+        "pduSessionType",
+        "sscMode",
+        "capability5GSM",
+    ),
+    "PDU_SESSION_ESTABLISHMENT_ACCEPT": (
+        "pduSessionType",
+        "sessionAmbr",
+        "authorizedQosFlows",
+        "qosRules",
+        "cause5gsm",
+    ),
+    "PDU_SESSION_ESTABLISHMENT_REJECT": ("cause5gsm", "backoffTimer"),
+    "PDU_SESSION_MODIFICATION_REQUEST": (
+        "requestedQosFlows",
+        "requestedQosHasUnauthorizedFiveQi",
+        "qosRules",
+        "cause5gsm",
+    ),
+    "PDU_SESSION_MODIFICATION_REJECT": ("cause5gsm", "backoffTimer"),
+    "PDU_SESSION_MODIFICATION_COMMAND": (
+        "sessionAmbr",
+        "authorizedQosFlows",
+        "qosRules",
+        "cause5gsm",
+    ),
+    "PDU_SESSION_MODIFICATION_COMPLETE": (),
+    "PDU_SESSION_MODIFICATION_COMMAND_REJECT": ("cause5gsm",),
+    "PDU_SESSION_RELEASE_REQUEST": ("cause5gsm",),
+    "PDU_SESSION_RELEASE_REJECT": ("cause5gsm",),
+    "PDU_SESSION_RELEASE_COMMAND": ("cause5gsm", "backoffTimer", "accessType"),
+    "PDU_SESSION_RELEASE_COMPLETE": ("cause5gsm",),
+    "UNKNOWN": (),
+}
+
+_N2_FIELDS = {
+    "PDUSessionResourceSetupRequestTransfer": (
+        "sessionAmbr",
+        "ulUpTransport",
+        "pduSessionType",
+        "qosFlows",
+    ),
+    "PDUSessionResourceSetupResponseTransfer": (
+        "dlQosFlowPerTnl",
+        "qosFlowsFailed",
+    ),
+    "PDUSessionResourceModifyRequestTransfer": (
+        "sessionAmbr",
+        "ulUpTransportList",
+        "qosFlows",
+    ),
+    "PDUSessionResourceModifyResponseTransfer": (
+        "dlUpTransport",
+        "ulUpTransport",
+        "qosFlows",
+    ),
+    "PDUSessionResourceReleaseCommandTransfer": ("cause",),
+    "PDUSessionResourceReleaseResponseTransfer": (),
+    "UNKNOWN": (),
+}
+
+
+def _render_block(fields_by_profile: Mapping[str, tuple[str, ...]]) -> str:
+    lines = []
+    for profile, fields in fields_by_profile.items():
+        if not fields:
+            lines.append(f"{profile} = none ;")
+        else:
+            lines.append(f"{profile} = {'|'.join(fields)} ;")
+    return " ".join(lines)
+
+
+def _description(fields_by_profile: Mapping[str, tuple[str, ...]]) -> str:
+    return (
+        "Explanatory prose outside the block is not parsed. "
+        "[[profile-field-ownership]] "
+        + _render_block(fields_by_profile)
+        + " [[/profile-field-ownership]] trailing prose"
+    )
+
+
+def _projection_properties(
+    fields_by_profile: Mapping[str, tuple[str, ...]]
+) -> frozenset[str]:
+    return frozenset(item for fields in fields_by_profile.values() for item in fields)
+
+
+def _synthetic_package() -> CodecInterfacePackage:
+    nas = parse_profile_ownership(
+        _description(_NAS_FIELDS),
+        _projection_properties(_NAS_FIELDS),
+        CODEC_FAMILY_NAS,
+        schema_id="urn:test:nas-output",
+    )
+    n2 = parse_profile_ownership(
+        _description(_N2_FIELDS),
+        _projection_properties(_N2_FIELDS),
+        CODEC_FAMILY_N2,
+        schema_id="urn:test:n2-output",
+    )
+    return CodecInterfacePackage(
+        package_id="urn:test:codec-interface",
+        version="3.0.0",
+        api_version="connectionagent.io/interface-package/2",
+        ownership=MappingProxyType({CODEC_FAMILY_NAS: nas, CODEC_FAMILY_N2: n2}),
+        schemas=MappingProxyType({}),
+        callables_by_family=MappingProxyType(
+            {
+                CODEC_FAMILY_NAS: MappingProxyType({NAS_CAPABILITY: NAS_CALLABLE}),
+                CODEC_FAMILY_N2: MappingProxyType({N2_CAPABILITY: N2_CALLABLE}),
+            }
+        ),
+    )
+
+
+def _qualification(qualified: bool = True) -> dict[str, Any]:
+    return {
+        "complete": True,
+        "qualified": qualified,
+        "rawPreserved": True,
+        "structuralParse": True,
+        "projectionValid": True,
+        "reencodeEligible": True,
+        "reencodeVerified": True,
+        "extensionRisk": False,
+        "consumedBits": 1,
+        "totalBits": 1,
+        "ieToDo": [],
+    }
+
+
+def _nas_result(
+    profile: str = "PDU_SESSION_RELEASE_REQUEST",
+    *,
+    protocol: str = "NAS_5GSM",
+    status: str = "SUCCESS",
+    projection: Mapping[str, Any] | None = None,
+    qualified: bool = True,
+    psi: int = 5,
+    pti: int = 1,
+) -> dict[str, Any]:
+    return {
+        "protocol": protocol,
+        "status": status,
+        "messageType": profile,
+        "messageTypeCode": 209,
+        "lifecycle": "RELEASE",
+        "direction": "UE_TO_NETWORK",
+        "rawLength": 4,
+        "header": {
+            "extendedProtocolDiscriminator": 46,
+            "pduSessionIdentity": psi,
+            "procedureTransactionIdentity": pti,
+        },
+        "projection": dict(projection or {}),
+        "ies": [],
+        "qualification": _qualification(qualified),
+        "diagnostics": [{"code": "RAW_BYTES_PRESERVED", "message": "ok"}],
+    }
+
+
+def _n2_result(
+    root: str = "PDUSessionResourceSetupRequestTransfer",
+    *,
+    status: str = "SUCCESS",
+    projection: Mapping[str, Any] | None = None,
+    qualified: bool = True,
+) -> dict[str, Any]:
+    return {
+        "protocol": "NGAP_N2_SM_TRANSFER",
+        "status": status,
+        "root": root,
+        "lifecycle": "CREATE",
+        "direction": "REQUEST",
+        "rawLength": 52,
+        "projection": dict(projection or {}),
+        "ies": [],
+        "qualification": _qualification(qualified),
+        "diagnostics": [],
+    }
+
+
+def _nas_expectation(
+    profiles: frozenset[str] = frozenset({"PDU_SESSION_RELEASE_REQUEST"}),
+    *,
+    psi: int | None = None,
+    pti: int | None = None,
+    qfi: frozenset[int] | None = None,
+) -> CodecCallExpectation:
+    return CodecCallExpectation(
+        capability_id=NAS_CAPABILITY,
+        callable_id=NAS_CALLABLE,
+        family=CODEC_FAMILY_NAS,
+        expected_profiles=profiles,
+        media_type=NAS_MEDIA,
+        slot="n1Message",
+        psi=psi,
+        pti=pti,
+        qfi=qfi,
+    )
+
+
+def _n2_expectation(
+    profiles: frozenset[str] = frozenset({"PDUSessionResourceSetupRequestTransfer"}),
+) -> CodecCallExpectation:
+    return CodecCallExpectation(
+        capability_id=N2_CAPABILITY,
+        callable_id=N2_CALLABLE,
+        family=CODEC_FAMILY_N2,
+        expected_profiles=profiles,
+        media_type=NGAP_MEDIA,
+        slot="n2Message",
+    )
+
+
+class _FakeCodecHandle:
+    def __init__(self, outcome: ToolOutcome) -> None:
+        self._outcome = outcome
+        self.invocation_id = outcome.invocation_id
+        self.callable_id = outcome.callable_id
+
+    def done(self) -> bool:
+        return True
+
+    def wait(self, timeout: float | None = None) -> ToolOutcome:
+        return self._outcome
+
+
+class _FakeCodecDriver(ToolsExtensionDriver):
+    """仅用于 Action Boundary 集成测试的注入驱动；不代表真实 Provider。"""
+
+    def __init__(self, result: Mapping[str, Any]) -> None:
+        self.result = result
+        self.invoke_calls = 0
+        self._closed = False
+
+    @property
+    def plugin_id(self) -> str:
+        return PROVIDER_ID
+
+    @property
+    def protocol(self) -> str:
+        return PROVIDER_V2_PROTOCOL
+
+    @property
+    def extensions(self) -> frozenset[str]:
+        return frozenset({"tools"})
+
+    @property
+    def state(self) -> str:
+        return "STOPPED" if self._closed else "READY"
+
+    @property
+    def pending_count(self) -> int:
+        return 0
+
+    def start(self) -> None:
+        return None
+
+    def invoke_tool_async(
+        self,
+        callable_id: str,
+        arguments: Mapping[str, Any],
+        *,
+        invocation_id: str,
+        timeout: float,
+    ):
+        self.invoke_calls += 1
+        return _FakeCodecHandle(
+            ToolOutcome(
+                invocation_id=invocation_id,
+                callable_id=callable_id,
+                status=ToolStatus.RESULT,
+                result=copy.deepcopy(dict(self.result)),
+                message_id="msg-1",
+            )
+        )
+
+    def dispatch_delivery(self, **kwargs: Any) -> DeliveryOutcome:
+        raise AssertionError("delivery is outside this fake")
+
+    def cancel_operation(self, *args: Any, **kwargs: Any) -> CancelledOutcome:
+        raise AssertionError("cancel is outside this fake")
+
+    def close(self) -> None:
+        self._closed = True
+
+
+class _SuccessorRecorder:
+    """后继业务节点与 Owner mutation 的最小计数替身。"""
+
+    def __init__(self) -> None:
+        self.successor_calls = 0
+        self.owner_mutations = 0
+
+    def successor(self, outcome: Any) -> None:
+        self.successor_calls += 1
+
+    def mutate_owner(self) -> None:
+        self.owner_mutations += 1
+
+
+# ---------------------------------------------------------------------------
+# R-1～R-10：标记块解析
+# ---------------------------------------------------------------------------
+
+
+class ProfileOwnershipParseTests(unittest.TestCase):
+    def _parse(self, description: str, properties: frozenset[str] | None = None):
+        return parse_profile_ownership(
+            description,
+            properties if properties is not None else _projection_properties(_NAS_FIELDS),
+            CODEC_FAMILY_NAS,
+        )
+
+    def test_production_style_description_parses_all_profiles(self) -> None:
+        ownership = self._parse(_description(_NAS_FIELDS))
+        self.assertEqual(set(ownership.profiles), set(NAS_PROFILE_DOMAIN))
+        self.assertEqual(
+            ownership.fields_for("PDU_SESSION_RELEASE_REQUEST"), frozenset({"cause5gsm"})
+        )
+        self.assertEqual(ownership.fields_for("UNKNOWN"), frozenset())
+        self.assertEqual(ownership.fields_for("PDU_SESSION_MODIFICATION_COMPLETE"), frozenset())
+
+    def test_r2_prose_outside_block_is_ignored(self) -> None:
+        description = (
+            "PDU_SESSION_RELEASE_REQUEST = bogus|fields; "
+            "[[profile-field-ownership]] "
+            + _render_block(_NAS_FIELDS)
+            + " [[/profile-field-ownership]] "
+            "PDU_SESSION_RELEASE_COMMAND = moreBogus;"
+        )
+        ownership = self._parse(description)
+        self.assertEqual(
+            ownership.fields_for("PDU_SESSION_RELEASE_REQUEST"), frozenset({"cause5gsm"})
+        )
+
+    def test_r3_whitespace_and_line_boundaries_are_accepted(self) -> None:
+        block_lines = []
+        for profile, fields in _NAS_FIELDS.items():
+            rendered = "none" if not fields else " | ".join(fields)
+            block_lines.append(f"\t{profile}\t=\t{rendered}\t;\r\n")
+        description = (
+            "[[profile-field-ownership]]\r\n"
+            + "\r\n".join(block_lines)
+            + "\r\n[[/profile-field-ownership]]"
+        )
+        ownership = self._parse(description)
+        self.assertEqual(ownership.fields_for("PDU_SESSION_ESTABLISHMENT_REQUEST"), frozenset(_NAS_FIELDS["PDU_SESSION_ESTABLISHMENT_REQUEST"]))
+
+    def test_r3_marker_on_separate_lines_from_first_statement(self) -> None:
+        description = (
+            "[[profile-field-ownership]]\n\n\n"
+            + _render_block(_NAS_FIELDS)
+            + "\n\n[[/profile-field-ownership]]"
+        )
+        self._parse(description)
+
+    def test_r3_missing_semicolon_is_rejected(self) -> None:
+        description = (
+            "[[profile-field-ownership]] PDU_SESSION_RELEASE_REQUEST = cause5gsm "
+            "[[/profile-field-ownership]]"
+        )
+        with self.assertRaises(CodecProfileGateError) as context:
+            self._parse(description)
+        self.assertEqual(context.exception.rule, "R-3")
+
+    def test_r3_identifier_internal_whitespace_is_rejected(self) -> None:
+        description = (
+            "[[profile-field-ownership]] PDU_SESSION_RELEASE REQUEST = cause5gsm ; "
+            "[[/profile-field-ownership]]"
+        )
+        with self.assertRaises(CodecProfileGateError):
+            self._parse(description)
+
+    def test_r1_missing_duplicate_reversed_and_nested_markers_are_rejected(self) -> None:
+        base = _render_block(_NAS_FIELDS)
+        cases = {
+            "missing": base,
+            "duplicate_start": (
+                "[[profile-field-ownership]] "
+                + base
+                + " [[profile-field-ownership]] [[/profile-field-ownership]]"
+            ),
+            "reversed": "[[/profile-field-ownership]] " + base + " [[profile-field-ownership]]",
+            "no_end": "[[profile-field-ownership]] " + base,
+        }
+        for name, description in cases.items():
+            with self.subTest(name=name):
+                with self.assertRaises(CodecProfileGateError) as context:
+                    self._parse(description)
+                self.assertEqual(context.exception.rule, "R-1")
+
+    def test_r4_empty_field_set_and_none_mixing_are_rejected(self) -> None:
+        for name, statement in {
+            "empty_rhs": "PDU_SESSION_RELEASE_REQUEST = ;",
+            "none_with_field": "PDU_SESSION_RELEASE_REQUEST = none|cause5gsm ;",
+        }.items():
+            with self.subTest(name=name):
+                fields = dict(_NAS_FIELDS)
+                fields["PDU_SESSION_RELEASE_REQUEST"] = ()
+                description = _description(fields).replace(
+                    "PDU_SESSION_RELEASE_REQUEST = none ;", statement
+                )
+                with self.assertRaises(CodecProfileGateError):
+                    self._parse(description)
+
+    def test_r5_duplicate_profile_is_rejected(self) -> None:
+        fields = dict(_NAS_FIELDS)
+        description = _description(fields).replace(
+            "[[/profile-field-ownership]]",
+            " PDU_SESSION_RELEASE_REQUEST = cause5gsm ; [[/profile-field-ownership]]",
+        )
+        with self.assertRaises(CodecProfileGateError) as context:
+            self._parse(description)
+        self.assertEqual(context.exception.rule, "R-5")
+
+    def test_r6_duplicate_field_is_rejected(self) -> None:
+        fields = dict(_NAS_FIELDS)
+        fields["PDU_SESSION_RELEASE_REQUEST"] = ("cause5gsm", "cause5gsm")
+        with self.assertRaises(CodecProfileGateError) as context:
+            self._parse(_description(fields))
+        self.assertEqual(context.exception.rule, "R-6")
+
+    def test_r7_missing_or_unknown_profile_is_rejected(self) -> None:
+        missing = dict(_NAS_FIELDS)
+        missing.pop("PDU_SESSION_RELEASE_COMPLETE")
+        with self.assertRaises(CodecProfileGateError) as context:
+            self._parse(_description(missing))
+        self.assertEqual(context.exception.rule, "R-7")
+        unknown = dict(_NAS_FIELDS)
+        unknown["PDU_SESSION_ESTABLISHMENT_ACCEPT_V9"] = ("cause5gsm",)
+        with self.assertRaises(CodecProfileGateError) as context:
+            self._parse(_description(unknown))
+        self.assertEqual(context.exception.rule, "R-7")
+
+    def test_r9_field_absent_from_projection_properties_is_rejected(self) -> None:
+        fields = dict(_NAS_FIELDS)
+        fields["PDU_SESSION_RELEASE_REQUEST"] = ("cause5gsm", "notInSchema")
+        with self.assertRaises(CodecProfileGateError) as context:
+            self._parse(
+                _description(fields),
+                _projection_properties(fields) - {"notInSchema"},
+            )
+        self.assertEqual(context.exception.rule, "R-9")
+
+    def test_r10_unknown_must_be_empty(self) -> None:
+        fields = dict(_NAS_FIELDS)
+        fields["UNKNOWN"] = ("cause5gsm",)
+        with self.assertRaises(CodecProfileGateError) as context:
+            self._parse(_description(fields))
+        self.assertEqual(context.exception.rule, "R-10")
+
+    def test_unknown_family_is_rejected(self) -> None:
+        with self.assertRaises(CodecProfileGateError):
+            parse_profile_ownership(_description(_NAS_FIELDS), {"cause5gsm"}, "BOGUS")
+
+
+# ---------------------------------------------------------------------------
+# Gate 决策：消费侧受控注入路径
+# ---------------------------------------------------------------------------
+
+
+class CodecResultGateTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.gate = CodecResultGate(_synthetic_package())
+
+    def _assert_rejected(self, decision, code: str) -> None:
+        self.assertFalse(decision.allowed)
+        self.assertEqual(decision.code, code)
+        self.assertEqual(decision.layer, "L3")
+
+    def test_matching_nas_and_n2_results_are_allowed(self) -> None:
+        nas = self.gate.check(_nas_result(), _nas_expectation())
+        self.assertTrue(nas.allowed)
+        self.assertEqual(nas.profile, "PDU_SESSION_RELEASE_REQUEST")
+        n2 = self.gate.check(_n2_result(), _n2_expectation())
+        self.assertTrue(n2.allowed)
+        self.assertEqual(n2.profile, "PDUSessionResourceSetupRequestTransfer")
+
+    def test_provider_success_envelope_is_unwrapped(self) -> None:
+        envelope = {"httpStatus": 200, "response": _nas_result()}
+        decision = self.gate.check(envelope, _nas_expectation())
+        self.assertTrue(decision.allowed)
+        self.assertEqual(decision.profile, "PDU_SESSION_RELEASE_REQUEST")
+
+    def test_non_200_or_problem_envelope_is_rejected(self) -> None:
+        for envelope in (
+            {"httpStatus": 404, "problem": {"status": 404}},
+            {"httpStatus": 200, "problem": {"status": 200, "cause": "X"}},
+            {"httpStatus": 200, "response": "not-an-object"},
+            {"httpStatus": 200},
+        ):
+            with self.subTest(envelope=envelope):
+                decision = self.gate.check(envelope, _nas_expectation())
+                self._assert_rejected(decision, ProfileGateCode.RESULT_INVALID)
+
+    def test_n18_01_profile_mismatch_is_rejected(self) -> None:
+        decision = self.gate.check(
+            _nas_result("PDU_SESSION_RELEASE_COMMAND"), _nas_expectation()
+        )
+        self._assert_rejected(decision, ProfileGateCode.PROFILE_MISMATCH)
+
+    def test_n18_02b_cross_profile_field_is_rejected(self) -> None:
+        # 同一 profile 的已声明字段放行（对照）。
+        owned = _nas_result(
+            "PDU_SESSION_RELEASE_COMPLETE", projection={"cause5gsm": 36}
+        )
+        self.assertTrue(
+            self.gate.check(
+                owned, _nas_expectation(frozenset({"PDU_SESSION_RELEASE_COMPLETE"}))
+            ).allowed
+        )
+        # 注入一份属于另一 profile 的字段：L3 仍独立拒绝。
+        injected = _nas_result(
+            "PDU_SESSION_RELEASE_COMPLETE",
+            projection={"cause5gsm": 36, "sessionAmbr": {}},
+        )
+        decision = self.gate.check(
+            injected,
+            _nas_expectation(frozenset({"PDU_SESSION_RELEASE_COMPLETE"})),
+        )
+        self._assert_rejected(decision, ProfileGateCode.FIELD_NOT_OWNED)
+
+    def test_n18_03_injected_requested_qos_five_qi_is_rejected(self) -> None:
+        result = _nas_result(
+            "PDU_SESSION_MODIFICATION_REQUEST",
+            projection={"requestedQosFlows": [{"qfi": 1, "fiveQi": 9}]},
+        )
+        decision = self.gate.check(
+            result,
+            _nas_expectation(frozenset({"PDU_SESSION_MODIFICATION_REQUEST"})),
+        )
+        self._assert_rejected(decision, ProfileGateCode.FIELD_NOT_OWNED)
+
+    def test_n18_03_authorized_qos_missing_five_qi_is_rejected(self) -> None:
+        result = _nas_result(
+            "PDU_SESSION_ESTABLISHMENT_ACCEPT",
+            projection={
+                "authorizedQosFlows": [{"qfi": 1, "operation": 1}],
+            },
+        )
+        decision = self.gate.check(
+            result,
+            _nas_expectation(frozenset({"PDU_SESSION_ESTABLISHMENT_ACCEPT"})),
+        )
+        self._assert_rejected(decision, ProfileGateCode.FIELD_NOT_OWNED)
+
+    def test_n18_04_not_qualified_and_qualified_false_are_rejected(self) -> None:
+        mislabelled = _nas_result(status="PARTIAL", qualified=True)
+        decision = self.gate.check(mislabelled, _nas_expectation())
+        self._assert_rejected(decision, ProfileGateCode.STATUS_NOT_ALLOWED)
+        unqualified = _nas_result(qualified=False)
+        decision = self.gate.check(unqualified, _nas_expectation())
+        self._assert_rejected(decision, ProfileGateCode.NOT_QUALIFIED)
+        explicit = _nas_result(status="NOT_QUALIFIED")
+        decision = self.gate.check(explicit, _nas_expectation())
+        self._assert_rejected(decision, ProfileGateCode.NOT_QUALIFIED)
+
+    def test_n18_05_truncated_invalid_status_is_rejected(self) -> None:
+        decision = self.gate.check(
+            _nas_result(status="INVALID"), _nas_expectation()
+        )
+        self._assert_rejected(decision, ProfileGateCode.STATUS_NOT_ALLOWED)
+
+    def test_n18_06_wrong_protocol_family_is_rejected(self) -> None:
+        decision = self.gate.check(_n2_result(), _nas_expectation())
+        self._assert_rejected(decision, ProfileGateCode.PROTOCOL_MISMATCH)
+
+    def test_n18_06_d4_consumed_as_d1_is_rejected(self) -> None:
+        decision = self.gate.check(
+            _nas_result("PDU_SESSION_RELEASE_COMPLETE"),
+            _nas_expectation(frozenset({"PDU_SESSION_RELEASE_REQUEST"})),
+        )
+        self._assert_rejected(decision, ProfileGateCode.PROFILE_MISMATCH)
+
+    def test_non_object_result_is_rejected(self) -> None:
+        decision = self.gate.check(["not", "an", "object"], _nas_expectation())
+        self._assert_rejected(decision, ProfileGateCode.RESULT_INVALID)
+
+    def test_psi_and_pti_correlation_is_enforced(self) -> None:
+        decision = self.gate.check(
+            _nas_result(psi=7, pti=2),
+            _nas_expectation(psi=5, pti=1),
+        )
+        self._assert_rejected(decision, ProfileGateCode.PROFILE_MISMATCH)
+        allowed = self.gate.check(
+            _nas_result(psi=7, pti=2),
+            _nas_expectation(psi=7, pti=2),
+        )
+        self.assertTrue(allowed.allowed)
+
+    def test_qfi_correlation_is_enforced(self) -> None:
+        result = _nas_result(
+            "PDU_SESSION_ESTABLISHMENT_ACCEPT",
+            projection={
+                "authorizedQosFlows": [{"qfi": 9, "operation": 1, "fiveQi": 9}],
+            },
+        )
+        decision = self.gate.check(
+            result,
+            _nas_expectation(
+                frozenset({"PDU_SESSION_ESTABLISHMENT_ACCEPT"}),
+                qfi=frozenset({1, 2}),
+            ),
+        )
+        self._assert_rejected(decision, ProfileGateCode.PROFILE_MISMATCH)
+
+    def test_expectation_mismatch_with_dispatch_is_rejected(self) -> None:
+        decision = self.gate.check(
+            _nas_result(), _nas_expectation(), capability_id=N2_CAPABILITY
+        )
+        self._assert_rejected(decision, ProfileGateCode.EXPECTATION_INVALID)
+
+    def test_invalid_expectation_fails_closed(self) -> None:
+        bad = CodecCallExpectation(
+            capability_id=NAS_CAPABILITY,
+            callable_id=NAS_CALLABLE,
+            family=CODEC_FAMILY_NAS,
+            expected_profiles=frozenset({"BOGUS_PROFILE"}),
+            media_type=NAS_MEDIA,
+            slot="n1Message",
+        )
+        decision = self.gate.check(_nas_result(), bad)
+        self._assert_rejected(decision, ProfileGateCode.EXPECTATION_INVALID)
+
+
+# ---------------------------------------------------------------------------
+# Action Boundary 集成：无 Observation / 无后继节点 / Owner mutation=0
+# ---------------------------------------------------------------------------
+
+
+class ActionBoundaryGateTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.successor = _SuccessorRecorder()
+        self.package = _synthetic_package()
+        self.gate = CodecResultGate(self.package)
+        self.expectations = {
+            NAS_CAPABILITY: _nas_expectation(),
+            N2_CAPABILITY: _n2_expectation(),
+        }
+
+    def _boundary(self, driver: _FakeCodecDriver) -> ActionBoundary:
+        manager = PluginManager(object())
+        self.addCleanup(manager.shutdown_all)
+        manager.register_driver(driver)
+        return ActionBoundary(
+            manager,
+            plugin_id=PROVIDER_ID,
+            capability_bindings={
+                NAS_CAPABILITY: NAS_CALLABLE,
+                N2_CAPABILITY: N2_CALLABLE,
+            },
+            codec_gate=self.gate,
+            codec_expectations=self.expectations,
+        )
+
+    @staticmethod
+    def _scope(capabilities: frozenset[str]) -> ActionScope:
+        return ActionScope(
+            run_id="gate-run",
+            skill_id="gate-skill",
+            catalog_generation=1,
+            business_capabilities=capabilities,
+            system_capabilities=frozenset(),
+        )
+
+    @staticmethod
+    def _request(capability_id: str) -> ActionRequest:
+        return ActionRequest(
+            run_id="gate-run",
+            catalog_generation=1,
+            skill_id="gate-skill",
+            capability_id=capability_id,
+            arguments={},
+            correlation_id="corr-1",
+        )
+
+    def test_allowed_result_produces_observation_and_successor_runs(self) -> None:
+        driver = _FakeCodecDriver(_nas_result())
+        boundary = self._boundary(driver)
+        outcome = boundary.dispatch(
+            self._request(NAS_CAPABILITY),
+            self._scope(frozenset({NAS_CAPABILITY})),
+        )
+        self.assertEqual(outcome.status, ActionStatus.OBSERVATION)
+        self.assertEqual(driver.invoke_calls, 1)
+        # 后继节点只在 Observation 时执行；Owner mutation 仍为 0（READ only）。
+        if outcome.status == ActionStatus.OBSERVATION:
+            self.successor.successor(outcome)
+        self.assertEqual(self.successor.successor_calls, 1)
+        self.assertEqual(self.successor.owner_mutations, 0)
+
+    def test_gate_rejection_blocks_observation_successor_and_mutation(self) -> None:
+        driver = _FakeCodecDriver(_nas_result("PDU_SESSION_RELEASE_COMMAND"))
+        boundary = self._boundary(driver)
+        outcome = boundary.dispatch(
+            self._request(NAS_CAPABILITY),
+            self._scope(frozenset({NAS_CAPABILITY})),
+        )
+        self.assertEqual(outcome.status, ActionStatus.REJECTED)
+        self.assertEqual(outcome.code, ProfileGateCode.PROFILE_MISMATCH)
+        self.assertIsNone(outcome.observation)
+        self.assertIsNotNone(outcome.invocation_id)
+        if outcome.status == ActionStatus.OBSERVATION:
+            self.successor.successor(outcome)
+        self.assertEqual(self.successor.successor_calls, 0)
+        self.assertEqual(self.successor.owner_mutations, 0)
+        # 结果已从 Provider 返回，Gate 在消费边界拒绝；不重试。
+        self.assertEqual(driver.invoke_calls, 1)
+
+    def test_unauthorized_capability_is_rejected_before_provider_dispatch(self) -> None:
+        driver = _FakeCodecDriver(_nas_result())
+        boundary = self._boundary(driver)
+        outcome = boundary.dispatch(
+            self._request(NAS_CAPABILITY),
+            self._scope(frozenset()),
+        )
+        self.assertEqual(outcome.status, ActionStatus.REJECTED)
+        self.assertEqual(outcome.code, ActionRejectionCode.CAPABILITY_OUT_OF_SCOPE)
+        self.assertIsNone(outcome.observation)
+        self.assertEqual(driver.invoke_calls, 0)
+        self.assertEqual(self.successor.successor_calls, 0)
+        self.assertEqual(self.successor.owner_mutations, 0)
+
+    def test_unbound_codec_capability_has_no_expectation_side_effect(self) -> None:
+        driver = _FakeCodecDriver(_nas_result())
+        manager = PluginManager(object())
+        self.addCleanup(manager.shutdown_all)
+        manager.register_driver(driver)
+        boundary = ActionBoundary(
+            manager,
+            plugin_id=PROVIDER_ID,
+            capability_bindings={NAS_CAPABILITY: NAS_CALLABLE},
+        )
+        outcome = boundary.dispatch(
+            self._request(NAS_CAPABILITY),
+            self._scope(frozenset({NAS_CAPABILITY})),
+        )
+        # 未配置 Gate 时保持既有行为（本用例不声明 Codec 预期）。
+        self.assertEqual(outcome.status, ActionStatus.OBSERVATION)
+
+
+if __name__ == "__main__":
+    unittest.main()

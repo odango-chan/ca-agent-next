@@ -31,6 +31,12 @@ from types import MappingProxyType
 from ..contracts import JSONValue, is_json_value
 from ..plugins import PluginError, PluginManager, ToolStatus
 from ..skills import ResolverRun, SkillImportCandidate
+from .profile_gate import (
+    CODEC_PROFILE_GATE_CODES,
+    CodecCallExpectation,
+    CodecResultGate,
+    ProfileGateCode,
+)
 
 __all__ = [
     "ACTION_REJECTION_CODES",
@@ -78,7 +84,7 @@ ACTION_REJECTION_CODES = frozenset(
     value
     for name, value in vars(ActionRejectionCode).items()
     if name.isupper() and isinstance(value, str)
-)
+) | CODEC_PROFILE_GATE_CODES
 
 _OBSERVATION_CODE = ActionRejectionCode.OBSERVED
 
@@ -166,12 +172,14 @@ def _rejected(
     code: str,
     *,
     capability_id: str | None = None,
+    invocation_id: str | None = None,
     detail: str | None = None,
 ) -> ActionOutcome:
     return ActionOutcome(
         status=ActionStatus.REJECTED,
         code=code,
         capability_id=capability_id,
+        invocation_id=invocation_id,
         detail=detail,
     )
 
@@ -182,9 +190,19 @@ class ActionBoundary:
     ``capability_bindings`` 是只读的 Capability → Callable 视图；不提供注册、
     列举或生命周期 API。派发只调用注入的唯一 ``PluginManager``，不建立第二
     套 Plugin/Tool 管理。
+
+    ``codec_expectations`` 是 Host 侧固定的 Codec READ 调用预期；配置后必须同时
+    注入 ``codec_gate``（D-026-P12 L3 Codec Result Profile Gate）。Gate 拒绝时
+    不生成 Observation、不进入后继业务节点，且不重试、不再解码。
     """
 
-    __slots__ = ("_capability_bindings", "_plugin_id", "_plugin_manager")
+    __slots__ = (
+        "_capability_bindings",
+        "_codec_expectations",
+        "_codec_gate",
+        "_plugin_id",
+        "_plugin_manager",
+    )
 
     def __init__(
         self,
@@ -192,6 +210,8 @@ class ActionBoundary:
         *,
         plugin_id: str,
         capability_bindings: Mapping[str, str] | None = None,
+        codec_gate: CodecResultGate | None = None,
+        codec_expectations: Mapping[str, CodecCallExpectation] | None = None,
     ) -> None:
         if type(plugin_manager) is not PluginManager:
             raise ValueError("action boundary requires a PluginManager")
@@ -208,13 +228,44 @@ class ActionBoundary:
                         "non-empty Callable IDs"
                     )
                 bindings[capability_id] = callable_id
+        expectations: dict[str, CodecCallExpectation] = {}
+        if codec_expectations is not None:
+            if not isinstance(codec_expectations, Mapping):
+                raise ValueError("codec expectations must be a mapping")
+            if codec_gate is None:
+                raise ValueError(
+                    "codec expectations require a codec result profile gate"
+                )
+            for capability_id, expectation in codec_expectations.items():
+                if not _non_blank(capability_id):
+                    raise ValueError(
+                        "codec expectation capability IDs must be non-empty strings"
+                    )
+                if type(expectation) is not CodecCallExpectation:
+                    raise ValueError(
+                        "codec expectations must be CodecCallExpectation instances"
+                    )
+                expectation.validate()
+                if expectation.capability_id != capability_id:
+                    raise ValueError(
+                        "codec expectation capability ID does not match its key"
+                    )
+                expectations[capability_id] = expectation
+        if codec_gate is not None and type(codec_gate) is not CodecResultGate:
+            raise ValueError("codec gate must be a CodecResultGate")
         self._plugin_manager = plugin_manager
         self._plugin_id = plugin_id
         self._capability_bindings = MappingProxyType(bindings)
+        self._codec_gate = codec_gate
+        self._codec_expectations = MappingProxyType(expectations)
 
     @property
     def plugin_id(self) -> str:
         return self._plugin_id
+
+    @property
+    def codec_expectations(self) -> Mapping[str, CodecCallExpectation]:
+        return self._codec_expectations
 
     def dispatch(
         self,
@@ -313,6 +364,33 @@ class ActionBoundary:
                     invocation_id=outcome.invocation_id,
                     detail="tool result is not a JSON object",
                 )
+            # D-026-P12 L3：交给后继业务节点之前复核 Codec Result。
+            expectation = self._codec_expectations.get(capability_id)
+            if expectation is not None:
+                if expectation.callable_id != callable_id:
+                    return _rejected(
+                        ProfileGateCode.EXPECTATION_INVALID,
+                        capability_id=capability_id,
+                        invocation_id=outcome.invocation_id,
+                        detail=(
+                            "codec expectation callable does not match the "
+                            "published capability binding"
+                        ),
+                    )
+                assert self._codec_gate is not None
+                decision = self._codec_gate.check(
+                    observation,
+                    expectation,
+                    capability_id=capability_id,
+                    callable_id=callable_id,
+                )
+                if not decision.allowed:
+                    return _rejected(
+                        decision.code or ActionRejectionCode.PROVIDER_FAILED,
+                        capability_id=capability_id,
+                        invocation_id=outcome.invocation_id,
+                        detail=decision.detail,
+                    )
             return ActionOutcome(
                 status=ActionStatus.OBSERVATION,
                 code=_OBSERVATION_CODE,
