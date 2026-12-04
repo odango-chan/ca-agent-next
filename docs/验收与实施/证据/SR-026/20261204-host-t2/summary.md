@@ -1,7 +1,11 @@
 # SR-026 Host/T2 消费端验收证据
 
-- 生成时间：2026-12-04T07:18:25+00:00
-- 受测提交（ca-agent-next）：`3f74a3e7d39dbfddeac7295a053a9bb5c881ba76`
+> 文档类型：模块 Host/T2 消费端验收证据  
+> 全局评审范围：继承根目录 Agent.md 的 review_scope  
+> 本文局部非目标：不声明真实 OpenAMSM/SCP 生命周期 E2E（AC-026-19）、Skill/Bundle 发布或 Provider 发布。  
+> 生成时间：2026-12-04T07:22:14+00:00  
+> 受测提交（ca-agent-next）：`3f74a3e7d39dbfddeac7295a053a9bb5c881ba76`
+
 - Provider 受测提交：`5ba1f490b2364f0216937b9ab78cc8b0400f506f`
 - Provider 包：`C:\Users\z00587616\Documents\ConnectionAgent\_rel-prv300\win\ca-client-tools_3.0.0_windows_amd64`
 - Provider 可执行文件 SHA-256：`sha256:83a83a95b01801199cba46905494a0d54833e29f0eb344ce98bf3a4b11c3bc5e`

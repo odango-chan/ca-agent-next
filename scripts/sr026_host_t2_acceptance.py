@@ -1043,8 +1043,13 @@ def _render_summary(evidence: Mapping[str, Any]) -> str:
     lines = [
         "# SR-026 Host/T2 消费端验收证据",
         "",
-        f"- 生成时间：{evidence['generated_at']}",
-        f"- 受测提交（ca-agent-next）：`{tested['ca_agent_next_sha']}`",
+        "> 文档类型：模块 Host/T2 消费端验收证据  ",
+        "> 全局评审范围：继承根目录 Agent.md 的 review_scope  ",
+        "> 本文局部非目标：不声明真实 OpenAMSM/SCP 生命周期 E2E（AC-026-19）、"
+        "Skill/Bundle 发布或 Provider 发布。  ",
+        f"> 生成时间：{evidence['generated_at']}  ",
+        f"> 受测提交（ca-agent-next）：`{tested['ca_agent_next_sha']}`",
+        "",
         f"- Provider 受测提交：`{tested['provider_sha']}`",
         f"- Provider 包：`{tested['provider_package_root']}`",
         f"- Provider 可执行文件 SHA-256：`{tested['provider_executable_sha256']}`",

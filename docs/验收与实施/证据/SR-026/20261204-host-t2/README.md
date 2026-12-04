@@ -1,5 +1,9 @@
 # SR-026 AC-026-16 / AC-026-18 Host/T2 消费端验收证据（2026-12-04）
 
+> 文档类型：模块 Host/T2 消费端验收证据
+> 全局评审范围：继承根目录 Agent.md 的 review_scope
+> 本文局部非目标：不声明真实 OpenAMSM/SCP 生命周期 E2E（AC-026-19）、Skill/Bundle 发布、Provider 发布或本分支合并授权。
+
 本目录是 SR-026 §8 AC-026-16 与 AC-026-18 的原始执行证据。所有数字均由
 `scripts/sr026_host_t2_acceptance.py` 在下面固定的受测提交上重新执行产生；
 没有手工修改结果。
