@@ -5,8 +5,8 @@
 > 本文局部非目标：不声明 SR-007 生产组合根、Deterministic Procedure、
 > 后继业务节点或 Owner mutation；不声明真实 OpenAMSM/SCP 生命周期
 > E2E（AC-026-19）、Skill/Bundle 发布或 Provider 发布。  
-> 生成时间：2026-12-04T08:50:05+00:00  
-> 受测提交（ca-agent-next）：`f05833f05d040beae43f4430ed873375582ed59d`
+> 生成时间：2026-12-04T09:38:53+00:00  
+> 受测提交（ca-agent-next）：`2b17134f7e518568cb386cfcd2d3e28157dbe3ba`
 
 ## 范围声明
 

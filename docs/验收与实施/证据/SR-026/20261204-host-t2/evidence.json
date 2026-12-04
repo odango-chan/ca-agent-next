@@ -1,12 +1,12 @@
 {
   "schema": "sr026.host-t2.normal-entry-acceptance/v1",
-  "generated_at": "2026-12-04T08:50:05+00:00",
+  "generated_at": "2026-12-04T09:38:53+00:00",
   "environment": {
     "platform": "Windows-11-10.0.26200-SP0",
     "python": "3.14.6"
   },
   "tested": {
-    "ca_agent_next_sha": "f05833f05d040beae43f4430ed873375582ed59d",
+    "ca_agent_next_sha": "2b17134f7e518568cb386cfcd2d3e28157dbe3ba",
     "provider_sha": "5ba1f490b2364f0216937b9ab78cc8b0400f506f",
     "provider_package_root": "C:\\Users\\z00587616\\Documents\\ConnectionAgent\\_rel-prv300\\win\\ca-client-tools_3.0.0_windows_amd64",
     "provider_executable": "C:\\Users\\z00587616\\Documents\\ConnectionAgent\\_rel-prv300\\win\\ca-client-tools_3.0.0_windows_amd64\\ca-client-tools.exe",
@@ -74,7 +74,7 @@
         "media_type": "application/vnd.3gpp.5gnas",
         "input_hex": "2e0501d1",
         "input_bytes": 4,
-        "invocation_id": "917db71b10f54f92ba92bf3a464fd70f",
+        "invocation_id": "c791ff4189e243beb9ab72abee528965",
         "dispatch": {
           "status": "observation",
           "code": "ACTION_OBSERVED",
@@ -101,7 +101,7 @@
         "media_type": "application/vnd.3gpp.5gnas",
         "input_hex": "2e0601c979001701604402030100c8030301019004030101f405030103e8",
         "input_bytes": 30,
-        "invocation_id": "a99cfe7a2bff4e2280f3f0fa141ceb51",
+        "invocation_id": "89b37c8a55e44eaa95c157e6804d2e15",
         "dispatch": {
           "status": "observation",
           "code": "ACTION_OBSERVED",
@@ -128,7 +128,7 @@
         "media_type": "application/vnd.3gpp.5gnas",
         "input_hex": "2e0601cb79001a01604501010902030100c8030301019004030101f405030103e8",
         "input_bytes": 33,
-        "invocation_id": "88e318233b554b51a9ce2960e662955c",
+        "invocation_id": "a322b976914f47a98160791fafc6dcc3",
         "dispatch": {
           "status": "observation",
           "code": "ACTION_OBSERVED",
@@ -155,7 +155,7 @@
         "media_type": "application/vnd.3gpp.ngap",
         "input_hex": "00000400820008080f4240200f4240008b000a01f0ac101f3d263f259100860001000088000700010000091d00",
         "input_bytes": 45,
-        "invocation_id": "d06c9f25547e407ea1580a040be97bbe",
+        "invocation_id": "0431c4536d984043a6578abf143c99af",
         "dispatch": {
           "status": "observation",
           "code": "ACTION_OBSERVED",

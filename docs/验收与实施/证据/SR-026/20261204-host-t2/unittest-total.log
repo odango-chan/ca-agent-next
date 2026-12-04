@@ -5,9 +5,9 @@
 .......................................................................................................................
 .......................................................................................................................
 .......................................................................................................................
-............................................................TRUSTED_SHA_FAIL_CLOSED: ValueError: MERGE_GROUP_NOT_QUALIF
-IED
-所在位置 行:4 字符: 8
+.....................................................................TRUSTED_SHA_FAIL_CLOSED: ValueError: MERGE_GROUP_N
+OT_QUALIFIED
+所在位置 行:3 字符: 8
 + $out = uv run --no-sync --locked --group dev --extra plugins python - ...
 +        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
     + CategoryInfo          : NotSpecified: (..................P_NOT_QUALIFIED:String) [], RemoteException
@@ -30,8 +30,8 @@ irectory_is_rejected
 1213, in symlink_to
     os.symlink(target, self, target_is_directory)
     ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-OSError: [WinError 1314] �ͻ���û���������Ȩ��: 'C:\\Users\\z00587616\\Documents\\ConnectionAgent\\_wt-host-t2\\tmp2z9mizk
-k\\outside-dir' -> 'C:\\Users\\z00587616\\Documents\\ConnectionAgent\\_wt-host-t2\\tmp2z9mizkk\\demo-skill\\references\
+OSError: [WinError 1314] �ͻ���û���������Ȩ��: 'C:\\Users\\z00587616\\Documents\\ConnectionAgent\\_wt-host-t2\\tmpl067sdw
+2\\outside-dir' -> 'C:\\Users\\z00587616\\Documents\\ConnectionAgent\\_wt-host-t2\\tmpl067sdw2\\demo-skill\\references\
 \linked-dir'
 
 ======================================================================
@@ -46,8 +46,8 @@ ile_is_rejected
 1213, in symlink_to
     os.symlink(target, self, target_is_directory)
     ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-OSError: [WinError 1314] �ͻ���û���������Ȩ��: 'C:\\Users\\z00587616\\Documents\\ConnectionAgent\\_wt-host-t2\\tmp8r7831w
-l\\outside.md' -> 'C:\\Users\\z00587616\\Documents\\ConnectionAgent\\_wt-host-t2\\tmp8r7831wl\\demo-skill\\references\\
+OSError: [WinError 1314] �ͻ���û���������Ȩ��: 'C:\\Users\\z00587616\\Documents\\ConnectionAgent\\_wt-host-t2\\tmpfs0ogsu
+6\\outside.md' -> 'C:\\Users\\z00587616\\Documents\\ConnectionAgent\\_wt-host-t2\\tmpfs0ogsu6\\demo-skill\\references\\
 linked.md'
 
 ======================================================================
@@ -62,11 +62,11 @@ kill_md_is_rejected
 1213, in symlink_to
     os.symlink(target, self, target_is_directory)
     ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-OSError: [WinError 1314] �ͻ���û���������Ȩ��: 'C:\\Users\\z00587616\\Documents\\ConnectionAgent\\_wt-host-t2\\tmptu22s_4
-b\\outside-skill.md' -> 'C:\\Users\\z00587616\\Documents\\ConnectionAgent\\_wt-host-t2\\tmptu22s_4b\\demo-skill\\SKILL.
+OSError: [WinError 1314] �ͻ���û���������Ȩ��: 'C:\\Users\\z00587616\\Documents\\ConnectionAgent\\_wt-host-t2\\tmp3p_kwyj
+q\\outside-skill.md' -> 'C:\\Users\\z00587616\\Documents\\ConnectionAgent\\_wt-host-t2\\tmp3p_kwyjq\\demo-skill\\SKILL.
 md'
 
 ----------------------------------------------------------------------
-Ran 893 tests in 264.979s
+Ran 902 tests in 278.817s
 
 FAILED (errors=3)

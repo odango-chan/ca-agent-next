@@ -12,7 +12,7 @@
 
 | 项 | 值 |
 |---|---|
-| ca-agent-next 验收提交 | `f05833f05d040beae43f4430ed873375582ed59d`（代码提交；其后仅证据/文档提交） |
+| ca-agent-next 验收提交 | `2b17134f7e518568cb386cfcd2d3e28157dbe3ba`（P1/P2 复评整改后的代码提交；其后仅证据/文档提交） |
 | 分支 | `feature/issue-197-host-t2-consumption-20261204`（PR [#202](https://github.com/odango-chan/ca-agent-next/pull/202)，Draft） |
 | Provider 受测提交 | `ca-client-tools@5ba1f490b2364f0216937b9ab78cc8b0400f506f`（Release `v3.0.0`） |
 | Provider Interface Package | `urn:wtlab:ca-client-tools:openamsm-sbi-interface` v3.0.0，`apiVersion=connectionagent.io/interface-package/2` |
@@ -72,7 +72,34 @@ uv run --no-sync --locked --group dev --extra plugins python -m examples.codec_r
 - **Mock AMF 回归：** `go test -count=1 -v ./internal/mockamf/...` → **135 PASS / 0 FAIL / 2 packages ok**（`mockamf-regression.log`；Provider pseudo-version 解析到 `5ba1f49`）。
 - **单测门禁：** 全量 `python -m unittest discover -s tests -p "test*.py"` → **893 tests，890 passed，3 errors** 均为本机 Windows 账户无 `SeCreateSymbolicLinkPrivilege` 的 `test_importer.PathSafetyTests` 环境限制（`unittest-total.log`）；plugin/host 门禁见 `gate-plugin.json` / `gate-host.json`。
 
-## 三、依赖与 SR-011 追踪（本轮审计，只读）
+## 三、P1/P2 复评整改证据（Review 6186362100，受测 `2b17134f`）
+
+**P1 — 受 Guard 集合由可信契约识别，漏配 Guard 不能降级为普通派发。**
+`ActionBoundary` 以 SR-026 冻结的两项 Codec READ 公开身份（`protocol.nas.5gsm.decode` / `protocol.ngap.n2-sm-transfer.decode` 及其 Callable）与 `CodecResultGate` 所用同一份已发布 Interface Package 作为可信契约：只要这些 Capability/Callable 进入 `capability_bindings`，就自动纳入受 Guard 集合。回归用例（`tests/test_profile_gate.py`）：
+
+| 场景 | 断言 |
+|---|---|
+| 已绑定 Codec Capability、**整个 Guard 参数省略** | 派发在 Provider IPC 前拒绝 `CODEC_EXPECTATION_MISSING`，`invoke_calls=0` |
+| Guard 传空集合 | 同上 |
+| Guard 集合漏列一项（只列 NAS、N2 仍绑定） | N2 派发仍被 Guard，拒绝 `CODEC_HOST_CONTEXT_MISSING`，`invoke_calls=0` |
+| 有 Codec 绑定但**缺 Gate** | 构造期 `ValueError`（含 capability ID 别名 / callable 直接匹配两种形态） |
+| 普通非 Codec 查询 | 行为保持原样：正常派发并返回 Observation |
+| Gate 拒绝（profile 错配） | 仍返回 `CODEC_PROFILE_MISMATCH`，不生成 Observation |
+
+**P2 — Host 暂存与 Driver 接管的所有权明确，失败路径回收本次材料。**
+暂存材料在 `PluginManager.invoke_tool` 接受派发前归 `ActionBoundary` 所有；暂存失败或 Provider 预派发拒绝时只对该 Invocation 调用 `ArtifactStore.release`；暂存前若发现该 ID 已有输入材料则拒绝且不触碰；Driver 接受派发后由 Driver 负责 seal/abort，边界不再释放。回归用例：
+
+| 场景 | 断言 |
+|---|---|
+| `publish_input` 失败 | 只 `release` 本次 Invocation；`invoke_calls=0`；其它 Invocation 材料未变 |
+| 目标前缀已有其它 Invocation 的输入材料 | 拒绝 `CODEC_HOST_CONTEXT_INVALID`，不 create/publish/release |
+| Provider 预派发抛出 `PluginError` | `release` 本次 Invocation；拒绝 `PROVIDER_UNAVAILABLE`；无 Observation |
+| Driver 已接管且返回终态 ERROR | 边界**不** release（Driver 负责终态清理） |
+| `create_invocation` 失败 | 不 release（避免误清理既有状态）；`invoke_calls=0` |
+
+**证据分类（分别记录）**：① 正式 Provider 进程 = `provider_process` + `provider_l1_l2_reference` 区段；② 演示派发 = `normal_t2_dispatch_path`（经由 `examples/codec_read` 的 `CodecReadEntry` + `ActionBoundary`）；③ 生产接线 = `ActionBoundary` fail-closed 单元回归（52 项 profile-gate 用例）+ F03.05 §11.1.1 设计条款。单测合计：`test_profile_gate.py` 52 项、`test_codec_read_entry.py` 21 项；全量 902 tests / 899 passed / 3 个仅 Windows 符号链接权限环境错误。
+
+## 四、依赖与 SR-011 追踪（本轮审计，只读）
 
 - **#105 依赖来源：** Provider Interface Package = 官方 Release 资产（9 文件，4/4 READ）；Owner MAS 1.6.0 `/2` = 构建脚本从固定 `openamsm.mas-publication/v2` 官方包**生成**的 CANDIDATE（47 文件，22 capability / 22 callable / 44 schema）；Host Context = 仓库内 `1.6.0-CANDIDATE` fixture（5 文件，仅 3 schema、0 capability）。三者均无 digest 字段（Compiler `/2` 冻结契约）；OAS3 Source Bundle 依赖与 Compiler Artifact 依赖输入**均不存在**（后者是输出）。
 - **Next 导入拒绝层：** 作者源 → `ASSURANCE_AUTHOR_SOURCE_UNSUPPORTED`（`importer.py` 对根目录 `assurance/` 的显式拒绝）；Bundle 内 Skill 根含 `compiled/` → `PACKAGE_ENTRY_UNKNOWN`；根 `manifest.json` 的 Artifact apiVersion 一律拒绝（无 `compiler-artifact/2` 接受路径）。Runtime Artifact 导入属 SR-004（DRAFT，AC-004-03 BLOCKED）与 SR-005（DRAFT），Bundle 发布属 SR-027（DRAFT）。
