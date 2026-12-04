@@ -1,14 +1,14 @@
 # Tool Interface 与 Provider 集成设计说明书
 
 > 文档类型：功能子模块设计说明书
-> 文档版本：0.4.22
-> 状态：**设计待评审 / Codec RESET**（CA-SL 1.6.0 Capability-first；撤销逐消息 Codec 入口，实施及外部发布仍 NOT_RUN）
+> 文档版本：0.4.25
+> 状态：**设计待评审 / Codec RESET**（CA-SL 1.6.0 Capability-first；撤销逐消息 Codec 入口；v0.4.25 消除 Codec Result 拒绝位置与共同断言的冲突，实施及外部发布仍 NOT_RUN）
 > 功能归属：F03.05 — Tool Plugin 集成
 > 交叉功能：F03.01～F03.04、F04.01、F04.05、F05.02、F06
 > 关联 SR：SR-003、SR-007、SR-010、SR-015、SR-025、SR-026
 > 全局评审范围：继承根目录 Agent.md 的 review_scope。
 > 本文局部非目标：不在 Next 内实现协议 Codec、不修改 env-openamsm 上游、不声明 Provider 生产资格；跨仓实施由 SR-026 与 ca-client-tools#55 / env-5gc-sim#92 追踪。Demo 不增加 SHA-256 / checksum / digest 校验、签名、Trust Registry 或生产准入。
-> 修订日期：2026-12-03
+> 修订日期：2026-12-04
 
 本文定义 CA Agent Next 如何消费 Tool Interface Package、Owner Contract Package 和 Provider Runtime Bindings，并将 Provider 作为唯一 Plugin Manager 管理的 Tools Extension 接入。本文是 **Next 消费侧架构与集成行为的权威设计**；外部包的实际字段、发布物和实现仍由各自所有者维护，Next 不复制其完整 Catalog 或 Schema。
 
@@ -455,6 +455,21 @@ NAS 与 N2 各由 Provider Package 发布一个 family-level Output Schema；Nex
 
 原始 N1/N2 bytes 由 Host Artifact Store 保留。Codec 不返回原始 bytes，不修改 Artifact，不发远端 SBI，不修改 Owner 状态。
 
+### 8.2.4 Codec Result 的两层校验与消费端复核
+
+一个 family-level Callable 按实际 NAS `messageType` 或 N2 `root` 返回不同 typed projection；Interface Package 声明的 Schema 方言是冻结的 CA-SL G.4，不含条件关键字，因此**族 Schema 无法在文档内部按 profile 选择投影分支**。据此固定两层校验，并加一道消费端独立复核（中央契约决定 D-026-P12 见 [SR-026 §3.3](../../SR/SR-026-Codec公开工具发布.md)）：
+
+| 层 | 执行位置 | 职责 | 明确不做 |
+|---|---|---|---|
+| L1 结构层 | Provider（返回前），使用发布的两份族 Output Schema | 校验 `projection` 字段集合、逐字段类型、嵌套对象/数组结构，以及 Requested（不得含授权 `fiveQi`）/ Authorized（必须含 `fiveQi`，不得含 `fiveQiWithoutAuthorization`）的 QoS 字段形状；同时校验 profile 身份字段取值域与 qualification 结构 | 不判断字段是否属于本次返回的 profile |
+| L2 profile 归属层 | Provider（返回前），使用与 L1 同一发布契约中的 profile 白名单 | 按实际 `messageType` / `root` 拒绝该 profile 不拥有的 `projection` 字段。越界字段是 Producer 缺陷：必须作为 Provider fault 拒绝返回，不得静默删除、改名或改写 | 不替代 L1；不得把 L1 失败降级为「已知字段」 |
+| L3 消费复核 | Host / Runtime（T2），在交给后继业务节点之前 | ① 调用的 Capability/Callable、Artifact slot/direction、期望 profile、PSI/PTI/QFI 关联；② 返回 profile 身份与预期一致；③ `projection` 字段全部落在该 profile 的发布白名单内；④ `status` 与 `qualification.qualified` 允许继续 | 不得以 L1 通过代替 ①②③④；不得从原始 bytes 自行再解码补齐 |
+
+- **白名单载体与规则**：两份族 Output Schema 的 `projection` description 用 `[[profile-field-ownership]] … [[/profile-field-ownership]]` 标记块逐 profile 声明字段归属；解析规则与拒绝行为见 [SR-026 §3.3](../../SR/SR-026-Codec公开工具发布.md) 的 R-1～R-10。Provider 的 profile 表是该声明的执行体。既有用例只守卫执行表与 Schema `projection.properties` 的一致性，description 的解析与逐 profile 对照由 O-01 守卫（`projection_whitelist_test.go`，ca-client-tools PR #57）补齐。Host / Runtime 必须使用从已发布 Interface Package 解析出的同一份声明，不得自建第二套白名单，也不得从 Go 结构体或内部 Catalog 反推。
+- **失败即拒绝**：任一层失败都表示拒绝继续业务处理，共同断言是——不生成有效 Observation、不进入后继业务节点、不触发 Owner mutation（计数为 0）。拒绝位置按层不同：L1 / L2 在 Provider 返回前（返回 fault，不是协议结果），L3 在 Host / Runtime 消费边界；Runtime Action Boundary 的派发前拒绝（如越权）**不产生 Codec Result**，其特有断言是 Provider IPC 次数为 0。共同断言不假设存在 Result，也不能用来替代分层断言。L3 失败是消费拒绝，不得通过重试、降级或再解码「换一个结果」。
+- **`qualified=false` 不放行**：即使 L1 与 L2 都通过，`qualified=false` 的 Result 也不得继续业务处理。
+- **边界不变**：不改变 G.4 方言、Provider 3.0.0 的 4/4 闭包、两份族 Output Schema 的数量与身份；不新增按 profile 拆分的 Tool、Schema 导出或第二套解码路径。
+
 ### 8.3 Owner N1 Parser 与 Codec 的唯一性
 
 Owner MAS 1.6.0 已正式发布 22 Capability / 22 Callable；MAS.RECONCILE 为 internal-only，不进入 Skill-facing Capability Package。旧 SSM.PARSE_N1_MODIFY / SSM.PARSE_N1_RELEASE 不再是新版 Skill 调用入口，不得重新引入。
@@ -468,10 +483,15 @@ NAS / N2 协议解码唯一归 Provider family-level Codec READ；Owner 只消�
 | Provider 包、Manifest、Interface Package 或 sidecar 结构无效 | Plugin Manager 加载期 | Provider Extension 不可用；明确报错，不降级、不 fallback |
 | Owner Contract 版本或发布身份不匹配 | 包加载/Runtime 绑定校验 | 拒绝绑定；不得用相似字段或旧版映射补齐 |
 | backendOperationId 不存在或 Provider catalog 返回 unsupported | ProviderV2 Driver | 对应 binding unavailable；不得重构 ID 或调用其他 backend |
-| 缺 Capability Binding、Scope 越界或 Owner membership / Effect 无效 | Runtime Action Boundary | 拒绝动作，Provider IPC=0。 |
+| 缺 Capability Binding、Scope 越界或 Owner membership / Effect 无效 | Runtime Action Boundary | 拒绝动作，Provider IPC=0；不产生 Codec Result。 |
 | Input Schema / Effect / Artifact Scope 不匹配 | Runtime Action Boundary | 发送前拒绝；不触发远端操作 |
 | Provider 未配置服务或 Artifact Channel | Provider / Driver | NOT_CONFIGURED；不尝试备用 URL 或其他 Provider |
 | READ 返回 Schema 无效或关联 ID 错误 | Runtime | 不生成成功 Observation，返回明确失败 |
+| Codec Result 结构合法但 profile 错配（返回的 `messageType` / `root` 与调用预期不符） | Runtime（T2 消费边界，L3） | 拒绝继续业务处理；不进入后继节点，不重试换结果，Owner mutation=0 |
+| Codec Result 的 `projection` 出现本 profile 不拥有的字段（真实 Provider 路径） | Provider（L2，返回前） | 返回 fault（`CodeProviderInternal`），不是协议结果；越界 Result 不会被发布，调用方拿不到可消费 Result；不得静默删除或改写；Owner mutation=0 |
+| 同一越界字段经消费端受控注入到达 L3 | Runtime（T2 消费边界，L3 白名单复核） | 上游守卫失效时仍独立拒绝继续业务处理；不把越界字段当作可忽略噪声；Owner mutation=0 |
+| Codec Result 的 Requested / Authorized QoS 字段形状不符 | Provider（L1，返回前）；受控注入时为 Runtime（L3 字段边界） | 拒绝返回：0xC9 出现授权 `fiveQi`、0xCB 缺 `fiveQi` 或出现 `fiveQiWithoutAuthorization` 均为 Producer 缺陷；消费端不得把 Requested 结果当作授权结果，也不得合成 AUTHORIZED |
+| Codec Result `qualified=false` | Runtime（L3） | 不提升为有效 Observation / PASS；拒绝继续业务处理，Owner mutation=0 |
 | MUTATION 已发送后超时、Provider 崩溃或响应无效 | Runtime | UNKNOWN；禁止推断 NOT_COMMITTED 或重发；进入 exact-original Reconcile |
 | Receipt / Commit Proof 不匹配 | Runtime | 不得 COMMITTED；保持 UNKNOWN/UNRESOLVED 并记录原因 |
 | Owner 返回 UNKNOWN | Runtime | 保留 UNKNOWN；按 Owner Contract 进行精确 Reconcile |
@@ -523,6 +543,7 @@ NAS / N2 协议解码唯一归 Provider family-level Codec READ；Owner 只消�
 | ProviderV2 Driver（Plugin Manager 内 Tools Extension） | 管理单个长生命周期 Provider 进程；实现 initialize/catalog/invoke/cancel、requestId correlation、limits 和安全关闭 | 输入已验证 descriptor 与 Host 注入配置；输出统一 Tools Extension 调用结果；私有 backendOperationId 只在 Driver 内部 | Provider identity/version/catalogVersion 与显式 catalog 对账；不做 SHA256SUMS 归档校验、Host executable digest 或 backendCatalogDigest 比对；乱序响应关联、重复/非法 requestId、超大 frame、in-flight 超限、cancel、EOF drain、Provider 崩溃、stderr/stdout 分离、禁止自动重试 |
 | Contract Dependency Resolver（Runtime 内） | 在激活前解析每个 Skill 的 Provider、Owner 及 Schema 闭包 | 正式 1.6.0 Artifact 的 capabilityBindings、部署快照及 sidecar → 此 Skill 的精确 Binding 与 Scope | 逐包和合并快照均验证双向唯一；缺 export、错 Package/kind/Effect/Schema、陈旧代际和旧 Artifact 均拒绝。 |
 | Runtime Action Boundary | 在 Provider IPC 前校验 Run/Skill Callable allowlist、Callable、Schema、Effect、HostInvocation、privateArguments 和 Artifact Reference | 输入 Runtime Action Request 与当前 Run Context；通过后输出 ProviderV2 Driver 的内部调用参数；拒绝时不发送 Provider 请求 | 未声明 Callable、internal-only Reconcile 普通调用（INTERNAL_RECONCILE_ONLY 且零 Provider IPC）、Owner membership/Effect 不一致、Schema 错误、Host scope 不匹配、Artifact slot/direction 不匹配均在远端 I/O 前拒绝；Coordinator 内部 Reconcile 使用原 originalInvocationId 成功 |
+| Codec Result Profile Gate（Runtime 内） | 在 Codec READ Result 交给后继业务节点之前执行 §8.2.4 的 L3 复核 | 输入 Provider Result、调用预期（Capability/Callable、slot/direction、期望 profile）、已发布 Interface Package 的 profile 白名单；输出「允许继续」或消费拒绝 | Result 通过 Schema 但 profile 身份与预期不符、`projection` 含本 profile 白名单外字段、Requested QoS 形状不符、或 `qualified=false` 时拒绝继续；不生成有效 Observation、不调用后继节点、Owner mutation=0；不得重试换结果或用原始 bytes 再解码 |
 | Owner Outcome Resolver / Reconcile Coordinator（Runtime 内） | 按 Owner Contract 解释 Receipt、Commit Proof、UNKNOWN 和 exact-original Reconcile | 输入 Provider result、Owner snapshot、原始 Invocation 和 sidecar evidence binding；输出 Owner Outcome / Evidence / Reconcile 状态 | HTTP 2xx 不得单独 COMMITTED；Receipt/Proof 精确绑定才可 COMMITTED；UNKNOWN 不重发 mutation；Reconcile 使用原 originalInvocationId；重复 mutation 数为 0 |
 | Host Artifact Adapter | 通过 Host Artifact Store channel 交接原始二进制，执行引用、大小、数量和 slot 边界检查 | 输入 Host artifactRef 与 Provider artifactChannel；输出受限 Artifact transfer；不把原始字节放入 NDJSON | channel 缺失、引用越界、size/aggregate/attachments 超限均在远端 I/O 前拒绝；禁止 Base64 和任意本地路径 |
 | Plugin Manager Extension 注册 | 将 Native Plugin 和 ProviderV2 Driver 纳入同一 Manager 的生命周期与分发 | 输入唯一 Plugin Package/Extension descriptor；输出一个统一 Tools Extension 入口 | Native Plugin 与 Provider v2 并存；重复 Callable/冲突 mapping 拒绝；不存在第二 Manager、Registry、Runtime、授权路径或 fallback |
@@ -574,6 +595,8 @@ Provider 新目标为 SemVer 3.0.0，公开闭包为 4/4：
 ### 12.3.1 Codec Capability 公开边界
 
 NAS 与 N2 各为一个 family-level READ Capability / Callable。NAS 覆盖 Create / Modify / Release 的 12 个生命周期消息；N2 覆盖 Setup / Modify / Release 六个 Transfer roots。所有 message / root 的资格化状态独立记录；没有证据的消息不得因底层库支持而自动 qualified。Provider 3.0.0 总计 4/4；跨包部署仍须双向唯一且无冲突。
+
+profile 归属按 §8.2.4 的两层校验 + 消费端复核执行：族 Output Schema 只负责结构与 QoS 字段形状，Provider 在返回前按实际 `messageType` / `root` 拒绝越界字段，Host / Runtime 在消费前复核调用预期、返回的 profile 身份与白名单字段。不得把「Schema 通过」当作「profile 正确」，也不得为表达 profile 归属而拆分 Capability / Callable 或新增 Schema 导出。
 
 
 
@@ -677,5 +700,7 @@ Runtime Action 以 Capability ID 为 Skill / Procedure 作者侧入口。Runtime
 | 2026-12-03 | 0.4.18 | Codex / DeepSeek Harness（Owner 契约复核） | §8.2.2、修订记录 | bps 上限对齐 Owner `OGS_MAX_BITRATE_NGAP=4000000000000`：超限归为 `NOT_QUALIFIED` + `NAS_BITRATE_OUT_OF_RANGE`，避免 Codec 产出 Owner 必然 VALIDATE 的目标 | 请求目标必须可被 Owner 实际接受，Codec 不得放宽到 Owner 拒绝的范围 | Issue #191/#193；SR-026 v0.2.12；PR #192 |
 | 2026-12-03 | 0.4.19 | Codex / DeepSeek Harness（Owner 契约复核） | §8.2.2、修订记录 | 补入 Owner `gbr > mbr` 拒绝规则：`NOT_QUALIFIED` + `NAS_BITRATE_ORDER_INVALID`，SUCCESS 需 GFBR ≤ MFBR；消费约束明确未知 QFI 由 Owner 判定 | Codec 目标必须可被 Owner 实际接受 | Issue #191/#193；SR-026 v0.2.13；PR #192 |
 | 2026-12-03 | 0.4.20 | Codex / DeepSeek Harness（编码器行为复核） | §8.2.2、修订记录 | 支持 non-GBR Authorized QoS：5QI 必含、GBR/MBR 可选完整集合（网络对零值不写），non-GBR 的完整授权结果为 5QI；部分 GBR 参数才 NOT_QUALIFIED | 不得把合法 non-GBR 授权结果误报为缺授权结果 | Issue #191/#193；SR-026 v0.2.14；PR #192 |
-
 | 2026-12-03 | 0.4.22 | GPT-6.2（ChatGPT） | §6.7、§8、§11.2、§12.2～§12.8 | 撤销逐消息 Codec 入口，改为 NAS / N2 family-level 4/4；Owner 对齐 MAS 1.6.0 22/22；修正 PR #39、CA-SL Release 与历史基数状态 | 消除旧 D1-only / C9-CB 双入口和 stale publication count | ca-agent-next#197；SR-026 v0.3.0；ca-client-tools#55 |
+| 2026-12-04 | 0.4.23 | DeepSeek Harness（契约缺口整改） | 文档头、§8.2.3、§8.2.4（新增）、§9、§11.1、§12.3.1、修订记录 | 补入 Codec Result 三层校验契约：族 Schema 只验证结构与 QoS 字段形状（L1），Provider 返回前按 `messageType`/`root` 拒绝越界字段（L2），Host/T2 消费前复核调用预期、profile 身份与白名单（L3）；§9 增加 profile 错配 / 跨 profile 字段 / QoS 形状 / `qualified=false` 失败行；§11.1 增加 Codec Result Profile Gate；保持 4/4、G.4 与两份族 Schema 不变 | G.4 无条件关键字，单一族 Schema 无法按 profile 分支；不把「Schema 通过」误当「profile 正确」，并给消费端可执行的拒绝义务 | ca-agent-next#197；ca-client-tools#55 / PR #57；SR-026 v0.3.2 |
+| 2026-12-04 | 0.4.24 | DeepSeek Harness（契约收尾） | 文档头、§8.2.4、修订记录 | 把白名单载体写成 [[profile-field-ownership]] 标记块 + R-1～R-10 规则，并把「有用例守卫两侧一致」改为实测事实（既有用例只覆盖执行表 ↔ Schema 字段集，description 解析由 O-01 补齐） | 让消费端可无歧义解析发布描述，不再依赖英文引导句与末行句号 | ca-agent-next#197；ca-client-tools#55 / PR #57；SR-026 v0.3.3 |
+| 2026-12-04 | 0.4.25 | DeepSeek Harness（复评 P1 整改） | 文档头、§8.2.4、§9、修订记录 | 澄清失败语义：共同断言为无有效 Observation / 无后继节点 / 零 Owner mutation，拒绝位置按层区分（L1/L2 Provider 返回前 fault、L3 消费边界、Runtime Action Boundary 派发前不产生 Result 且 Provider IPC=0）；§9 把跨 profile 字段拆成真实 Provider L2 fault 与消费端受控注入 L3 两条失败行，QoS 形状行标注真实/注入两条路径 | 消除「所有负例都在消费边界拒绝」与派发前拒绝、Provider fault 的冲突 | ca-agent-next#197；ca-client-tools#55 / PR #57；SR-026 v0.3.4 |

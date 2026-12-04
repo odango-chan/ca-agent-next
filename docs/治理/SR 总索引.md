@@ -1,9 +1,9 @@
 # SR 总索引
 
 > 文档类型：软件需求索引  
-> 文档版本：0.3.143
+> 文档版本：0.3.146
 > 状态：32 项 SR：4 VERIFIED（SR-001/002/003/024 限定模块）、2 IMPLEMENTED（SR-015 设计移交 / SR-028 uv 主干实现）、26 DRAFT、0 IN_PROGRESS。PR #115 已合入受保护 main（最终受审 Head `041e21ac8a4c99b509b09c809c156ed528455899`，merge `574ca51122b49e48be20fadedca225b5fad3137c`）；原作者/源 PR 的 CLOSED/superseded 不等于独立 MERGED。AC-028-01～10 原始证据见 Issue #96，合并后的 main SHA 产品独立复验仍待执行，不能升级 VERIFIED/RELEASED。 CI 和后续 PR 的最新状态必须按 GitHub 实时查询。
-> 修订日期：2026-12-03\
+> 修订日期：2026-12-04\
 > 权威规则：[SR 管理规范](../规范/SR%20管理规范.md)  
 > 全局评审范围：继承根目录 Agent.md 的 review_scope
 > 本文局部非目标：以本文范围与非目标章节为准；无额外扩展
@@ -47,7 +47,7 @@
 | [SR-023](../SR/SR-023-技能作者源与语言规范移交.md) | [IR-006](../IR/IR%20总登记册.md#ir-006) | 技能作者源与语言规范移交 | DRAFT |
 | [SR-024](../SR/SR-024-Host%20Context%20Interface%20Package%20Publisher.md) | [IR-006](../IR/IR%20总登记册.md#ir-006) | Host Context Interface Package Publisher（历史 v1alpha5） | VERIFIED（历史范围） |
 | [SR-025](../SR/SR-025-MAS%20Owner%20Interface%20Package%20Publisher.md) | [IR-006](../IR/IR%20总登记册.md#ir-006) | MAS Owner 1.6.0 Capability-first Interface Package Publisher | DRAFT |
-| [SR-026](../SR/SR-026-Codec公开工具发布.md) | [IR-006](../IR/IR%20总登记册.md#ir-006) | NAS 5GSM / N2 SM Transfer 协议族 READ | DRAFT（v2.0.0 D1 历史边界；v3.0.0 目标 4/4，资格化与 E2E 均 NOT_RUN） |
+| [SR-026](../SR/SR-026-Codec公开工具发布.md) | [IR-006](../IR/IR%20总登记册.md#ir-006) | NAS 5GSM / N2 SM Transfer 协议族 READ | DRAFT（v2.0.0 D1 历史边界；v3.0.0 目标 4/4；D-026-P12 已确认、#57 P1-1/P1-2 已在候选范围关闭；Host/T2 消费与 E2E 仍 NOT_RUN） |
 | [SR-027](../SR/SR-027-技能Bundle构建与发布.md) | [IR-006](../IR/IR%20总登记册.md#ir-006) | 技能 Bundle 构建与发布（Compiler v3.0.0 /2 已发布；五根 Bundle AC NOT_RUN） | DRAFT |
 | [SR-028](../SR/SR-028-Python工程工具链与uv环境管理.md) | [IR-007](../IR/IR%20总登记册.md#ir-007) | Python 工程工具链与 uv 环境管理 | IMPLEMENTED（PR #115 已合入 main；#96 AC 原始证据已归档，main SHA 复验待办） |
 | [SR-029](../SR/SR-029-Capability-first-Skill作者接口与Callable一对一绑定.md) | [IR-008](../IR/IR%20总登记册.md#ir-008)（关联 IR-003） | CA-SL 1.6.0 Capability-first 作者模型与 Callable 双向一对一；完全无旧版兼容 | **DRAFT（设计待评审，非实施 READY）；Provider v2.0.0 与 Compiler v3.0.0 Release 已发布，Provider v3.0.0 目标 4/4（两查询 + NAS 5GSM 与 N2 SM Transfer READ），生命周期资格化与 Runtime/Studio/Bundle NOT_RUN** |
@@ -104,7 +104,7 @@
 | SR-022 | APPROVE_FOR_READY（限定） | Runtime 语义对照；不倒灌 Next 产品验收 | DRAFT |
 | SR-023 | APPROVE_FOR_READY（限定） | 历史作者规范移交；设计依据需补版本/章节 | DRAFT |
 | SR-025 | APPROVE_FOR_READY（限定） | 中央 MAS Owner Publisher 设计；两项旧 Parser 分别签认后按 22/22、23/23、24/24 条件候选推导，正式发布仍阻塞 | DRAFT |
-| SR-026 | 设计重置待评审 | #55 追踪 NAS 5GSM 与 N2 SM Transfer READ；共享 Go facade、Provider 4/4、正式 Schema 和 Host/T2 联验均待交付 | DRAFT |
+| SR-026 | 设计重置待评审；D-026-P12 已确认 | #55 追踪 NAS 5GSM 与 N2 SM Transfer READ；v0.3.4 按逐例拒绝位置修订 AC-026-18 矩阵（N-18-02 拆真实 Provider L2 与受控注入 L3，N-18-07 派发前拒绝且不产生 Result）；D-026-P12 经 #197 确认、#57 P1-1/P1-2 已在候选范围关闭，Host/T2 消费验收 NOT_RUN | DRAFT |
 | SR-027 | BLOCKED_EXTERNAL_INPUT | 五根同批 1.6.0 作者提交、Echo Interface、Bundle CI 固定资产/argv、Bundle 资产及授权缺失；Compiler v3.0.0 /2 已发布；新增 AC-027-05 Source Bundle / Build Verify snapshot NOT_RUN | DRAFT |
 | SR-028 | APPROVE_FOR_READY（第七轮设计） | #96 AC-028-01～10 来源候选验收 PASS；uv 工具链随 PR #115 进入 main；主干固定 SHA 产品独立复验仍待执行 | IMPLEMENTED（非 VERIFIED） |
 | SR-029 | 历史限定认可；本轮待独立复评 | 中央 1.6.0 Capability-first 设计；Provider `v2.0.0` 与 Compiler `v3.0.0` Release 已发布，Provider v3.0.0 目标 4/4（两查询 + NAS 5GSM 与 N2 SM Transfer READ），生命周期资格化与 Runtime/Studio/Bundle NOT_RUN | DRAFT |
@@ -172,7 +172,7 @@
 | [SR-022](../SR/SR-022-执行内核设计移交.md) | 阶段 READY（中央只读核验） | AC-022-01/02/04 静态对照 | [报告](../issue-95-fixed-source-handoff/SR-022.md)：01/02/04 限定 PASS，03 NOT_RUN；10/10 原文与 SR-007 映射已核对。 | [#84](https://github.com/odango-chan/ca-agent-next/issues/84#issuecomment-7210514058)；[#95](https://github.com/odango-chan/ca-agent-next/issues/95) |
 | [SR-023](../SR/SR-023-技能作者源与语言规范移交.md) | 阶段 READY（中央只读核验） | AC-023-01～03 静态移交 | [报告](../issue-95-fixed-source-handoff/SR-023.md)：01～03 静态 PASS，04 BLOCKED/NOT_RUN；10 份源文与两个 JSON 已核对。 | [#85](https://github.com/odango-chan/ca-agent-next/issues/85#issuecomment-7210543020)；[#95](https://github.com/odango-chan/ca-agent-next/issues/95) |
 | [SR-025](../SR/SR-025-MAS%20Owner%20Interface%20Package%20Publisher.md) | 限定设计已认可，等待直接依赖 | 中央 Owner Publisher 设计已认可 | AC-025-01～08 的执行等待 Owner 对两项 Parser 分别签认并发布最终成员清单（22/22、23/23、24/24 仅为条件候选）、正式 Package Schema/CLI 与 Compiler 验证入口；发布另需授权。 | [#86](https://github.com/odango-chan/ca-agent-next/issues/86#issuecomment-7209318291) |
-| [SR-026](../SR/SR-026-Codec公开工具发布.md) | 设计重置待评审 | BLOCKED_EXTERNAL_INPUT / NOT_RUN | 待 Provider #55 正式协议族 Schema、发布、逐消息/IE/root 资格化和 Host/T2 验收 | [ca-client-tools#55](https://github.com/odango-chan/ca-client-tools/issues/55) |
+| [SR-026](../SR/SR-026-Codec公开工具发布.md) | 设计重置待评审；D-026-P12 已确认 | P1-1/P1-2 CLOSED（Provider 候选）/ 消费验收 NOT_RUN | D-026-P12 经 [#197 确认](https://github.com/odango-chan/ca-agent-next/issues/197#issuecomment-7399383849) 生效；#57 的 P1-2 由 [复评 6182320383](https://github.com/odango-chan/ca-client-tools/pull/57#pullrequestreview-6182320383) 在候选范围关闭；中央 PR #201 未合并，L3 与 Host/T2 消费（AC-026-16/18）及 E2E 仍 NOT_RUN | [ca-client-tools#55](https://github.com/odango-chan/ca-client-tools/issues/55)；[PR #57](https://github.com/odango-chan/ca-client-tools/pull/57) |
 | [SR-027](../SR/SR-027-技能Bundle构建与发布.md) | BLOCKED_EXTERNAL_INPUT | BLOCKED_EXTERNAL_INPUT | ca-skills 需交付同提交五根作者源、Echo Interface、已发布 Compiler v3.0.0 /2 的固定资产/argv/Verify 记录及 Bundle 发布授权；AC-027-05 Source Bundle/Lock/Build Verify snapshot NOT_RUN。 | [#89](https://github.com/odango-chan/ca-agent-next/issues/89#issuecomment-7209388846)；Issue #47 |
 | [SR-030](../SR/SR-030-Host%20Context%201.6.0%20Schema-only%20Interface%20Package%20Publisher.md) | 阶段 READY（中央只读核验） | AC-030-01 固定源，06/07 设计约束 | [报告](../issue-95-fixed-source-handoff/SR-030.md)：274 字节与独立 blob 相同，01/06/07 静态 PASS；02～05 与 Publisher 实现等待正式 Schema/languageTarget。 | [#91](https://github.com/odango-chan/ca-agent-next/issues/91#issuecomment-7209340753)；[#95](https://github.com/odango-chan/ca-agent-next/issues/95) |
 
@@ -405,3 +405,6 @@
 | 2026-12-03 | 0.3.141 | Codex / DeepSeek Harness（独立源码复核） | SR-038 行、IR-009 段落、修订记录 | 从 #184 提取 SR-038 并按 ca-schemas main `e5a9fd41` 刷新为 v0.1.11：55 Operation（40 Service + 15 callback）、19/34/2 状态、Provider `v2.0.0` Release 状态 | 旧 53 口径与已发布 inventory 不一致；未实现标准 callback 不得丢弃 | Issue #177；PR #188；SR-038 v0.1.11 |
 | 2026-12-03 | 0.3.142 | Codex / DeepSeek Harness（合入后同步） | SR-026/SR-029/SR-031 行、修订记录 | 按已合入 #192/#188/#194 同步索引：SR-026 双层 Profile 与 Provider 0xD1 发布状态；SR-029 的 Provider/Compiler Release 状态；SR-031 权利门禁与 Publisher 候选状态；状态均保持 DRAFT | 让中央索引与合并后的 SR 文件一致，不升级任何 AC | Issue #193；PR #192/#188/#194 |
 | 2026-12-03 | 0.3.143 | Codex / GPT-6 | §2、§3 | 同步 SR-019/026/027/029 | 保留既有模块证据与本轮产品 NOT_RUN | Next #197 / PR #198 |
+| 2026-12-04 | 0.3.144 | DeepSeek Harness（契约缺口整改） | SR-026 三处状态行、修订记录 | 按 SR-026 v0.3.2 同步两层校验契约 D-026-P12、AC-026-18 消费端负例矩阵与两项退出条件；状态改为 CONTRACT_DECISION_PENDING / NOT_RUN | 让中央索引与 SR-026 / F03 一致，不把契约决定写成 AC PASS | Next #197；ca-client-tools#55 / PR #57 |
+| 2026-12-04 | 0.3.145 | DeepSeek Harness（契约收尾） | SR-026 状态行、修订记录 | 同步 SR-026 v0.3.3 的可执行白名单规则 R-1～R-10、O-01 已在 #57 实现（8d51fa4）与统一关闭条件 | 索引不得把 O-01 写成待办，也不得把 L3 写成关闭前置 | Next #197；ca-client-tools#55 / PR #57 |
+| 2026-12-04 | 0.3.146 | DeepSeek Harness（复评 P1/P2 整改） | SR-026 三处状态行、修订记录 | 回填 D-026-P12 已由负责人确认、#57 P1-1/P1-2 已在候选范围关闭；清除仍作为当前状态的 CONTRACT_DECISION_PENDING／待负责人确认；保留 #201 未合并与消费验收 NOT_RUN | 索引须与已确认的契约决定一致，也不得把 Provider 关闭扩大为消费验收 PASS | Next #197；ca-client-tools#55 / PR #57 |
