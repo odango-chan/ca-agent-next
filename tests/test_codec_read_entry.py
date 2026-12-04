@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import copy
 import json
+import sys
 import tempfile
 import unittest
 from collections.abc import Mapping
@@ -17,6 +18,12 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Any
 from unittest.mock import patch
+
+# 仓库根的 example 包不在 tests top-level dir 下；显式加入 sys.path，保证
+# `python -m unittest discover -s tests` 在 Linux/Windows 上都能导入 examples.*。
+_REPO_ROOT = Path(__file__).resolve().parents[1]
+if str(_REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(_REPO_ROOT))
 
 from ca_agent_next.plugins.driver import PROVIDER_V2_PROTOCOL, ToolsExtensionDriver
 from ca_agent_next.plugins.manager import (
