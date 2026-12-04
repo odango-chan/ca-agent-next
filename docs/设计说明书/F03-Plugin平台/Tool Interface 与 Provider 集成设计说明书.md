@@ -1,8 +1,8 @@
 # Tool Interface 与 Provider 集成设计说明书
 
 > 文档类型：功能子模块设计说明书
-> 文档版本：0.4.23
-> 状态：**设计待评审 / Codec RESET**（CA-SL 1.6.0 Capability-first；撤销逐消息 Codec 入口；v0.4.23 补入 Codec Result 两层校验与消费端复核，实施及外部发布仍 NOT_RUN）
+> 文档版本：0.4.24
+> 状态：**设计待评审 / Codec RESET**（CA-SL 1.6.0 Capability-first；撤销逐消息 Codec 入口；v0.4.24 把投影白名单载体写成可执行规则 R-1～R-10，实施及外部发布仍 NOT_RUN）
 > 功能归属：F03.05 — Tool Plugin 集成
 > 交叉功能：F03.01～F03.04、F04.01、F04.05、F05.02、F06
 > 关联 SR：SR-003、SR-007、SR-010、SR-015、SR-025、SR-026
@@ -465,7 +465,7 @@ NAS 与 N2 各由 Provider Package 发布一个 family-level Output Schema；Nex
 | L2 profile 归属层 | Provider（返回前），使用与 L1 同一发布契约中的 profile 白名单 | 按实际 `messageType` / `root` 拒绝该 profile 不拥有的 `projection` 字段。越界字段是 Producer 缺陷：必须作为 Provider fault 拒绝返回，不得静默删除、改名或改写 | 不替代 L1；不得把 L1 失败降级为「已知字段」 |
 | L3 消费复核 | Host / Runtime（T2），在交给后继业务节点之前 | ① 调用的 Capability/Callable、Artifact slot/direction、期望 profile、PSI/PTI/QFI 关联；② 返回 profile 身份与预期一致；③ `projection` 字段全部落在该 profile 的发布白名单内；④ `status` 与 `qualification.qualified` 允许继续 | 不得以 L1 通过代替 ①②③④；不得从原始 bytes 自行再解码补齐 |
 
-- **白名单唯一来源**：两份族 Output Schema 的 `projection` description 逐 profile 声明字段归属，Provider 的 profile 表是执行体且有用例守卫两侧一致。Host / Runtime 必须使用从已发布 Interface Package 读取的同一份声明，不得自建第二套白名单，也不得从 Go 结构体或内部 Catalog 反推。
+- **白名单载体与规则**：两份族 Output Schema 的 `projection` description 用 `[[profile-field-ownership]] … [[/profile-field-ownership]]` 标记块逐 profile 声明字段归属；解析规则与拒绝行为见 [SR-026 §3.3](../../SR/SR-026-Codec公开工具发布.md) 的 R-1～R-10。Provider 的 profile 表是该声明的执行体。既有用例只守卫执行表与 Schema `projection.properties` 的一致性，description 的解析与逐 profile 对照由 O-01 守卫（`projection_whitelist_test.go`，ca-client-tools PR #57）补齐。Host / Runtime 必须使用从已发布 Interface Package 解析出的同一份声明，不得自建第二套白名单，也不得从 Go 结构体或内部 Catalog 反推。
 - **失败即拒绝**：任一层失败都表示拒绝继续业务处理——不生成有效 Observation、不进入后继业务节点、不触发 Owner mutation（计数为 0）。L2 失败是 Provider fault，不是协议结果；L3 失败是消费拒绝，不得通过重试、降级或再解码「换一个结果」。
 - **`qualified=false` 不放行**：即使 L1 与 L2 都通过，`qualified=false` 的 Result 也不得继续业务处理。
 - **边界不变**：不改变 G.4 方言、Provider 3.0.0 的 4/4 闭包、两份族 Output Schema 的数量与身份；不新增按 profile 拆分的 Tool、Schema 导出或第二套解码路径。
@@ -701,4 +701,5 @@ Runtime Action 以 Capability ID 为 Skill / Procedure 作者侧入口。Runtime
 | 2026-12-03 | 0.4.20 | Codex / DeepSeek Harness（编码器行为复核） | §8.2.2、修订记录 | 支持 non-GBR Authorized QoS：5QI 必含、GBR/MBR 可选完整集合（网络对零值不写），non-GBR 的完整授权结果为 5QI；部分 GBR 参数才 NOT_QUALIFIED | 不得把合法 non-GBR 授权结果误报为缺授权结果 | Issue #191/#193；SR-026 v0.2.14；PR #192 |
 
 | 2026-12-03 | 0.4.22 | GPT-6.2（ChatGPT） | §6.7、§8、§11.2、§12.2～§12.8 | 撤销逐消息 Codec 入口，改为 NAS / N2 family-level 4/4；Owner 对齐 MAS 1.6.0 22/22；修正 PR #39、CA-SL Release 与历史基数状态 | 消除旧 D1-only / C9-CB 双入口和 stale publication count | ca-agent-next#197；SR-026 v0.3.0；ca-client-tools#55 |
+| 2026-12-04 | 0.4.24 | DeepSeek Harness（契约收尾） | 文档头、§8.2.4、修订记录 | 把白名单载体写成 [[profile-field-ownership]] 标记块 + R-1～R-10 规则，并把「有用例守卫两侧一致」改为实测事实（既有用例只覆盖执行表 ↔ Schema 字段集，description 解析由 O-01 补齐） | 让消费端可无歧义解析发布描述，不再依赖英文引导句与末行句号 | ca-agent-next#197；ca-client-tools#55 / PR #57；SR-026 v0.3.3 |
 | 2026-12-04 | 0.4.23 | DeepSeek Harness（契约缺口整改） | 文档头、§8.2.3、§8.2.4（新增）、§9、§11.1、§12.3.1、修订记录 | 补入 Codec Result 三层校验契约：族 Schema 只验证结构与 QoS 字段形状（L1），Provider 返回前按 `messageType`/`root` 拒绝越界字段（L2），Host/T2 消费前复核调用预期、profile 身份与白名单（L3）；§9 增加 profile 错配 / 跨 profile 字段 / QoS 形状 / `qualified=false` 失败行；§11.1 增加 Codec Result Profile Gate；保持 4/4、G.4 与两份族 Schema 不变 | G.4 无条件关键字，单一族 Schema 无法按 profile 分支；不把「Schema 通过」误当「profile 正确」，并给消费端可执行的拒绝义务 | ca-agent-next#197；ca-client-tools#55 / PR #57；SR-026 v0.3.2 |

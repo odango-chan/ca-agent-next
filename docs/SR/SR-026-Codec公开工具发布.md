@@ -1,7 +1,7 @@
 # SR-026：Codec 公开工具发布
 
-> SR 版本：0.3.2
-> 状态：**DESIGN RESET / DRAFT / CONTRACT_DECISION_PENDING**。本版撤销此前按 0xD1、0xC9、0xCB 单消息拆分 Capability 的设计，统一为 NAS 5GSM 与 N2 SM Transfer 两个协议族级 Codec 能力；v0.3.2 补入 §3.3 两层校验与 profile 归属契约，等待负责人确认后才能关闭 Provider PR #57 的 P1-2。
+> SR 版本：0.3.3
+> 状态：**DESIGN RESET / DRAFT / CONTRACT_DECISION_PENDING**。本版撤销此前按 0xD1、0xC9、0xCB 单消息拆分 Capability 的设计，统一为 NAS 5GSM 与 N2 SM Transfer 两个协议族级 Codec 能力；v0.3.3 把 §3.3 的投影白名单载体写成可执行规则 R-1～R-10 并统一 #57 的 P1-2 关闭条件，最终契约仍待负责人确认。
 > 修订日期：2026-12-04
 > 中央纠偏：[ca-agent-next#197](https://github.com/odango-chan/ca-agent-next/issues/197)
 > 实施追踪：[ca-client-tools#55](https://github.com/odango-chan/ca-client-tools/issues/55)、[env-5gc-sim#92](https://github.com/odango-chan/env-5gc-sim/issues/92)、[ca-skills#104](https://github.com/odango-chan/ca-skills/issues/104)
@@ -72,13 +72,38 @@ SUCCESS 不自动等于 qualified；上游可解码、结构可解析、字节�
 | L2 profile 归属层 | Provider（返回 Result 之前） | 按实际 `messageType` 或 `root` 校验 `projection` 只能出现该 profile 拥有的字段；越界字段是 Producer 缺陷，必须拒绝返回，不得静默删除、改名或改写 | 不替代 L1；不得把 L1 失败降级为「已知字段」 |
 | L3 消费层 | Host / Runtime（T2），在把 Result 交给后继业务节点之前 | ① 调用预期：调用的 Capability/Callable、Artifact slot/direction、期望的 profile（NAS `messageType` 或其集合，N2 `root`）、PSI/PTI/QFI 关联；② 返回的 profile 身份（`messageType`/`messageTypeCode`/`lifecycle`/`direction` 或 `root`/`lifecycle`/`direction`）与预期一致；③ `projection` 字段全部落在该 profile 的发布白名单内；④ `status` 与 `qualification.qualified` 允许继续业务处理 | 不得以「Schema 校验通过」代替 ①②③④；不得从原始 bytes 自行再解码补齐 |
 
-**profile 白名单的来源。** 每个 profile 可发布的字段是发布契约的一部分：两份族 Output Schema 的 `projection` description 逐 profile 声明字段归属，Provider 的 profile 表是该声明的执行体，二者必须一致（Provider 侧有用例守卫两侧不漂移）。Host / Runtime 必须使用从已发布 Interface Package 读取到的同一份声明，不得自行定义第二套白名单，也不得从 Go 结构体或内部 Catalog 反推。
+**profile 白名单的载体与解析规则（可执行）。** 每个 profile 可发布的字段是发布契约的一部分。G.4 不允许扩展关键字，因此白名单固定在两份族 Output Schema 的 `projection` description 内，用显式标记块承载。以下规则是规范且可执行的（R-1～R-10）：
+
+| 规则 | 要求 |
+|---|---|
+| R-1 | 描述中恰好一个 `[[profile-field-ownership]]` 起始标记与一个 `[[/profile-field-ownership]]` 结束标记，顺序正确且不得嵌套；缺失、重复、倒序、嵌套均为错误 |
+| R-2 | 标记之外的全部文字是说明性文字，不参与白名单解析；写在块外的「声明」只是描述，不被采纳 |
+| R-3 | 块内为 `profile = fields ;` 行；`=`、`\|`、`;` 周围与行之间允许空格/制表符/回车/换行，标识符内部不允许空白；缺少 `;` 的行是语法错误 |
+| R-4 | `none` 表示空集合，且必须是右侧唯一记号；空右侧是错误，不是空集合 |
+| R-5 | 同一 profile 只允许声明一次；重复声明是错误 |
+| R-6 | 同一 profile 内同一字段只允许出现一次；重复字段是错误 |
+| R-7 | 声明集合必须等于该族的 profile 集合：NAS 的 12 个生命周期 `messageType` 加 `UNKNOWN`，N2 的 6 个冻结 root 加 `UNKNOWN`；缺失或未知 profile 均为错误 |
+| R-8 | 每个 profile 的字段集合必须与 Provider 执行表（`projection_profiles.go`）逐字段相等；漂移是错误 |
+| R-9 | 每个声明字段必须存在于同一份 Schema 的 `projection.properties`；未声明字段是错误 |
+| R-10 | `UNKNOWN` 必须声明且为空集合，因为未知 profile 不投影任何字段 |
+
+拒绝行为：R-1～R-10 任一不满足即表示发布契约与执行体已不一致，Provider 侧契约守卫（O-01）必须失败。该失败是发布缺陷，不得通过放宽守卫、只改说明文字或只改执行表消除。Host / Runtime 必须解析同一份块，不得另建第二套白名单，也不得从 Go 结构体或内部 Catalog 反推。
+
+**载体差异与最小调整。** 首版发布描述以英文句子引导声明列表、末行以 `.` 结尾，且未规定空白、重复与空集合语义，因此在「说明文字不参与解析」的前提下无法无歧义解析。最小调整保持每一行的 profile 与字段内容不变，只增加显式标记块并把末行改为 `;` 结尾；该调整已在 ca-client-tools PR #57 的候选 Schema 中实施。若负责人选择其他载体（按 profile 拆分 Schema 导出或扩展方言），需同步修改本节规则、O-01 守卫与两份 Schema。
+
+**现有守卫的实测覆盖。** 在 #57 Head `91aff12`，`TestPublishedSchemasBindProjectionFieldsToProfiles` 只比较 Provider 执行表与 Schema 的 `projection.properties`；description 的解析与逐 profile 对照此前没有守卫。O-01（#57 `8d51fa4` 的 `projection_whitelist_test.go`）补齐该项：它解析候选接口包实际导出的两份 Schema 描述块，按 R-1～R-6 解析，并按 R-7～R-10 与执行表及 `projection.properties` 比对。
 
 **失败语义。** L1、L2、L3 任一层失败，都意味着**拒绝继续业务处理**：不生成有效 Observation、不进入后继业务节点、不触发 Owner mutation（mutation 计数为 0），并按各自边界返回稳定诊断。L2 失败属于 Provider 内部缺陷（Provider fault），不得作为协议结果返回；L3 失败属于消费拒绝，不得调用 Provider 或 Owner 重试来「换一个结果」。`qualified=false` 的 Result 即使结构与 profile 都匹配也不得继续业务处理。
 
 **边界不变。** 本决定不改变：G.4 方言、Provider Interface Package 3.0.0 的 4 Capability / 4 Callable 闭包、两份协议族 Output Schema 的数量与身份、一个协议族一个 Capability 的 1:1 约束。不新增按 profile 拆分的 Tool、Schema 导出或第二套解码路径。
 
-**状态。** 该决定等待负责人确认；确认前 Provider PR #57 的 P1-2 保持 `PARTIAL / CONTRACT_DECISION_REQUIRED`，AC-026-16 / AC-026-18 保持 `NOT_RUN`。Host / T2 的真实消费验收在后续阶段单独取证，不以本设计的静态条款替代。
+**状态与关闭条件。** 该决定等待负责人确认。Provider PR #57 的 P1-2 在以下三项同时满足前保持 `PARTIAL / CONTRACT_DECISION_REQUIRED`：
+
+1. 负责人确认 D-026-P12（或给出替代决定，并同步本节与 F03.05 §8.2.4）；
+2. O-01 在 #57 的最终 Head 通过：白名单块可解析、逐 profile 与执行表一致、每个声明字段都被同一份 Schema 声明；
+3. 独立复评确认 #57 的最新 Head 符合该决定。
+
+Host / T2 的 L3 实现与 AC-026-16、AC-026-18 属后续消费阶段，保持 `NOT_RUN`，**不作为关闭 #57 这条 Provider 复评问题的前置条件**；它们的取证不以本设计的静态条款替代。
 
 ## 4. NAS 5GSM 生命周期覆盖
 
@@ -221,3 +246,4 @@ Pinned Free5GC NAS 对 ePCO 的 typed projection 可能不能无损重新编码�
 | 2026-12-03 | 0.3.0 | 撤销 0xD1-only 与 C9/CB 分别 Capability 设计；建立 NAS / N2 协议族级 Codec、完整 Create/Modify/Release 矩阵、根因和跨仓清理顺序（ca-agent-next#197） |
 | 2026-12-03 | 0.3.1 | 补齐治理头；以新 ID 追踪统一 Codec 验收并保留 IR-009 消费端 fail-closed 义务。 |
 | 2026-12-04 | 0.3.2 | 补入 §3.3 两层校验与 profile 归属契约决定 D-026-P12（G.4 无条件关键字，因此族 Schema 只验证结构、Provider 校验 profile 字段归属、Host/T2 消费前复核）；新增 §8.1 AC-026-18 消费端负例矩阵（profile 错配、跨 profile 字段、Requested 携带授权 5QI、`qualified=false`，验收为拒绝继续业务处理且 Owner mutation=0）；保持 G.4、4/4、两份族 Schema 与 AC-026-18 NOT_RUN |
+| 2026-12-04 | 0.3.3 | 把 `projection` description 的白名单载体写成可执行规则 R-1～R-10（标记块边界、profile 标识、字段分隔与空白、`none` 空集合、缺失/重复/未知 profile/重复字段/未声明字段/语法错误的拒绝行为、说明文字不参与解析），记录首版载体的歧义与最小调整；把「已有用例守卫两侧一致」改为实测事实（既有用例只覆盖执行表 ↔ `projection.properties`，description 解析由 O-01 在 #57 `8d51fa4` 补齐）；统一 #57 P1-2 关闭条件为「负责人确认 + O-01 在最终 Head 通过 + 独立复评确认」，明确 L3 与 AC-026-16/18 仍 NOT_RUN 且不是关闭前置 |
