@@ -8,7 +8,7 @@
 
 | 项 | 值 |
 |---|---|
-| ca-agent-next 受测提交 | `5496decd9ad4aa669cdb4eb30cac7180a75d92af`（分支 `feature/issue-197-host-t2-consumption-20261204`，基于 `main@05319caf36e14f24c170d7a5c960777824f56e1f`） |
+| ca-agent-next 验收 Head | `3f74a3e7d39dbfddeac7295a053a9bb5c881ba76`（分支 `feature/issue-197-host-t2-consumption-20261204`，基于 `main@05319caf36e14f24c170d7a5c960777824f56e1f`；代码提交 `5496decd`，其后仅文档/证据提交） |
 | Provider 受测提交 | `ca-client-tools@5ba1f490b2364f0216937b9ab78cc8b0400f506f`（Release `v3.0.0`） |
 | Provider Interface Package | `urn:wtlab:ca-client-tools:openamsm-sbi-interface` v3.0.0，`apiVersion=connectionagent.io/interface-package/2` |
 | 接口 ZIP SHA-256 | `6f7f98d5f3b50ea8b286962be560ee4576d0f9689ce106bc6f37854d7493c319`（官方 `SHA256SUMS` 5/5 MATCH） |
@@ -18,11 +18,11 @@
 ## 复跑方式（Windows PowerShell）
 
 ```powershell
-cd <ca-agent-next worktree at 5496decd>
+cd <ca-agent-next worktree at 3f74a3e7>
 uv sync --locked --group dev --extra plugins
 uv run --no-sync --locked --group dev --extra plugins python scripts/sr026_host_t2_acceptance.py `
   --provider-package <解压后的 ca-client-tools_3.0.0_windows_amd64 目录> `
-  --tested-sha 5496decd9ad4aa669cdb4eb30cac7180a75d92af `
+  --tested-sha 3f74a3e7d39dbfddeac7295a053a9bb5c881ba76 `
   --provider-sha 5ba1f490b2364f0216937b9ab78cc8b0400f506f `
   --interface-zip-sha256 6f7f98d5f3b50ea8b286962be560ee4576d0f9689ce106bc6f37854d7493c319 `
   --provider-l1-l2-log "<Provider 受测提交的定向 L1/L2 测试日志>" `

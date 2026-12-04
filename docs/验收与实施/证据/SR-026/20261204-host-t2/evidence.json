@@ -1,12 +1,12 @@
 {
   "schema": "sr026.host-t2.acceptance/v1",
-  "generated_at": "2026-12-04T07:15:35+00:00",
+  "generated_at": "2026-12-04T07:18:25+00:00",
   "environment": {
     "platform": "Windows-11-10.0.26200-SP0",
     "python": "3.14.6"
   },
   "tested": {
-    "ca_agent_next_sha": "5496decd9ad4aa669cdb4eb30cac7180a75d92af",
+    "ca_agent_next_sha": "3f74a3e7d39dbfddeac7295a053a9bb5c881ba76",
     "provider_sha": "5ba1f490b2364f0216937b9ab78cc8b0400f506f",
     "provider_package_root": "C:\\Users\\z00587616\\Documents\\ConnectionAgent\\_rel-prv300\\win\\ca-client-tools_3.0.0_windows_amd64",
     "provider_executable": "C:\\Users\\z00587616\\Documents\\ConnectionAgent\\_rel-prv300\\win\\ca-client-tools_3.0.0_windows_amd64\\ca-client-tools.exe",
