@@ -38,6 +38,8 @@ from ca_agent_next.runtime import (
     ActionScope,
     ActionStatus,
     CodecCallExpectation,
+    CodecHostInput,
+    CodecHostInvocation,
     CodecInterfacePackage,
     CodecProfileGateError,
     CodecResultGate,
@@ -54,6 +56,8 @@ N2_CAPABILITY = "protocol.ngap.n2-sm-transfer.decode"
 N2_CALLABLE = "ca-client-tools.codec.ngap.n2-sm-transfer.decode"
 NAS_MEDIA = "application/vnd.3gpp.5gnas"
 NGAP_MEDIA = "application/vnd.3gpp.ngap"
+# CA 独立向量：0xD1 PDU Session Release Request 四字节头。
+NAS_D1_BYTES = bytes.fromhex("2e0501d1")
 
 _NAS_FIELDS = {
     "PDU_SESSION_ESTABLISHMENT_REQUEST": (
@@ -271,6 +275,22 @@ def _n2_expectation(
     )
 
 
+class _FakeArtifactStore:
+    """最小 ArtifactStore 替身：记录 Host 暂存的 slot/mediaType/字节。"""
+
+    def __init__(self) -> None:
+        self.created: list[str] = []
+        self.published: list[tuple[str, str, str, bytes]] = []
+
+    def create_invocation(self, invocation_id: str, *, output_slots=None) -> None:
+        self.created.append(invocation_id)
+
+    def publish_input(
+        self, invocation_id: str, slot: str, media_type: str, data: bytes
+    ) -> None:
+        self.published.append((invocation_id, slot, media_type, data))
+
+
 class _FakeCodecHandle:
     def __init__(self, outcome: ToolOutcome) -> None:
         self._outcome = outcome
@@ -290,6 +310,8 @@ class _FakeCodecDriver(ToolsExtensionDriver):
     def __init__(self, result: Mapping[str, Any]) -> None:
         self.result = result
         self.invoke_calls = 0
+        self.invoke_kwargs: list[dict[str, Any]] = []
+        self.artifact_store = _FakeArtifactStore()
         self._closed = False
 
     @property
@@ -322,8 +344,12 @@ class _FakeCodecDriver(ToolsExtensionDriver):
         *,
         invocation_id: str,
         timeout: float,
+        private_arguments: Mapping[str, Any] | None = None,
     ):
         self.invoke_calls += 1
+        self.invoke_kwargs.append(
+            {"invocation_id": invocation_id, "private_arguments": private_arguments}
+        )
         return _FakeCodecHandle(
             ToolOutcome(
                 invocation_id=invocation_id,
@@ -797,6 +823,232 @@ class ActionBoundaryGateTests(unittest.TestCase):
         )
         # 未配置 Gate 时保持既有行为（本用例不声明 Codec 预期）。
         self.assertEqual(outcome.status, ActionStatus.OBSERVATION)
+
+
+class ActionBoundaryCodecGuardTests(unittest.TestCase):
+    """Guarded Codec READ：缺失 Gate/预期/上下文必须在派发前明确拒绝。"""
+
+    def setUp(self) -> None:
+        self.gate = CodecResultGate(_synthetic_package())
+        self.expectations = {
+            NAS_CAPABILITY: _nas_expectation(),
+            N2_CAPABILITY: _n2_expectation(),
+        }
+
+    def _manager(self, driver: _FakeCodecDriver) -> PluginManager:
+        manager = PluginManager(object())
+        self.addCleanup(manager.shutdown_all)
+        manager.register_driver(driver)
+        return manager
+
+    def _boundary(
+        self,
+        driver: _FakeCodecDriver,
+        *,
+        expectations: Mapping[str, CodecCallExpectation] | None = None,
+        guarded: frozenset[str] | None = None,
+        gate: CodecResultGate | None = None,
+    ) -> ActionBoundary:
+        return ActionBoundary(
+            self._manager(driver),
+            plugin_id=PROVIDER_ID,
+            capability_bindings={
+                NAS_CAPABILITY: NAS_CALLABLE,
+                N2_CAPABILITY: N2_CALLABLE,
+            },
+            codec_gate=self.gate if gate is None else gate,
+            codec_expectations=expectations,
+            codec_guarded_capabilities=guarded,
+        )
+
+    @staticmethod
+    def _scope(capabilities: frozenset[str] | None = None) -> ActionScope:
+        return ActionScope(
+            run_id="guard-run",
+            skill_id="guard-skill",
+            catalog_generation=1,
+            business_capabilities=(
+                frozenset({NAS_CAPABILITY}) if capabilities is None else capabilities
+            ),
+            system_capabilities=frozenset(),
+        )
+
+    @staticmethod
+    def _request(capability_id: str = NAS_CAPABILITY) -> ActionRequest:
+        return ActionRequest(
+            run_id="guard-run",
+            catalog_generation=1,
+            skill_id="guard-skill",
+            capability_id=capability_id,
+            arguments={},
+            correlation_id="guard-corr",
+        )
+
+    def test_guarded_capability_requires_gate_at_construction(self) -> None:
+        driver = _FakeCodecDriver(_nas_result())
+        with self.assertRaises(ValueError):
+            ActionBoundary(
+                self._manager(driver),
+                plugin_id=PROVIDER_ID,
+                capability_bindings={NAS_CAPABILITY: NAS_CALLABLE},
+                codec_guarded_capabilities=frozenset({NAS_CAPABILITY}),
+            )
+
+    def test_guarded_capability_must_be_bound(self) -> None:
+        driver = _FakeCodecDriver(_nas_result())
+        with self.assertRaises(ValueError):
+            ActionBoundary(
+                self._manager(driver),
+                plugin_id=PROVIDER_ID,
+                capability_bindings={NAS_CAPABILITY: NAS_CALLABLE},
+                codec_gate=self.gate,
+                codec_guarded_capabilities=frozenset({N2_CAPABILITY}),
+            )
+
+    def test_missing_expectation_is_rejected_before_provider_invoke(self) -> None:
+        driver = _FakeCodecDriver(_nas_result())
+        boundary = self._boundary(
+            driver,
+            expectations=None,
+            guarded=frozenset({NAS_CAPABILITY}),
+        )
+        outcome = boundary.dispatch(self._request(), self._scope())
+        self.assertEqual(outcome.status, ActionStatus.REJECTED)
+        self.assertEqual(
+            outcome.code, ActionRejectionCode.CODEC_EXPECTATION_MISSING
+        )
+        self.assertIsNone(outcome.observation)
+        self.assertEqual(driver.invoke_calls, 0)
+
+    def test_missing_host_context_is_rejected_before_provider_invoke(self) -> None:
+        driver = _FakeCodecDriver(_nas_result())
+        boundary = self._boundary(
+            driver,
+            expectations=self.expectations,
+            guarded=frozenset({NAS_CAPABILITY}),
+        )
+        outcome = boundary.dispatch(self._request(), self._scope())
+        self.assertEqual(outcome.status, ActionStatus.REJECTED)
+        self.assertEqual(
+            outcome.code, ActionRejectionCode.CODEC_HOST_CONTEXT_MISSING
+        )
+        self.assertEqual(driver.invoke_calls, 0)
+
+    def test_invalid_host_context_variants_are_rejected_before_invoke(self) -> None:
+        driver = _FakeCodecDriver(_nas_result())
+        boundary = self._boundary(
+            driver,
+            expectations=self.expectations,
+            guarded=frozenset({NAS_CAPABILITY}),
+        )
+        valid_input = CodecHostInput("n1Message", NAS_MEDIA, NAS_D1_BYTES)
+        variants = {
+            "empty_inputs": CodecHostInvocation("inv-1"),
+            "wrong_slot": CodecHostInvocation(
+                "inv-1", (CodecHostInput("n2Message", NAS_MEDIA, NAS_D1_BYTES),)
+            ),
+            "wrong_media": CodecHostInvocation(
+                "inv-1", (CodecHostInput("n1Message", NGAP_MEDIA, NAS_D1_BYTES),)
+            ),
+            "empty_bytes": CodecHostInvocation(
+                "inv-1", (CodecHostInput("n1Message", NAS_MEDIA, b""),)
+            ),
+            "two_inputs": CodecHostInvocation(
+                "inv-1", (valid_input, valid_input)
+            ),
+            "blank_invocation": CodecHostInvocation(
+                " ", (valid_input,)
+            ),
+        }
+        for name, context in variants.items():
+            with self.subTest(name=name):
+                outcome = boundary.dispatch(
+                    self._request(), self._scope(), codec_invocation=context
+                )
+                self.assertEqual(outcome.status, ActionStatus.REJECTED)
+                self.assertEqual(
+                    outcome.code, ActionRejectionCode.CODEC_HOST_CONTEXT_INVALID
+                )
+                self.assertEqual(driver.invoke_calls, 0)
+
+    def test_host_context_on_unguarded_capability_is_rejected(self) -> None:
+        driver = _FakeCodecDriver(_nas_result())
+        boundary = self._boundary(driver, expectations=self.expectations)
+        outcome = boundary.dispatch(
+            self._request(),
+            self._scope(),
+            codec_invocation=CodecHostInvocation(
+                "inv-1", (CodecHostInput("n1Message", NAS_MEDIA, NAS_D1_BYTES),)
+            ),
+        )
+        self.assertEqual(outcome.status, ActionStatus.REJECTED)
+        self.assertEqual(
+            outcome.code, ActionRejectionCode.CODEC_HOST_CONTEXT_INVALID
+        )
+        self.assertEqual(driver.invoke_calls, 0)
+
+    def test_guarded_allowed_path_stages_bytes_and_returns_observation(self) -> None:
+        driver = _FakeCodecDriver(_nas_result())
+        boundary = self._boundary(
+            driver,
+            expectations=self.expectations,
+            guarded=frozenset({NAS_CAPABILITY}),
+        )
+        outcome = boundary.dispatch(
+            self._request(),
+            self._scope(),
+            codec_invocation=CodecHostInvocation(
+                "inv-guard-1", (CodecHostInput("n1Message", NAS_MEDIA, NAS_D1_BYTES),)
+            ),
+        )
+        self.assertEqual(outcome.status, ActionStatus.OBSERVATION)
+        self.assertEqual(driver.invoke_calls, 1)
+        self.assertEqual(
+            driver.artifact_store.published,
+            [("inv-guard-1", "n1Message", NAS_MEDIA, NAS_D1_BYTES)],
+        )
+        self.assertEqual(driver.invoke_kwargs[0]["invocation_id"], "inv-guard-1")
+
+    def test_guarded_n2_allowed_path_injects_private_arguments(self) -> None:
+        driver = _FakeCodecDriver(_n2_result())
+        boundary = self._boundary(
+            driver,
+            expectations=self.expectations,
+            guarded=frozenset({N2_CAPABILITY}),
+        )
+        outcome = boundary.dispatch(
+            self._request(N2_CAPABILITY),
+            self._scope(frozenset({N2_CAPABILITY})),
+            codec_invocation=CodecHostInvocation(
+                "inv-guard-n2",
+                (CodecHostInput("n2Message", NGAP_MEDIA, b"\x00\x01"),),
+                private_arguments={"n2_root": "PDUSessionResourceSetupRequestTransfer"},
+            ),
+        )
+        self.assertEqual(outcome.status, ActionStatus.OBSERVATION)
+        self.assertEqual(
+            driver.invoke_kwargs[0]["private_arguments"],
+            {"n2_root": "PDUSessionResourceSetupRequestTransfer"},
+        )
+
+    def test_guarded_profile_mismatch_is_rejected_after_result(self) -> None:
+        driver = _FakeCodecDriver(_nas_result("PDU_SESSION_RELEASE_COMMAND"))
+        boundary = self._boundary(
+            driver,
+            expectations=self.expectations,
+            guarded=frozenset({NAS_CAPABILITY}),
+        )
+        outcome = boundary.dispatch(
+            self._request(),
+            self._scope(),
+            codec_invocation=CodecHostInvocation(
+                "inv-guard-2", (CodecHostInput("n1Message", NAS_MEDIA, NAS_D1_BYTES),)
+            ),
+        )
+        self.assertEqual(outcome.status, ActionStatus.REJECTED)
+        self.assertEqual(outcome.code, ProfileGateCode.PROFILE_MISMATCH)
+        self.assertIsNone(outcome.observation)
+        self.assertEqual(driver.invoke_calls, 1)
 
 
 if __name__ == "__main__":

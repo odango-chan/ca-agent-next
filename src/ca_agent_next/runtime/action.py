@@ -27,6 +27,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
+from typing import Any
 
 from ..contracts import JSONValue, is_json_value
 from ..plugins import PluginError, PluginManager, ToolStatus
@@ -77,6 +78,9 @@ class ActionRejectionCode:
     PROVIDER_NOT_READY = "ACTION_PROVIDER_NOT_READY"
     PROVIDER_UNAVAILABLE = "ACTION_PROVIDER_UNAVAILABLE"
     PROVIDER_FAILED = "ACTION_PROVIDER_FAILED"
+    CODEC_EXPECTATION_MISSING = "CODEC_EXPECTATION_MISSING"
+    CODEC_HOST_CONTEXT_MISSING = "CODEC_HOST_CONTEXT_MISSING"
+    CODEC_HOST_CONTEXT_INVALID = "CODEC_HOST_CONTEXT_INVALID"
     OBSERVED = "ACTION_OBSERVED"
 
 
@@ -184,6 +188,34 @@ def _rejected(
     )
 
 
+@dataclass(frozen=True)
+class CodecHostInput:
+    """Host 为一次 Codec READ 准备的原始字节输入（Artifact slot）。
+
+    原始 N1/N2 字节只能由 Host 暂存并绑定到当前 Invocation；它们不是模型
+    ``arguments``，因此不进入 JSON 参数、不进入模型上下文。
+    """
+
+    slot: str
+    media_type: str
+    data: bytes
+
+
+@dataclass(frozen=True)
+class CodecHostInvocation:
+    """Host 拥有的一次 Codec READ Invocation 上下文。
+
+    ``invocation_id`` 固定本次 Invocation 的 Artifact 绑定；``inputs`` 是必须
+    恰好一个、且与发布 binding 的输入 slot/mediaType 一致的原始字节；
+    ``private_arguments`` 是 Provider 声明的 Host 私有参数（如 N2 ``n2_root``），
+    不来自模型 arguments。
+    """
+
+    invocation_id: str
+    inputs: tuple[CodecHostInput, ...] = ()
+    private_arguments: Mapping[str, JSONValue] | None = None
+
+
 class ActionBoundary:
     """唯一 Runtime Action Boundary 的最小切片。
 
@@ -194,12 +226,18 @@ class ActionBoundary:
     ``codec_expectations`` 是 Host 侧固定的 Codec READ 调用预期；配置后必须同时
     注入 ``codec_gate``（D-026-P12 L3 Codec Result Profile Gate）。Gate 拒绝时
     不生成 Observation、不进入后继业务节点，且不重试、不再解码。
+
+    ``codec_guarded_capabilities`` 声明必须经过 L3 Gate 且必须由 Host 提供
+    Invocation 上下文的 Capability（当前为两项 Codec READ）。任何缺失 Gate、
+    缺失调用预期或缺失 Host Artifact/私有参数上下文的派发，都在
+    ``PluginManager.invoke_tool`` 之前被明确拒绝（Provider IPC=0）。
     """
 
     __slots__ = (
         "_capability_bindings",
         "_codec_expectations",
         "_codec_gate",
+        "_codec_guarded",
         "_plugin_id",
         "_plugin_manager",
     )
@@ -212,6 +250,7 @@ class ActionBoundary:
         capability_bindings: Mapping[str, str] | None = None,
         codec_gate: CodecResultGate | None = None,
         codec_expectations: Mapping[str, CodecCallExpectation] | None = None,
+        codec_guarded_capabilities: frozenset[str] | None = None,
     ) -> None:
         if type(plugin_manager) is not PluginManager:
             raise ValueError("action boundary requires a PluginManager")
@@ -251,6 +290,27 @@ class ActionBoundary:
                         "codec expectation capability ID does not match its key"
                     )
                 expectations[capability_id] = expectation
+        guarded: set[str] = set()
+        if codec_guarded_capabilities is not None:
+            if not isinstance(codec_guarded_capabilities, frozenset):
+                raise ValueError(
+                    "codec_guarded_capabilities must be a frozenset"
+                )
+            for capability_id in codec_guarded_capabilities:
+                if not _non_blank(capability_id):
+                    raise ValueError(
+                        "codec guarded capability IDs must be non-empty strings"
+                    )
+                if capability_id not in bindings:
+                    raise ValueError(
+                        "every codec guarded capability must have a published "
+                        "capability binding"
+                    )
+                guarded.add(capability_id)
+        if guarded and codec_gate is None:
+            raise ValueError(
+                "codec guarded capabilities require a codec result profile gate"
+            )
         if codec_gate is not None and type(codec_gate) is not CodecResultGate:
             raise ValueError("codec gate must be a CodecResultGate")
         self._plugin_manager = plugin_manager
@@ -258,6 +318,7 @@ class ActionBoundary:
         self._capability_bindings = MappingProxyType(bindings)
         self._codec_gate = codec_gate
         self._codec_expectations = MappingProxyType(expectations)
+        self._codec_guarded = frozenset(guarded)
 
     @property
     def plugin_id(self) -> str:
@@ -267,15 +328,25 @@ class ActionBoundary:
     def codec_expectations(self) -> Mapping[str, CodecCallExpectation]:
         return self._codec_expectations
 
+    @property
+    def codec_guarded_capabilities(self) -> frozenset[str]:
+        return self._codec_guarded
+
     def dispatch(
         self,
         request: ActionRequest,
         scope: ActionScope,
+        *,
+        codec_invocation: CodecHostInvocation | None = None,
     ) -> ActionOutcome:
         """校验并派发一次业务 Capability Action。
 
         所有拒绝都发生在 ``PluginManager.invoke_tool`` 之前；拒绝路径的 Tool
         dispatch / IPC 计数必须为 0。
+
+        ``codec_invocation`` 只用于 ``codec_guarded_capabilities`` 中的 Codec
+        READ：由 Host 提供 Invocation ID、原始字节输入与私有参数。受 Guard
+        的 Capability 缺少该上下文时明确拒绝，不触碰 Provider。
         """
         invalid = _validate_request(request)
         if invalid is not None:
@@ -319,6 +390,49 @@ class ActionBoundary:
                 detail="no published callable binding exists for this capability",
             )
 
+        expectation: CodecCallExpectation | None = self._codec_expectations.get(
+            capability_id
+        )
+        if capability_id in self._codec_guarded:
+            # Codec READ 的 L3 Gate 与 Host Invocation 上下文都是强制前置：
+            # 缺失即在此拒绝，Provider IPC 保持为 0。
+            if expectation is None:
+                return _rejected(
+                    ActionRejectionCode.CODEC_EXPECTATION_MISSING,
+                    capability_id=capability_id,
+                    detail=(
+                        "guarded codec capability has no Host call expectation; "
+                        "refusing to dispatch"
+                    ),
+                )
+            if expectation.callable_id != callable_id:
+                return _rejected(
+                    ProfileGateCode.EXPECTATION_INVALID,
+                    capability_id=capability_id,
+                    detail=(
+                        "codec expectation callable does not match the "
+                        "published capability binding"
+                    ),
+                )
+            if codec_invocation is None:
+                return _rejected(
+                    ActionRejectionCode.CODEC_HOST_CONTEXT_MISSING,
+                    capability_id=capability_id,
+                    detail=(
+                        "guarded codec capability requires a Host invocation "
+                        "context (raw bytes and private arguments)"
+                    ),
+                )
+        elif codec_invocation is not None:
+            return _rejected(
+                ActionRejectionCode.CODEC_HOST_CONTEXT_INVALID,
+                capability_id=capability_id,
+                detail=(
+                    "Host invocation context is only valid for guarded codec "
+                    "capabilities"
+                ),
+            )
+
         try:
             extensions = self._plugin_manager.extensions(self._plugin_id)
         except PluginError as exc:
@@ -334,11 +448,23 @@ class ActionBoundary:
                 detail="plugin manager has no READY tools extension",
             )
 
+        invoke_kwargs: dict[str, Any] = {}
+        if codec_invocation is not None:
+            staged = self._stage_codec_invocation(
+                capability_id=capability_id,
+                expectation=expectation,
+                codec_invocation=codec_invocation,
+            )
+            if isinstance(staged, ActionOutcome):
+                return staged
+            invoke_kwargs = staged
+
         try:
             outcome = self._plugin_manager.invoke_tool(
                 self._plugin_id,
                 callable_id,
                 request.arguments,
+                **invoke_kwargs,
             )
         except PluginError as exc:
             return _rejected(
@@ -365,18 +491,7 @@ class ActionBoundary:
                     detail="tool result is not a JSON object",
                 )
             # D-026-P12 L3：交给后继业务节点之前复核 Codec Result。
-            expectation = self._codec_expectations.get(capability_id)
             if expectation is not None:
-                if expectation.callable_id != callable_id:
-                    return _rejected(
-                        ProfileGateCode.EXPECTATION_INVALID,
-                        capability_id=capability_id,
-                        invocation_id=outcome.invocation_id,
-                        detail=(
-                            "codec expectation callable does not match the "
-                            "published capability binding"
-                        ),
-                    )
                 assert self._codec_gate is not None
                 decision = self._codec_gate.check(
                     observation,
@@ -405,6 +520,116 @@ class ActionBoundary:
             invocation_id=outcome.invocation_id,
             detail=outcome.status.value,
         )
+
+
+    def _stage_codec_invocation(
+        self,
+        *,
+        capability_id: str,
+        expectation: CodecCallExpectation | None,
+        codec_invocation: CodecHostInvocation,
+    ) -> dict[str, Any] | ActionOutcome:
+        """校验 Host Invocation 上下文并把原始字节暂存到 Host Artifact Store。
+
+        返回投递给 ``PluginManager.invoke_tool`` 的额外关键字参数；任何校验或
+        暂存失败都在 Provider IPC 之前以稳定 ``ActionOutcome`` 拒绝。
+        """
+
+        if type(codec_invocation) is not CodecHostInvocation:
+            return _rejected(
+                ActionRejectionCode.CODEC_HOST_CONTEXT_INVALID,
+                capability_id=capability_id,
+                detail="Host invocation context has an invalid type",
+            )
+        invocation_id = codec_invocation.invocation_id
+        if not _non_blank(invocation_id):
+            return _rejected(
+                ActionRejectionCode.CODEC_HOST_CONTEXT_INVALID,
+                capability_id=capability_id,
+                detail="Host invocation context requires a non-empty invocation ID",
+            )
+        inputs = codec_invocation.inputs
+        if type(inputs) is not tuple or len(inputs) != 1:
+            return _rejected(
+                ActionRejectionCode.CODEC_HOST_CONTEXT_INVALID,
+                capability_id=capability_id,
+                detail="guarded codec capability requires exactly one raw input",
+            )
+        artifact_input = inputs[0]
+        if type(artifact_input) is not CodecHostInput:
+            return _rejected(
+                ActionRejectionCode.CODEC_HOST_CONTEXT_INVALID,
+                capability_id=capability_id,
+                detail="Host invocation input has an invalid type",
+            )
+        if (
+            not _non_blank(artifact_input.slot)
+            or not _non_blank(artifact_input.media_type)
+            or not isinstance(artifact_input.data, bytes)
+            or not artifact_input.data
+        ):
+            return _rejected(
+                ActionRejectionCode.CODEC_HOST_CONTEXT_INVALID,
+                capability_id=capability_id,
+                detail="Host invocation input is missing slot/mediaType/bytes",
+            )
+        if expectation is None:  # pragma: no cover - 由前置 Guard 排除
+            return _rejected(
+                ActionRejectionCode.CODEC_EXPECTATION_MISSING,
+                capability_id=capability_id,
+                detail="guarded codec capability has no Host call expectation",
+            )
+        if artifact_input.slot != expectation.slot:
+            return _rejected(
+                ActionRejectionCode.CODEC_HOST_CONTEXT_INVALID,
+                capability_id=capability_id,
+                detail="Host input slot does not match the published call expectation",
+            )
+        if artifact_input.media_type != expectation.media_type:
+            return _rejected(
+                ActionRejectionCode.CODEC_HOST_CONTEXT_INVALID,
+                capability_id=capability_id,
+                detail=(
+                    "Host input mediaType does not match the published call "
+                    "expectation"
+                ),
+            )
+        private_arguments = codec_invocation.private_arguments
+        if private_arguments is not None:
+            if not isinstance(private_arguments, Mapping) or not is_json_value(
+                private_arguments
+            ):
+                return _rejected(
+                    ActionRejectionCode.CODEC_HOST_CONTEXT_INVALID,
+                    capability_id=capability_id,
+                    detail="Host private arguments must be a JSON object",
+                )
+        driver = self._plugin_manager.driver(self._plugin_id)
+        store = getattr(driver, "artifact_store", None) if driver is not None else None
+        if store is None:
+            return _rejected(
+                ActionRejectionCode.PROVIDER_NOT_READY,
+                capability_id=capability_id,
+                detail="Host artifact channel is not configured for codec READ",
+            )
+        try:
+            store.create_invocation(invocation_id, output_slots={})
+            store.publish_input(
+                invocation_id,
+                artifact_input.slot,
+                artifact_input.media_type,
+                artifact_input.data,
+            )
+        except Exception as error:  # noqa: BLE001 - 暂存失败必须收敛为拒绝
+            return _rejected(
+                ActionRejectionCode.PROVIDER_UNAVAILABLE,
+                capability_id=capability_id,
+                detail=str(getattr(error, "code", type(error).__name__)),
+            )
+        invoke_kwargs: dict[str, Any] = {"invocation_id": invocation_id}
+        if private_arguments is not None:
+            invoke_kwargs["private_arguments"] = dict(private_arguments)
+        return invoke_kwargs
 
 
 def _validate_request(request: object) -> ActionOutcome | None:

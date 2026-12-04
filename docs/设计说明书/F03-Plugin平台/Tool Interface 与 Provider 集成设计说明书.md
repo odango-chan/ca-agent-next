@@ -1,7 +1,7 @@
 # Tool Interface 与 Provider 集成设计说明书
 
 > 文档类型：功能子模块设计说明书
-> 文档版本：0.4.25
+> 文档版本：0.4.26
 > 状态：**设计待评审 / Codec RESET**（CA-SL 1.6.0 Capability-first；撤销逐消息 Codec 入口；v0.4.25 消除 Codec Result 拒绝位置与共同断言的冲突，实施及外部发布仍 NOT_RUN）
 > 功能归属：F03.05 — Tool Plugin 集成
 > 交叉功能：F03.01～F03.04、F04.01、F04.05、F05.02、F06
@@ -550,6 +550,16 @@ NAS / N2 协议解码唯一归 Provider family-level Codec READ；Owner 只消�
 
 逻辑调用顺序固定为：安装级 Package Loader（含静态 sidecar/Owner/Reconcile 校验）→ 固定 Release tag / 平台归档选择（无 hash 校验）→ ProviderV2 Driver initialize/catalog → per-Skill Contract Dependency Resolver（import/update 或 generation 激活前）→ Runtime Action Boundary → ProviderV2 Driver invoke → Owner Outcome Resolver / Reconcile。Plugin Manager 只管理进程与 Extension；Runtime 只管理 Skill Scope、契约校验和 Owner 结果；Provider 不选择 Skill、不授权、不判断 COMMITTED。
 
+#### 11.1.1 L3 接线、调用预期来源与 fail-closed 语义（2026-12-04 修订）
+
+本节只固定 Codec READ 的**接线与执行语义**，不改变 [SR-026](../../SR/SR-026-Codec公开工具发布.md) §3.3 的 L1/L2/L3 分工、R-1～R-10 规则与 4 Capability / 4 Callable 闭包。
+
+1. **唯一 Gate 构造点。** T2 组合根 / 部署启动必须从已部署 Provider 包 `provider.yaml.interfacePackagePath` 指向的**同一份正式 Interface Package** 构造恰好一个 Codec Result Profile Gate（`load_codec_interface_package` / `CodecResultGate.from_interface_package`）。不得在第二个模块重建白名单，不得从 Go 结构体或内部 Catalog 反推，也不得按 profile 拆分 Capability / Schema。
+2. **受 Guard 的 Capability 是闭集合。** T2 组合根必须显式声明需要 L3 复核的 Codec READ Capability 集合；该集合必须 ⊆ 已发布 capability bindings，且非空时必须同时注入 Gate。未声明的 Codec READ 不得进入可派发绑定。
+3. **调用预期由 Host 拥有。** 每次调用的 `CodecCallExpectation` 由 T2 调用方按选定的确定性 Procedure 步骤（F06 的 T2 语义）或 LLM-guided 调用的固定意图生成，绑定 Capability、Callable、family、期望 profile 集合、slot / mediaType 以及可选 PSI/PTI/QFI。调用预期不来自模型参数，也不序列化进公开 arguments。
+4. **缺失即派发前拒绝。** 受 Guard 的 Capability 缺失 Gate、缺失调用预期或缺失 Host Invocation 上下文（原始 N1/N2 字节与私有参数）时，必须在 Plugin IPC 前拒绝：稳定诊断码、Provider IPC=0、无 Observation、不进入后继业务节点、Owner mutation=0。不得用空集预期、运行期重试或再解码代替。
+5. **现状边界。** SR-007 的生产组合根仍为 DRAFT，尚未实现；在它就绪前，L3 接线只能由已验收的消费证据（SR-026 AC-026-16 / AC-026-18）与示例级演示验证，不得宣称生产入口已贯通。
+
 ### 11.2 当前外部证据边界
 
 - ca-client-tools v1.2.0 已发布，Provider v2、公开 Interface Package 和 Runtime Bindings 是现行外部依赖。
@@ -704,3 +714,4 @@ Runtime Action 以 Capability ID 为 Skill / Procedure 作者侧入口。Runtime
 | 2026-12-04 | 0.4.23 | DeepSeek Harness（契约缺口整改） | 文档头、§8.2.3、§8.2.4（新增）、§9、§11.1、§12.3.1、修订记录 | 补入 Codec Result 三层校验契约：族 Schema 只验证结构与 QoS 字段形状（L1），Provider 返回前按 `messageType`/`root` 拒绝越界字段（L2），Host/T2 消费前复核调用预期、profile 身份与白名单（L3）；§9 增加 profile 错配 / 跨 profile 字段 / QoS 形状 / `qualified=false` 失败行；§11.1 增加 Codec Result Profile Gate；保持 4/4、G.4 与两份族 Schema 不变 | G.4 无条件关键字，单一族 Schema 无法按 profile 分支；不把「Schema 通过」误当「profile 正确」，并给消费端可执行的拒绝义务 | ca-agent-next#197；ca-client-tools#55 / PR #57；SR-026 v0.3.2 |
 | 2026-12-04 | 0.4.24 | DeepSeek Harness（契约收尾） | 文档头、§8.2.4、修订记录 | 把白名单载体写成 [[profile-field-ownership]] 标记块 + R-1～R-10 规则，并把「有用例守卫两侧一致」改为实测事实（既有用例只覆盖执行表 ↔ Schema 字段集，description 解析由 O-01 补齐） | 让消费端可无歧义解析发布描述，不再依赖英文引导句与末行句号 | ca-agent-next#197；ca-client-tools#55 / PR #57；SR-026 v0.3.3 |
 | 2026-12-04 | 0.4.25 | DeepSeek Harness（复评 P1 整改） | 文档头、§8.2.4、§9、修订记录 | 澄清失败语义：共同断言为无有效 Observation / 无后继节点 / 零 Owner mutation，拒绝位置按层区分（L1/L2 Provider 返回前 fault、L3 消费边界、Runtime Action Boundary 派发前不产生 Result 且 Provider IPC=0）；§9 把跨 profile 字段拆成真实 Provider L2 fault 与消费端受控注入 L3 两条失败行，QoS 形状行标注真实/注入两条路径 | 消除「所有负例都在消费边界拒绝」与派发前拒绝、Provider fault 的冲突 | ca-agent-next#197；ca-client-tools#55 / PR #57；SR-026 v0.3.4 |
+| 2026-12-04 | 0.4.26 | DeepSeek Harness（L3 接线设计修订） | §11.1.1（新增）、修订记录 | 新增 L3 接线与调用预期来源：唯一 Gate 构造点（同一份正式 Interface Package）、受 Guard Capability 闭集合、Host-owned `CodecCallExpectation` 来源、缺失 Gate/预期/Host Invocation 上下文的派发前 fail-closed 语义；明确 SR-007 生产组合根仍 DRAFT，不改变 SR-026 §3.3 与 4/4 闭包 | 回答「谁构造 Gate、预期从哪来、缺什么必须拒绝」，避免把 SR-026 消费证据误当生产入口 | ca-agent-next#197；SR-026 v0.3.5；PR #202 |
