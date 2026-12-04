@@ -1,0 +1,135 @@
+{
+  "probe": "typed-mas-release-binary",
+  "steps": {
+    "initialize": {
+      "ok": true,
+      "providerId": "ca-client-tools.sbi",
+      "providerVersion": "3.0.0",
+      "catalogVersion": "3",
+      "backendBindingCatalogDigest": "sha256:fc61d50706e76d36929cd340bd9e0099ccee3d68fa1fc9d598aa99f76f9432b9",
+      "buildDigest": "sha256:83a83a95b01801199cba46905494a0d54833e29f0eb344ce98bf3a4b11c3bc5e",
+      "error": null
+    },
+    "catalog": {
+      "ok": true,
+      "supported": [
+        "openamsm.nf.metrics.read",
+        "openamsm.smf.mas.receipt.query",
+        "openamsm.smf.mas.reconcile",
+        "openamsm.smf.mas.upn.modify_qos_delta",
+        "openamsm.smf.mas.sc.create_sm_context"
+      ],
+      "unsupported": [
+        {
+          "backendOperationId": "protocol.nas.5gsm.decode",
+          "reason": "NOT_CONFIGURED"
+        },
+        {
+          "backendOperationId": "protocol.ngap.n2-sm-transfer.decode",
+          "reason": "NOT_CONFIGURED"
+        },
+        {
+          "backendOperationId": "openamsm.smf.mas.context.read",
+          "reason": "NOT_CONFIGURED"
+        }
+      ],
+      "descriptors": {
+        "openamsm.nf.metrics.read": {
+          "effect": "READ",
+          "arguments": [
+            "resourceKind",
+            "page",
+            "pageSize"
+          ],
+          "handler": null
+        },
+        "openamsm.smf.mas.receipt.query": {
+          "effect": "READ",
+          "arguments": [
+            "originalInvocationId",
+            "deploymentId",
+            "ownerInstanceId"
+          ],
+          "handler": null
+        },
+        "openamsm.smf.mas.reconcile": {
+          "effect": "READ",
+          "arguments": [
+            "originalInvocationId",
+            "deploymentId",
+            "ownerInstanceId",
+            "operator",
+            "reason"
+          ],
+          "handler": null
+        },
+        "openamsm.smf.mas.upn.modify_qos_delta": {
+          "effect": "MUTATION",
+          "arguments": [
+            "ue_identity",
+            "psi",
+            "qos_flows_delta",
+            "qfi",
+            "five_qi",
+            "gfbr_ul",
+            "gfbr_dl",
+            "mfbr_ul",
+            "mfbr_dl"
+          ],
+          "handler": null
+        },
+        "openamsm.smf.mas.sc.create_sm_context": {
+          "effect": "MUTATION",
+          "arguments": [
+            "ue_identity",
+            "psi",
+            "dnn",
+            "sNssai",
+            "subSummary"
+          ],
+          "handler": null
+        }
+      },
+      "catalogVersion": "3"
+    },
+    "mutation_without_scope": {
+      "ok": false,
+      "error": {
+        "code": "BACKEND_ARGUMENTS_INVALID",
+        "message": "Backend operation arguments are invalid."
+      },
+      "result": null
+    },
+    "mutation_with_scope": {
+      "ok": true,
+      "error": null,
+      "result": {
+        "httpStatus": 0,
+        "response": {
+          "observation": {
+            "code": "CANCELED",
+            "httpStatus": 0,
+            "outputNames": null,
+            "outputs": {}
+          }
+        }
+      }
+    },
+    "receipt_query_read": {
+      "ok": false,
+      "error": {
+        "code": "REMOTE_TRANSPORT_ERROR",
+        "message": "Remote SBI request did not complete."
+      },
+      "result": null
+    },
+    "reconcile_read": {
+      "ok": false,
+      "error": {
+        "code": "REMOTE_TRANSPORT_ERROR",
+        "message": "Remote SBI request did not complete."
+      },
+      "result": null
+    }
+  }
+}

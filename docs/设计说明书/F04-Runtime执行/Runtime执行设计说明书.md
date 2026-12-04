@@ -2,7 +2,7 @@
 
 > 文档类型：机制设计说明书  
 > 状态：**设计待评审**（CA-SL 1.6.0 Capability-first 增量设计；实施及外部发布仍 NOT_RUN）
-> 文档版本：0.3.16
+> 文档版本：0.3.17
 > 功能归属：F04 — Runtime 执行  
 > 关联 SR：SR-007、SR-032    
 > 全局评审范围：继承根目录 Agent.md 的 review_scope    
@@ -130,6 +130,7 @@ Runtime 从当前 Artifact 的 capabilityBindings 中按 Capability ID 解析唯
 - Observation Stage 只接受 kind=observation 且 Effect=READ。
 - Capability 无绑定、多重绑定、重复归属、阶段 kind 不匹配、Schema 不匹配或依赖包身份不一致，均 fail-closed。
 - Provider 可在一个 Callable 内部按封闭 Schema selector 选择私有 backendOperationId；Runtime / LLM 不参与该选择。
+- Codec READ Capability 由 T2 组合根显式声明为 L3-guarded；派发前必须具备 Codec Result Profile Gate、Host-owned 调用预期和 Host Invocation 上下文（原始字节与私有参数）。任一缺失都在 Provider IPC 前拒绝（Provider IPC=0、无 Observation、Owner mutation=0），见 F03.05 §11.1.1。
 
 ### 10.3 Host Script Execution
 
@@ -189,3 +190,5 @@ MAS.RECONCILE 不是 Skill-facing Capability.普通 Skill / LLM Action 必须在
 | 2026-11-27 | 0.3.15 | GPT-6.2（ChatGPT） | §10.3、修订记录 | 明确 Script Execution 各调用计入 Host per-Run Runtime Action Budget，并与只统计业务 Capability Actions 的 Contract.limits.maxActions 分离 | 避免 LLM / Procedure 重复调用 Script 绕过 Host 预算，且与 F05 Resource Read 预算口径一致 | Issue #49；IR-008；SR-007/032；PR #52 |
 
 | 2026-11-27 | 0.3.16 | GPT-6.2（ChatGPT） | §3、§10.3、修订记录 | 定义 Host per-Run Runtime Action Budget 对业务 Capability、Resource Read 与 Script Execution 的计数边界，并与 Contract.limits.maxActions 分离 | 防止 Host 系统动作绕过统一预算，同时避免将纯 Script / Resource Read 错计为业务 Capability Actions | Issue #49；IR-008；SR-007/032；PR #52 |
+
+| 2026-12-04 | 0.3.17 | DeepSeek Harness（L3 接线） | §10.2、修订记录 | 在内部绑定与派发规则中补充：Codec READ Capability 由 T2 组合根显式声明为 L3-guarded，派发前必须具备 Gate、Host-owned 调用预期与 Host Invocation 上下文；任一缺失在 Provider IPC 前拒绝（IPC=0、无 Observation、Owner mutation=0），细节见 F03.05 §11.1.1 | 把 T2 消费侧 fail-closed 语义固定到 Runtime 派发层，避免缺 Gate 时静默放行 | ca-agent-next#197；SR-026 v0.3.5；PR #202 |

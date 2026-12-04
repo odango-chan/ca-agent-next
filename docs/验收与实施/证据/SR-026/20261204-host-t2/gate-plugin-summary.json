@@ -1,0 +1,25 @@
+{
+  "generated_at": "2026-12-04T07:14:51.921199+00:00",
+  "repo_root": "C:\\Users\\z00587616\\Documents\\ConnectionAgent\\_wt-host-t2",
+  "python_version": "3.14.6",
+  "python_executable": "C:\\Users\\z00587616\\Documents\\ConnectionAgent\\_wt-host-t2\\.venv\\Scripts\\python.exe",
+  "suites": {
+    "plugin": {
+      "suite": "plugin",
+      "pattern": "test_plugin.py",
+      "discovered": 94,
+      "tests_run": 94,
+      "passed": 94,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "expected_failures": 0,
+      "unexpected_successes": 0,
+      "loader_errors": 0,
+      "discovery_exception": null,
+      "exit_code": 0
+    }
+  },
+  "overall_exit_code": 0,
+  "exit_code": 0
+}

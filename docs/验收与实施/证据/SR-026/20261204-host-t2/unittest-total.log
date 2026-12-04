@@ -1,0 +1,72 @@
+﻿uv : ..................................................................................................................
+.......................................................................................................................
+.......................................................................................................................
+......................................................................................................EEE..............
+.......................................................................................................................
+.......................................................................................................................
+.......................................................................................................................
+.....................................................................TRUSTED_SHA_FAIL_CLOSED: ValueError: MERGE_GROUP_N
+OT_QUALIFIED
+所在位置 行:3 字符: 8
++ $out = uv run --no-sync --locked --group dev --extra plugins python - ...
++        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (..................P_NOT_QUALIFIED:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+.....
+======================================================================
+ERROR: test_symlinked_directory_is_rejected (test_importer.PathSafetyTests.test_symlinked_directory_is_rejected)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\z00587616\Documents\ConnectionAgent\_wt-host-t2\tests\test_importer.py", line 934, in test_symlinked_d
+irectory_is_rejected
+    (package.root / "references" / "linked-dir").symlink_to(
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        outside_dir, target_is_directory=True
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "C:\Users\z00587616\AppData\Roaming\uv\python\cpython-3.14.6-windows-x86_64-none\Lib\pathlib\__init__.py", line 
+1213, in symlink_to
+    os.symlink(target, self, target_is_directory)
+    ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+OSError: [WinError 1314] �ͻ���û���������Ȩ��: 'C:\\Users\\z00587616\\Documents\\ConnectionAgent\\_wt-host-t2\\tmpl067sdw
+2\\outside-dir' -> 'C:\\Users\\z00587616\\Documents\\ConnectionAgent\\_wt-host-t2\\tmpl067sdw2\\demo-skill\\references\
+\linked-dir'
+
+======================================================================
+ERROR: test_symlinked_file_is_rejected (test_importer.PathSafetyTests.test_symlinked_file_is_rejected)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\z00587616\Documents\ConnectionAgent\_wt-host-t2\tests\test_importer.py", line 924, in test_symlinked_f
+ile_is_rejected
+    (package.root / "references" / "linked.md").symlink_to(target)
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^
+  File "C:\Users\z00587616\AppData\Roaming\uv\python\cpython-3.14.6-windows-x86_64-none\Lib\pathlib\__init__.py", line 
+1213, in symlink_to
+    os.symlink(target, self, target_is_directory)
+    ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+OSError: [WinError 1314] �ͻ���û���������Ȩ��: 'C:\\Users\\z00587616\\Documents\\ConnectionAgent\\_wt-host-t2\\tmpfs0ogsu
+6\\outside.md' -> 'C:\\Users\\z00587616\\Documents\\ConnectionAgent\\_wt-host-t2\\tmpfs0ogsu6\\demo-skill\\references\\
+linked.md'
+
+======================================================================
+ERROR: test_symlinked_skill_md_is_rejected (test_importer.PathSafetyTests.test_symlinked_skill_md_is_rejected)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\z00587616\Documents\ConnectionAgent\_wt-host-t2\tests\test_importer.py", line 942, in test_symlinked_s
+kill_md_is_rejected
+    (package.root / "SKILL.md").symlink_to(target)
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^
+  File "C:\Users\z00587616\AppData\Roaming\uv\python\cpython-3.14.6-windows-x86_64-none\Lib\pathlib\__init__.py", line 
+1213, in symlink_to
+    os.symlink(target, self, target_is_directory)
+    ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+OSError: [WinError 1314] �ͻ���û���������Ȩ��: 'C:\\Users\\z00587616\\Documents\\ConnectionAgent\\_wt-host-t2\\tmp3p_kwyj
+q\\outside-skill.md' -> 'C:\\Users\\z00587616\\Documents\\ConnectionAgent\\_wt-host-t2\\tmp3p_kwyjq\\demo-skill\\SKILL.
+md'
+
+----------------------------------------------------------------------
+Ran 902 tests in 278.817s
+
+FAILED (errors=3)

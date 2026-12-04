@@ -66,6 +66,50 @@ def _binding(backend_operation_id: str) -> dict[str, Any] | None:
     return None
 
 
+def _validate_private_arguments(
+    request_id: str, binding: dict[str, Any], arguments: dict[str, Any]
+) -> dict[str, Any] | None:
+    """按 fixture 声明校验 Host 私有参数；失败时回错误帧并返回 None。"""
+    received: dict[str, Any] = {}
+    for spec in binding.get("privateArguments") or []:
+        name = spec.get("name")
+        if not isinstance(name, str) or not name:
+            _respond(
+                request_id,
+                False,
+                error={
+                    "code": "PROVIDER_INTERNAL",
+                    "message": "fixture private argument declaration is invalid",
+                },
+            )
+            return None
+        if name in arguments:
+            value = arguments[name]
+            allowed = spec.get("allowedValues") or ()
+            if allowed and value not in allowed:
+                _respond(
+                    request_id,
+                    False,
+                    error={
+                        "code": "BACKEND_ARGUMENTS_INVALID",
+                        "message": "private argument value is not allowed",
+                    },
+                )
+                return None
+            received[name] = value
+        elif spec.get("required", True):
+            _respond(
+                request_id,
+                False,
+                error={
+                    "code": "BACKEND_ARGUMENTS_INVALID",
+                    "message": "required private argument is missing",
+                },
+            )
+            return None
+    return received
+
+
 def _pointer(document: Any, pointer: str) -> Any:
     current = document
     for raw in pointer.lstrip("/").split("/"):
@@ -194,6 +238,18 @@ def _handle_invoke(request_id: str, params: dict[str, Any]) -> None:
                 },
             )
             return
+        private_received = _validate_private_arguments(
+            request_id, binding, arguments
+        )
+        if private_received is None:
+            return
+        if binding.get("privateArguments"):
+            _trace(
+                "invoke_private_arguments",
+                requestId=request_id,
+                backendOperationId=backend_id,
+                privateArguments=private_received,
+            )
         if mode in {"slow_invoke", "ignore_cancel", "cancel_ack_then_hang"} and binding.get("artifactSlots"):
             event.wait(30)
             _respond(
@@ -356,12 +412,44 @@ def _handle_initialize(request_id: str, params: dict[str, Any]) -> None:
     _respond(request_id, True, result=result)
 
 
+def _descriptor_for(
+    backend_id: str, binding: dict[str, Any]
+) -> dict[str, Any]:
+    descriptor: dict[str, Any] = {"backendOperationId": backend_id}
+    if _CONFIG.get("mode") != "omit_effect":
+        descriptor["effect"] = binding.get("effect", "READ")
+    slots = binding.get("artifactSlots")
+    if slots:
+        descriptor["artifactSlots"] = slots
+    private = binding.get("privateArguments") or []
+    if private:
+        # Provider 3.0.0 的 descriptor 把这些 Host 私有参数发布为顶层
+        # ``arguments`` 条目（闭合 enum + required），不发布取值。
+        descriptor["arguments"] = [
+            {
+                "name": spec["name"],
+                "type": "string",
+                "required": bool(spec.get("required", True)),
+                **(
+                    {"enum": list(spec["allowedValues"])}
+                    if spec.get("allowedValues")
+                    else {}
+                ),
+            }
+            for spec in private
+        ]
+    if binding.get("responseSchema") is not None:
+        descriptor["responseSchema"] = binding["responseSchema"]
+    return descriptor
+
+
 def _handle_catalog(request_id: str, params: dict[str, Any]) -> None:
     requested = params.get("backendOperationIds") or []
     unsupported_ids = set(_CONFIG.get("unsupported", []))
     omitted_ids = set(_CONFIG.get("catalog_omit", []))
-    supported = []
-    unsupported = []
+    supported_ids: list[str] = []
+    descriptor_list: list[dict[str, Any]] = []
+    unsupported: list[dict[str, Any]] = []
     for backend_id in requested:
         if backend_id in omitted_ids:
             continue
@@ -376,22 +464,43 @@ def _handle_catalog(request_id: str, params: dict[str, Any]) -> None:
                 {"backendOperationId": backend_id, "reason": "NOT_IMPLEMENTED"}
             )
             continue
-        descriptor: dict[str, Any] = {
-            "backendOperationId": backend_id,
-        }
-        if _CONFIG.get("mode") != "omit_effect":
-            descriptor["effect"] = binding.get("effect", "READ")
-        slots = binding.get("artifactSlots")
-        if slots:
-            descriptor["artifactSlots"] = slots
-        if binding.get("responseSchema") is not None:
-            descriptor["responseSchema"] = binding["responseSchema"]
-        supported.append(descriptor)
+        supported_ids.append(backend_id)
+        descriptor_list.append(_descriptor_for(backend_id, binding))
+    # 公开契约：supported[] 为 backend id 字符串，bindings[] 为同序 descriptor。
+    supported: Any = list(supported_ids)
+    bindings: Any = list(descriptor_list)
+    catalog_mode = _CONFIG.get("catalogMode")
+    if catalog_mode == "supported_objects":
+        # 旧/错误 shape：把 descriptor 对象塞进 supported[]。
+        supported = [dict(item) for item in descriptor_list]
+    elif catalog_mode == "supported_mixed":
+        supported = [*supported_ids, 12345]
+    elif catalog_mode == "duplicate_supported":
+        supported = supported_ids + supported_ids[:1]
+    elif catalog_mode == "bindings_missing":
+        bindings = descriptor_list[1:]
+    elif catalog_mode == "bindings_reversed":
+        bindings = list(reversed(descriptor_list))
+    elif catalog_mode == "bindings_not_array":
+        bindings = {"descriptors": descriptor_list}
+    elif catalog_mode == "bindings_unknown":
+        bindings = [
+            {**item, "backendOperationId": "backend.other"}
+            for item in descriptor_list
+        ]
+    elif catalog_mode == "unsupported_unknown_reason":
+        if unsupported:
+            unsupported[0] = {**unsupported[0], "reason": "SOMETHING_ELSE"}
+        else:
+            unsupported = [
+                {"backendOperationId": requested[0], "reason": "SOMETHING_ELSE"}
+            ]
     _trace(
         "catalog",
         requested=requested,
-        supported=[item["backendOperationId"] for item in supported],
+        supported=list(supported_ids),
         unsupported=[item["backendOperationId"] for item in unsupported],
+        catalogMode=catalog_mode,
     )
     _respond(
         request_id,
@@ -401,6 +510,7 @@ def _handle_catalog(request_id: str, params: dict[str, Any]) -> None:
             or _CONFIG["catalogVersion"],
             "supported": supported,
             "unsupported": unsupported,
+            "bindings": bindings,
         },
     )
 

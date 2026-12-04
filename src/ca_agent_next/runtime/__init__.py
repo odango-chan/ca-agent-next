@@ -27,6 +27,22 @@ from .action import (
     ActionRequest,
     ActionScope,
     ActionStatus,
+    CodecHostInput,
+    CodecHostInvocation,
+)
+from .profile_gate import (
+    CODEC_FAMILY_NAS,
+    CODEC_FAMILY_N2,
+    CODEC_PROFILE_GATE_CODES,
+    CodecCallExpectation,
+    CodecInterfacePackage,
+    CodecProfileGateError,
+    CodecResultGate,
+    GateDecision,
+    ProfileGateCode,
+    ProfileOwnership,
+    load_codec_interface_package,
+    parse_profile_ownership,
 )
 
 __all__ = [
@@ -38,4 +54,18 @@ __all__ = [
     "ActionRequest",
     "ActionScope",
     "ActionStatus",
+    "CodecHostInput",
+    "CodecHostInvocation",
+    "CODEC_FAMILY_NAS",
+    "CODEC_FAMILY_N2",
+    "CODEC_PROFILE_GATE_CODES",
+    "CodecCallExpectation",
+    "CodecInterfacePackage",
+    "CodecProfileGateError",
+    "CodecResultGate",
+    "GateDecision",
+    "ProfileGateCode",
+    "ProfileOwnership",
+    "load_codec_interface_package",
+    "parse_profile_ownership",
 ]

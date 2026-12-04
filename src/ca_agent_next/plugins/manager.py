@@ -1669,6 +1669,7 @@ class PluginManager:
         *,
         invocation_id: str | None = None,
         timeout: float | None = None,
+        private_arguments: Mapping[str, Any] | None = None,
     ) -> ToolInvocation | ToolInvocationHandle:
         process = self.process(plugin_id)
         driver = None if process is not None else self.driver(plugin_id)
@@ -1687,6 +1688,13 @@ class PluginManager:
             raise PluginError(
                 PluginErrorCode.INVALID_ARGUMENT,
                 "tool arguments must be a JSON object",
+            )
+        if private_arguments is not None and not isinstance(
+            private_arguments, Mapping
+        ):
+            raise PluginError(
+                PluginErrorCode.INVALID_ARGUMENT,
+                "privateArguments must be a JSON object",
             )
         if invocation_id is None:
             invocation_id = uuid.uuid4().hex
@@ -1708,13 +1716,28 @@ class PluginManager:
                     "driver does not export the tools extension",
                     details={"pluginId": plugin_id},
                 )
+            dispatch_kwargs: dict[str, Any] = {
+                "invocation_id": invocation_id,
+                "timeout": self._timeouts.request if timeout is None else timeout,
+            }
+            if private_arguments is not None:
+                # 只有显式提供时才传该关键字，保持旧 Driver 签名（无此关键字）
+                # 的通用缝兼容；Provider v2 Driver 才有 Host 私有参数能力。
+                dispatch_kwargs["private_arguments"] = private_arguments
             return driver.invoke_tool_async(
                 callable_id,
                 arguments,
-                invocation_id=invocation_id,
-                timeout=self._timeouts.request if timeout is None else timeout,
+                **dispatch_kwargs,
             )
         assert process is not None
+        if private_arguments:
+            # Native Plugin IPC 没有 Host 私有参数的等价缝；显式 fail-closed，
+            # 不把 Host 私有值混入公开 arguments。
+            raise PluginError(
+                PluginErrorCode.INVALID_ARGUMENT,
+                "privateArguments are only supported for provider drivers",
+                details={"pluginId": plugin_id},
+            )
         if "tools" not in process.extensions:
             raise PluginError(
                 PluginErrorCode.PLUGIN_NOT_READY,
@@ -1732,6 +1755,7 @@ class PluginManager:
         *,
         invocation_id: str | None = None,
         timeout: float | None = None,
+        private_arguments: Mapping[str, Any] | None = None,
     ) -> ToolOutcome:
         handle = self.invoke_tool_async(
             plugin_id,
@@ -1739,6 +1763,7 @@ class PluginManager:
             arguments,
             invocation_id=invocation_id,
             timeout=timeout,
+            private_arguments=private_arguments,
         )
         return handle.wait(timeout)
 

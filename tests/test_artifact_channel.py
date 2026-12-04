@@ -48,14 +48,24 @@ from ca_agent_next.plugins import (
     StdioProviderV2Driver,
     ToolStatus,
 )
+from ca_agent_next.plugins.provider_v2 import PrivateArgumentSpec
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 FAKE_PROVIDER = Path(__file__).resolve().parent / "fixtures" / "provider_v2_fake.py"
 NAS_MEDIA = "application/vnd.3gpp.5gnas"
+NGAP_MEDIA = "application/vnd.3gpp.ngap"
 JSON_MEDIA = "application/json"
 PROVIDER_ID = "ca-test.provider"
 PROVIDER_VERSION = "2.0.0"
 CATALOG_VERSION = "cat-1"
+N2_ROOT_VALUES = (
+    "PDUSessionResourceSetupRequestTransfer",
+    "PDUSessionResourceSetupResponseTransfer",
+    "PDUSessionResourceModifyRequestTransfer",
+    "PDUSessionResourceModifyResponseTransfer",
+    "PDUSessionResourceReleaseCommandTransfer",
+    "PDUSessionResourceReleaseResponseTransfer",
+)
 
 
 def _new_ref_pattern() -> str:
@@ -1269,6 +1279,8 @@ class _ProviderTestCase(_StoreTestCase):
         mode: str = "normal",
         unsupported: list[str] | None = None,
         catalog_omit: list[str] | None = None,
+        catalog_mode: str | None = None,
+        include_private: bool = False,
         provider_version: str = PROVIDER_VERSION,
         provider_id: str = PROVIDER_ID,
         artifact_limits: ArtifactLimits | None = None,
@@ -1325,26 +1337,7 @@ class _ProviderTestCase(_StoreTestCase):
                 },
             },
         ]
-        config_path = tmp / "provider-config.json"
-        config_path.write_text(
-            json.dumps(
-                {
-                    "providerId": provider_id,
-                    "providerVersion": PROVIDER_VERSION,
-                    "catalogVersion": CATALOG_VERSION,
-                    "bindings": fake_bindings,
-                    "unsupported": list(unsupported or []),
-                    "catalog_omit": list(catalog_omit or []),
-                    "mode": mode,
-                    "outputHex": "0a0b0c",
-                    "trace": str(trace),
-                    "marker": str(marker),
-                    "catalogResponseVersion": catalog_response_version,
-                }
-            ),
-            encoding="utf-8",
-        )
-        host_bindings = (
+        host_bindings = [
             ProviderBindingSpec(
                 "test.codec.decode",
                 "backend.codec",
@@ -1363,6 +1356,68 @@ class _ProviderTestCase(_StoreTestCase):
                     ArtifactSlotSpec("/n1_sm", "n1Message", NAS_MEDIA, False),
                 ),
             ),
+        ]
+        if include_private:
+            # 模拟 Provider 3.0.0 的 N2 SM Transfer READ：Artifact slot
+            # （n2Message，指针 /n2_sm）加 Host 私有参数 n2_root 六值闭合枚举。
+            fake_bindings.append(
+                {
+                    "backendOperationId": "backend.n2",
+                    "effect": "READ",
+                    "privateArguments": [
+                        {
+                            "name": "n2_root",
+                            "required": True,
+                            "allowedValues": list(N2_ROOT_VALUES),
+                        }
+                    ],
+                    "artifactSlots": {
+                        "inputs": [
+                            {
+                                "pointer": "/n2_sm",
+                                "slot": "n2Message",
+                                "mediaType": NGAP_MEDIA,
+                                "required": True,
+                            }
+                        ]
+                    },
+                }
+            )
+            host_bindings.append(
+                ProviderBindingSpec(
+                    "test.n2.decode",
+                    "backend.n2",
+                    input_slots=(
+                        ArtifactSlotSpec(
+                            "/n2_sm", "n2Message", NGAP_MEDIA, True
+                        ),
+                    ),
+                    private_arguments=(
+                        PrivateArgumentSpec(
+                            "n2_root", True, N2_ROOT_VALUES
+                        ),
+                    ),
+                )
+            )
+        config_path = tmp / "provider-config.json"
+        config_path.write_text(
+            json.dumps(
+                {
+                    "providerId": provider_id,
+                    "providerVersion": PROVIDER_VERSION,
+                    "catalogVersion": CATALOG_VERSION,
+                    "bindings": fake_bindings,
+                    "unsupported": list(unsupported or []),
+                    "catalog_omit": list(catalog_omit or []),
+                    "catalogMode": catalog_mode,
+                    "mode": mode,
+                    "outputHex": "0a0b0c",
+                    "trace": str(trace),
+                    "marker": str(marker),
+                    "catalogResponseVersion": catalog_response_version,
+                }
+            ),
+            encoding="utf-8",
         )
         limits = ArtifactLimits(
             max_artifact_bytes=64,
@@ -1380,7 +1435,7 @@ class _ProviderTestCase(_StoreTestCase):
             executable=sys.executable,
             args=(str(FAKE_PROVIDER), "--config", str(config_path)),
             cwd=str(REPO_ROOT),
-            bindings=host_bindings,
+            bindings=tuple(host_bindings),
             limits=ProviderLimits(
                 max_frame_bytes=max_frame_bytes,
                 max_in_flight=max_in_flight,
@@ -2535,6 +2590,358 @@ class ProviderV2LifecycleTests(_ProviderTestCase):
         self.assertEqual(driver.state, "STOPPED")
         self.assertTrue(store.closed)
         self.assertEqual(store.inputs_for("inv-1"), ())
+
+
+class ProviderV2CatalogContractTests(_ProviderTestCase):
+    """Provider 3.0.0 公开契约：supported=ID 字符串，bindings=同序 descriptor。"""
+
+    def test_published_catalog_shape_is_accepted_end_to_end(self) -> None:
+        driver, _, trace, _ = self._make_driver()
+        for callable_id in (
+            "test.codec.decode",
+            "test.plain.read",
+            "test.codec.optional",
+        ):
+            self.assertEqual(driver.binding_status(callable_id), "READY")
+        entries = driver.catalog_entries()
+        self.assertEqual(
+            set(entries),
+            {"test.codec.decode", "test.plain.read", "test.codec.optional"},
+        )
+        codec = entries["test.codec.decode"]
+        self.assertEqual(codec["backendOperationId"], "backend.codec")
+        self.assertEqual(codec["effect"], "READ")
+        self.assertEqual(
+            codec["artifactSlots"]["inputs"][0]["slot"], "n1Message"
+        )
+        catalog_event = self._wait_trace(trace, "catalog")
+        self.assertEqual(
+            catalog_event["supported"],
+            ["backend.codec", "backend.plain", "backend.optional"],
+        )
+
+    def test_catalog_entries_is_read_only_snapshot(self) -> None:
+        driver, _, _, _ = self._make_driver()
+        entries = driver.catalog_entries()
+        with self.assertRaises(TypeError):
+            entries["test.codec.decode"] = {}  # type: ignore[index]
+        # 深拷贝快照：就地修改不会污染 Driver 内部的已验证 descriptor。
+        entries["test.codec.decode"]["effect"] = "MUTATION"
+        self.assertEqual(
+            driver.catalog_entries()["test.codec.decode"]["effect"], "READ"
+        )
+
+    def test_catalog_entries_empty_before_start(self) -> None:
+        driver, _, _, _ = self._make_driver(register=False)
+        self.addCleanup(driver.close)
+        self.assertEqual(dict(driver.catalog_entries()), {})
+
+    def test_supported_entries_as_objects_are_rejected(self) -> None:
+        with self.assertRaises(PluginError) as context:
+            self._make_driver(catalog_mode="supported_objects")
+        self.assertEqual(
+            context.exception.code,
+            PluginErrorCode.PROVIDER_BINDING_CATALOG_INVALID,
+        )
+
+    def test_supported_with_non_string_entry_is_rejected(self) -> None:
+        with self.assertRaises(PluginError) as context:
+            self._make_driver(catalog_mode="supported_mixed")
+        self.assertEqual(
+            context.exception.code,
+            PluginErrorCode.PROVIDER_BINDING_CATALOG_INVALID,
+        )
+
+    def test_duplicate_supported_entry_is_rejected(self) -> None:
+        with self.assertRaises(PluginError) as context:
+            self._make_driver(catalog_mode="duplicate_supported")
+        self.assertEqual(
+            context.exception.code,
+            PluginErrorCode.PROVIDER_BINDING_CATALOG_INVALID,
+        )
+
+    def test_missing_bindings_descriptor_is_rejected(self) -> None:
+        with self.assertRaises(PluginError) as context:
+            self._make_driver(catalog_mode="bindings_missing")
+        self.assertEqual(
+            context.exception.code,
+            PluginErrorCode.PROVIDER_BINDING_CATALOG_INVALID,
+        )
+
+    def test_bindings_not_matching_supported_order_is_rejected(self) -> None:
+        with self.assertRaises(PluginError) as context:
+            self._make_driver(catalog_mode="bindings_reversed")
+        self.assertEqual(
+            context.exception.code,
+            PluginErrorCode.PROVIDER_BINDING_CATALOG_INVALID,
+        )
+
+    def test_bindings_array_is_required(self) -> None:
+        with self.assertRaises(PluginError) as context:
+            self._make_driver(catalog_mode="bindings_not_array")
+        self.assertEqual(
+            context.exception.code,
+            PluginErrorCode.PROVIDER_BINDING_CATALOG_INVALID,
+        )
+
+    def test_descriptor_unknown_backend_id_is_rejected(self) -> None:
+        with self.assertRaises(PluginError) as context:
+            self._make_driver(catalog_mode="bindings_unknown")
+        self.assertEqual(
+            context.exception.code,
+            PluginErrorCode.PROVIDER_BINDING_CATALOG_INVALID,
+        )
+
+    def test_unknown_unsupported_reason_is_rejected(self) -> None:
+        with self.assertRaises(PluginError) as context:
+            self._make_driver(
+                catalog_mode="unsupported_unknown_reason",
+                unsupported=["backend.codec"],
+            )
+        self.assertEqual(
+            context.exception.code,
+            PluginErrorCode.PROVIDER_BINDING_CATALOG_INVALID,
+        )
+
+
+class PrivateArgumentSpecTests(unittest.TestCase):
+    """ProviderBindingSpec 私有参数声明的 fail-closed 校验。"""
+
+    def _spec(self, *args, **kwargs) -> ProviderBindingSpec:
+        return ProviderBindingSpec(*args, **kwargs)
+
+    def test_private_argument_declaration_is_accepted(self) -> None:
+        binding = self._spec(
+            "test.n2.decode",
+            "backend.n2",
+            private_arguments=(
+                PrivateArgumentSpec("n2_root", True, N2_ROOT_VALUES),
+                PrivateArgumentSpec("optional_flag", False),
+            ),
+        )
+        binding.validate()
+
+    def test_empty_private_argument_name_is_rejected(self) -> None:
+        binding = self._spec(
+            "test.n2.decode",
+            "backend.n2",
+            private_arguments=(PrivateArgumentSpec("  ", True),),
+        )
+        with self.assertRaises(PluginError) as context:
+            binding.validate()
+        self.assertEqual(
+            context.exception.code, PluginErrorCode.PROVIDER_CONFIGURATION_INVALID
+        )
+
+    def test_duplicate_private_argument_name_is_rejected(self) -> None:
+        binding = self._spec(
+            "test.n2.decode",
+            "backend.n2",
+            private_arguments=(
+                PrivateArgumentSpec("n2_root", True),
+                PrivateArgumentSpec("n2_root", False),
+            ),
+        )
+        with self.assertRaises(PluginError) as context:
+            binding.validate()
+        self.assertEqual(
+            context.exception.code, PluginErrorCode.PROVIDER_CONFIGURATION_INVALID
+        )
+
+    def test_empty_allowed_values_entry_is_rejected(self) -> None:
+        binding = self._spec(
+            "test.n2.decode",
+            "backend.n2",
+            private_arguments=(PrivateArgumentSpec("n2_root", True, ("a", "")),),
+        )
+        with self.assertRaises(PluginError) as context:
+            binding.validate()
+        self.assertEqual(
+            context.exception.code, PluginErrorCode.PROVIDER_CONFIGURATION_INVALID
+        )
+
+    def test_duplicate_allowed_values_is_rejected(self) -> None:
+        binding = self._spec(
+            "test.n2.decode",
+            "backend.n2",
+            private_arguments=(
+                PrivateArgumentSpec("n2_root", True, ("a", "a")),
+            ),
+        )
+        with self.assertRaises(PluginError) as context:
+            binding.validate()
+        self.assertEqual(
+            context.exception.code, PluginErrorCode.PROVIDER_CONFIGURATION_INVALID
+        )
+
+    def test_private_argument_colliding_with_artifact_pointer_is_rejected(
+        self,
+    ) -> None:
+        binding = self._spec(
+            "test.n2.decode",
+            "backend.n2",
+            input_slots=(
+                ArtifactSlotSpec("/n2_sm", "n2Message", NGAP_MEDIA, True),
+            ),
+            private_arguments=(PrivateArgumentSpec("n2_sm", True),),
+        )
+        with self.assertRaises(PluginError) as context:
+            binding.validate()
+        self.assertEqual(
+            context.exception.code, PluginErrorCode.PROVIDER_CONFIGURATION_INVALID
+        )
+
+
+class ProviderV2PrivateArgumentTests(_ProviderTestCase):
+    """Host 私有（非 Artifact）参数的注入、校验与隔离。"""
+
+    _N2_BYTES = bytes.fromhex(
+        "00000400820008080f4240200f4240008b000a01f0ac101f3d263f25910086"
+        "0001000088000700010000091d00"
+    )
+
+    def _invoke_n2(
+        self,
+        driver,
+        manager,
+        *,
+        invocation_id: str = "inv-n2",
+        private_arguments=None,
+        model_arguments=None,
+    ):
+        store = driver.artifact_store
+        assert store is not None
+        store.create_invocation(invocation_id)
+        store.publish_input(
+            invocation_id, "n2Message", NGAP_MEDIA, self._N2_BYTES
+        )
+        return manager.invoke_tool(
+            PROVIDER_ID,
+            "test.n2.decode",
+            model_arguments or {},
+            invocation_id=invocation_id,
+            timeout=5,
+            private_arguments=private_arguments,
+        )
+
+    def test_host_private_argument_is_injected_at_top_level(self) -> None:
+        driver, manager, trace, _ = self._make_driver(include_private=True)
+        self.assertEqual(driver.binding_status("test.n2.decode"), "READY")
+        root = N2_ROOT_VALUES[0]
+        outcome = self._invoke_n2(
+            driver, manager, private_arguments={"n2_root": root}
+        )
+        self.assertEqual(outcome.status, ToolStatus.RESULT)
+        self.assertEqual(outcome.result["codecCalls"], 1)
+        self.assertEqual(outcome.result["received"][0]["slot"], "n2Message")
+        event = self._wait_trace(trace, "invoke_private_arguments")
+        self.assertEqual(event["privateArguments"], {"n2_root": root})
+
+    def test_missing_required_private_argument_is_rejected_before_dispatch(
+        self,
+    ) -> None:
+        driver, manager, trace, _ = self._make_driver(include_private=True)
+        with self.assertRaises(PluginError) as context:
+            self._invoke_n2(driver, manager)
+        self.assertEqual(
+            context.exception.code, PluginErrorCode.BACKEND_ARGUMENTS_INVALID
+        )
+        self.assertEqual(driver.counters["invoke"], 0)
+        self.assertEqual(
+            [
+                record
+                for record in self._trace(trace)
+                if record["event"] == "invoke_start"
+            ],
+            [],
+        )
+
+    def test_unknown_private_argument_name_is_rejected(self) -> None:
+        driver, manager, _, _ = self._make_driver(include_private=True)
+        with self.assertRaises(PluginError) as context:
+            self._invoke_n2(
+                driver,
+                manager,
+                private_arguments={
+                    "n2_root": N2_ROOT_VALUES[0],
+                    "bogus_root": "x",
+                },
+            )
+        self.assertEqual(
+            context.exception.code, PluginErrorCode.BACKEND_ARGUMENTS_INVALID
+        )
+        self.assertEqual(driver.counters["invoke"], 0)
+
+    def test_disallowed_private_argument_value_is_rejected(self) -> None:
+        driver, manager, _, _ = self._make_driver(include_private=True)
+        with self.assertRaises(PluginError) as context:
+            self._invoke_n2(
+                driver,
+                manager,
+                private_arguments={"n2_root": "NotAClosedRootValue"},
+            )
+        self.assertEqual(
+            context.exception.code, PluginErrorCode.BACKEND_ARGUMENTS_INVALID
+        )
+        self.assertEqual(driver.counters["invoke"], 0)
+
+    def test_non_scalar_private_argument_value_is_rejected(self) -> None:
+        driver, manager, _, _ = self._make_driver(include_private=True)
+        with self.assertRaises(PluginError) as context:
+            self._invoke_n2(
+                driver,
+                manager,
+                private_arguments={"n2_root": {"$ref": "x"}},
+            )
+        self.assertEqual(
+            context.exception.code, PluginErrorCode.BACKEND_ARGUMENTS_INVALID
+        )
+        self.assertEqual(driver.counters["invoke"], 0)
+
+    def test_model_supplied_private_argument_is_stripped(self) -> None:
+        driver, manager, trace, _ = self._make_driver(include_private=True)
+        host_root = N2_ROOT_VALUES[0]
+        model_root = N2_ROOT_VALUES[4]
+        outcome = self._invoke_n2(
+            driver,
+            manager,
+            private_arguments={"n2_root": host_root},
+            model_arguments={"n2_root": model_root},
+        )
+        self.assertEqual(outcome.status, ToolStatus.RESULT)
+        event = self._wait_trace(trace, "invoke_private_arguments")
+        # Host 值胜出；模型自造的同名顶层参数被剥离。
+        self.assertEqual(event["privateArguments"], {"n2_root": host_root})
+
+    def test_private_arguments_rejected_for_binding_without_declaration(
+        self,
+    ) -> None:
+        driver, manager, _, _ = self._make_driver()
+        with self.assertRaises(PluginError) as context:
+            manager.invoke_tool(
+                PROVIDER_ID,
+                "test.plain.read",
+                {},
+                invocation_id="inv-plain-private",
+                timeout=5,
+                private_arguments={"n2_root": N2_ROOT_VALUES[0]},
+            )
+        self.assertEqual(
+            context.exception.code, PluginErrorCode.BACKEND_ARGUMENTS_INVALID
+        )
+        self.assertEqual(driver.counters["invoke"], 0)
+
+    def test_private_argument_values_are_not_echoed_in_errors(self) -> None:
+        driver, manager, _, _ = self._make_driver(include_private=True)
+        secret = "PDUSessionResourceSecretTransfer"
+        with self.assertRaises(PluginError) as context:
+            self._invoke_n2(
+                driver, manager, private_arguments={"n2_root": secret}
+            )
+        error = context.exception
+        self.assertEqual(error.code, PluginErrorCode.BACKEND_ARGUMENTS_INVALID)
+        self.assertNotIn(secret, json.dumps(error.details))
+        self.assertNotIn(secret, str(error))
 
 
 if __name__ == "__main__":

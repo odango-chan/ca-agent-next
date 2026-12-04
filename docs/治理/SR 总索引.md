@@ -1,7 +1,7 @@
 # SR 总索引
 
 > 文档类型：软件需求索引  
-> 文档版本：0.3.146
+> 文档版本：0.3.148
 > 状态：32 项 SR：4 VERIFIED（SR-001/002/003/024 限定模块）、2 IMPLEMENTED（SR-015 设计移交 / SR-028 uv 主干实现）、26 DRAFT、0 IN_PROGRESS。PR #115 已合入受保护 main（最终受审 Head `041e21ac8a4c99b509b09c809c156ed528455899`，merge `574ca51122b49e48be20fadedca225b5fad3137c`）；原作者/源 PR 的 CLOSED/superseded 不等于独立 MERGED。AC-028-01～10 原始证据见 Issue #96，合并后的 main SHA 产品独立复验仍待执行，不能升级 VERIFIED/RELEASED。 CI 和后续 PR 的最新状态必须按 GitHub 实时查询。
 > 修订日期：2026-12-04\
 > 权威规则：[SR 管理规范](../规范/SR%20管理规范.md)  
@@ -104,7 +104,7 @@
 | SR-022 | APPROVE_FOR_READY（限定） | Runtime 语义对照；不倒灌 Next 产品验收 | DRAFT |
 | SR-023 | APPROVE_FOR_READY（限定） | 历史作者规范移交；设计依据需补版本/章节 | DRAFT |
 | SR-025 | APPROVE_FOR_READY（限定） | 中央 MAS Owner Publisher 设计；两项旧 Parser 分别签认后按 22/22、23/23、24/24 条件候选推导，正式发布仍阻塞 | DRAFT |
-| SR-026 | 设计重置待评审；D-026-P12 已确认 | #55 追踪 NAS 5GSM 与 N2 SM Transfer READ；v0.3.4 按逐例拒绝位置修订 AC-026-18 矩阵（N-18-02 拆真实 Provider L2 与受控注入 L3，N-18-07 派发前拒绝且不产生 Result）；D-026-P12 经 #197 确认、#57 P1-1/P1-2 已在候选范围关闭，Host/T2 消费验收 NOT_RUN | DRAFT |
+| SR-026 | 设计重置待评审；D-026-P12 已确认 | #55 追踪 NAS 5GSM 与 N2 SM Transfer READ；v0.3.4 按逐例拒绝位置修订 AC-026-18 矩阵（N-18-02 拆真实 Provider L2 与受控注入 L3，N-18-07 派发前拒绝且不产生 Result）；D-026-P12 经 #197 确认、#57 P1-1/P1-2 已在候选范围关闭，Host/T2 消费验收（AC-026-16/18）**PASS**（受测 `3f74a3e7`（P1/P2 整改后 `2b17134f` 重跑保持 PASS），证据 `docs/验收与实施/证据/SR-026/20261204-host-t2/`）；真实 E2E 仍 NOT_RUN | DRAFT |
 | SR-027 | BLOCKED_EXTERNAL_INPUT | 五根同批 1.6.0 作者提交、Echo Interface、Bundle CI 固定资产/argv、Bundle 资产及授权缺失；Compiler v3.0.0 /2 已发布；新增 AC-027-05 Source Bundle / Build Verify snapshot NOT_RUN | DRAFT |
 | SR-028 | APPROVE_FOR_READY（第七轮设计） | #96 AC-028-01～10 来源候选验收 PASS；uv 工具链随 PR #115 进入 main；主干固定 SHA 产品独立复验仍待执行 | IMPLEMENTED（非 VERIFIED） |
 | SR-029 | 历史限定认可；本轮待独立复评 | 中央 1.6.0 Capability-first 设计；Provider `v2.0.0` 与 Compiler `v3.0.0` Release 已发布，Provider v3.0.0 目标 4/4（两查询 + NAS 5GSM 与 N2 SM Transfer READ），生命周期资格化与 Runtime/Studio/Bundle NOT_RUN | DRAFT |
@@ -172,7 +172,7 @@
 | [SR-022](../SR/SR-022-执行内核设计移交.md) | 阶段 READY（中央只读核验） | AC-022-01/02/04 静态对照 | [报告](../issue-95-fixed-source-handoff/SR-022.md)：01/02/04 限定 PASS，03 NOT_RUN；10/10 原文与 SR-007 映射已核对。 | [#84](https://github.com/odango-chan/ca-agent-next/issues/84#issuecomment-7210514058)；[#95](https://github.com/odango-chan/ca-agent-next/issues/95) |
 | [SR-023](../SR/SR-023-技能作者源与语言规范移交.md) | 阶段 READY（中央只读核验） | AC-023-01～03 静态移交 | [报告](../issue-95-fixed-source-handoff/SR-023.md)：01～03 静态 PASS，04 BLOCKED/NOT_RUN；10 份源文与两个 JSON 已核对。 | [#85](https://github.com/odango-chan/ca-agent-next/issues/85#issuecomment-7210543020)；[#95](https://github.com/odango-chan/ca-agent-next/issues/95) |
 | [SR-025](../SR/SR-025-MAS%20Owner%20Interface%20Package%20Publisher.md) | 限定设计已认可，等待直接依赖 | 中央 Owner Publisher 设计已认可 | AC-025-01～08 的执行等待 Owner 对两项 Parser 分别签认并发布最终成员清单（22/22、23/23、24/24 仅为条件候选）、正式 Package Schema/CLI 与 Compiler 验证入口；发布另需授权。 | [#86](https://github.com/odango-chan/ca-agent-next/issues/86#issuecomment-7209318291) |
-| [SR-026](../SR/SR-026-Codec公开工具发布.md) | 设计重置待评审；D-026-P12 已确认 | P1-1/P1-2 CLOSED（Provider 候选）/ 消费验收 NOT_RUN | D-026-P12 经 [#197 确认](https://github.com/odango-chan/ca-agent-next/issues/197#issuecomment-7399383849) 生效；#57 的 P1-2 由 [复评 6182320383](https://github.com/odango-chan/ca-client-tools/pull/57#pullrequestreview-6182320383) 在候选范围关闭；中央 PR #201 未合并，L3 与 Host/T2 消费（AC-026-16/18）及 E2E 仍 NOT_RUN | [ca-client-tools#55](https://github.com/odango-chan/ca-client-tools/issues/55)；[PR #57](https://github.com/odango-chan/ca-client-tools/pull/57) |
+| [SR-026](../SR/SR-026-Codec公开工具发布.md) | 设计重置待评审；D-026-P12 已确认 | P1-1/P1-2 CLOSED（Provider 候选）/ 消费验收 NOT_RUN | D-026-P12 经 [#197 确认](https://github.com/odango-chan/ca-agent-next/issues/197#issuecomment-7399383849) 生效；#57 的 P1-2 由 [复评 6182320383](https://github.com/odango-chan/ca-client-tools/pull/57#pullrequestreview-6182320383) 在候选范围关闭；中央 PR #201 已合入（`05319caf`），Provider v3.0.0 已发布；L3 与 Host/T2 消费（AC-026-16/18）已 **PASS**（受测 `3f74a3e7`（P1/P2 整改后 `2b17134f` 重跑保持 PASS），证据 `docs/验收与实施/证据/SR-026/20261204-host-t2/`），真实 E2E 仍 NOT_RUN | [ca-client-tools#55](https://github.com/odango-chan/ca-client-tools/issues/55)；[PR #57](https://github.com/odango-chan/ca-client-tools/pull/57) |
 | [SR-027](../SR/SR-027-技能Bundle构建与发布.md) | BLOCKED_EXTERNAL_INPUT | BLOCKED_EXTERNAL_INPUT | ca-skills 需交付同提交五根作者源、Echo Interface、已发布 Compiler v3.0.0 /2 的固定资产/argv/Verify 记录及 Bundle 发布授权；AC-027-05 Source Bundle/Lock/Build Verify snapshot NOT_RUN。 | [#89](https://github.com/odango-chan/ca-agent-next/issues/89#issuecomment-7209388846)；Issue #47 |
 | [SR-030](../SR/SR-030-Host%20Context%201.6.0%20Schema-only%20Interface%20Package%20Publisher.md) | 阶段 READY（中央只读核验） | AC-030-01 固定源，06/07 设计约束 | [报告](../issue-95-fixed-source-handoff/SR-030.md)：274 字节与独立 blob 相同，01/06/07 静态 PASS；02～05 与 Publisher 实现等待正式 Schema/languageTarget。 | [#91](https://github.com/odango-chan/ca-agent-next/issues/91#issuecomment-7209340753)；[#95](https://github.com/odango-chan/ca-agent-next/issues/95) |
 
@@ -408,3 +408,5 @@
 | 2026-12-04 | 0.3.144 | DeepSeek Harness（契约缺口整改） | SR-026 三处状态行、修订记录 | 按 SR-026 v0.3.2 同步两层校验契约 D-026-P12、AC-026-18 消费端负例矩阵与两项退出条件；状态改为 CONTRACT_DECISION_PENDING / NOT_RUN | 让中央索引与 SR-026 / F03 一致，不把契约决定写成 AC PASS | Next #197；ca-client-tools#55 / PR #57 |
 | 2026-12-04 | 0.3.145 | DeepSeek Harness（契约收尾） | SR-026 状态行、修订记录 | 同步 SR-026 v0.3.3 的可执行白名单规则 R-1～R-10、O-01 已在 #57 实现（8d51fa4）与统一关闭条件 | 索引不得把 O-01 写成待办，也不得把 L3 写成关闭前置 | Next #197；ca-client-tools#55 / PR #57 |
 | 2026-12-04 | 0.3.146 | DeepSeek Harness（复评 P1/P2 整改） | SR-026 三处状态行、修订记录 | 回填 D-026-P12 已由负责人确认、#57 P1-1/P1-2 已在候选范围关闭；清除仍作为当前状态的 CONTRACT_DECISION_PENDING／待负责人确认；保留 #201 未合并与消费验收 NOT_RUN | 索引须与已确认的契约决定一致，也不得把 Provider 关闭扩大为消费验收 PASS | Next #197；ca-client-tools#55 / PR #57 |
+| 2026-12-04 | 0.3.147 | DeepSeek Harness（消费验收回填） | SR-026 状态行、修订记录 | 回填中央 #201 已合入（05319caf）、Provider v3.0.0 已发布；Host/T2 消费（AC-026-16/18）已 PASS（受测 `3f74a3e7`（P1/P2 整改后 `2b17134f` 重跑保持 PASS），证据 `docs/验收与实施/证据/SR-026/20261204-host-t2/`）；真实 E2E 仍 NOT_RUN | 索引需反映已实际执行并通过的消费验收，同时保留 E2E 未运行边界 | Next #197；SR-026 v0.3.5；PR #202 |
+| 2026-12-04 | 0.3.148 | DeepSeek Harness（#202 复评 P1/P2 整改） | SR-026 状态行、修订记录 | 同步 P1/P2 整改后 `2b17134f` 重跑保持 PASS（首次验收 `3f74a3e7`）；真实 E2E 仍 NOT_RUN | 索引与最新受测状态一致 | #202 review 6186362100；#197 |
