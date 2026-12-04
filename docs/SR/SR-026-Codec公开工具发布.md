@@ -1,7 +1,7 @@
 # SR-026：Codec 公开工具发布
 
-> SR 版本：0.3.5
-> 状态：**DESIGN RESET / DRAFT**。本版撤销此前按 0xD1、0xC9、0xCB 单消息拆分 Capability 的设计，统一为 NAS 5GSM 与 N2 SM Transfer 两个协议族级 Codec 能力；D-026-P12 已获[负责人确认](https://github.com/odango-chan/ca-agent-next/issues/197#issuecomment-7399383849)，Provider PR #57 的 P1-2 已在候选范围[关闭](https://github.com/odango-chan/ca-client-tools/pull/57#pullrequestreview-6182320383)；中央契约 #201 已合入（`05319caf`），Provider v3.0.0 已正式发布并从 `5ba1f49` 消费。Host/T2 的 L3 Codec Result Profile Gate 已实现并在受测提交 `3f74a3e7` 上执行：**AC-026-16 PASS、AC-026-18 PASS**；本 SR 仍未 READY，**AC-026-19 真实生命周期 E2E 仍 NOT_RUN**（真实栈停机，启动需另行授权）。
+> SR 版本：0.3.6
+> 状态：**DESIGN RESET / DRAFT**。本版撤销此前按 0xD1、0xC9、0xCB 单消息拆分 Capability 的设计，统一为 NAS 5GSM 与 N2 SM Transfer 两个协议族级 Codec 能力；D-026-P12 已获[负责人确认](https://github.com/odango-chan/ca-agent-next/issues/197#issuecomment-7399383849)，Provider PR #57 的 P1-2 已在候选范围[关闭](https://github.com/odango-chan/ca-client-tools/pull/57#pullrequestreview-6182320383)；中央契约 #201 已合入（`05319caf`），Provider v3.0.0 已正式发布并从 `5ba1f49` 消费。Host/T2 的 L3 Codec Result Profile Gate 已实现并在受测提交 `3f74a3e7` 上执行：**AC-026-16 PASS、AC-026-18 PASS**；#202 复评 P1/P2 整改后于受测提交 `2b17134f` 重跑同一验收，结论保持 **PASS**。本 SR 仍未 READY，**AC-026-19 真实生命周期 E2E 仍 NOT_RUN**（真实栈停机，启动需另行授权）。
 > 修订日期：2026-12-04
 > 中央纠偏：[ca-agent-next#197](https://github.com/odango-chan/ca-agent-next/issues/197)
 > 实施追踪：[ca-client-tools#55](https://github.com/odango-chan/ca-client-tools/issues/55)、[env-5gc-sim#92](https://github.com/odango-chan/env-5gc-sim/issues/92)、[ca-skills#104](https://github.com/odango-chan/ca-skills/issues/104)
@@ -208,7 +208,7 @@ Pinned Free5GC NAS 对 ePCO 的 typed projection 可能不能无损重新编码�
 | AC-026-19 | 同一 SUPI / PSI / generation 的真实 Create → Modify → Release E2E；PFCP / N1 / N2 / Owner Receipt / Commit Proof / exact-original Reconcile 证据闭合 |
 | AC-026-20 | 各仓 exact-head CI 与跨仓 pin 一致；NOT_RUN / BLOCKED 如实披露，不以单元测试或 Mock 结果冒充真实 E2E |
 
-**本轮执行状态（2026-12-04，受测提交 `ca-agent-next@3f74a3e7d39dbfddeac7295a053a9bb5c881ba76`）**
+**本轮执行状态（2026-12-04，受测提交 `ca-agent-next@3f74a3e7d39dbfddeac7295a053a9bb5c881ba76`；P1/P2 复评整改后于 `2b17134f7e518568cb386cfcd2d3e28157dbe3ba` 重跑保持 PASS）**
 
 | AC | 状态 | 证据 |
 |---|---|---|
@@ -266,3 +266,4 @@ Pinned Free5GC NAS 对 ePCO 的 typed projection 可能不能无损重新编码�
 | 2026-12-04 | 0.3.3 | 把 `projection` description 的白名单载体写成可执行规则 R-1～R-10（标记块边界、profile 标识、字段分隔与空白、`none` 空集合、缺失/重复/未知 profile/重复字段/未声明字段/语法错误的拒绝行为、说明文字不参与解析），记录首版载体的歧义与最小调整；把「已有用例守卫两侧一致」改为实测事实（既有用例只覆盖执行表 ↔ `projection.properties`，description 解析由 O-01 在 #57 `8d51fa4` 补齐）；统一 #57 P1-2 关闭条件为「负责人确认 + O-01 在最终 Head 通过 + 独立复评确认」，明确 L3 与 AC-026-16/18 仍 NOT_RUN 且不是关闭前置 |
 | 2026-12-04 | 0.3.4 | 修订 §8.1：共同验收结果改为「无有效 Observation、不进入后继节点、Owner mutation=0」并声明不假设存在 Codec Result；矩阵逐例记录拒绝位置与该层特有断言，N-18-02 拆为真实 Provider L2 fault（越界结果不发布）与消费端受控注入 L3 独立拒绝两条路径，N-18-07 明确 Runtime Action Boundary 派发前拒绝、Provider IPC=0、不产生 Result；同步 AC-026-18 表述。回填 D-026-P12 已获负责人确认与 #57 P1-2 在候选范围关闭，清除 CONTRACT_DECISION_PENDING；保留 #201 未合并、L3 与 AC-026-16/18 NOT_RUN |
 | 2026-12-04 | 0.3.5 | 回填 Host/T2 消费端实施与验收：中央契约 #201 已合入 `05319caf`、Provider v3.0.0 已从 `5ba1f49` 正式发布；Next 在受测提交 `3f74a3e7` 实现 L3 Codec Result Profile Gate（R-1～R-10 解析、Provider 成功信封解包、调用预期/profile/白名单/status/qualified 复核）并接入 Runtime Action Boundary；官方 Provider 真实 initialize/catalog/invoke 与 AC-026-18 §8.1 全矩阵执行通过（AC-026-16 / AC-026-18 PASS），证据归档 `docs/验收与实施/证据/SR-026/20261204-host-t2/`；AC-026-19 真实生命周期 E2E 保持 NOT_RUN（真实栈停机，启动需授权） |
+| 2026-12-04 | 0.3.6 | DeepSeek Harness（#202 复评 P1/P2 整改） | 文档头、§8 执行状态、修订记录 | 回填 #202 复评 P1/P2 整改后的重跑：同一 AC-026-16 / AC-026-18 在 `2b17134f` 上保持 PASS（首次验收 `3f74a3e7`）；证据目录不变；AC-026-19 E2E 仍 NOT_RUN | 复评整改后验收结论需与最新受测提交绑定，同时保留首次验收记录 | ca-agent-next#202 review 6186362100；#197 |

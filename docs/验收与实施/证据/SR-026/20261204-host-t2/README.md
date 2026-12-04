@@ -24,13 +24,13 @@
 ## 复跑方式（Windows PowerShell）
 
 ```powershell
-cd <ca-agent-next worktree at f05833f0>
+cd <ca-agent-next worktree at 2b17134f>
 uv sync --locked --group dev --extra plugins
 $env:GOTMPDIR='C:\Users\z00587616\Documents\ConnectionAgent\_go-tmp'
 $env:GOCACHE='C:\Users\z00587616\Documents\ConnectionAgent\_go-cache'
 uv run --no-sync --locked --group dev --extra plugins python scripts/sr026_host_t2_acceptance.py `
   --provider-package <解压后的 ca-client-tools_3.0.0_windows_amd64> `
-  --tested-sha f05833f05d040beae43f4430ed873375582ed59d `
+  --tested-sha 2b17134f7e518568cb386cfcd2d3e28157dbe3ba `
   --provider-sha 5ba1f490b2364f0216937b9ab78cc8b0400f506f `
   --interface-zip-sha256 6f7f98d5f3b50ea8b286962be560ee4576d0f9689ce106bc6f37854d7493c319 `
   --provider-l1-l2-log "<Provider 受测提交的定向 L1/L2 测试日志>" `
