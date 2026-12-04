@@ -1,0 +1,829 @@
+{
+  "schema": "sr026.host-t2.acceptance/v1",
+  "generated_at": "2026-12-04T07:15:35+00:00",
+  "environment": {
+    "platform": "Windows-11-10.0.26200-SP0",
+    "python": "3.14.6"
+  },
+  "tested": {
+    "ca_agent_next_sha": "5496decd9ad4aa669cdb4eb30cac7180a75d92af",
+    "provider_sha": "5ba1f490b2364f0216937b9ab78cc8b0400f506f",
+    "provider_package_root": "C:\\Users\\z00587616\\Documents\\ConnectionAgent\\_rel-prv300\\win\\ca-client-tools_3.0.0_windows_amd64",
+    "provider_executable": "C:\\Users\\z00587616\\Documents\\ConnectionAgent\\_rel-prv300\\win\\ca-client-tools_3.0.0_windows_amd64\\ca-client-tools.exe",
+    "provider_executable_sha256": "sha256:83a83a95b01801199cba46905494a0d54833e29f0eb344ce98bf3a4b11c3bc5e",
+    "interface_zip_sha256": "6f7f98d5f3b50ea8b286962be560ee4576d0f9689ce106bc6f37854d7493c319",
+    "provider_package_version": "3.0.0",
+    "provider_id": "ca-client-tools.sbi"
+  },
+  "l3_profile_gate": {
+    "package_id": "urn:wtlab:ca-client-tools:openamsm-sbi-interface",
+    "package_version": "3.0.0",
+    "api_version": "connectionagent.io/interface-package/2",
+    "continue_statuses": [
+      "SUCCESS"
+    ],
+    "profiles": {
+      "NAS_5GSM": [
+        "PDU_SESSION_ESTABLISHMENT_ACCEPT",
+        "PDU_SESSION_ESTABLISHMENT_REJECT",
+        "PDU_SESSION_ESTABLISHMENT_REQUEST",
+        "PDU_SESSION_MODIFICATION_COMMAND",
+        "PDU_SESSION_MODIFICATION_COMMAND_REJECT",
+        "PDU_SESSION_MODIFICATION_COMPLETE",
+        "PDU_SESSION_MODIFICATION_REJECT",
+        "PDU_SESSION_MODIFICATION_REQUEST",
+        "PDU_SESSION_RELEASE_COMMAND",
+        "PDU_SESSION_RELEASE_COMPLETE",
+        "PDU_SESSION_RELEASE_REJECT",
+        "PDU_SESSION_RELEASE_REQUEST",
+        "UNKNOWN"
+      ],
+      "NGAP_N2_SM_TRANSFER": [
+        "PDUSessionResourceModifyRequestTransfer",
+        "PDUSessionResourceModifyResponseTransfer",
+        "PDUSessionResourceReleaseCommandTransfer",
+        "PDUSessionResourceReleaseResponseTransfer",
+        "PDUSessionResourceSetupRequestTransfer",
+        "PDUSessionResourceSetupResponseTransfer",
+        "UNKNOWN"
+      ]
+    },
+    "callables_by_family": {
+      "NAS_5GSM": {
+        "protocol.nas.5gsm.decode": "ca-client-tools.codec.nas.5gsm.decode"
+      },
+      "NGAP_N2_SM_TRANSFER": {
+        "protocol.ngap.n2-sm-transfer.decode": "ca-client-tools.codec.ngap.n2-sm-transfer.decode"
+      }
+    },
+    "rules": "R-1..R-7, R-9, R-10 parsed from the published projection.description"
+  },
+  "initialize_observed": {
+    "driver_state": "READY",
+    "counters_after_start": {
+      "initialize": 1,
+      "catalog": 1,
+      "invoke": 0,
+      "cancel": 0,
+      "protocolViolations": 0,
+      "artifactGets": 0,
+      "artifactPosts": 0
+    },
+    "available_callables": [
+      "ca-client-tools.codec.nas.5gsm.decode",
+      "ca-client-tools.codec.ngap.n2-sm-transfer.decode",
+      "ca-client-tools.openamsm.nf.metrics.read"
+    ],
+    "binding_status": {
+      "ca-client-tools.codec.nas.5gsm.decode": "READY",
+      "ca-client-tools.codec.ngap.n2-sm-transfer.decode": "READY",
+      "ca-client-tools.openamsm.nf.metrics.read": "READY",
+      "ca-client-tools.openamsm.smf.mas.context.read": "NOT_IMPLEMENTED"
+    }
+  },
+  "ac_026_16": {
+    "criteria": "Host real initialize/catalog/invoke for both family-level READ Capabilities; outputs pass the Provider-owned schema and L3 keys",
+    "initialize": {},
+    "catalog": {
+      "binding_status": {
+        "ca-client-tools.codec.nas.5gsm.decode": "READY",
+        "ca-client-tools.codec.ngap.n2-sm-transfer.decode": "READY",
+        "ca-client-tools.openamsm.nf.metrics.read": "READY",
+        "ca-client-tools.openamsm.smf.mas.context.read": "NOT_IMPLEMENTED"
+      },
+      "entries": {
+        "ca-client-tools.codec.nas.5gsm.decode": {
+          "arguments": [
+            {
+              "name": "n1_sm",
+              "required": true,
+              "type": "object"
+            }
+          ],
+          "artifactSlots": {
+            "inputs": [
+              {
+                "mediaType": "application/vnd.3gpp.5gnas",
+                "pointer": "/n1_sm",
+                "required": true,
+                "slot": "n1Message"
+              }
+            ],
+            "outputs": []
+          },
+          "backendOperationId": "protocol.nas.5gsm.decode",
+          "effect": "READ",
+          "request": {
+            "mediaType": "application/json"
+          },
+          "response": {
+            "mediaTypes": [
+              "application/json"
+            ]
+          },
+          "source": {
+            "operationId": "ParseGSM",
+            "sourceId": "free5gc-nas-v1.3.1-parse-gsm"
+          }
+        },
+        "ca-client-tools.codec.ngap.n2-sm-transfer.decode": {
+          "arguments": [
+            {
+              "name": "n2_sm",
+              "required": true,
+              "type": "object"
+            },
+            {
+              "enum": [
+                "PDUSessionResourceSetupRequestTransfer",
+                "PDUSessionResourceSetupResponseTransfer",
+                "PDUSessionResourceModifyRequestTransfer",
+                "PDUSessionResourceModifyResponseTransfer",
+                "PDUSessionResourceReleaseCommandTransfer",
+                "PDUSessionResourceReleaseResponseTransfer"
+              ],
+              "name": "n2_root",
+              "required": true,
+              "type": "string"
+            }
+          ],
+          "artifactSlots": {
+            "inputs": [
+              {
+                "mediaType": "application/vnd.3gpp.ngap",
+                "pointer": "/n2_sm",
+                "required": true,
+                "slot": "n2Message"
+              }
+            ],
+            "outputs": []
+          },
+          "backendOperationId": "protocol.ngap.n2-sm-transfer.decode",
+          "effect": "READ",
+          "request": {
+            "mediaType": "application/json"
+          },
+          "response": {
+            "mediaTypes": [
+              "application/json"
+            ]
+          },
+          "source": {
+            "operationId": "PDUSessionResourceTransfer",
+            "sourceId": "free5gc-ngap-v1.2.0"
+          }
+        },
+        "ca-client-tools.openamsm.nf.metrics.read": {
+          "arguments": [
+            {
+              "enum": [
+                "amf.ue-info",
+                "amf.gnb-info",
+                "smf.pdu-info"
+              ],
+              "name": "resourceKind",
+              "required": true,
+              "type": "string"
+            },
+            {
+              "default": 0,
+              "minimum": 0,
+              "name": "page",
+              "required": false,
+              "type": "integer"
+            },
+            {
+              "default": 100,
+              "maximum": 100,
+              "minimum": 1,
+              "name": "pageSize",
+              "required": false,
+              "type": "integer"
+            }
+          ],
+          "backendOperationId": "openamsm.nf.metrics.read",
+          "effect": "READ",
+          "request": {
+            "mediaType": "application/json"
+          },
+          "response": {
+            "mediaTypes": [
+              "application/json"
+            ]
+          },
+          "source": {
+            "operationId": "listMetricsResource",
+            "sourceId": "openamsm-amf-init-c"
+          }
+        }
+      },
+      "counters": {
+        "initialize": 1,
+        "catalog": 1,
+        "invoke": 4,
+        "cancel": 0,
+        "protocolViolations": 0,
+        "artifactGets": 4,
+        "artifactPosts": 0
+      }
+    },
+    "cases": [
+      {
+        "case": "nas-d1-release-request",
+        "callable_id": "ca-client-tools.codec.nas.5gsm.decode",
+        "expected_profiles": [
+          "PDU_SESSION_RELEASE_REQUEST"
+        ],
+        "input_hex": "2e0501d1",
+        "input_bytes": 4,
+        "media_type": "application/vnd.3gpp.5gnas",
+        "slot": "n1Message",
+        "private_arguments": {},
+        "provider_outcome": {
+          "invocation_id": "ac02616-nas-d1-release-request",
+          "status": "result",
+          "result": {
+            "httpStatus": 200,
+            "response": {
+              "diagnostics": [
+                {
+                  "code": "RAW_BYTES_PRESERVED",
+                  "message": "raw_bytes_preserved"
+                }
+              ],
+              "direction": "UE_TO_NETWORK",
+              "header": {
+                "extendedProtocolDiscriminator": 46,
+                "pduSessionIdentity": 5,
+                "procedureTransactionIdentity": 1
+              },
+              "ies": [],
+              "lifecycle": "RELEASE",
+              "messageType": "PDU_SESSION_RELEASE_REQUEST",
+              "messageTypeCode": 209,
+              "projection": {},
+              "protocol": "NAS_5GSM",
+              "qualification": {
+                "complete": true,
+                "consumedBits": 32,
+                "extensionRisk": false,
+                "ieToDo": [],
+                "projectionValid": true,
+                "qualified": true,
+                "rawPreserved": true,
+                "reencodeEligible": true,
+                "reencodeVerified": true,
+                "structuralParse": true,
+                "totalBits": 32
+              },
+              "rawLength": 4,
+              "status": "SUCCESS"
+            }
+          },
+          "error": null,
+          "invoke_delta": 1
+        },
+        "l3_decision": {
+          "allowed": true,
+          "code": null,
+          "detail": null,
+          "profile": "PDU_SESSION_RELEASE_REQUEST",
+          "layer": "L3"
+        },
+        "successor_invoked": true
+      },
+      {
+        "case": "nas-c9-modify-request",
+        "callable_id": "ca-client-tools.codec.nas.5gsm.decode",
+        "expected_profiles": [
+          "PDU_SESSION_MODIFICATION_REQUEST"
+        ],
+        "input_hex": "2e0601c979001701604402030100c8030301019004030101f405030103e8",
+        "input_bytes": 30,
+        "media_type": "application/vnd.3gpp.5gnas",
+        "slot": "n1Message",
+        "private_arguments": {},
+        "provider_outcome": {
+          "invocation_id": "ac02616-nas-c9-modify-request",
+          "status": "result",
+          "result": {
+            "httpStatus": 200,
+            "response": {
+              "diagnostics": [
+                {
+                  "code": "RAW_BYTES_PRESERVED",
+                  "message": "raw_bytes_preserved"
+                }
+              ],
+              "direction": "UE_TO_NETWORK",
+              "header": {
+                "extendedProtocolDiscriminator": 46,
+                "pduSessionIdentity": 6,
+                "procedureTransactionIdentity": 1
+              },
+              "ies": [
+                {
+                  "name": "ReqQosFlowDescs",
+                  "projected": true,
+                  "status": "DECODED"
+                }
+              ],
+              "lifecycle": "MODIFY",
+              "messageType": "PDU_SESSION_MODIFICATION_REQUEST",
+              "messageTypeCode": 201,
+              "projection": {
+                "requestedQosFlows": [
+                  {
+                    "gfbrDownlinkBps": 400000,
+                    "gfbrUplinkBps": 200000,
+                    "mfbrDownlinkBps": 1000000,
+                    "mfbrUplinkBps": 500000,
+                    "operation": 3,
+                    "qfi": 1
+                  }
+                ]
+              },
+              "protocol": "NAS_5GSM",
+              "qualification": {
+                "complete": true,
+                "consumedBits": 240,
+                "extensionRisk": false,
+                "ieToDo": [],
+                "projectionValid": true,
+                "qualified": true,
+                "rawPreserved": true,
+                "reencodeEligible": true,
+                "reencodeVerified": true,
+                "structuralParse": true,
+                "totalBits": 240
+              },
+              "rawLength": 30,
+              "status": "SUCCESS"
+            }
+          },
+          "error": null,
+          "invoke_delta": 1
+        },
+        "l3_decision": {
+          "allowed": true,
+          "code": null,
+          "detail": null,
+          "profile": "PDU_SESSION_MODIFICATION_REQUEST",
+          "layer": "L3"
+        },
+        "successor_invoked": true
+      },
+      {
+        "case": "nas-cb-modify-command",
+        "callable_id": "ca-client-tools.codec.nas.5gsm.decode",
+        "expected_profiles": [
+          "PDU_SESSION_MODIFICATION_COMMAND"
+        ],
+        "input_hex": "2e0601cb79001a01604501010902030100c8030301019004030101f405030103e8",
+        "input_bytes": 33,
+        "media_type": "application/vnd.3gpp.5gnas",
+        "slot": "n1Message",
+        "private_arguments": {},
+        "provider_outcome": {
+          "invocation_id": "ac02616-nas-cb-modify-command",
+          "status": "result",
+          "result": {
+            "httpStatus": 200,
+            "response": {
+              "diagnostics": [
+                {
+                  "code": "RAW_BYTES_PRESERVED",
+                  "message": "raw_bytes_preserved"
+                }
+              ],
+              "direction": "NETWORK_TO_UE",
+              "header": {
+                "extendedProtocolDiscriminator": 46,
+                "pduSessionIdentity": 6,
+                "procedureTransactionIdentity": 1
+              },
+              "ies": [
+                {
+                  "name": "AuthoQosFlowDescs",
+                  "projected": true,
+                  "status": "DECODED"
+                }
+              ],
+              "lifecycle": "MODIFY",
+              "messageType": "PDU_SESSION_MODIFICATION_COMMAND",
+              "messageTypeCode": 203,
+              "projection": {
+                "authorizedQosFlows": [
+                  {
+                    "fiveQi": 9,
+                    "gfbrDownlinkBps": 400000,
+                    "gfbrUplinkBps": 200000,
+                    "mfbrDownlinkBps": 1000000,
+                    "mfbrUplinkBps": 500000,
+                    "operation": 3,
+                    "qfi": 1
+                  }
+                ]
+              },
+              "protocol": "NAS_5GSM",
+              "qualification": {
+                "complete": true,
+                "consumedBits": 264,
+                "extensionRisk": false,
+                "ieToDo": [],
+                "projectionValid": true,
+                "qualified": true,
+                "rawPreserved": true,
+                "reencodeEligible": true,
+                "reencodeVerified": true,
+                "structuralParse": true,
+                "totalBits": 264
+              },
+              "rawLength": 33,
+              "status": "SUCCESS"
+            }
+          },
+          "error": null,
+          "invoke_delta": 1
+        },
+        "l3_decision": {
+          "allowed": true,
+          "code": null,
+          "detail": null,
+          "profile": "PDU_SESSION_MODIFICATION_COMMAND",
+          "layer": "L3"
+        },
+        "successor_invoked": true
+      },
+      {
+        "case": "n2-setup-request-transfer",
+        "callable_id": "ca-client-tools.codec.ngap.n2-sm-transfer.decode",
+        "expected_profiles": [
+          "PDUSessionResourceSetupRequestTransfer"
+        ],
+        "input_hex": "00000400820008080f4240200f4240008b000a01f0ac101f3d263f259100860001000088000700010000091d00",
+        "input_bytes": 45,
+        "media_type": "application/vnd.3gpp.ngap",
+        "slot": "n2Message",
+        "private_arguments": {
+          "n2_root": "PDUSessionResourceSetupRequestTransfer"
+        },
+        "provider_outcome": {
+          "invocation_id": "ac02616-n2-setup-request-transfer",
+          "status": "result",
+          "result": {
+            "httpStatus": 200,
+            "response": {
+              "diagnostics": [
+                {
+                  "code": "RAW_BYTES_PRESERVED",
+                  "message": "raw_bytes_preserved"
+                }
+              ],
+              "direction": "REQUEST",
+              "ies": [
+                {
+                  "id": 130,
+                  "name": "PDUSessionAggregateMaximumBitRate",
+                  "projected": true,
+                  "status": "DECODED"
+                },
+                {
+                  "id": 139,
+                  "name": "ULNGUUPTNLInformation",
+                  "projected": true,
+                  "status": "DECODED"
+                },
+                {
+                  "id": 134,
+                  "name": "PDUSessionType",
+                  "projected": true,
+                  "status": "DECODED"
+                },
+                {
+                  "id": 136,
+                  "name": "QosFlowSetupRequestList",
+                  "projected": true,
+                  "status": "DECODED"
+                }
+              ],
+              "lifecycle": "CREATE",
+              "projection": {
+                "pduSessionType": 0,
+                "qosFlows": [
+                  {
+                    "fiveQi": 9,
+                    "qfi": 1
+                  }
+                ],
+                "sessionAmbr": {
+                  "downlink": 1000000,
+                  "uplink": 1000000
+                },
+                "ulUpTransport": {
+                  "teid": "263f2591",
+                  "transportLayerAddress": "ac101f3d"
+                }
+              },
+              "protocol": "NGAP_N2_SM_TRANSFER",
+              "qualification": {
+                "complete": true,
+                "consumedBits": 360,
+                "extensionRisk": false,
+                "ieToDo": [],
+                "projectionValid": true,
+                "qualified": true,
+                "rawPreserved": true,
+                "reencodeEligible": true,
+                "reencodeVerified": true,
+                "structuralParse": true,
+                "totalBits": 360
+              },
+              "rawLength": 45,
+              "root": "PDUSessionResourceSetupRequestTransfer",
+              "status": "SUCCESS"
+            }
+          },
+          "error": null,
+          "invoke_delta": 1
+        },
+        "l3_decision": {
+          "allowed": true,
+          "code": null,
+          "detail": null,
+          "profile": "PDUSessionResourceSetupRequestTransfer",
+          "layer": "L3"
+        },
+        "successor_invoked": true
+      }
+    ],
+    "verdict": "PASS"
+  },
+  "ac_026_18": {
+    "criteria": "T2 only calls the family READ when declared+authorized and applies L1/L2/L3; every matrix case has no valid Observation, no successor node, Owner mutation=0; unauthorized path has Provider IPC=0",
+    "cases": [
+      {
+        "case": "N-18-01",
+        "construct": "expect 0xCB Authorized but real Provider returns 0xC9 Requested",
+        "rejection_layer": "L3 (Host/T2 consumption boundary)",
+        "expected_codes": [
+          "CODEC_PROFILE_MISMATCH",
+          "CODEC_NOT_QUALIFIED"
+        ],
+        "actual": {
+          "allowed": false,
+          "code": "CODEC_PROFILE_MISMATCH",
+          "profile": "PDU_SESSION_MODIFICATION_REQUEST"
+        },
+        "real_provider_path": true,
+        "assertions": {
+          "no_valid_observation": true,
+          "no_successor_business_node": true,
+          "owner_mutation_count": 0
+        },
+        "provider_invoke_delta": 1,
+        "case_verdict": "PASS"
+      },
+      {
+        "case": "N-18-06",
+        "construct": "consume 0xD4 Release Complete as 0xD1 Release Request",
+        "rejection_layer": "L3 (profile identity vs call expectation)",
+        "expected_codes": [
+          "CODEC_PROFILE_MISMATCH",
+          "CODEC_NOT_QUALIFIED"
+        ],
+        "actual": {
+          "allowed": false,
+          "code": "CODEC_PROFILE_MISMATCH",
+          "profile": "PDU_SESSION_RELEASE_COMPLETE"
+        },
+        "real_provider_path": true,
+        "assertions": {
+          "no_valid_observation": true,
+          "no_successor_business_node": true,
+          "owner_mutation_count": 0
+        },
+        "provider_invoke_delta": 1,
+        "case_verdict": "PASS"
+      },
+      {
+        "case": "N-18-06 (wrong family)",
+        "construct": "real N2 Result consumed under a NAS call expectation",
+        "rejection_layer": "L1 (protocol enum, checked at the L3 consumption gate)",
+        "expected_codes": [
+          "CODEC_RESULT_INVALID",
+          "CODEC_PROTOCOL_MISMATCH"
+        ],
+        "actual": {
+          "allowed": false,
+          "code": "CODEC_RESULT_INVALID"
+        },
+        "real_provider_path": true,
+        "assertions": {
+          "no_valid_observation": true,
+          "no_successor_business_node": true,
+          "owner_mutation_count": 0
+        },
+        "provider_invoke_delta": 1,
+        "case_verdict": "PASS"
+      },
+      {
+        "case": "N-18-04",
+        "construct": "real 0xCC Modify Complete result (NOT_QUALIFIED)",
+        "rejection_layer": "L3 (status / qualified allowlist)",
+        "expected_codes": [
+          "CODEC_NOT_QUALIFIED"
+        ],
+        "actual": {
+          "allowed": false,
+          "code": "CODEC_NOT_QUALIFIED",
+          "status": "NOT_QUALIFIED",
+          "qualified": false
+        },
+        "real_provider_path": true,
+        "assertions": {
+          "no_valid_observation": true,
+          "no_successor_business_node": true,
+          "owner_mutation_count": 0
+        },
+        "provider_invoke_delta": 1,
+        "case_verdict": "PASS"
+      },
+      {
+        "case": "N-18-05",
+        "construct": "truncated N1 input decoded by real Provider",
+        "rejection_layer": "L3 (INVALID result status)",
+        "expected_codes": [
+          "CODEC_STATUS_NOT_ALLOWED"
+        ],
+        "actual": {
+          "allowed": false,
+          "code": "CODEC_STATUS_NOT_ALLOWED",
+          "status": "INVALID"
+        },
+        "real_provider_path": true,
+        "assertions": {
+          "no_valid_observation": true,
+          "no_successor_business_node": true,
+          "owner_mutation_count": 0
+        },
+        "provider_invoke_delta": 1,
+        "case_verdict": "PASS"
+      },
+      {
+        "case": "N-18-02b",
+        "construct": "controlled injection: cross-profile field in real Result",
+        "rejection_layer": "L3 (consumer whitelist recheck)",
+        "expected_codes": [
+          "CODEC_PROFILE_FIELD_OUT_OF_PROFILE"
+        ],
+        "actual": {
+          "allowed": false,
+          "code": "CODEC_PROFILE_FIELD_OUT_OF_PROFILE",
+          "profile": "PDU_SESSION_RELEASE_REQUEST"
+        },
+        "real_provider_path": false,
+        "assertions": {
+          "no_valid_observation": true,
+          "no_successor_business_node": true,
+          "owner_mutation_count": 0
+        },
+        "provider_invoke_delta": 0,
+        "case_verdict": "PASS"
+      },
+      {
+        "case": "N-18-03",
+        "construct": "controlled injection: real 0xC9 Result declares Requested QoS with unauthorized fiveQi",
+        "rejection_layer": "L3 (field boundary recheck)",
+        "expected_codes": [
+          "CODEC_PROFILE_FIELD_OUT_OF_PROFILE"
+        ],
+        "actual": {
+          "allowed": false,
+          "code": "CODEC_PROFILE_FIELD_OUT_OF_PROFILE"
+        },
+        "real_provider_path": false,
+        "assertions": {
+          "no_valid_observation": true,
+          "no_successor_business_node": true,
+          "owner_mutation_count": 0
+        },
+        "provider_invoke_delta": 0,
+        "case_verdict": "PASS"
+      },
+      {
+        "case": "N-18-07",
+        "construct": "unauthorized Capability READ dispatch",
+        "rejection_layer": "Runtime Action Boundary (pre-dispatch)",
+        "expected_codes": [
+          "CAPABILITY_OUT_OF_SCOPE"
+        ],
+        "actual": {
+          "allowed": false,
+          "code": "CAPABILITY_OUT_OF_SCOPE",
+          "observation": null
+        },
+        "real_provider_path": true,
+        "assertions": {
+          "no_valid_observation": true,
+          "no_successor_business_node": true,
+          "owner_mutation_count": 0
+        },
+        "provider_invoke_delta": 0,
+        "provider_path_evidence": {
+          "provider_invoke_delta": 0
+        },
+        "case_verdict": "PASS"
+      },
+      {
+        "case": "N-18-02a / 03-L1 / 05-structural / 06-protocol",
+        "construct": "Provider-side L1/L2 paths (targeted tests at pinned commit)",
+        "rejection_layer": "Provider L1/L2 (before return)",
+        "expected_codes": [
+          "PROVIDER_FAULT"
+        ],
+        "actual": {
+          "allowed": false,
+          "code": "PROVIDER_PATH_EVIDENCE"
+        },
+        "real_provider_path": false,
+        "assertions": {
+          "no_valid_observation": true,
+          "no_successor_business_node": true,
+          "owner_mutation_count": 0
+        },
+        "provider_invoke_delta": 0,
+        "provider_path_evidence": {
+          "source": "ca-client-tools@5ba1f490",
+          "tests": [
+            "TestNASInvariantRejectsFieldFromAnotherProfile",
+            "TestN2InvariantRejectsFieldFromAnotherRoot",
+            "TestNASInvariantRejectsQoSProfileMixing",
+            "TestNASRequestedAndAuthorizedQoSAreDistinct",
+            "TestNASInvariantsRejectCorruptedOutput",
+            "TestN2InvariantsRejectCorruptedOutput",
+            "TestNASInvariantRejectsIdentityMismatch",
+            "TestN2InvariantRejectsIdentityMismatch"
+          ],
+          "log": "C:\\Users\\z00587616\\Documents\\ConnectionAgent\\_evidence-sr026\\provider-l1-l2-tests.log",
+          "log_present": true,
+          "covers": {
+            "N-18-02a": [
+              "TestNASInvariantRejectsFieldFromAnotherProfile",
+              "TestN2InvariantRejectsFieldFromAnotherRoot"
+            ],
+            "N-18-03 (L1 path)": [
+              "TestNASInvariantRejectsQoSProfileMixing",
+              "TestNASRequestedAndAuthorizedQoSAreDistinct"
+            ],
+            "N-18-05 (structural)": [
+              "TestNASInvariantsRejectCorruptedOutput",
+              "TestN2InvariantsRejectCorruptedOutput"
+            ],
+            "N-18-06 (protocol identity)": [
+              "TestNASInvariantRejectsIdentityMismatch",
+              "TestN2InvariantRejectsIdentityMismatch"
+            ]
+          },
+          "observed_pass": {
+            "TestNASInvariantRejectsFieldFromAnotherProfile": true,
+            "TestN2InvariantRejectsFieldFromAnotherRoot": true,
+            "TestNASInvariantRejectsQoSProfileMixing": true,
+            "TestNASRequestedAndAuthorizedQoSAreDistinct": true,
+            "TestNASInvariantsRejectCorruptedOutput": true,
+            "TestN2InvariantsRejectCorruptedOutput": true,
+            "TestNASInvariantRejectsIdentityMismatch": true,
+            "TestN2InvariantRejectsIdentityMismatch": true
+          }
+        },
+        "case_verdict": "PASS"
+      }
+    ],
+    "verdict": "PASS"
+  },
+  "counters_final": {
+    "initialize": 1,
+    "catalog": 1,
+    "invoke": 11,
+    "cancel": 0,
+    "protocolViolations": 0,
+    "artifactGets": 11,
+    "artifactPosts": 0
+  },
+  "common_assertions": {
+    "no_valid_observation": true,
+    "no_successor_business_node": true,
+    "owner_mutation_count": 0,
+    "successor_calls": 4,
+    "allowed_observation_count": 4
+  },
+  "verdict": {
+    "AC-026-16": "PASS",
+    "AC-026-18": "PASS"
+  },
+  "non_claims": [
+    "No merge, release, tag or consumer pin change was performed.",
+    "AC-026-19 real OpenAMSM/SCP Create->Modify->Release E2E is NOT_RUN (real stack present but stopped; starting it requires real-environment authorization).",
+    "Provider L1/L2 negative paths are evidenced by targeted tests at the pinned Provider commit, not re-implemented here."
+  ]
+}

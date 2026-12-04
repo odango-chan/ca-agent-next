@@ -1,0 +1,40 @@
+﻿# ca-client-tools@5ba1f490b2364f0216937b9ab78cc8b0400f506f (Provider v3.0.0 release source)
+# command: go test -count=1 -run '<L1/L2 targeted>' ./protocol/codec -v
+# generated: 2026-12-04T14:52:56.1710120+08:00
+# head: 5ba1f490b2364f0216937b9ab78cc8b0400f506f
+=== RUN   TestNASRequestedAndAuthorizedQoSAreDistinct
+--- PASS: TestNASRequestedAndAuthorizedQoSAreDistinct (0.00s)
+=== RUN   TestNASInvariantsRejectCorruptedOutput
+=== RUN   TestNASInvariantsRejectCorruptedOutput/IE_status_and_projected_disagree
+=== RUN   TestNASInvariantsRejectCorruptedOutput/SUCCESS_with_a_non-decoded_IE_status
+=== RUN   TestNASInvariantsRejectCorruptedOutput/SUCCESS_without_projection
+=== RUN   TestNASInvariantsRejectCorruptedOutput/qualified_message_type_without_evidence
+--- PASS: TestNASInvariantsRejectCorruptedOutput (0.00s)
+    --- PASS: TestNASInvariantsRejectCorruptedOutput/IE_status_and_projected_disagree (0.00s)
+    --- PASS: TestNASInvariantsRejectCorruptedOutput/SUCCESS_with_a_non-decoded_IE_status (0.00s)
+    --- PASS: TestNASInvariantsRejectCorruptedOutput/SUCCESS_without_projection (0.00s)
+    --- PASS: TestNASInvariantsRejectCorruptedOutput/qualified_message_type_without_evidence (0.00s)
+=== RUN   TestN2InvariantsRejectCorruptedOutput
+=== RUN   TestN2InvariantsRejectCorruptedOutput/extension_risk_under_SUCCESS
+=== RUN   TestN2InvariantsRejectCorruptedOutput/qualified_root_without_evidence
+--- PASS: TestN2InvariantsRejectCorruptedOutput (0.00s)
+    --- PASS: TestN2InvariantsRejectCorruptedOutput/extension_risk_under_SUCCESS (0.00s)
+    --- PASS: TestN2InvariantsRejectCorruptedOutput/qualified_root_without_evidence (0.00s)
+=== RUN   TestNASInvariantRejectsQoSProfileMixing
+=== RUN   TestNASInvariantRejectsQoSProfileMixing/0xC9_gains_authorized_QoS
+=== RUN   TestNASInvariantRejectsQoSProfileMixing/0xCB_gains_requested_QoS
+=== RUN   TestNASInvariantRejectsQoSProfileMixing/both_profiles_on_one_message_type
+--- PASS: TestNASInvariantRejectsQoSProfileMixing (0.00s)
+    --- PASS: TestNASInvariantRejectsQoSProfileMixing/0xC9_gains_authorized_QoS (0.00s)
+    --- PASS: TestNASInvariantRejectsQoSProfileMixing/0xCB_gains_requested_QoS (0.00s)
+    --- PASS: TestNASInvariantRejectsQoSProfileMixing/both_profiles_on_one_message_type (0.00s)
+=== RUN   TestNASInvariantRejectsIdentityMismatch
+--- PASS: TestNASInvariantRejectsIdentityMismatch (0.00s)
+=== RUN   TestN2InvariantRejectsIdentityMismatch
+--- PASS: TestN2InvariantRejectsIdentityMismatch (0.00s)
+=== RUN   TestNASInvariantRejectsFieldFromAnotherProfile
+--- PASS: TestNASInvariantRejectsFieldFromAnotherProfile (0.00s)
+=== RUN   TestN2InvariantRejectsFieldFromAnotherRoot
+--- PASS: TestN2InvariantRejectsFieldFromAnotherRoot (0.00s)
+PASS
+ok  	github.com/odango-chan/ca-client-tools/protocol/codec	2.479s
