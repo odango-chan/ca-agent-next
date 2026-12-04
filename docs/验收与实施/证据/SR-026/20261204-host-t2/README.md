@@ -59,6 +59,7 @@ uv run --no-sync --locked --group dev --extra plugins python scripts/sr026_host_
 | `evidence.json` | 完整结构化证据：受测身份、initialize/catalog 观测、AC-026-16 逐例、AC-026-18 逐例、共同断言、非声明 |
 | `summary.md` | 同一次执行的摘要表 |
 | `provider-l1-l2-tests.log` | Provider 受测提交上的 L1/L2 定向测试输出（N-18-02a / 03-L1 / 05-structural / 06-protocol） |
+| `mockamf-regression.log` | Mock AMF 回归：`env-5gc-sim@fb8aa52`（#94 merge）`go test -count=1 -v ./internal/mockamf/...` → **135 PASS / 0 FAIL / 2 packages ok**；Provider pin 伪版本解析到 `5ba1f49`。本机 clone 以 `core.autocrlf=false` 重新 checkout，使 fixture 字节与提交的 LF 字节一致（等价 CI Linux） |
 | `unittest-total.log` | 本仓全量 `python -m unittest discover -s tests -p "test*.py"`：831 tests，3 个仅环境原因失败（Windows 账户缺少符号链接权限，`test_importer.PathSafetyTests`），828 通过 |
 | `gate-plugin.json` / `gate-host.json` | 本仓统一 unittest 门禁：plugin 94/94、host 52/52 |
 | `gate-*-summary.json` | 门禁汇总（含整体 exit_code） |

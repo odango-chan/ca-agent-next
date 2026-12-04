@@ -1,0 +1,654 @@
+﻿# env-5gc-sim@fb8aa523167df51deaa2980d8d0feadf1bfc2e62 (Mock AMF #94 merge)
+# generated: 2026-12-04T16:00:16.8138070+08:00
+# head: fb8aa523167df51deaa2980d8d0feadf1bfc2e62
+# go.mod pin: github.com/odango-chan/ca-client-tools v1.3.1-0.20261204031450-5ba1f490b236
+# note: local clone re-checked out with core.autocrlf=false; fixture bytes equal committed LF bytes (CI Linux equivalent)
+# command: go test -count=1 -v ./internal/mockamf/...
+# summary: PASS=135 FAIL=0 ok-packages=2
+=== RUN   TestConfigUserAgentDefaultsToAMF
+--- PASS: TestConfigUserAgentDefaultsToAMF (0.00s)
+=== RUN   TestConfigUserAgentValidation
+=== RUN   TestConfigUserAgentValidation/AMF_prefix
+=== RUN   TestConfigUserAgentValidation/AMF_only
+=== RUN   TestConfigUserAgentValidation/SMF_prefix
+=== RUN   TestConfigUserAgentValidation/no_NF_type
+=== RUN   TestConfigUserAgentValidation/surrounding_space
+=== RUN   TestConfigUserAgentValidation/control_character
+--- PASS: TestConfigUserAgentValidation (0.00s)
+    --- PASS: TestConfigUserAgentValidation/AMF_prefix (0.00s)
+    --- PASS: TestConfigUserAgentValidation/AMF_only (0.00s)
+    --- PASS: TestConfigUserAgentValidation/SMF_prefix (0.00s)
+    --- PASS: TestConfigUserAgentValidation/no_NF_type (0.00s)
+    --- PASS: TestConfigUserAgentValidation/surrounding_space (0.00s)
+    --- PASS: TestConfigUserAgentValidation/control_character (0.00s)
+=== RUN   TestConfigSBITargetAPIRootValidation
+=== RUN   TestConfigSBITargetAPIRootValidation/empty_means_direct
+=== RUN   TestConfigSBITargetAPIRootValidation/http
+=== RUN   TestConfigSBITargetAPIRootValidation/https
+=== RUN   TestConfigSBITargetAPIRootValidation/no_scheme
+=== RUN   TestConfigSBITargetAPIRootValidation/grpc_scheme
+=== RUN   TestConfigSBITargetAPIRootValidation/no_host
+--- PASS: TestConfigSBITargetAPIRootValidation (0.00s)
+    --- PASS: TestConfigSBITargetAPIRootValidation/empty_means_direct (0.00s)
+    --- PASS: TestConfigSBITargetAPIRootValidation/http (0.00s)
+    --- PASS: TestConfigSBITargetAPIRootValidation/https (0.00s)
+    --- PASS: TestConfigSBITargetAPIRootValidation/no_scheme (0.00s)
+    --- PASS: TestConfigSBITargetAPIRootValidation/grpc_scheme (0.00s)
+    --- PASS: TestConfigSBITargetAPIRootValidation/no_host (0.00s)
+=== RUN   TestScenarioModifyInputValidation
+=== RUN   TestScenarioModifyInputValidation/valid
+=== RUN   TestScenarioModifyInputValidation/qfi_zero
+=== RUN   TestScenarioModifyInputValidation/qfi_too_high
+=== RUN   TestScenarioModifyInputValidation/no_bitrate
+=== RUN   TestScenarioModifyInputValidation/inexact_bitrate
+--- PASS: TestScenarioModifyInputValidation (0.00s)
+    --- PASS: TestScenarioModifyInputValidation/valid (0.00s)
+    --- PASS: TestScenarioModifyInputValidation/qfi_zero (0.00s)
+    --- PASS: TestScenarioModifyInputValidation/qfi_too_high (0.00s)
+    --- PASS: TestScenarioModifyInputValidation/no_bitrate (0.00s)
+    --- PASS: TestScenarioModifyInputValidation/inexact_bitrate (0.00s)
+=== RUN   TestAsyncRejectionSendsStandardFailureNotification
+--- PASS: TestAsyncRejectionSendsStandardFailureNotification (0.02s)
+=== RUN   TestSyncRejectionReturnsN1NotTransferred
+--- PASS: TestSyncRejectionReturnsN1NotTransferred (0.01s)
+=== RUN   TestFailureNotificationRequiresFailureURI
+--- PASS: TestFailureNotificationRequiresFailureURI (0.00s)
+=== RUN   TestFailureNotificationRejectsUnallowlistedTarget
+--- PASS: TestFailureNotificationRejectsUnallowlistedTarget (0.00s)
+=== RUN   TestFailureNotificationRejectsUserinfoAndNonHTTP
+--- PASS: TestFailureNotificationRejectsUserinfoAndNonHTTP (0.00s)
+=== RUN   TestFailureNotificationCauseIsEnum
+--- PASS: TestFailureNotificationCauseIsEnum (0.00s)
+=== RUN   TestIssue105JointN1N2ContinuationUsesOneUpdate
+--- PASS: TestIssue105JointN1N2ContinuationUsesOneUpdate (0.01s)
+=== RUN   TestIssue105RequestIdentityRetryMatrix
+=== RUN   TestIssue105RequestIdentityRetryMatrix/retry
+=== RUN   TestIssue105RequestIdentityRetryMatrix/conflict
+=== RUN   TestIssue105RequestIdentityRetryMatrix/new
+--- PASS: TestIssue105RequestIdentityRetryMatrix (0.02s)
+    --- PASS: TestIssue105RequestIdentityRetryMatrix/retry (0.01s)
+    --- PASS: TestIssue105RequestIdentityRetryMatrix/conflict (0.01s)
+    --- PASS: TestIssue105RequestIdentityRetryMatrix/new (0.01s)
+=== RUN   TestIssue105ConflictDoesNotReplaceCanonicalRequest
+=== RUN   TestIssue105ConflictDoesNotReplaceCanonicalRequest/canonical_body_survives_conflict
+=== RUN   TestIssue105ConflictDoesNotReplaceCanonicalRequest/retry_after_conflict_replays_original_bytes
+--- PASS: TestIssue105ConflictDoesNotReplaceCanonicalRequest (0.01s)
+    --- PASS: TestIssue105ConflictDoesNotReplaceCanonicalRequest/canonical_body_survives_conflict (0.00s)
+    --- PASS: TestIssue105ConflictDoesNotReplaceCanonicalRequest/retry_after_conflict_replays_original_bytes (0.01s)
+=== RUN   TestIssue105LateReleaseCompleteFromOldGenerationIsFenced
+--- PASS: TestIssue105LateReleaseCompleteFromOldGenerationIsFenced (0.01s)
+=== RUN   TestIssue105UpdateEnvelopeFailClosed
+=== RUN   TestIssue105UpdateEnvelopeFailClosed/joint_D4_+_N2_response_allowed
+=== RUN   TestIssue105UpdateEnvelopeFailClosed/new_operation_D1_allowed
+=== RUN   TestIssue105UpdateEnvelopeFailClosed/N2-only_continuation_allowed
+=== RUN   TestIssue105UpdateEnvelopeFailClosed/missing_discriminator
+=== RUN   TestIssue105UpdateEnvelopeFailClosed/unknown_N1_type
+=== RUN   TestIssue105UpdateEnvelopeFailClosed/unknown_N2_type
+=== RUN   TestIssue105UpdateEnvelopeFailClosed/conflicting_new_op_and_continuation
+=== RUN   TestIssue105UpdateEnvelopeFailClosed/truncated_N1
+=== RUN   TestIssue105UpdateEnvelopeFailClosed/N1_Content-ID_mismatch
+=== RUN   TestIssue105UpdateEnvelopeFailClosed/duplicate_Content-ID
+=== RUN   TestIssue105UpdateEnvelopeFailClosed/N1_wrong_media_type
+=== RUN   TestIssue105UpdateEnvelopeFailClosed/N2_wrong_media_type
+=== RUN   TestIssue105UpdateEnvelopeFailClosed/N2_reference_missing_part
+=== RUN   TestIssue105UpdateEnvelopeFailClosed/n2SmInfoType_without_n2SmInfo
+=== RUN   TestIssue105UpdateEnvelopeFailClosed/N1_EPD_not_5GSM
+=== RUN   TestIssue105UpdateEnvelopeFailClosed/N1_PSI_zero
+--- PASS: TestIssue105UpdateEnvelopeFailClosed (0.00s)
+    --- PASS: TestIssue105UpdateEnvelopeFailClosed/joint_D4_+_N2_response_allowed (0.00s)
+    --- PASS: TestIssue105UpdateEnvelopeFailClosed/new_operation_D1_allowed (0.00s)
+    --- PASS: TestIssue105UpdateEnvelopeFailClosed/N2-only_continuation_allowed (0.00s)
+    --- PASS: TestIssue105UpdateEnvelopeFailClosed/missing_discriminator (0.00s)
+    --- PASS: TestIssue105UpdateEnvelopeFailClosed/unknown_N1_type (0.00s)
+    --- PASS: TestIssue105UpdateEnvelopeFailClosed/unknown_N2_type (0.00s)
+    --- PASS: TestIssue105UpdateEnvelopeFailClosed/conflicting_new_op_and_continuation (0.00s)
+    --- PASS: TestIssue105UpdateEnvelopeFailClosed/truncated_N1 (0.00s)
+    --- PASS: TestIssue105UpdateEnvelopeFailClosed/N1_Content-ID_mismatch (0.00s)
+    --- PASS: TestIssue105UpdateEnvelopeFailClosed/duplicate_Content-ID (0.00s)
+    --- PASS: TestIssue105UpdateEnvelopeFailClosed/N1_wrong_media_type (0.00s)
+    --- PASS: TestIssue105UpdateEnvelopeFailClosed/N2_wrong_media_type (0.00s)
+    --- PASS: TestIssue105UpdateEnvelopeFailClosed/N2_reference_missing_part (0.00s)
+    --- PASS: TestIssue105UpdateEnvelopeFailClosed/n2SmInfoType_without_n2SmInfo (0.00s)
+    --- PASS: TestIssue105UpdateEnvelopeFailClosed/N1_EPD_not_5GSM (0.00s)
+    --- PASS: TestIssue105UpdateEnvelopeFailClosed/N1_PSI_zero (0.00s)
+=== RUN   TestIssue105ScenarioControlValidation
+=== RUN   TestIssue105ScenarioControlValidation/valid_retry
+=== RUN   TestIssue105ScenarioControlValidation/valid_stale
+=== RUN   TestIssue105ScenarioControlValidation/missing_request
+=== RUN   TestIssue105ScenarioControlValidation/unknown_mode
+=== RUN   TestIssue105ScenarioControlValidation/generation_on_retry
+=== RUN   TestIssue105ScenarioControlValidation/reuseKeys_on_resend
+=== RUN   TestIssue105ScenarioControlValidation/reuseKeys_on_reset
+=== RUN   TestIssue105ScenarioControlValidation/request_on_reset
+=== RUN   TestIssue105ScenarioControlValidation/retry_fields_on_create
+--- PASS: TestIssue105ScenarioControlValidation (0.00s)
+    --- PASS: TestIssue105ScenarioControlValidation/valid_retry (0.00s)
+    --- PASS: TestIssue105ScenarioControlValidation/valid_stale (0.00s)
+    --- PASS: TestIssue105ScenarioControlValidation/missing_request (0.00s)
+    --- PASS: TestIssue105ScenarioControlValidation/unknown_mode (0.00s)
+    --- PASS: TestIssue105ScenarioControlValidation/generation_on_retry (0.00s)
+    --- PASS: TestIssue105ScenarioControlValidation/reuseKeys_on_resend (0.00s)
+    --- PASS: TestIssue105ScenarioControlValidation/reuseKeys_on_reset (0.00s)
+    --- PASS: TestIssue105ScenarioControlValidation/request_on_reset (0.00s)
+    --- PASS: TestIssue105ScenarioControlValidation/retry_fields_on_create (0.00s)
+=== RUN   TestIssue105MalformedMultipartAndFixtures
+=== RUN   TestIssue105MalformedMultipartAndFixtures/truncated_fixture
+=== RUN   TestIssue105MalformedMultipartAndFixtures/duplicate_Content-ID_fixture
+=== RUN   TestIssue105MalformedMultipartAndFixtures/joint_wire_fixture_is_self-consistent
+=== RUN   TestIssue105MalformedMultipartAndFixtures/Content-ID_mismatch_fixture
+=== RUN   TestIssue105MalformedMultipartAndFixtures/n2SmInfoExt1_fixture
+--- PASS: TestIssue105MalformedMultipartAndFixtures (0.00s)
+    --- PASS: TestIssue105MalformedMultipartAndFixtures/truncated_fixture (0.00s)
+    --- PASS: TestIssue105MalformedMultipartAndFixtures/duplicate_Content-ID_fixture (0.00s)
+    --- PASS: TestIssue105MalformedMultipartAndFixtures/joint_wire_fixture_is_self-consistent (0.00s)
+    --- PASS: TestIssue105MalformedMultipartAndFixtures/Content-ID_mismatch_fixture (0.00s)
+    --- PASS: TestIssue105MalformedMultipartAndFixtures/n2SmInfoExt1_fixture (0.00s)
+=== RUN   TestIssue105OwnerEvidenceIsExternalReferenceOnly
+=== RUN   TestIssue105OwnerEvidenceIsExternalReferenceOnly/reference_recorded
+=== RUN   TestIssue105OwnerEvidenceIsExternalReferenceOnly/absent_without_operator_input
+--- PASS: TestIssue105OwnerEvidenceIsExternalReferenceOnly (0.01s)
+    --- PASS: TestIssue105OwnerEvidenceIsExternalReferenceOnly/reference_recorded (0.00s)
+    --- PASS: TestIssue105OwnerEvidenceIsExternalReferenceOnly/absent_without_operator_input (0.00s)
+=== RUN   TestIssue105IdentityBoundaryNames
+--- PASS: TestIssue105IdentityBoundaryNames (0.01s)
+=== RUN   TestIssue105OutputJSONKeysArePeerLocal
+--- PASS: TestIssue105OutputJSONKeysArePeerLocal (0.00s)
+=== RUN   TestIssue105FixturePathsAndSHAArePinned
+--- PASS: TestIssue105FixturePathsAndSHAArePinned (1.17s)
+=== RUN   TestParseModifyRequestN1N2
+--- PASS: TestParseModifyRequestN1N2 (0.00s)
+=== RUN   TestParseModifyRequestRejectsWrongType
+--- PASS: TestParseModifyRequestRejectsWrongType (0.00s)
+=== RUN   TestNamfModifyAuditProjectsTheModifyTransaction
+--- PASS: TestNamfModifyAuditProjectsTheModifyTransaction (0.00s)
+=== RUN   TestNamfRequestValidation
+=== RUN   TestNamfRequestValidation/unsupported_content_type
+=== RUN   TestNamfRequestValidation/non-related_multipart
+=== RUN   TestNamfRequestValidation/invalid_JSON
+=== RUN   TestNamfRequestValidation/unknown_JSON_property
+=== RUN   TestNamfRequestValidation/invalid_ueContextId
+=== RUN   TestNamfRequestValidation/missing_n2_container
+=== RUN   TestNamfRequestValidation/unsupported_n2_information_class
+=== RUN   TestNamfRequestValidation/missing_sm_info
+=== RUN   TestNamfRequestValidation/missing_sm_info_pdu_session_id
+=== RUN   TestNamfRequestValidation/pdu_session_id_mismatch
+=== RUN   TestNamfRequestValidation/missing_n2_info_content
+=== RUN   TestNamfRequestValidation/missing_ngap_ie_type
+=== RUN   TestNamfRequestValidation/unsupported_ngap_ie_type
+=== RUN   TestNamfRequestValidation/missing_ngap_data
+=== RUN   TestNamfRequestValidation/unsupported_n1_message_class
+=== RUN   TestNamfRequestValidation/missing_n1_message_content
+=== RUN   TestNamfRequestValidation/unsupported_mtData_field
+=== RUN   TestNamfRequestValidation/unsupported_smfReallocationInd_field
+=== RUN   TestNamfRequestValidation/missing_referenced_binary_part
+=== RUN   TestNamfRequestValidation/unreferenced_binary_part
+=== RUN   TestNamfRequestValidation/malformed_lifecycle_N1_body
+=== RUN   TestNamfRequestValidation/wrong_part_media_type
+=== RUN   TestNamfRequestValidation/invalid_N2_transfer
+=== RUN   TestNamfRequestValidation/N1_PSI_mismatch
+=== RUN   TestNamfRequestValidation/callback_host_not_allowlisted
+--- PASS: TestNamfRequestValidation (0.03s)
+    --- PASS: TestNamfRequestValidation/unsupported_content_type (0.00s)
+    --- PASS: TestNamfRequestValidation/non-related_multipart (0.00s)
+    --- PASS: TestNamfRequestValidation/invalid_JSON (0.00s)
+    --- PASS: TestNamfRequestValidation/unknown_JSON_property (0.00s)
+    --- PASS: TestNamfRequestValidation/invalid_ueContextId (0.00s)
+    --- PASS: TestNamfRequestValidation/missing_n2_container (0.00s)
+    --- PASS: TestNamfRequestValidation/unsupported_n2_information_class (0.00s)
+    --- PASS: TestNamfRequestValidation/missing_sm_info (0.00s)
+    --- PASS: TestNamfRequestValidation/missing_sm_info_pdu_session_id (0.00s)
+    --- PASS: TestNamfRequestValidation/pdu_session_id_mismatch (0.00s)
+    --- PASS: TestNamfRequestValidation/missing_n2_info_content (0.00s)
+    --- PASS: TestNamfRequestValidation/missing_ngap_ie_type (0.00s)
+    --- PASS: TestNamfRequestValidation/unsupported_ngap_ie_type (0.00s)
+    --- PASS: TestNamfRequestValidation/missing_ngap_data (0.00s)
+    --- PASS: TestNamfRequestValidation/unsupported_n1_message_class (0.00s)
+    --- PASS: TestNamfRequestValidation/missing_n1_message_content (0.00s)
+    --- PASS: TestNamfRequestValidation/unsupported_mtData_field (0.00s)
+    --- PASS: TestNamfRequestValidation/unsupported_smfReallocationInd_field (0.00s)
+    --- PASS: TestNamfRequestValidation/missing_referenced_binary_part (0.00s)
+    --- PASS: TestNamfRequestValidation/unreferenced_binary_part (0.00s)
+    --- PASS: TestNamfRequestValidation/malformed_lifecycle_N1_body (0.00s)
+    --- PASS: TestNamfRequestValidation/wrong_part_media_type (0.00s)
+    --- PASS: TestNamfRequestValidation/invalid_N2_transfer (0.00s)
+    --- PASS: TestNamfRequestValidation/N1_PSI_mismatch (0.00s)
+    --- PASS: TestNamfRequestValidation/callback_host_not_allowlisted (0.00s)
+=== RUN   TestNamfBodyLimit
+--- PASS: TestNamfBodyLimit (0.00s)
+=== RUN   TestNamfMultipartRootMustBeJSONFirst
+--- PASS: TestNamfMultipartRootMustBeJSONFirst (0.00s)
+=== RUN   TestNamfAcceptedResponseIsContractShaped
+--- PASS: TestNamfAcceptedResponseIsContractShaped (0.00s)
+=== RUN   TestNamfUnsupportedN2InformationIsRejected
+--- PASS: TestNamfUnsupportedN2InformationIsRejected (0.00s)
+=== RUN   TestDecodeStrictJSONRequiresOneCompleteValue
+=== RUN   TestDecodeStrictJSONRequiresOneCompleteValue/single_object
+=== RUN   TestDecodeStrictJSONRequiresOneCompleteValue/single_object_with_leading_white
+=== RUN   TestDecodeStrictJSONRequiresOneCompleteValue/single_object_with_trailing_newline
+=== RUN   TestDecodeStrictJSONRequiresOneCompleteValue/single_object_with_trailing_whitespace
+=== RUN   TestDecodeStrictJSONRequiresOneCompleteValue/second_object
+=== RUN   TestDecodeStrictJSONRequiresOneCompleteValue/second_object_separated
+=== RUN   TestDecodeStrictJSONRequiresOneCompleteValue/second_scalar_number
+=== RUN   TestDecodeStrictJSONRequiresOneCompleteValue/second_scalar_string
+=== RUN   TestDecodeStrictJSONRequiresOneCompleteValue/second_scalar_null
+=== RUN   TestDecodeStrictJSONRequiresOneCompleteValue/second_scalar_bool
+=== RUN   TestDecodeStrictJSONRequiresOneCompleteValue/second_empty_array
+=== RUN   TestDecodeStrictJSONRequiresOneCompleteValue/illegal_trailing_bytes
+=== RUN   TestDecodeStrictJSONRequiresOneCompleteValue/illegal_trailing_byte_after_space
+=== RUN   TestDecodeStrictJSONRequiresOneCompleteValue/trailing_stray_close_brace
+=== RUN   TestDecodeStrictJSONRequiresOneCompleteValue/trailing_stray_close_bracket
+=== RUN   TestDecodeStrictJSONRequiresOneCompleteValue/trailing_stray_colon
+=== RUN   TestDecodeStrictJSONRequiresOneCompleteValue/trailing_comma
+=== RUN   TestDecodeStrictJSONRequiresOneCompleteValue/trailing_NUL_octet
+=== RUN   TestDecodeStrictJSONRequiresOneCompleteValue/trailing_invalid_UTF-8_octet
+=== RUN   TestDecodeStrictJSONRequiresOneCompleteValue/comment_after_object
+=== RUN   TestDecodeStrictJSONRequiresOneCompleteValue/unknown_property
+=== RUN   TestDecodeStrictJSONRequiresOneCompleteValue/empty_body
+=== RUN   TestDecodeStrictJSONRequiresOneCompleteValue/whitespace_only
+=== RUN   TestDecodeStrictJSONRequiresOneCompleteValue/unterminated_object
+=== RUN   TestDecodeStrictJSONRequiresOneCompleteValue/array_instead_of_object
+--- PASS: TestDecodeStrictJSONRequiresOneCompleteValue (0.00s)
+    --- PASS: TestDecodeStrictJSONRequiresOneCompleteValue/single_object (0.00s)
+    --- PASS: TestDecodeStrictJSONRequiresOneCompleteValue/single_object_with_leading_white (0.00s)
+    --- PASS: TestDecodeStrictJSONRequiresOneCompleteValue/single_object_with_trailing_newline (0.00s)
+    --- PASS: TestDecodeStrictJSONRequiresOneCompleteValue/single_object_with_trailing_whitespace (0.00s)
+    --- PASS: TestDecodeStrictJSONRequiresOneCompleteValue/second_object (0.00s)
+    --- PASS: TestDecodeStrictJSONRequiresOneCompleteValue/second_object_separated (0.00s)
+    --- PASS: TestDecodeStrictJSONRequiresOneCompleteValue/second_scalar_number (0.00s)
+    --- PASS: TestDecodeStrictJSONRequiresOneCompleteValue/second_scalar_string (0.00s)
+    --- PASS: TestDecodeStrictJSONRequiresOneCompleteValue/second_scalar_null (0.00s)
+    --- PASS: TestDecodeStrictJSONRequiresOneCompleteValue/second_scalar_bool (0.00s)
+    --- PASS: TestDecodeStrictJSONRequiresOneCompleteValue/second_empty_array (0.00s)
+    --- PASS: TestDecodeStrictJSONRequiresOneCompleteValue/illegal_trailing_bytes (0.00s)
+    --- PASS: TestDecodeStrictJSONRequiresOneCompleteValue/illegal_trailing_byte_after_space (0.00s)
+    --- PASS: TestDecodeStrictJSONRequiresOneCompleteValue/trailing_stray_close_brace (0.00s)
+    --- PASS: TestDecodeStrictJSONRequiresOneCompleteValue/trailing_stray_close_bracket (0.00s)
+    --- PASS: TestDecodeStrictJSONRequiresOneCompleteValue/trailing_stray_colon (0.00s)
+    --- PASS: TestDecodeStrictJSONRequiresOneCompleteValue/trailing_comma (0.00s)
+    --- PASS: TestDecodeStrictJSONRequiresOneCompleteValue/trailing_NUL_octet (0.00s)
+    --- PASS: TestDecodeStrictJSONRequiresOneCompleteValue/trailing_invalid_UTF-8_octet (0.00s)
+    --- PASS: TestDecodeStrictJSONRequiresOneCompleteValue/comment_after_object (0.00s)
+    --- PASS: TestDecodeStrictJSONRequiresOneCompleteValue/unknown_property (0.00s)
+    --- PASS: TestDecodeStrictJSONRequiresOneCompleteValue/empty_body (0.00s)
+    --- PASS: TestDecodeStrictJSONRequiresOneCompleteValue/whitespace_only (0.00s)
+    --- PASS: TestDecodeStrictJSONRequiresOneCompleteValue/unterminated_object (0.00s)
+    --- PASS: TestDecodeStrictJSONRequiresOneCompleteValue/array_instead_of_object (0.00s)
+=== RUN   TestNamfRejectsRootJSONWithTrailingValue
+=== RUN   TestNamfRejectsRootJSONWithTrailingValue/second_object
+=== RUN   TestNamfRejectsRootJSONWithTrailingValue/second_scalar
+=== RUN   TestNamfRejectsRootJSONWithTrailingValue/illegal_bytes
+--- PASS: TestNamfRejectsRootJSONWithTrailingValue (0.00s)
+    --- PASS: TestNamfRejectsRootJSONWithTrailingValue/second_object (0.00s)
+    --- PASS: TestNamfRejectsRootJSONWithTrailingValue/second_scalar (0.00s)
+    --- PASS: TestNamfRejectsRootJSONWithTrailingValue/illegal_bytes (0.00s)
+=== RUN   TestNamfAcceptsOpen5GSStyleMultipartRootWithoutContentID
+--- PASS: TestNamfAcceptsOpen5GSStyleMultipartRootWithoutContentID (0.00s)
+=== RUN   TestNamfRejectsPartWithoutContentID
+--- PASS: TestNamfRejectsPartWithoutContentID (0.00s)
+=== RUN   TestDuplicateN1N2IsConflictWithoutSecondConsumption
+--- PASS: TestDuplicateN1N2IsConflictWithoutSecondConsumption (0.00s)
+=== RUN   TestEarlyN1N2BufferedThenAttached
+--- PASS: TestEarlyN1N2BufferedThenAttached (0.00s)
+=== RUN   TestBufferedEarlyCallbackCompletesSetupResponse
+--- PASS: TestBufferedEarlyCallbackCompletesSetupResponse (0.00s)
+=== RUN   TestSecondEarlyN1N2IsAmbiguous
+--- PASS: TestSecondEarlyN1N2IsAmbiguous (0.00s)
+=== RUN   TestUnknownSMContextFailsClosed
+--- PASS: TestUnknownSMContextFailsClosed (0.00s)
+=== RUN   TestHTTP11TargetIsNotAccepted
+--- PASS: TestHTTP11TargetIsNotAccepted (0.00s)
+=== RUN   TestParallelCreatesForTwoUEsComplete
+--- PASS: TestParallelCreatesForTwoUEsComplete (0.00s)
+=== RUN   TestParallelSubStepsActuallyOverlap
+--- PASS: TestParallelSubStepsActuallyOverlap (0.00s)
+=== RUN   TestParallelFailingSubStepFailsGroupAndStopsSibling
+--- PASS: TestParallelFailingSubStepFailsGroupAndStopsSibling (0.00s)
+=== RUN   TestParallelValidation
+=== RUN   TestParallelValidation/empty_parallel
+=== RUN   TestParallelValidation/nested_parallel
+=== RUN   TestParallelValidation/sub-step_UE_out_of_range
+=== RUN   TestParallelValidation/sub-step_action_unsupported
+=== RUN   TestParallelValidation/steps_on_a_normal_action
+=== RUN   TestParallelValidation/valid_two-UE_group
+--- PASS: TestParallelValidation (0.00s)
+    --- PASS: TestParallelValidation/empty_parallel (0.00s)
+    --- PASS: TestParallelValidation/nested_parallel (0.00s)
+    --- PASS: TestParallelValidation/sub-step_UE_out_of_range (0.00s)
+    --- PASS: TestParallelValidation/sub-step_action_unsupported (0.00s)
+    --- PASS: TestParallelValidation/steps_on_a_normal_action (0.00s)
+    --- PASS: TestParallelValidation/valid_two-UE_group (0.00s)
+=== RUN   TestParallelYAMLSyntax
+--- PASS: TestParallelYAMLSyntax (0.00s)
+=== RUN   TestScenarioEstablishSuccess
+--- PASS: TestScenarioEstablishSuccess (0.00s)
+=== RUN   TestTwoUEParallelEstablishment
+--- PASS: TestTwoUEParallelEstablishment (0.01s)
+=== RUN   TestN1OptionalEPCOIsEncodedIntoCreate
+=== RUN   TestN1OptionalEPCOIsEncodedIntoCreate/without_ePCO
+=== RUN   TestN1OptionalEPCOIsEncodedIntoCreate/with_representable_ePCO_option
+--- PASS: TestN1OptionalEPCOIsEncodedIntoCreate (0.01s)
+    --- PASS: TestN1OptionalEPCOIsEncodedIntoCreate/without_ePCO (0.00s)
+    --- PASS: TestN1OptionalEPCOIsEncodedIntoCreate/with_representable_ePCO_option (0.00s)
+=== RUN   TestN1UnrepresentableEPCOFailsClosed
+--- PASS: TestN1UnrepresentableEPCOFailsClosed (0.00s)
+=== RUN   TestRoutingOverrideRetargetsHostKeepsPath
+--- PASS: TestRoutingOverrideRetargetsHostKeepsPath (0.00s)
+=== RUN   TestDocumentedRoutingMismatchIsExplicit
+--- PASS: TestDocumentedRoutingMismatchIsExplicit (0.00s)
+=== RUN   TestResetRejectsStaleCallback
+--- PASS: TestResetRejectsStaleCallback (0.00s)
+=== RUN   TestNamfMalformedRequestIsAudited
+--- PASS: TestNamfMalformedRequestIsAudited (0.00s)
+=== RUN   TestUnmatchedNamfPathIsAudited
+--- PASS: TestUnmatchedNamfPathIsAudited (0.00s)
+=== RUN   TestWrongMethodIsAuditedAsMethodNotAllowed
+--- PASS: TestWrongMethodIsAuditedAsMethodNotAllowed (0.00s)
+=== RUN   TestRedactedLoggingNeverPrintsFullSUPIOrBody
+--- PASS: TestRedactedLoggingNeverPrintsFullSUPIOrBody (0.00s)
+=== RUN   TestSanitizeContentTypeAndPath
+--- PASS: TestSanitizeContentTypeAndPath (0.00s)
+=== RUN   TestReleaseRecordsProtocolEvidence
+--- PASS: TestReleaseRecordsProtocolEvidence (0.00s)
+=== RUN   TestReleaseAccepts200WithReleasedData
+--- PASS: TestReleaseAccepts200WithReleasedData (0.00s)
+=== RUN   TestDuplicateReleaseFailsClosed
+--- PASS: TestDuplicateReleaseFailsClosed (0.00s)
+=== RUN   TestReleaseFailureKeepsSessionAndRetryIsAllowed
+--- PASS: TestReleaseFailureKeepsSessionAndRetryIsAllowed (0.00s)
+=== RUN   TestReleaseTimeoutIsNotRecordedAsReleased
+--- PASS: TestReleaseTimeoutIsNotRecordedAsReleased (0.15s)
+=== RUN   TestAwaitControlBarrierIsExplicit
+--- PASS: TestAwaitControlBarrierIsExplicit (0.01s)
+=== RUN   TestAwaitControlTimesOut
+--- PASS: TestAwaitControlTimesOut (0.10s)
+=== RUN   TestBuildMultipartRelatedWritesBareContentID
+--- PASS: TestBuildMultipartRelatedWritesBareContentID (0.00s)
+=== RUN   TestParseMultipartRelatedTolerantRootShape
+--- PASS: TestParseMultipartRelatedTolerantRootShape (0.00s)
+=== RUN   TestIndirectCommunicationThroughSCP
+--- PASS: TestIndirectCommunicationThroughSCP (0.01s)
+=== RUN   TestDirectCommunicationSendsNoTargetApiRoot
+--- PASS: TestDirectCommunicationSendsNoTargetApiRoot (0.00s)
+=== RUN   TestSCPRequiresConfiguredTarget
+    scp_test.go:51: SCP rejected POST /nsmf-pdusession/v1/sm-contexts: userAgent="AMF-MockAMF" targetApiRoot=""
+--- PASS: TestSCPRequiresConfiguredTarget (0.00s)
+=== RUN   TestSameUEMultiplePDUSessionsStayIndependent
+--- PASS: TestSameUEMultiplePDUSessionsStayIndependent (0.00s)
+=== RUN   TestTwoSessionsDoNotCrossDeliver
+--- PASS: TestTwoSessionsDoNotCrossDeliver (0.00s)
+=== RUN   TestWaitForN1N2IsConsumptionFenced
+--- PASS: TestWaitForN1N2IsConsumptionFenced (0.20s)
+=== RUN   TestReleaseRetiresKeyWithoutGuessing
+--- PASS: TestReleaseRetiresKeyWithoutGuessing (0.00s)
+=== RUN   TestResetRotatesGenerationAndFencesSessions
+--- PASS: TestResetRotatesGenerationAndFencesSessions (0.00s)
+=== RUN   TestBeginCreateRejectsDuplicateAndLiveKeys
+--- PASS: TestBeginCreateRejectsDuplicateAndLiveKeys (0.00s)
+=== RUN   TestScenarioRejectsUnsupportedStep
+--- PASS: TestScenarioRejectsUnsupportedStep (0.00s)
+=== RUN   TestScenarioValidatesN1N2Policy
+=== RUN   TestScenarioValidatesN1N2Policy/default
+=== RUN   TestScenarioValidatesN1N2Policy/accept
+=== RUN   TestScenarioValidatesN1N2Policy/reject_sync
+=== RUN   TestScenarioValidatesN1N2Policy/reject_async
+=== RUN   TestScenarioValidatesN1N2Policy/bad_disposition
+=== RUN   TestScenarioValidatesN1N2Policy/bad_cause
+=== RUN   TestScenarioValidatesN1N2Policy/cause_without_rejection
+--- PASS: TestScenarioValidatesN1N2Policy (0.00s)
+    --- PASS: TestScenarioValidatesN1N2Policy/default (0.00s)
+    --- PASS: TestScenarioValidatesN1N2Policy/accept (0.00s)
+    --- PASS: TestScenarioValidatesN1N2Policy/reject_sync (0.00s)
+    --- PASS: TestScenarioValidatesN1N2Policy/reject_async (0.00s)
+    --- PASS: TestScenarioValidatesN1N2Policy/bad_disposition (0.00s)
+    --- PASS: TestScenarioValidatesN1N2Policy/bad_cause (0.00s)
+    --- PASS: TestScenarioValidatesN1N2Policy/cause_without_rejection (0.00s)
+=== RUN   TestSMContextStatusReleasedCorrelates
+--- PASS: TestSMContextStatusReleasedCorrelates (0.00s)
+=== RUN   TestSMContextStatusDuplicateIsRecordedNotDoubleApplied
+--- PASS: TestSMContextStatusDuplicateIsRecordedNotDoubleApplied (0.00s)
+=== RUN   TestSMContextStatusUnknownContextIsRejected
+--- PASS: TestSMContextStatusUnknownContextIsRejected (0.00s)
+=== RUN   TestSMContextStatusWrongPSIIsRejected
+--- PASS: TestSMContextStatusWrongPSIIsRejected (0.00s)
+=== RUN   TestSMContextStatusAfterResetIsStale
+--- PASS: TestSMContextStatusAfterResetIsStale (0.00s)
+=== RUN   TestSMContextStatusRejectsBadBodies
+=== RUN   TestSMContextStatusRejectsBadBodies/wrong_media_type
+=== RUN   TestSMContextStatusRejectsBadBodies/invalid_json
+=== RUN   TestSMContextStatusRejectsBadBodies/unknown_property
+=== RUN   TestSMContextStatusRejectsBadBodies/missing_statusInfo
+=== RUN   TestSMContextStatusRejectsBadBodies/missing_resourceStatus
+=== RUN   TestSMContextStatusRejectsBadBodies/invalid_resourceStatus
+=== RUN   TestSMContextStatusRejectsBadBodies/unsupported_field
+--- PASS: TestSMContextStatusRejectsBadBodies (0.01s)
+    --- PASS: TestSMContextStatusRejectsBadBodies/wrong_media_type (0.00s)
+    --- PASS: TestSMContextStatusRejectsBadBodies/invalid_json (0.00s)
+    --- PASS: TestSMContextStatusRejectsBadBodies/unknown_property (0.00s)
+    --- PASS: TestSMContextStatusRejectsBadBodies/missing_statusInfo (0.00s)
+    --- PASS: TestSMContextStatusRejectsBadBodies/missing_resourceStatus (0.00s)
+    --- PASS: TestSMContextStatusRejectsBadBodies/invalid_resourceStatus (0.00s)
+    --- PASS: TestSMContextStatusRejectsBadBodies/unsupported_field (0.00s)
+=== RUN   TestSMContextStatusBeforeBindIsBuffered
+--- PASS: TestSMContextStatusBeforeBindIsBuffered (0.00s)
+=== RUN   TestSMContextStatusUnchangedKeepsSessionUsable
+--- PASS: TestSMContextStatusUnchangedKeepsSessionUsable (0.00s)
+=== RUN   TestUEModifyLifecycle
+--- PASS: TestUEModifyLifecycle (0.00s)
+=== RUN   TestUEModifyOrderIndependent
+--- PASS: TestUEModifyOrderIndependent (0.01s)
+=== RUN   TestUEModifyRequiresCommand
+--- PASS: TestUEModifyRequiresCommand (0.00s)
+=== RUN   TestUEModifyRejectsMismatchedCommand
+--- PASS: TestUEModifyRejectsMismatchedCommand (0.00s)
+=== RUN   TestUEModifyRequiresActiveSession
+--- PASS: TestUEModifyRequiresActiveSession (0.00s)
+=== RUN   TestUEModifyRejectsWrongAuthorizedQFI
+--- PASS: TestUEModifyRejectsWrongAuthorizedQFI (0.00s)
+=== RUN   TestUEModifyDuplicateRequestFailsClosed
+--- PASS: TestUEModifyDuplicateRequestFailsClosed (0.00s)
+=== RUN   TestCreateResponseCarriesN1N2
+--- PASS: TestCreateResponseCarriesN1N2 (0.00s)
+=== RUN   TestCreateResponseN1N2RejectsWrongQFI
+--- PASS: TestCreateResponseN1N2RejectsWrongQFI (0.00s)
+=== RUN   TestNamfModifyCommandCorrelation
+--- PASS: TestNamfModifyCommandCorrelation (0.00s)
+=== RUN   TestUEReleaseLifecycle
+--- PASS: TestUEReleaseLifecycle (0.01s)
+=== RUN   TestUEReleaseOrderIndependent
+--- PASS: TestUEReleaseOrderIndependent (0.00s)
+=== RUN   TestUEReleaseRequiresEstablished
+--- PASS: TestUEReleaseRequiresEstablished (0.00s)
+=== RUN   TestUEReleaseDuplicateCompleteRejected
+--- PASS: TestUEReleaseDuplicateCompleteRejected (0.00s)
+=== RUN   TestUEReleaseCommandCorrelationFailsClosed
+--- PASS: TestUEReleaseCommandCorrelationFailsClosed (0.00s)
+=== RUN   TestNetworkReleaseBlockedDuringUERelease
+--- PASS: TestNetworkReleaseBlockedDuringUERelease (0.00s)
+=== RUN   TestUEReleaseRejectsInvalidN2Command
+--- PASS: TestUEReleaseRejectsInvalidN2Command (0.00s)
+PASS
+ok  	github.com/odango-chan/env-5gc-sim/internal/mockamf	2.388s
+=== RUN   TestEncodeSetupResponseGoldenVectors
+=== RUN   TestEncodeSetupResponseGoldenVectors/ipv4_single_qfi
+=== RUN   TestEncodeSetupResponseGoldenVectors/ipv4_second_teid
+=== RUN   TestEncodeSetupResponseGoldenVectors/ipv4_two_qfi
+=== RUN   TestEncodeSetupResponseGoldenVectors/ipv6_single_qfi
+=== RUN   TestEncodeSetupResponseGoldenVectors/ipv4_three_qfi
+=== RUN   TestEncodeSetupResponseGoldenVectors/ipv6_two_qfi_high_values
+--- PASS: TestEncodeSetupResponseGoldenVectors (0.00s)
+    --- PASS: TestEncodeSetupResponseGoldenVectors/ipv4_single_qfi (0.00s)
+    --- PASS: TestEncodeSetupResponseGoldenVectors/ipv4_second_teid (0.00s)
+    --- PASS: TestEncodeSetupResponseGoldenVectors/ipv4_two_qfi (0.00s)
+    --- PASS: TestEncodeSetupResponseGoldenVectors/ipv6_single_qfi (0.00s)
+    --- PASS: TestEncodeSetupResponseGoldenVectors/ipv4_three_qfi (0.00s)
+    --- PASS: TestEncodeSetupResponseGoldenVectors/ipv6_two_qfi_high_values (0.00s)
+=== RUN   TestDecodeSetupResponseGoldenVectors
+=== RUN   TestDecodeSetupResponseGoldenVectors/ipv4_single_qfi
+=== RUN   TestDecodeSetupResponseGoldenVectors/ipv4_second_teid
+=== RUN   TestDecodeSetupResponseGoldenVectors/ipv4_two_qfi
+=== RUN   TestDecodeSetupResponseGoldenVectors/ipv6_single_qfi
+=== RUN   TestDecodeSetupResponseGoldenVectors/ipv4_three_qfi
+=== RUN   TestDecodeSetupResponseGoldenVectors/ipv6_two_qfi_high_values
+--- PASS: TestDecodeSetupResponseGoldenVectors (0.00s)
+    --- PASS: TestDecodeSetupResponseGoldenVectors/ipv4_single_qfi (0.00s)
+    --- PASS: TestDecodeSetupResponseGoldenVectors/ipv4_second_teid (0.00s)
+    --- PASS: TestDecodeSetupResponseGoldenVectors/ipv4_two_qfi (0.00s)
+    --- PASS: TestDecodeSetupResponseGoldenVectors/ipv6_single_qfi (0.00s)
+    --- PASS: TestDecodeSetupResponseGoldenVectors/ipv4_three_qfi (0.00s)
+    --- PASS: TestDecodeSetupResponseGoldenVectors/ipv6_two_qfi_high_values (0.00s)
+=== RUN   TestSetupResponseAddressFamilyAndMaxTeid
+--- PASS: TestSetupResponseAddressFamilyAndMaxTeid (0.00s)
+=== RUN   TestEncodeSetupResponseRejectsInvalid
+--- PASS: TestEncodeSetupResponseRejectsInvalid (0.00s)
+=== RUN   TestDecodeSetupRequestGoldenVector
+--- PASS: TestDecodeSetupRequestGoldenVector (0.00s)
+=== RUN   TestDecodeSetupRequestMultiQFIOrder
+--- PASS: TestDecodeSetupRequestMultiQFIOrder (0.00s)
+=== RUN   TestDecodeSetupRequestBoundaries
+=== RUN   TestDecodeSetupRequestBoundaries/root_extension_bit
+=== RUN   TestDecodeSetupRequestBoundaries/unknown_IE_id_999_criticality_reject
+=== RUN   TestDecodeSetupRequestBoundaries/duplicate_PDU_session_type_IE
+=== RUN   TestDecodeSetupRequestBoundaries/truncated
+=== RUN   TestDecodeSetupRequestBoundaries/empty
+=== RUN   TestDecodeSetupRequestBoundaries/wrong_root
+--- PASS: TestDecodeSetupRequestBoundaries (0.00s)
+    --- PASS: TestDecodeSetupRequestBoundaries/root_extension_bit (0.00s)
+    --- PASS: TestDecodeSetupRequestBoundaries/unknown_IE_id_999_criticality_reject (0.00s)
+    --- PASS: TestDecodeSetupRequestBoundaries/duplicate_PDU_session_type_IE (0.00s)
+    --- PASS: TestDecodeSetupRequestBoundaries/truncated (0.00s)
+    --- PASS: TestDecodeSetupRequestBoundaries/empty (0.00s)
+    --- PASS: TestDecodeSetupRequestBoundaries/wrong_root (0.00s)
+=== RUN   TestDecodeAdditionalULTransportProjectionOnly
+--- PASS: TestDecodeAdditionalULTransportProjectionOnly (0.00s)
+=== RUN   TestDecodeModifyRequestLiveCapture
+--- PASS: TestDecodeModifyRequestLiveCapture (0.00s)
+=== RUN   TestDecodeModifyRequestQoSOnlyProjectionOnly
+--- PASS: TestDecodeModifyRequestQoSOnlyProjectionOnly (0.00s)
+=== RUN   TestDecodeModifyRequestTunnels
+--- PASS: TestDecodeModifyRequestTunnels (0.00s)
+=== RUN   TestModifyResponseRoundTrip
+--- PASS: TestModifyResponseRoundTrip (0.00s)
+=== RUN   TestReleaseTransfers
+--- PASS: TestReleaseTransfers (0.00s)
+=== RUN   TestDecodeSetupResponseDuplicateQFIRejected
+--- PASS: TestDecodeSetupResponseDuplicateQFIRejected (0.00s)
+=== RUN   TestN2PDUSessionTypeStrings
+--- PASS: TestN2PDUSessionTypeStrings (0.00s)
+=== RUN   TestN2GoldenVectorsAreStable
+--- PASS: TestN2GoldenVectorsAreStable (0.00s)
+=== RUN   TestDecodeSetupRequestRealSMFIEOrder
+--- PASS: TestDecodeSetupRequestRealSMFIEOrder (0.00s)
+=== RUN   TestDecodeSetupRequestAMBREvidenceVector
+--- PASS: TestDecodeSetupRequestAMBREvidenceVector (0.00s)
+=== RUN   TestDecodeModifyRequestMultiFlow
+--- PASS: TestDecodeModifyRequestMultiFlow (0.00s)
+=== RUN   TestDecodeModifyRequestRejections
+=== RUN   TestDecodeModifyRequestRejections/empty
+=== RUN   TestDecodeModifyRequestRejections/truncated_live_capture
+=== RUN   TestDecodeModifyRequestRejections/wrong_root
+--- PASS: TestDecodeModifyRequestRejections (0.00s)
+    --- PASS: TestDecodeModifyRequestRejections/empty (0.00s)
+    --- PASS: TestDecodeModifyRequestRejections/truncated_live_capture (0.00s)
+    --- PASS: TestDecodeModifyRequestRejections/wrong_root (0.00s)
+=== RUN   TestEncodeNASGoldenEvidenceVectors
+=== RUN   TestEncodeNASGoldenEvidenceVectors/C1_establishment_request
+=== RUN   TestEncodeNASGoldenEvidenceVectors/C9_modification_request
+=== RUN   TestEncodeNASGoldenEvidenceVectors/CB_modification_command
+=== RUN   TestEncodeNASGoldenEvidenceVectors/D1_release_request
+=== RUN   TestEncodeNASGoldenEvidenceVectors/D3_release_command
+=== RUN   TestEncodeNASGoldenEvidenceVectors/D4_release_complete
+--- PASS: TestEncodeNASGoldenEvidenceVectors (0.00s)
+    --- PASS: TestEncodeNASGoldenEvidenceVectors/C1_establishment_request (0.00s)
+    --- PASS: TestEncodeNASGoldenEvidenceVectors/C9_modification_request (0.00s)
+    --- PASS: TestEncodeNASGoldenEvidenceVectors/CB_modification_command (0.00s)
+    --- PASS: TestEncodeNASGoldenEvidenceVectors/D1_release_request (0.00s)
+    --- PASS: TestEncodeNASGoldenEvidenceVectors/D3_release_command (0.00s)
+    --- PASS: TestEncodeNASGoldenEvidenceVectors/D4_release_complete (0.00s)
+=== RUN   TestDecodeNASLifecycleFamily
+=== RUN   TestDecodeNASLifecycleFamily/C1
+=== RUN   TestDecodeNASLifecycleFamily/C2
+=== RUN   TestDecodeNASLifecycleFamily/C3
+=== RUN   TestDecodeNASLifecycleFamily/C9
+=== RUN   TestDecodeNASLifecycleFamily/CA
+=== RUN   TestDecodeNASLifecycleFamily/CB
+=== RUN   TestDecodeNASLifecycleFamily/CC
+=== RUN   TestDecodeNASLifecycleFamily/CD
+=== RUN   TestDecodeNASLifecycleFamily/D1
+=== RUN   TestDecodeNASLifecycleFamily/D2
+=== RUN   TestDecodeNASLifecycleFamily/D3
+=== RUN   TestDecodeNASLifecycleFamily/D4
+--- PASS: TestDecodeNASLifecycleFamily (0.00s)
+    --- PASS: TestDecodeNASLifecycleFamily/C1 (0.00s)
+    --- PASS: TestDecodeNASLifecycleFamily/C2 (0.00s)
+    --- PASS: TestDecodeNASLifecycleFamily/C3 (0.00s)
+    --- PASS: TestDecodeNASLifecycleFamily/C9 (0.00s)
+    --- PASS: TestDecodeNASLifecycleFamily/CA (0.00s)
+    --- PASS: TestDecodeNASLifecycleFamily/CB (0.00s)
+    --- PASS: TestDecodeNASLifecycleFamily/CC (0.00s)
+    --- PASS: TestDecodeNASLifecycleFamily/CD (0.00s)
+    --- PASS: TestDecodeNASLifecycleFamily/D1 (0.00s)
+    --- PASS: TestDecodeNASLifecycleFamily/D2 (0.00s)
+    --- PASS: TestDecodeNASLifecycleFamily/D3 (0.00s)
+    --- PASS: TestDecodeNASLifecycleFamily/D4 (0.00s)
+=== RUN   TestDecodeEstablishmentRequestView
+--- PASS: TestDecodeEstablishmentRequestView (0.00s)
+=== RUN   TestDecodeModificationRequestView
+--- PASS: TestDecodeModificationRequestView (0.00s)
+=== RUN   TestDecodeModificationCommandView
+--- PASS: TestDecodeModificationCommandView (0.00s)
+=== RUN   TestDecodeReleaseCommandView
+--- PASS: TestDecodeReleaseCommandView (0.00s)
+=== RUN   TestEstablishmentEPCOProjectionOnly
+--- PASS: TestEstablishmentEPCOProjectionOnly (0.00s)
+=== RUN   TestEPCOUnrepresentableOptionFailsClosed
+--- PASS: TestEPCOUnrepresentableOptionFailsClosed (0.00s)
+=== RUN   TestDecodeRequestedFiveQIProjectionOnly
+--- PASS: TestDecodeRequestedFiveQIProjectionOnly (0.00s)
+=== RUN   TestDecodeNASHeader
+--- PASS: TestDecodeNASHeader (0.00s)
+=== RUN   TestDecodeNASRejections
+=== RUN   TestDecodeNASRejections/empty
+=== RUN   TestDecodeNASRejections/truncated_header
+=== RUN   TestDecodeNASRejections/wrong_EPD
+=== RUN   TestDecodeNASRejections/PSI_zero
+=== RUN   TestDecodeNASRejections/unknown_message_type
+=== RUN   TestDecodeNASRejections/wrong_message_type
+=== RUN   TestDecodeNASRejections/truncated_QoS_flow_descriptions
+=== RUN   TestDecodeNASRejections/duplicate_QoS_flow_descriptions_IE
+=== RUN   TestDecodeNASRejections/unusable_QoS_rules_IE_on_a_command
+--- PASS: TestDecodeNASRejections (0.00s)
+    --- PASS: TestDecodeNASRejections/empty (0.00s)
+    --- PASS: TestDecodeNASRejections/truncated_header (0.00s)
+    --- PASS: TestDecodeNASRejections/wrong_EPD (0.00s)
+    --- PASS: TestDecodeNASRejections/PSI_zero (0.00s)
+    --- PASS: TestDecodeNASRejections/unknown_message_type (0.00s)
+    --- PASS: TestDecodeNASRejections/wrong_message_type (0.00s)
+    --- PASS: TestDecodeNASRejections/truncated_QoS_flow_descriptions (0.00s)
+    --- PASS: TestDecodeNASRejections/duplicate_QoS_flow_descriptions_IE (0.00s)
+    --- PASS: TestDecodeNASRejections/unusable_QoS_rules_IE_on_a_command (0.00s)
+=== RUN   TestBitrateRepresentability
+--- PASS: TestBitrateRepresentability (0.00s)
+=== RUN   TestModificationRequestValidation
+=== RUN   TestModificationRequestValidation/no_descriptions
+=== RUN   TestModificationRequestValidation/psi_out_of_range
+=== RUN   TestModificationRequestValidation/pti_zero
+=== RUN   TestModificationRequestValidation/qfi_zero
+=== RUN   TestModificationRequestValidation/duplicate_qfi
+=== RUN   TestModificationRequestValidation/delete_with_parameters
+=== RUN   TestModificationRequestValidation/create_without_parameters
+=== RUN   TestModificationRequestValidation/duplicate_parameter
+=== RUN   TestModificationRequestValidation/no_5qi_value
+--- PASS: TestModificationRequestValidation (0.00s)
+    --- PASS: TestModificationRequestValidation/no_descriptions (0.00s)
+    --- PASS: TestModificationRequestValidation/psi_out_of_range (0.00s)
+    --- PASS: TestModificationRequestValidation/pti_zero (0.00s)
+    --- PASS: TestModificationRequestValidation/qfi_zero (0.00s)
+    --- PASS: TestModificationRequestValidation/duplicate_qfi (0.00s)
+    --- PASS: TestModificationRequestValidation/delete_with_parameters (0.00s)
+    --- PASS: TestModificationRequestValidation/create_without_parameters (0.00s)
+    --- PASS: TestModificationRequestValidation/duplicate_parameter (0.00s)
+    --- PASS: TestModificationRequestValidation/no_5qi_value (0.00s)
+=== RUN   TestNASMessageConstructorMatchesFacade
+--- PASS: TestNASMessageConstructorMatchesFacade (0.00s)
+PASS
+ok  	github.com/odango-chan/env-5gc-sim/internal/mockamf/codecadapter	1.704s
