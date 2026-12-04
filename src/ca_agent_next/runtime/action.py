@@ -92,6 +92,19 @@ ACTION_REJECTION_CODES = frozenset(
 
 _OBSERVATION_CODE = ActionRejectionCode.OBSERVED
 
+# SR-026 冻结的 4/4 闭包中两项 Codec READ 的公开身份（Capability↔Callable）。
+# 这是**契约身份**（用于识别“必须受 Guard”的可信发布能力），不是 profile 白名单，
+# 也不替代 Gate 从 Interface Package 解析出的白名单。
+_PUBLISHED_CODEC_CAPABILITIES = frozenset(
+    {"protocol.nas.5gsm.decode", "protocol.ngap.n2-sm-transfer.decode"}
+)
+_PUBLISHED_CODEC_CALLABLES = frozenset(
+    {
+        "ca-client-tools.codec.nas.5gsm.decode",
+        "ca-client-tools.codec.ngap.n2-sm-transfer.decode",
+    }
+)
+
 
 @dataclass(frozen=True)
 class ActionRequest:
@@ -227,10 +240,22 @@ class ActionBoundary:
     注入 ``codec_gate``（D-026-P12 L3 Codec Result Profile Gate）。Gate 拒绝时
     不生成 Observation、不进入后继业务节点，且不重试、不再解码。
 
-    ``codec_guarded_capabilities`` 声明必须经过 L3 Gate 且必须由 Host 提供
-    Invocation 上下文的 Capability（当前为两项 Codec READ）。任何缺失 Gate、
-    缺失调用预期或缺失 Host Artifact/私有参数上下文的派发，都在
-    ``PluginManager.invoke_tool`` 之前被明确拒绝（Provider IPC=0）。
+    ``codec_guarded_capabilities`` 可显式补充必须经过 L3 Gate 且必须由 Host 提供
+    Invocation 上下文的 Capability。**受 Guard 集合不能只依赖调用方配置**：本边界
+    还会从可信发布契约（``codec_gate`` 所使用的同一份已发布 Interface Package）
+    识别两项 Codec READ；只要这些已发布 Capability/Callable 被纳入
+    ``capability_bindings``，就自动受 Guard，不能因省略整个参数或漏列一项而降级
+    为普通 Tool 派发。任何缺失 Gate、缺失调用预期或缺失 Host Artifact/私有参数
+    上下文的派发，都在 ``PluginManager.invoke_tool`` 之前被明确拒绝（Provider
+    IPC=0）。
+
+    **Host 暂存所有权**：受 Guard 的 Codec READ 由本边界先在 Host ArtifactStore
+    为 ``CodecHostInvocation.invocation_id`` 创建并写入原始字节；材料在
+    ``PluginManager.invoke_tool`` 接受派发之前归本边界所有。暂存失败或 Provider
+    预派发拒绝时，本边界只回收该 Invocation 拥有的材料（``ArtifactStore.release``，
+    按单一 ID，不触碰其它 Invocation，且暂存前发现该 ID 已有输入材料时拒绝而不
+    回收）；一旦 Driver 接受派发，终态清理（seal/abort）由 Driver 负责，本边界
+    不再释放同一 Invocation。
     """
 
     __slots__ = (
@@ -307,12 +332,34 @@ class ActionBoundary:
                         "capability binding"
                     )
                 guarded.add(capability_id)
+        if codec_gate is not None and type(codec_gate) is not CodecResultGate:
+            raise ValueError("codec gate must be a CodecResultGate")
+        # P1：受 Guard 集合不能只依赖组合调用方显式配置。Codec READ 的身份来自
+        # 可信发布契约（SR-026 冻结的公开 Capability/Callable 身份，以及 Gate 所
+        # 使用的同一份已发布 Interface Package）；只要这些已发布 Codec
+        # Capability/Callable 被纳入本边界的派发绑定，就必须自动受 Guard，
+        # 不能因为调用方省略整个参数或漏列一项而降级到普通 Tool 派发路径。
+        published_codec: set[str] = set()
+        for capability_id, callable_id in bindings.items():
+            if (
+                capability_id in _PUBLISHED_CODEC_CAPABILITIES
+                or callable_id in _PUBLISHED_CODEC_CALLABLES
+            ):
+                published_codec.add(capability_id)
+        if codec_gate is not None:
+            for family_mapping in codec_gate.package.callables_by_family.values():
+                published_callables = frozenset(family_mapping.values())
+                for capability_id, callable_id in bindings.items():
+                    if (
+                        capability_id in family_mapping
+                        or callable_id in published_callables
+                    ):
+                        published_codec.add(capability_id)
+        guarded |= published_codec
         if guarded and codec_gate is None:
             raise ValueError(
                 "codec guarded capabilities require a codec result profile gate"
             )
-        if codec_gate is not None and type(codec_gate) is not CodecResultGate:
-            raise ValueError("codec gate must be a CodecResultGate")
         self._plugin_manager = plugin_manager
         self._plugin_id = plugin_id
         self._capability_bindings = MappingProxyType(bindings)
@@ -449,6 +496,7 @@ class ActionBoundary:
             )
 
         invoke_kwargs: dict[str, Any] = {}
+        staged_invocation_id: str | None = None
         if codec_invocation is not None:
             staged = self._stage_codec_invocation(
                 capability_id=capability_id,
@@ -457,7 +505,7 @@ class ActionBoundary:
             )
             if isinstance(staged, ActionOutcome):
                 return staged
-            invoke_kwargs = staged
+            invoke_kwargs, staged_invocation_id = staged
 
         try:
             outcome = self._plugin_manager.invoke_tool(
@@ -467,11 +515,26 @@ class ActionBoundary:
                 **invoke_kwargs,
             )
         except PluginError as exc:
+            # P2：预派发失败 = 材料尚未交付给 Driver；由本边界回收本次 Invocation
+            # 拥有的材料（只按本调用 ID，不触碰其它 Invocation）。
+            if staged_invocation_id is not None:
+                self._release_codec_staging(staged_invocation_id)
             return _rejected(
                 ActionRejectionCode.PROVIDER_UNAVAILABLE,
                 capability_id=capability_id,
                 detail=exc.code,
             )
+        except Exception as error:  # noqa: BLE001 - 未知失败也必须回收材料
+            if staged_invocation_id is not None:
+                self._release_codec_staging(staged_invocation_id)
+            return ActionOutcome(
+                status=ActionStatus.FAILED,
+                code=ActionRejectionCode.PROVIDER_FAILED,
+                capability_id=capability_id,
+                detail=type(error).__name__,
+            )
+        # 自此 Driver 已接管 Invocation 的终态处理（seal / abort）；本边界不得
+        # 再对同一 Invocation 调用 release/seal，避免干扰 Driver 的终态清理。
 
         if outcome.status is ToolStatus.RESULT:
             observation = outcome.result
@@ -528,11 +591,15 @@ class ActionBoundary:
         capability_id: str,
         expectation: CodecCallExpectation | None,
         codec_invocation: CodecHostInvocation,
-    ) -> dict[str, Any] | ActionOutcome:
+    ) -> tuple[dict[str, Any], str] | ActionOutcome:
         """校验 Host Invocation 上下文并把原始字节暂存到 Host Artifact Store。
 
-        返回投递给 ``PluginManager.invoke_tool`` 的额外关键字参数；任何校验或
-        暂存失败都在 Provider IPC 之前以稳定 ``ActionOutcome`` 拒绝。
+        **所有权**（P2）：本边界只为 ``codec_invocation.invocation_id`` 创建并写入
+        材料；成功返回时所有权仍在本边界，直到 ``PluginManager.invoke_tool``
+        接受派发（返回后 Driver 接管终态清理）。若本方法在创建/写入阶段失败，
+        只回收该 Invocation 拥有的材料；若该 ID 在暂存前已拥有输入材料（可能属于
+        其它调用），则拒绝且不触碰。返回 ``(invoke_kwargs, invocation_id)``；
+        任何校验或暂存失败都在 Provider IPC 之前以稳定 ``ActionOutcome`` 拒绝。
         """
 
         if type(codec_invocation) is not CodecHostInvocation:
@@ -612,8 +679,29 @@ class ActionBoundary:
                 capability_id=capability_id,
                 detail="Host artifact channel is not configured for codec READ",
             )
+        # 暂存前先确认该 ID 未承载其它调用的输入材料；否则拒绝且绝不回收，
+        # 避免误清理不属于本次调用的 Invocation。
+        try:
+            existing_inputs = store.inputs_for(invocation_id)
+        except Exception:  # noqa: BLE001 - 查询失败按不可用处理，不触碰 store
+            return _rejected(
+                ActionRejectionCode.PROVIDER_UNAVAILABLE,
+                capability_id=capability_id,
+                detail="Host ArtifactStore state could not be inspected",
+            )
+        if existing_inputs:
+            return _rejected(
+                ActionRejectionCode.CODEC_HOST_CONTEXT_INVALID,
+                capability_id=capability_id,
+                detail=(
+                    "invocation ID already owns Host input materials; refusing to "
+                    "reuse another invocation"
+                ),
+            )
+        created = False
         try:
             store.create_invocation(invocation_id, output_slots={})
+            created = True
             store.publish_input(
                 invocation_id,
                 artifact_input.slot,
@@ -621,6 +709,9 @@ class ActionBoundary:
                 artifact_input.data,
             )
         except Exception as error:  # noqa: BLE001 - 暂存失败必须收敛为拒绝
+            if created:
+                # 只回收本次创建/写入的 Invocation；create 失败时不触碰既有状态。
+                self._release_codec_staging(invocation_id)
             return _rejected(
                 ActionRejectionCode.PROVIDER_UNAVAILABLE,
                 capability_id=capability_id,
@@ -629,7 +720,35 @@ class ActionBoundary:
         invoke_kwargs: dict[str, Any] = {"invocation_id": invocation_id}
         if private_arguments is not None:
             invoke_kwargs["private_arguments"] = dict(private_arguments)
-        return invoke_kwargs
+        return invoke_kwargs, invocation_id
+
+    def _release_codec_staging(self, invocation_id: str) -> None:
+        """回收本边界为一次未交付派发所暂存的材料（仅按该 Invocation ID）。
+
+        只在材料尚未交付 Driver 时调用；Driver 接受派发后由其负责终态清理，
+        本方法不得再被调用。清理失败静默（Store 自身的 TTL sweep 仍可兜底），
+        不改变已经形成的拒绝结果，也不触碰其它 Invocation。
+        """
+
+        driver = self._plugin_manager.driver(self._plugin_id)
+        store = getattr(driver, "artifact_store", None) if driver is not None else None
+        if store is None:
+            return
+        try:
+            store.release(invocation_id, reason="host staging pre-dispatch failure")
+            return
+        except TypeError:
+            pass
+        except Exception:  # noqa: BLE001 - 清理尽力而为，不改变拒绝结果
+            return
+        try:
+            store.abort_staged(invocation_id)
+        except Exception:  # noqa: BLE001
+            pass
+        try:
+            store.seal_invocation(invocation_id)
+        except Exception:  # noqa: BLE001
+            pass
 
 
 def _validate_request(request: object) -> ActionOutcome | None:

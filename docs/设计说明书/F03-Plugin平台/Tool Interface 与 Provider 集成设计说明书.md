@@ -1,7 +1,7 @@
 # Tool Interface 与 Provider 集成设计说明书
 
 > 文档类型：功能子模块设计说明书
-> 文档版本：0.4.26
+> 文档版本：0.4.27
 > 状态：**设计待评审 / Codec RESET**（CA-SL 1.6.0 Capability-first；撤销逐消息 Codec 入口；v0.4.25 消除 Codec Result 拒绝位置与共同断言的冲突，实施及外部发布仍 NOT_RUN）
 > 功能归属：F03.05 — Tool Plugin 集成
 > 交叉功能：F03.01～F03.04、F04.01、F04.05、F05.02、F06
@@ -555,9 +555,9 @@ NAS / N2 协议解码唯一归 Provider family-level Codec READ；Owner 只消�
 本节只固定 Codec READ 的**接线与执行语义**，不改变 [SR-026](../../SR/SR-026-Codec公开工具发布.md) §3.3 的 L1/L2/L3 分工、R-1～R-10 规则与 4 Capability / 4 Callable 闭包。
 
 1. **唯一 Gate 构造点。** T2 组合根 / 部署启动必须从已部署 Provider 包 `provider.yaml.interfacePackagePath` 指向的**同一份正式 Interface Package** 构造恰好一个 Codec Result Profile Gate（`load_codec_interface_package` / `CodecResultGate.from_interface_package`）。不得在第二个模块重建白名单，不得从 Go 结构体或内部 Catalog 反推，也不得按 profile 拆分 Capability / Schema。
-2. **受 Guard 的 Capability 是闭集合。** T2 组合根必须显式声明需要 L3 复核的 Codec READ Capability 集合；该集合必须 ⊆ 已发布 capability bindings，且非空时必须同时注入 Gate。未声明的 Codec READ 不得进入可派发绑定。
+2. **受 Guard 的 Capability 是闭集合，且由可信契约识别。** T2 组合根必须显式声明需要 L3 复核的 Codec READ Capability 集合；该集合必须 ⊆ 已发布 capability bindings，且非空时必须同时注入 Gate。同时，Runtime Action Boundary 必须依据 SR-026 冻结的两项 Codec READ 公开身份（以及 Gate 所用同一份 Interface Package）自动把**已绑定**的 Codec Capability/Callable 纳入受 Guard 集合：组合方省略整个 Guard 参数、传空集合或漏列一项，都不得把 Codec READ 降级为普通 Tool 派发；缺 Gate 时边界必须拒绝构造。未声明的非 Codec 能力不受影响。
 3. **调用预期由 Host 拥有。** 每次调用的 `CodecCallExpectation` 由 T2 调用方按选定的确定性 Procedure 步骤（F06 的 T2 语义）或 LLM-guided 调用的固定意图生成，绑定 Capability、Callable、family、期望 profile 集合、slot / mediaType 以及可选 PSI/PTI/QFI。调用预期不来自模型参数，也不序列化进公开 arguments。
-4. **缺失即派发前拒绝。** 受 Guard 的 Capability 缺失 Gate、缺失调用预期或缺失 Host Invocation 上下文（原始 N1/N2 字节与私有参数）时，必须在 Plugin IPC 前拒绝：稳定诊断码、Provider IPC=0、无 Observation、不进入后继业务节点、Owner mutation=0。不得用空集预期、运行期重试或再解码代替。
+4. **缺失即派发前拒绝，并明确 Host 暂存所有权。** 受 Guard 的 Capability 缺失 Gate、缺失调用预期或缺失 Host Invocation 上下文（原始 N1/N2 字节与私有参数）时，必须在 Plugin IPC 前拒绝：稳定诊断码、Provider IPC=0、无 Observation、不进入后继业务节点、Owner mutation=0。Host 暂存由 Runtime Action Boundary 为该 Invocation 创建并写入；在 `PluginManager.invoke_tool` 接受派发前材料归边界所有，暂存失败或预派发拒绝时边界只回收该 Invocation（按单一 ID；暂存前发现该 ID 已有输入材料则拒绝且不回收），不得误清理其它 Invocation；Driver 接受派发后由 Driver 负责 seal/abort 终态清理，边界不得再释放同一 Invocation。不得用空集预期、运行期重试或再解码代替。
 5. **现状边界。** SR-007 的生产组合根仍为 DRAFT，尚未实现；在它就绪前，L3 接线只能由已验收的消费证据（SR-026 AC-026-16 / AC-026-18）与示例级演示验证，不得宣称生产入口已贯通。关于 Owner mutation：已发布 Provider v3.0.0 **二进制本身已注册私有 typed-MAS binding**（`openamsm.smf.mas.upn.modify_qos_delta` / `sc.create_sm_context` MUTATION、`receipt.query` / `reconcile` READ，仅当配置私有 MAS invoke 端点时可用），并强制 `openamsm.mas-host-invocation/v1` Host scope（缺失即 `BACKEND_ARGUMENTS_INVALID`）；但其**发布物 sidecar 尚未向 Host 公开这些私有 binding**（公开 `/2` 闭包仍为 4/4 READ），且 Next 侧尚无 Package Loader / MUTATION dispatch / Owner Outcome Resolver / Reconcile Coordinator（SR-007 / SR-010 / SR-011 范围）。因此真实 Create → Modify → Release（SR-011）保持 BLOCKED / NOT_RUN；该项需要 sidecar 发布范围与 Next 实施授权，不能借 SR-026 的 Codec 消费验收扩大，也不应被误记为「需要新的 Provider mutation 实现」。
 
 ### 11.2 当前外部证据边界
@@ -715,3 +715,4 @@ Runtime Action 以 Capability ID 为 Skill / Procedure 作者侧入口。Runtime
 | 2026-12-04 | 0.4.24 | DeepSeek Harness（契约收尾） | 文档头、§8.2.4、修订记录 | 把白名单载体写成 [[profile-field-ownership]] 标记块 + R-1～R-10 规则，并把「有用例守卫两侧一致」改为实测事实（既有用例只覆盖执行表 ↔ Schema 字段集，description 解析由 O-01 补齐） | 让消费端可无歧义解析发布描述，不再依赖英文引导句与末行句号 | ca-agent-next#197；ca-client-tools#55 / PR #57；SR-026 v0.3.3 |
 | 2026-12-04 | 0.4.25 | DeepSeek Harness（复评 P1 整改） | 文档头、§8.2.4、§9、修订记录 | 澄清失败语义：共同断言为无有效 Observation / 无后继节点 / 零 Owner mutation，拒绝位置按层区分（L1/L2 Provider 返回前 fault、L3 消费边界、Runtime Action Boundary 派发前不产生 Result 且 Provider IPC=0）；§9 把跨 profile 字段拆成真实 Provider L2 fault 与消费端受控注入 L3 两条失败行，QoS 形状行标注真实/注入两条路径 | 消除「所有负例都在消费边界拒绝」与派发前拒绝、Provider fault 的冲突 | ca-agent-next#197；ca-client-tools#55 / PR #57；SR-026 v0.3.4 |
 | 2026-12-04 | 0.4.26 | DeepSeek Harness（L3 接线设计修订） | §11.1.1（新增）、修订记录 | 新增 L3 接线与调用预期来源：唯一 Gate 构造点（同一份正式 Interface Package）、受 Guard Capability 闭集合、Host-owned `CodecCallExpectation` 来源、缺失 Gate/预期/Host Invocation 上下文的派发前 fail-closed 语义；明确 SR-007 生产组合根仍 DRAFT；登记 Owner mutation 现状（Provider v3.0.0 二进制已含私有 typed-MAS binding 且强制 Host scope，缺 sidecar 发布与 Next 消费）；不改变 SR-026 §3.3 与 4/4 闭包 | 回答「谁构造 Gate、预期从哪来、缺什么必须拒绝」，并避免把已有私有 binding 误记为需要新的 Provider mutation 实现 | ca-agent-next#197；SR-026 v0.3.5；PR #202 |
+| 2026-12-04 | 0.4.27 | DeepSeek Harness（复评 P1/P2 整改） | §11.1.1 item 2/4、修订记录 | 按 #202 复评：受 Guard 集合改为**由可信契约自动识别**（SR-026 冻结的两项 Codec READ 身份 + Gate 的 Interface Package），组合方省略/空集/漏列不得降级为普通派发，缺 Gate 拒绝构造；补充 Host 暂存所有权：边界在 Driver 接受派发前拥有材料、预派发失败只按单一 Invocation ID 回收且不误清理其它 Invocation，Driver 接管后由 Driver 负责 seal/abort | 关闭 P1（Guard 依赖调用方配置）与 P2（暂存材料 TTL 依赖、所有权不清） | ca-agent-next#197；PR #202；Review 6186362100 |

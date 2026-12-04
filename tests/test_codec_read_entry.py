@@ -180,6 +180,12 @@ class _FakeArtifactStore:
     def __init__(self) -> None:
         self.created: list[str] = []
         self.published: list[tuple[str, str, str, bytes]] = []
+        self.released: list[tuple[str, str]] = []
+        self.aborted: list[str] = []
+        self.sealed: list[str] = []
+
+    def inputs_for(self, invocation_id: str) -> tuple[object, ...]:
+        return ()
 
     def create_invocation(self, invocation_id: str, *, output_slots=None) -> None:
         self.created.append(invocation_id)
@@ -188,6 +194,17 @@ class _FakeArtifactStore:
         self, invocation_id: str, slot: str, media_type: str, data: bytes
     ) -> None:
         self.published.append((invocation_id, slot, media_type, data))
+
+    def release(self, invocation_id: str, *, reason: str = "released") -> int:
+        self.released.append((invocation_id, reason))
+        return 0
+
+    def abort_staged(self, invocation_id: str) -> int:
+        self.aborted.append(invocation_id)
+        return 0
+
+    def seal_invocation(self, invocation_id: str) -> None:
+        self.sealed.append(invocation_id)
 
 
 class _FakeHandle:
