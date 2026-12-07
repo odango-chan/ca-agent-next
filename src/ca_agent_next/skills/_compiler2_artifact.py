@@ -36,7 +36,7 @@ class Compiler2SkillLayout:
     """Immutable runtime file/binding index for one Compiler-defined Skill."""
 
     name: str
-    procedure_path: str
+    procedure_path: str | None
     ingress_links_path: str
     capability_bindings: Mapping[str, Mapping[str, str]]
     when_paths: tuple[str, str] | None
@@ -174,8 +174,8 @@ def load_compiler2_layout(
             role: sorted(path for path, value in per_skill.items() if value == role)
             for role in ("procedure", "ingress-links")
         }
-        if any(len(paths) != 1 for paths in by_role.values()):
-            _fail("SKILL_LAYOUT_INVALID", "requires one Procedure and ingress-links")
+        if len(by_role["ingress-links"]) != 1 or len(by_role["procedure"]) > 1:
+            _fail("SKILL_LAYOUT_INVALID", "requires one ingress-links and at most one Procedure")
         when = item.get("when")
         when_paths: tuple[str, str] | None = None
         if when is not None:
@@ -221,7 +221,7 @@ def load_compiler2_layout(
             bindings[cap] = MappingProxyType(dict(binding))
         skills[name] = Compiler2SkillLayout(
             name=name,
-            procedure_path=by_role["procedure"][0],
+            procedure_path=by_role["procedure"][0] if by_role["procedure"] else None,
             ingress_links_path=by_role["ingress-links"][0],
             capability_bindings=MappingProxyType(bindings),
             when_paths=when_paths,
