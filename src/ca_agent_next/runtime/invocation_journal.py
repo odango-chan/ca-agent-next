@@ -575,6 +575,95 @@ class OwnerOutcomeCoordinator:
             result_digest=result_digest,
         )
 
+    def evaluate_reconcile_receipt(
+        self,
+        entry: InvocationJournalEntry,
+        receipt: Mapping[str, Any],
+    ) -> OwnerOutcome:
+        """Decide an outcome from an Owner **Reconcile** receipt.
+
+        The published reconcile-decision Schema forbids additional properties and
+        carries no commit proof, so the receipt+proof rule of
+        :meth:`evaluate` cannot apply on this path. What the Owner attests here is
+        "this is what happened to that original invocation, and I did not
+        re-dispatch it"; the caller must already have validated ``resolved`` and
+        ``reDispatched``.
+
+        ``basis`` is ``CommitBasis.RECONCILE_DECISION`` — never
+        ``RECEIPT_AND_PROOF`` — so a COMMITTED decided this way can always be told
+        apart from a directly receipted commit.
+        """
+        if type(entry) is not InvocationJournalEntry:
+            _fail(
+                InvocationJournalCode.ENTRY_INVALID,
+                "outcome evaluation requires a journal entry",
+            )
+        if entry.effect != "MUTATION":
+            _fail(
+                InvocationJournalCode.ENTRY_INVALID,
+                "Owner commit outcome requires a MUTATION invocation",
+                details={"effect": entry.effect},
+            )
+        if not isinstance(receipt, Mapping):
+            _fail(
+                InvocationJournalCode.RECEIPT_INVALID,
+                "Owner receipt must be an object",
+            )
+        self._require_receipt_identity(entry, receipt)
+        state = receipt.get("state")
+        if state not in (
+            OwnerOutcomeStatus.COMMITTED,
+            OwnerOutcomeStatus.NOT_COMMITTED,
+            OwnerOutcomeStatus.UNKNOWN,
+        ):
+            _fail(
+                InvocationJournalCode.RECEIPT_INVALID,
+                "Owner receipt state is not a known terminal state",
+                details={"state": str(state)},
+            )
+        receipt_id = receipt.get("receiptId")
+        result_digest = receipt.get("resultDigest")
+        result_digest = result_digest if type(result_digest) is str else None
+        if state == OwnerOutcomeStatus.COMMITTED and receipt.get("phase") != "TERMINAL":
+            _fail(
+                InvocationJournalCode.RECEIPT_NOT_TERMINAL,
+                "a COMMITTED receipt must be in the TERMINAL phase",
+                details={"phase": str(receipt.get("phase"))},
+            )
+        if state == OwnerOutcomeStatus.COMMITTED:
+            return OwnerOutcome(
+                status=OwnerOutcomeStatus.COMMITTED,
+                code="OWNER_OUTCOME_COMMITTED",
+                original_invocation_id=entry.original_invocation_id,
+                basis=CommitBasis.RECONCILE_DECISION,
+                receipt_state=state,
+                receipt_id=receipt_id if type(receipt_id) is str else None,
+                result_digest=result_digest,
+            )
+        if state == OwnerOutcomeStatus.NOT_COMMITTED:
+            return OwnerOutcome(
+                status=OwnerOutcomeStatus.NOT_COMMITTED,
+                code=InvocationJournalCode.NOT_COMMITTED,
+                original_invocation_id=entry.original_invocation_id,
+                basis=CommitBasis.RECONCILE_DECISION,
+                receipt_state=state,
+                receipt_id=receipt_id if type(receipt_id) is str else None,
+                result_digest=result_digest,
+                detail=_receipt_detail(receipt),
+            )
+        return OwnerOutcome(
+            status=OwnerOutcomeStatus.UNKNOWN,
+            code=InvocationJournalCode.UNKNOWN,
+            original_invocation_id=entry.original_invocation_id,
+            receipt_state=state,
+            receipt_id=receipt_id if type(receipt_id) is str else None,
+            result_digest=result_digest,
+            detail=(
+                "Owner reports UNKNOWN; this is never promoted to COMMITTED "
+                "and must be reconciled against the original invocation"
+            ),
+        )
+
     def _require_receipt_identity(
         self, entry: InvocationJournalEntry, receipt: Mapping[str, Any]
     ) -> None:
