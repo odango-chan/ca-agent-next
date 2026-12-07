@@ -30,7 +30,12 @@ from types import MappingProxyType
 
 from ..contracts import JSONValue, is_json_value
 from ..plugins import PluginError, PluginManager, ToolStatus
-from ..skills import ResolverRun, SkillImportCandidate
+from ..skills import (
+    SYSTEM_CAPABILITY_RESOURCE_READ,
+    SYSTEM_CAPABILITY_SCRIPT_EXECUTE,
+    ResolverRun,
+    SkillImportCandidate,
+)
 
 __all__ = [
     "ACTION_REJECTION_CODES",
@@ -143,6 +148,56 @@ class ActionScope:
             catalog_generation=run.catalog_generation,
             business_capabilities=frozenset(),
             system_capabilities=frozenset(candidate.exposed_system_capabilities),
+        )
+
+    @classmethod
+    def for_assurance(
+        cls,
+        run: ResolverRun,
+        assurance: object,
+    ) -> "ActionScope":
+        """Derive the Scope from an already-validated Assurance projection.
+
+        This is the ONLY way an assured Skill receives a business Capability
+        Scope. The projection is the authority: the Scope is exactly its compiled
+        binding set, so neither a Skill, a model, nor the Mutation Gateway can
+        widen it.
+
+        Fail-closed on any inconsistency: a Run that did not pin this exact
+        Assurance (by digest), a Skill mismatch, or an empty Capability Scope.
+        """
+        if type(run) is not ResolverRun:
+            raise ValueError("action scope requires a ResolverRun")
+        # Imported lazily so the runtime package stays importable without the
+        # skills Assurance module being present.
+        from ..skills._assurance import ValidatedAssurance, assurance_digest
+
+        if type(assurance) is not ValidatedAssurance:
+            raise ValueError(
+                "assured action scope requires a validated Assurance projection"
+            )
+        if run.skill_id != assurance.skill_id:
+            raise ValueError("run skill does not match the validated Assurance")
+        pinned = getattr(run, "assurance_digest", None)
+        if pinned != assurance_digest(assurance):
+            # A Run bound before this Assurance, or to a different one, must never
+            # inherit a newer Scope.
+            raise ValueError(
+                "run did not pin this Assurance; refusing to derive a scope"
+            )
+        capabilities = assurance.business_capability_ids
+        if not capabilities:
+            raise ValueError(
+                "validated Assurance grants no business Capability Scope"
+            )
+        return cls(
+            run_id=run.run_id,
+            skill_id=run.skill_id,
+            catalog_generation=run.catalog_generation,
+            business_capabilities=frozenset(capabilities),
+            system_capabilities=frozenset(
+                (SYSTEM_CAPABILITY_RESOURCE_READ, SYSTEM_CAPABILITY_SCRIPT_EXECUTE)
+            ),
         )
 
 
