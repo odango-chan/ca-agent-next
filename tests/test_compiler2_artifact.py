@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import copy
+import hashlib
 import json
 import unittest
+from pathlib import Path
 
 from ca_agent_next.skills._compiler2_artifact import (
     ARTIFACT_API,
@@ -717,51 +719,53 @@ class Compiler2LaxSchemaTests(unittest.TestCase):
 
 
 class Compiler2OfficialSchemaTests(unittest.TestCase):
-    """Exercise the real pinned /2 Schema when the official release is present.
+    """Validate against the real published Compiler v3.0.0 /2 manifest Schema.
 
-    The release contract package is an external published input; when it is not
-    mounted this test skips rather than pretending the fixture Schema is official.
-    Point ``CA_COMPILER2_CONTRACTS`` at either the extracted
-    ``contracts/2/artifact-manifest.schema.json`` or the release zip that contains
-    it (``ca-skill-compiler-contracts-2-v3.0.0.zip``).
+    The Schema is vendored byte-for-byte from release
+    ``ca-skill-compiler-contracts-2-v3.0.0.zip`` with its own provenance record
+    (``tests/fixtures/compiler2/*.provenance.json``). It is a *test input* that
+    proves the reader is checked against the frozen contract instead of a
+    hand-written subset; it is not a Runtime contract and qualifies no AC.
     """
 
-    def _official_schema(self) -> dict:
-        import os
-        import zipfile
-        from pathlib import Path
+    FIXTURE = Path(__file__).resolve().parent / "fixtures" / "compiler2"
+    SCHEMA_PATH = FIXTURE / "artifact-manifest.schema.json"
+    PROVENANCE_PATH = FIXTURE / "artifact-manifest.schema.provenance.json"
 
-        configured = os.environ.get("CA_COMPILER2_CONTRACTS")
-        if not configured:
-            self.skipTest("CA_COMPILER2_CONTRACTS is not set")
-        path = Path(configured)
-        if not path.exists():
-            self.skipTest(f"CA_COMPILER2_CONTRACTS does not exist: {path}")
-        if path.is_dir():
-            schema_path = path / "artifact-manifest.schema.json"
-            if not schema_path.is_file():
-                schema_path = path / "contracts" / "2" / "artifact-manifest.schema.json"
-            if not schema_path.is_file():
-                self.skipTest("no artifact-manifest.schema.json under CA_COMPILER2_CONTRACTS")
-            return json.loads(schema_path.read_text(encoding="utf-8"))
-        with zipfile.ZipFile(path) as archive:
-            name = "contracts/2/artifact-manifest.schema.json"
-            if name not in archive.namelist():
-                self.skipTest("release archive has no contracts/2 manifest Schema")
-            return json.loads(archive.read(name).decode("utf-8"))
+    def setUp(self) -> None:
+        if not self.SCHEMA_PATH.is_file():
+            self.fail("vendored official /2 manifest Schema is missing")
+        self.provenance = json.loads(self.PROVENANCE_PATH.read_text(encoding="utf-8"))
+        self.raw_schema = self.SCHEMA_PATH.read_bytes()
+
+    def test_vendored_schema_matches_its_recorded_provenance(self) -> None:
+        self.assertEqual(
+            self.provenance["memberSha256"],
+            hashlib.sha256(self.raw_schema).hexdigest(),
+        )
+        self.assertEqual(
+            self.provenance["memberByteLength"], len(self.raw_schema)
+        )
+        schema = json.loads(self.raw_schema)
+        self.assertEqual(self.provenance["schemaId"], schema["$id"])
 
     def test_official_schema_accepts_the_minimum_fixture(self) -> None:
-        schema = self._official_schema()
         document, files = fixture()
-        layout = load(document, files, schema)
+        layout = load(document, files, json.loads(self.raw_schema))
         self.assertEqual({"example"}, set(layout.skills))
 
     def test_official_schema_rejects_unknown_extra_field(self) -> None:
-        schema = self._official_schema()
         document, files = fixture()
         document["unknown"] = "x"
         with self.assertRaises(Compiler2LayoutError) as caught:
-            load(document, files, schema)
+            load(document, files, json.loads(self.raw_schema))
+        self.assertEqual("MANIFEST_INVALID", caught.exception.code)
+
+    def test_official_schema_rejects_missing_required_field(self) -> None:
+        document, files = fixture()
+        document.pop("validationScope")
+        with self.assertRaises(Compiler2LayoutError) as caught:
+            load(document, files, json.loads(self.raw_schema))
         self.assertEqual("MANIFEST_INVALID", caught.exception.code)
 
 

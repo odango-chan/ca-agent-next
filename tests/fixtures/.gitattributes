@@ -1,3 +1,5 @@
 # Golden 逐帧 fixture 的字节必须与 provenance 的 sha256 一一对应。
 # 固定 LF，避免 core.autocrlf=true 的 checkout 改变 working tree 字节。
 *.jsonl text eol=lf
+# 固定的官方 Compiler /2 Manifest Schema 必须与 provenance 记录的 sha256 逐字节一致。
+compiler2/artifact-manifest.schema.json text eol=lf
