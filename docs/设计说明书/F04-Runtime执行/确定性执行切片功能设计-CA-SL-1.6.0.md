@@ -18,7 +18,7 @@
 
 | 功能 | 已有基线 | 仅本阶段要补的缺口 | 不允许的替代方式 |
 |---|---|---|---|
-| Package 导入 | `skills/importer.py`：SKILL.md-only、PackageSnapshot、Script Registry 基础验证 | 导入正式 Compiler ` /2` Manifest + Runtime Artifact、校验同批 Skill/依赖闭包，生成已校验的 Assurance 投影 | 从作者侧 `assurance/*.yaml` 在 Host 中编译；损坏产物降级为无 Assurance |
+| Package 导入 | `skills/importer.py`：SKILL.md-only、PackageSnapshot、Script Registry 基础验证 | 导入正式 Compiler `/2` Manifest + Runtime Artifact、校验同批 Skill/依赖闭包，生成已校验的 Assurance 投影 | 从作者侧 `assurance/*.yaml` 在 Host 中编译；损坏产物降级为无 Assurance |
 | Catalog | `skills/catalog.py`：候选激活、不可变 generation、原子替换 | 驻留编译后的 Procedure/when/Bindings/依赖身份，与 generation 同步固定 | Event 热路径解析文件或再调用 Compiler |
 | Resolver | `skills/resolver.py`：选择、幂等、精确 continuation；资格与 when 由注入 Provider 提供 | 对正式 Artifact 接通 RequestSchema 资格、CheckedExpr/DescriptorSet 与 Python CEL；Typed input 按正式 Schema 构造 | Event→Skill 固定映射；当 when 出错时退回模型/其他候选 |
 | Runtime Action | `runtime/action.py`：最小只读 Scope + 单 PluginManager 派发 | 扩展同一个 Boundary，支持 Assurance Scope、Stage、Effect、Schema、Artifact/Owner identity、预算和受控 Mutation | 新建第二个 Action Dispatcher；把 READ Driver 的 Effect 检查简单放宽 |
@@ -70,7 +70,7 @@ Continuation -> lookup original Run only -> resume original cursor; never resolv
 
 ### 5.1 Artifact Import 与 Catalog Activation（SR-004 / SR-005）
 
-- 输入：由调用方物化的**正式** Skill Bundle 根、Compiler ` /2` Runtime Artifact 和固定 Provider/Owner/Host Context Package 安装快照。外部发布流程不归 Runtime 管。
+- 输入：由调用方物化的**正式** Skill Bundle 根、Compiler `/2` Runtime Artifact 和固定 Provider/Owner/Host Context Package 安装快照。外部发布流程不归 Runtime 管。
 - Importer 按正式 Manifest 校验 `apiVersion`、`languageTarget`（1.6.0）、清单引用、字节/路径、Schema closure、RequestSchema 属于当前 Skill、when CheckedExpr/DescriptorSet、Script Registry、唯一 Binding、依赖 alias/export/identity/Effect。没有 Assurance 时保持原有 SKILL.md-only 能力与空业务 Scope。
 - 若根目录携带无效、未知、Development 或旧版 Artifact，**拒绝整个 candidate**，不能把 Assurance 部分忽略后返回 SKILL.md-only。
 - Catalog 只接受有效候选，构造一次 CEL Program 并驻留 typed environment，在一批候选全部验证后原子切换 generation；失败保留上一代。
@@ -144,7 +144,7 @@ Runner 是单 Skill 运行时状态机，输入为 `PinnedExecution` 和已验�
 | D4：真实 E2E | 固定发布的同批三 Skill Bundle + OpenAMSM 隔离环境 | 同一 UE/PSI Create→Modify（QoS）→Release 的 N1/N2/PFCP/Receipt/Run/Response 证据 | 未运行的负例已 PASS |
 | D5：系统负例 | 多 Event、重复/乱序、故障注入、过期 sessionGeneration、UNKNOWN 恢复 | SR-011 对应 AC 的逐项实测记录 | 当前阶段结束自动满足 SR-007 双模式完整 AC |
 
-**依赖的发布状态必须取最新实测**：Compiler 3.0.0 / ` /2`、Owner 1.6.0 和 Provider v3.0.0 已有独立发布历史，但 Owner Interface ` /2` Publisher、Host Context Schema-only Package、正式 MAS Bundle 的组合发布/Pin 仍须逐项核实；不得继续套用旧 SR 文档的“Compiler /2 未发布”阻塞文本，也不得拿候选 Bundle 假冒正式发布物。D1 可以以 fixture 写单元测试，但真实互操作 AC 必须使用正式同批产物。
+**依赖的发布状态必须取最新实测**：Compiler 3.0.0 / `/2`、Owner 1.6.0 和 Provider v3.0.0 已有独立发布历史，但 Owner Interface `/2` Publisher、Host Context Schema-only Package、正式 MAS Bundle 的组合发布/Pin 仍须逐项核实；不得继续套用旧 SR 文档的“Compiler /2 未发布”阻塞文本，也不得拿候选 Bundle 假冒正式发布物。D1 可以以 fixture 写单元测试，但真实互操作 AC 必须使用正式同批产物。
 
 ## 7. 首轮测试矩阵与停止条件
 
