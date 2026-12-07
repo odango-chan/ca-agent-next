@@ -76,6 +76,7 @@ class MutationGatewayCode:
     REJECTED = "MUTATION_REJECTED"
     UNKNOWN = "MUTATION_UNKNOWN"
     COMMITTED = "MUTATION_COMMITTED"
+    NOT_COMMITTED = "MUTATION_NOT_COMMITTED"
 
 
 MUTATION_GATEWAY_CODES = frozenset(
@@ -131,6 +132,19 @@ class MutationDispatcher(Protocol):
         ...
 
 
+class OwnerEvidenceSource(Protocol):
+    """Port that returns authoritative Owner evidence for one invocation.
+
+    The production implementation is the private typed MAS handler (guarded by
+    the Owner contract preflight); it is never reachable from a Skill, a model or
+    a normal Action. Returning ``None`` means "no evidence yet" and must stay
+    UNKNOWN.
+    """
+
+    def fetch(self, original_invocation_id: str) -> object:
+        ...
+
+
 class OriginalInvocationIds(Protocol):
     """Allocates the original invocation ID exactly once per mutation."""
 
@@ -170,6 +184,11 @@ class MutationResult:
     outcome: ActionOutcome
     journal_entry: InvocationJournalEntry
     owner_outcome: OwnerOutcome | None = None
+    detail: str | None = None
+
+    @property
+    def observation(self) -> Mapping[str, Any] | None:
+        return getattr(self.outcome, "observation", None)
 
     @property
     def committed(self) -> bool:
@@ -199,6 +218,7 @@ class MutationGateway:
         "_ids",
         "_journal",
         "_next_invocation_suffix",
+        "_owner_evidence",
     )
 
     def __init__(
@@ -208,6 +228,7 @@ class MutationGateway:
         journal: InvocationJournal,
         invocation_ids: OriginalInvocationIds,
         coordinator: OwnerOutcomeCoordinator | None = None,
+        owner_evidence: OwnerEvidenceSource | None = None,
     ) -> None:
         dispatch = getattr(boundary, "dispatch", None)
         if not callable(dispatch):
@@ -231,10 +252,18 @@ class MutationGateway:
                 MutationGatewayCode.IDENTITY_INVALID,
                 "mutation gateway requires an invocation ID source",
             )
+        if owner_evidence is not None:
+            fetch = getattr(owner_evidence, "fetch", None)
+            if not callable(fetch):
+                _fail(
+                    MutationGatewayCode.IDENTITY_INVALID,
+                    "owner evidence source does not implement fetch",
+                )
         self._boundary = boundary
         self._journal = journal
         self._ids = invocation_ids
         self._coordinator = coordinator or OwnerOutcomeCoordinator()
+        self._owner_evidence = owner_evidence
 
     def dispatch_mutation(
         self,
@@ -381,13 +410,67 @@ class MutationGateway:
                 outcome=outcome,
                 journal_entry=entry,
             )
-        # A successful IPC/Observation is NOT a commit. The caller must resolve
-        # the Owner outcome from authoritative evidence for this invocation, so
-        # the gateway reports UNKNOWN rather than inventing COMMITTED.
+        # A successful IPC/Observation is NOT a commit. The Owner outcome is
+        # resolved only from authoritative evidence for THIS original invocation.
+        if self._owner_evidence is None:
+            return MutationResult(
+                code=MutationGatewayCode.UNKNOWN,
+                outcome=outcome,
+                journal_entry=entry,
+            )
+        try:
+            raw = self._owner_evidence.fetch(original_invocation_id)
+        except Exception as exc:  # noqa: BLE001 - transport defects stay UNKNOWN
+            return MutationResult(
+                code=MutationGatewayCode.UNKNOWN,
+                outcome=outcome,
+                journal_entry=entry,
+                detail=f"Owner evidence fetch failed: {type(exc).__name__}",
+            )
+        if raw is None:
+            # No evidence yet: UNKNOWN, never COMMITTED.
+            return MutationResult(
+                code=MutationGatewayCode.UNKNOWN,
+                outcome=outcome,
+                journal_entry=entry,
+            )
+        if type(raw) is not OwnerEvidence:
+            return MutationResult(
+                code=MutationGatewayCode.UNKNOWN,
+                outcome=outcome,
+                journal_entry=entry,
+                detail="Owner evidence source returned an unusable value",
+            )
+        try:
+            owner_outcome = self._coordinator.evaluate(entry, raw)
+        except Exception as exc:  # noqa: BLE001 - mismatched evidence fails closed
+            return MutationResult(
+                code=MutationGatewayCode.UNKNOWN,
+                outcome=outcome,
+                journal_entry=entry,
+                detail=(
+                    "Owner evidence does not match the original invocation: "
+                    f"{type(exc).__name__}"
+                ),
+            )
+        # Map the Owner outcome onto the gateway's stable codes.
+        if owner_outcome.status == OwnerOutcomeStatus.COMMITTED:
+            code = MutationGatewayCode.COMMITTED
+        elif owner_outcome.status == OwnerOutcomeStatus.NOT_COMMITTED:
+            code = MutationGatewayCode.NOT_COMMITTED
+        else:
+            code = MutationGatewayCode.UNKNOWN
+        committed_observation = None
+        if owner_outcome.status == OwnerOutcomeStatus.COMMITTED:
+            # Preserve the dispatch observation; the COMMIT evidence is the
+            # Owner outcome, not the IPC payload.
+            committed_observation = getattr(outcome, "observation", None)
         return MutationResult(
-            code=MutationGatewayCode.UNKNOWN,
+            code=code,
             outcome=outcome,
             journal_entry=entry,
+            owner_outcome=owner_outcome,
+            detail=None,
         )
 
     def resolve_owner_outcome(

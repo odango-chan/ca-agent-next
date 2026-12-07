@@ -173,6 +173,30 @@ class DemoIdentitySource:
         )
 
 
+class DemoOwnerEvidenceSource:
+    """Scripted Owner evidence for the Demo Mock-E2E layer.
+
+    The production implementation is the private typed MAS handler returning the
+    Owner Receipt + Commit Proof for one original invocation. This source exists
+    so the assembled Demo path can be driven end to end without a Provider
+    MUTATION export (which the published Provider v3.0.0 does not have).
+
+    A missing entry returns ``None``, which keeps the outcome UNKNOWN — never
+    COMMITTED.
+    """
+
+    __slots__ = ("_by_invocation",)
+
+    def __init__(self, by_invocation: Mapping[str, object] | None = None) -> None:
+        self._by_invocation = dict(by_invocation or {})
+
+    def set(self, original_invocation_id: str, evidence: object) -> None:
+        self._by_invocation[original_invocation_id] = evidence
+
+    def fetch(self, original_invocation_id: str) -> object:
+        return self._by_invocation.get(original_invocation_id)
+
+
 @dataclass(frozen=True, slots=True)
 class DemoComposition:
     """The assembled Demo path. Hold the runner; it owns the cursor."""
@@ -197,6 +221,7 @@ def assemble_demo_path(
     max_actions: int | None = None,
     journal: InvocationJournal | None = None,
     invocation_ids: OriginalInvocationIds | None = None,
+    owner_evidence: object | None = None,
 ) -> DemoComposition:
     """Assemble the single Demo execution path from existing components.
 
@@ -231,6 +256,7 @@ def assemble_demo_path(
         boundary=boundary,
         journal=journal,
         invocation_ids=ids,
+        owner_evidence=owner_evidence,
     )
     runner = ProcedureRunner(
         procedure=procedure,

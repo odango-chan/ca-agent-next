@@ -26,6 +26,7 @@ from .demo_composition import (
     DemoIdentitySource,
     DemoOriginalInvocationIds,
     DemoOwnerContext,
+    DemoOwnerEvidenceSource,
     assemble_demo_path,
     build_demo_runner,
 )
@@ -121,6 +122,7 @@ __all__ = [
     "DemoIdentitySource",
     "DemoOriginalInvocationIds",
     "DemoOwnerContext",
+    "DemoOwnerEvidenceSource",
     "assemble_demo_path",
     "build_demo_runner",
     "RUNNER_STATUSES",
