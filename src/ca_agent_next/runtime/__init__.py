@@ -28,6 +28,7 @@ from .demo_composition import (
     DemoOwnerContext,
     DemoOwnerEvidenceSource,
     assemble_demo_path,
+    assemble_demo_path_from_run,
     build_demo_runner,
 )
 from .procedure import (
@@ -124,6 +125,7 @@ __all__ = [
     "DemoOwnerContext",
     "DemoOwnerEvidenceSource",
     "assemble_demo_path",
+    "assemble_demo_path_from_run",
     "build_demo_runner",
     "RUNNER_STATUSES",
     "STAGE_ORDER",

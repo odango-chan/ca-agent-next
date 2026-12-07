@@ -52,6 +52,7 @@ __all__ = [
     "DemoCompositionError",
     "DemoIdentitySource",
     "assemble_demo_path",
+    "assemble_demo_path_from_run",
     "build_demo_runner",
 ]
 
@@ -276,6 +277,70 @@ def assemble_demo_path(
         coordinator=OwnerOutcomeCoordinator(),
         scope=scope,
         procedure=procedure,
+    )
+
+
+def assemble_demo_path_from_run(
+    *,
+    boundary: ActionBoundary,
+    run: object,
+    assurance: object,
+    procedure_document: object,
+    owner_context: DemoOwnerContext,
+    predicates: PredicateEvaluator,
+    max_actions: int | None = None,
+    journal: InvocationJournal | None = None,
+    invocation_ids: OriginalInvocationIds | None = None,
+    owner_evidence: object | None = None,
+) -> DemoComposition:
+    """Assemble the Demo path FROM a Resolver-bound Run.
+
+    This is the wiring the original Goal describes:
+
+        3GPP Event -> Resolver -> bound Run
+          -> Deterministic Procedure Runner -> ActionBoundary -> Provider/Owner
+
+    The ActionScope is derived here with ``ActionScope.for_assurance`` from the
+    Run's pinned Assurance, so the Demo cannot execute with a scope that was not
+    derived from a validated Assurance the Run actually pinned. Passing a scope in
+    from outside (``assemble_demo_path``) stays available for focused tests, but
+    this is the production-shaped entry point.
+    """
+    from ..skills import ResolverRun
+    from .action import ActionScope
+
+    if type(run) is not ResolverRun:
+        _fail(
+            DemoCompositionCode.INVALID,
+            "the Demo path requires a Resolver-bound Run",
+        )
+    try:
+        scope = ActionScope.for_assurance(run, assurance)
+    except ValueError as exc:
+        _fail(
+            DemoCompositionCode.INVALID,
+            f"the Run's Assurance did not yield a usable scope: {exc}",
+            details={"runId": run.run_id},
+        )
+    # The Demo correlates on the ORIGINAL event correlation carried by the Run.
+    correlation_id = getattr(run, "correlation_id", None)
+    if type(correlation_id) is not str or not correlation_id:
+        _fail(
+            DemoCompositionCode.INVALID,
+            "the bound Run carries no event correlation",
+            details={"runId": run.run_id},
+        )
+    return assemble_demo_path(
+        boundary=boundary,
+        scope=scope,
+        procedure_document=procedure_document,
+        owner_context=owner_context,
+        correlation_id=correlation_id,
+        predicates=predicates,
+        max_actions=max_actions,
+        journal=journal,
+        invocation_ids=invocation_ids,
+        owner_evidence=owner_evidence,
     )
 
 

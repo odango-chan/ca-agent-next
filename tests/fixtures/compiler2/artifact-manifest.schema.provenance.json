@@ -1,0 +1,14 @@
+{
+  "archiveMember": "contracts/2/artifact-manifest.schema.json",
+  "authority": "This vendored copy is a test input for rejecting/accepting manifest shapes. It is NOT a Runtime contract, does not authorize Compiler behavior, and does not by itself qualify SR-004 AC-004-03/04/06B. Those ACs still require the formal same-batch Skill Bundle and installed Owner/Provider/Host Context package snapshots.",
+  "bytePinningNote": "The vendored file is byte-identical to the release archive member. tests/fixtures/.gitattributes pins it to LF so a Windows core.autocrlf checkout cannot change the working-tree bytes; the test asserts the recorded member sha256 instead of trusting the checkout.",
+  "memberByteLength": 23597,
+  "memberSha256": "75df7d2a3da4a1fa650352860275486e7cb68e71e44e2fdc0abe0988572f86cc",
+  "purpose": "Pinned official Compiler v3.0.0 API /2 Runtime Artifact manifest JSON Schema, used only to prove the private structural reader validates against the real published Schema instead of a hand-written subset.",
+  "release": "v3.0.0",
+  "releaseAsset": "ca-skill-compiler-contracts-2-v3.0.0.zip",
+  "schemaId": "urn:connectionagent:ca-skill-compiler:compiler-api:artifact-manifest:2",
+  "sha256": "694bba76afefe307b4c041bc71e0d0ada04a3b9c67a5cfcb907117c5900c964a",
+  "sha256Normalization": "sha256 over the exact bytes of contracts/2/artifact-manifest.schema.json inside the pinned release archive (LF; the member contains no CRLF). tests/fixtures/.gitattributes pins compiler2/artifact-manifest.schema.json to text eol=lf so a checkout keeps LF; the test folds CRLF to LF before asserting so a mis-configured Windows worktree still proves the canonical digest instead of silently passing on different bytes.",
+  "sourceRepo": "odango-chan/ca-skill-compiler"
+}
