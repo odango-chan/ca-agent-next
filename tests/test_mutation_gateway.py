@@ -131,7 +131,7 @@ class OrderingTests(unittest.TestCase):
             invocation_ids=SequenceIds(),
         )
         result = gateway.dispatch_mutation(
-            identity=identity(), arguments={"psi": "1"}
+            identity=identity(), scope=SCOPE, arguments={"psi": "1"}
         )
         self.assertIsNotNone(seen[0])
         self.assertEqual("inv-1", result.journal_entry.original_invocation_id)
@@ -145,7 +145,7 @@ class OrderingTests(unittest.TestCase):
             invocation_ids=SequenceIds(),
         )
         with self.assertRaises(MutationGatewayError) as caught:
-            gateway.dispatch_mutation(identity=identity(), arguments={})
+            gateway.dispatch_mutation(identity=identity(), scope=SCOPE, arguments={})
         self.assertEqual(MutationGatewayCode.JOURNAL_FAILED, caught.exception.code)
         self.assertEqual([], boundary.calls)
 
@@ -157,7 +157,7 @@ class OrderingTests(unittest.TestCase):
             invocation_ids=SequenceIds(),
         )
         with self.assertRaises(MutationGatewayError) as caught:
-            gateway.dispatch_mutation(identity=identity(), arguments={})
+            gateway.dispatch_mutation(identity=identity(), scope=SCOPE, arguments={})
         self.assertEqual(
             MutationGatewayCode.DISPATCH_FAILED, caught.exception.code
         )
@@ -171,8 +171,8 @@ class OrderingTests(unittest.TestCase):
             journal=journal,
             invocation_ids=SequenceIds(),
         )
-        first = gateway.dispatch_mutation(identity=identity(), arguments={"a": "1"})
-        second = gateway.dispatch_mutation(identity=identity(), arguments={"a": "2"})
+        first = gateway.dispatch_mutation(identity=identity(), scope=SCOPE, arguments={"a": "1"})
+        second = gateway.dispatch_mutation(identity=identity(), scope=SCOPE, arguments={"a": "2"})
         self.assertNotEqual(
             first.journal_entry.original_invocation_id,
             second.journal_entry.original_invocation_id,
@@ -186,16 +186,16 @@ class OrderingTests(unittest.TestCase):
             invocation_ids=SequenceIds(),
         )
         a = gateway.dispatch_mutation(
-            identity=identity(), arguments={"x": "1", "y": "2"}
+            identity=identity(), scope=SCOPE, arguments={"x": "1", "y": "2"}
         )
         b = gateway.dispatch_mutation(
-            identity=identity(), arguments={"y": "2", "x": "1"}
+            identity=identity(), scope=SCOPE, arguments={"y": "2", "x": "1"}
         )
         self.assertEqual(
             a.journal_entry.argument_digest, b.journal_entry.argument_digest
         )
         c = gateway.dispatch_mutation(
-            identity=identity(), arguments={"x": "1", "y": "3"}
+            identity=identity(), scope=SCOPE, arguments={"x": "1", "y": "3"}
         )
         self.assertNotEqual(
             a.journal_entry.argument_digest, c.journal_entry.argument_digest
@@ -211,13 +211,107 @@ class EffectGateTests(unittest.TestCase):
         )
         with self.assertRaises(MutationGatewayError) as caught:
             gateway.dispatch_mutation(
-                identity=identity(), arguments={}, effect="READ"
+                identity=identity(), scope=SCOPE, arguments={}, effect="READ"
             )
         self.assertEqual(
             MutationGatewayCode.READ_NOT_JOURNALED, caught.exception.code
         )
         self.assertEqual([], boundary.calls)
         self.assertIsNone(journal.lookup("inv-1"))
+
+
+class ScopeAuthorizationTests(unittest.TestCase):
+    """The gateway must never fabricate an ActionScope.
+
+    Self-review found that an earlier revision built its own scope granting
+    exactly the Capability it was asked to dispatch, which made the boundary's
+    scope check vacuous and let an unauthorized Capability through.
+    """
+
+    def setUp(self) -> None:
+        self.boundary = CountingBoundary()
+        self.journal = InMemoryInvocationJournal()
+        self.gateway = MutationGateway(
+            boundary=self.boundary,
+            journal=self.journal,
+            invocation_ids=SequenceIds(),
+        )
+
+    def test_capability_outside_the_scope_is_refused_before_journal(self) -> None:
+        with self.assertRaises(MutationGatewayError) as caught:
+            self.gateway.dispatch_mutation(
+                identity=identity(capability_id="urn:cap:not-in-scope"),
+                scope=SCOPE,
+                arguments={},
+            )
+        self.assertEqual(MutationGatewayCode.IDENTITY_INVALID, caught.exception.code)
+        self.assertEqual([], self.boundary.calls)
+        self.assertIsNone(self.journal.lookup("inv-1"))
+
+    def test_scope_run_mismatch_is_refused(self) -> None:
+        other = ActionScope(
+            run_id="run-other",
+            skill_id="example-skill",
+            catalog_generation=3,
+            business_capabilities=frozenset({"urn:cap:run"}),
+            system_capabilities=frozenset(),
+        )
+        with self.assertRaises(MutationGatewayError):
+            self.gateway.dispatch_mutation(
+                identity=identity(), scope=other, arguments={}
+            )
+        self.assertEqual([], self.boundary.calls)
+
+    def test_scope_must_be_an_action_scope(self) -> None:
+        with self.assertRaises(MutationGatewayError):
+            self.gateway.dispatch_mutation(
+                identity=identity(), scope=object(), arguments={}  # type: ignore[arg-type]
+            )
+        self.assertEqual([], self.boundary.calls)
+
+
+class DispatchPhaseTests(unittest.TestCase):
+    """The journal must show the request may have reached the Owner."""
+
+    def test_phase_advances_to_attempted_before_the_boundary_call(self) -> None:
+        journal = InMemoryInvocationJournal()
+        observed: list[str] = []
+
+        class PhaseCheckingBoundary(CountingBoundary):
+            def dispatch(self, request: object, scope: object) -> object:
+                entry = journal.lookup("inv-1")
+                observed.append(entry.dispatch_phase)  # type: ignore[union-attr]
+                return super().dispatch(request, scope)
+
+        gateway = MutationGateway(
+            boundary=PhaseCheckingBoundary(),
+            journal=journal,
+            invocation_ids=SequenceIds(),
+        )
+        result = gateway.dispatch_mutation(
+            identity=identity(), scope=SCOPE, arguments={}
+        )
+        self.assertEqual(["attempted"], observed)
+        self.assertEqual("attempted", result.journal_entry.dispatch_phase)
+        self.assertEqual("attempted", journal.lookup("inv-1").dispatch_phase)  # type: ignore[union-attr]
+
+    def test_phase_write_failure_dispatches_nothing(self) -> None:
+        class PhaseFailingJournal(InMemoryInvocationJournal):
+            def advance_phase(self, original_invocation_id: str, dispatch_phase: str):
+                raise OSError("cannot persist phase")
+
+        boundary = CountingBoundary()
+        gateway = MutationGateway(
+            boundary=boundary,
+            journal=PhaseFailingJournal(),
+            invocation_ids=SequenceIds(),
+        )
+        with self.assertRaises(MutationGatewayError) as caught:
+            gateway.dispatch_mutation(
+                identity=identity(), scope=SCOPE, arguments={}
+            )
+        self.assertEqual(MutationGatewayCode.JOURNAL_FAILED, caught.exception.code)
+        self.assertEqual([], boundary.calls)
 
 
 class ClassificationTests(unittest.TestCase):
@@ -230,7 +324,7 @@ class ClassificationTests(unittest.TestCase):
 
     def test_ipc_observation_is_not_committed(self) -> None:
         result = self._gateway(None).dispatch_mutation(
-            identity=identity(), arguments={}
+            identity=identity(), scope=SCOPE, arguments={}
         )
         self.assertEqual(MutationGatewayCode.UNKNOWN, result.code)
         self.assertFalse(result.committed)
@@ -243,7 +337,7 @@ class ClassificationTests(unittest.TestCase):
             capability_id="urn:cap:run",
         )
         result = self._gateway(rejected).dispatch_mutation(
-            identity=identity(), arguments={}
+            identity=identity(), scope=SCOPE, arguments={}
         )
         self.assertEqual(MutationGatewayCode.REJECTED, result.code)
         self.assertFalse(result.committed)
@@ -253,7 +347,7 @@ class ClassificationTests(unittest.TestCase):
             status=ActionStatus.FAILED, code="ACTION_FAILED"
         )
         result = self._gateway(failed).dispatch_mutation(
-            identity=identity(), arguments={}
+            identity=identity(), scope=SCOPE, arguments={}
         )
         self.assertEqual(MutationGatewayCode.UNKNOWN, result.code)
         self.assertFalse(result.committed)
@@ -268,7 +362,7 @@ class OwnerResolutionTests(unittest.TestCase):
             invocation_ids=SequenceIds(),
         )
         self.result = self.gateway.dispatch_mutation(
-            identity=identity(), arguments={}
+            identity=identity(), scope=SCOPE, arguments={}
         )
 
     def _receipt(self, state: str = "COMMITTED") -> dict:

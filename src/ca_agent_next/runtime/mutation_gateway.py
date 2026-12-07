@@ -45,6 +45,8 @@ from .invocation_journal import (
 
 __all__ = [
     "MUTATION_GATEWAY_CODES",
+    "DISPATCH_PHASE_ATTEMPTED",
+    "DISPATCH_PHASE_PREPARED",
     "MutationDispatcher",
     "MutationGateway",
     "MutationGatewayCode",
@@ -56,6 +58,12 @@ __all__ = [
 
 #: Domain separator for the argument digest.
 _DIGEST_DOMAIN = b"ca-agent-next/mutation-arguments/1\n"
+
+#: The entry is written as PREPARED before dispatch. Immediately before the
+#: boundary call it advances to ATTEMPTED, so a recovery that finds ATTEMPTED
+#: knows the request may have reached the Owner and must NOT re-send it.
+DISPATCH_PHASE_PREPARED = "prepared"
+DISPATCH_PHASE_ATTEMPTED = "attempted"
 
 
 class MutationGatewayCode:
@@ -232,10 +240,18 @@ class MutationGateway:
         self,
         *,
         identity: MutationIdentity,
+        scope: ActionScope,
         arguments: Mapping[str, Any],
         effect: str = "MUTATION",
     ) -> MutationResult:
-        """Journal the original invocation, then dispatch it exactly once."""
+        """Journal the original invocation, then dispatch it exactly once.
+
+        ``scope`` is the **already-derived** ActionScope for this bound Run (it
+        comes from the validated Assurance projection, never from Skill text or
+        model output). The gateway never builds a scope of its own: fabricating
+        one would authorize exactly the Capability it was asked to dispatch and
+        make the boundary's own scope check vacuous.
+        """
         if type(identity) is not MutationIdentity:
             _fail(
                 MutationGatewayCode.IDENTITY_INVALID,
@@ -248,6 +264,30 @@ class MutationGateway:
                 MutationGatewayCode.READ_NOT_JOURNALED,
                 "the mutation gateway only dispatches MUTATION capabilities",
                 details={"effect": effect},
+            )
+        if type(scope) is not ActionScope:
+            _fail(
+                MutationGatewayCode.IDENTITY_INVALID,
+                "dispatch_mutation requires the Run's derived ActionScope",
+                details={"field": "scope"},
+            )
+        # Pre-dispatch consistency: the caller's scope must be the one this
+        # mutation claims, and it must actually authorize the Capability.
+        if (
+            scope.run_id != identity.run_id
+            or scope.skill_id != identity.skill_id
+            or scope.catalog_generation != identity.catalog_generation
+        ):
+            _fail(
+                MutationGatewayCode.IDENTITY_INVALID,
+                "ActionScope does not match the mutation identity",
+                details={"field": "scope"},
+            )
+        if identity.capability_id not in scope.business_capabilities:
+            _fail(
+                MutationGatewayCode.IDENTITY_INVALID,
+                "the Run's ActionScope does not authorize this Capability",
+                details={"capabilityId": identity.capability_id},
             )
         arguments = dict(arguments)
         original_invocation_id = self._ids.allocate()
@@ -275,7 +315,7 @@ class MutationGateway:
             + hashlib.sha256(
                 _DIGEST_DOMAIN + _canonical_arguments(arguments)
             ).hexdigest(),
-            dispatch_phase="prepared",
+            dispatch_phase=DISPATCH_PHASE_PREPARED,
         )
         # Ordering guarantee: the journal write happens BEFORE any dispatch.
         try:
@@ -301,15 +341,21 @@ class MutationGateway:
             arguments=arguments,
             correlation_id=identity.transaction.correlation_id,
         )
-        # The gateway grants exactly the one Capability it was asked to dispatch;
-        # the boundary still re-validates scope, binding and Effect itself.
-        scope = ActionScope(
-            run_id=identity.run_id,
-            skill_id=identity.skill_id,
-            catalog_generation=identity.catalog_generation,
-            business_capabilities=frozenset({identity.capability_id}),
-            system_capabilities=frozenset(),
-        )
+        # Advance the phase BEFORE the boundary call: from this point the request
+        # may reach the Owner, so recovery must reconcile rather than re-send.
+        try:
+            entry = self._journal.advance_phase(
+                original_invocation_id, DISPATCH_PHASE_ATTEMPTED
+            )
+        except Exception as exc:  # noqa: BLE001 - a phase write failure must abort
+            _fail(
+                MutationGatewayCode.JOURNAL_FAILED,
+                "the dispatch phase could not be advanced; nothing was dispatched",
+                details={
+                    "originalInvocationId": original_invocation_id,
+                    "reason": type(exc).__name__,
+                },
+            )
         try:
             outcome = self._boundary.dispatch(request, scope)
         except Exception as exc:  # noqa: BLE001 - boundary defects stay fail-closed

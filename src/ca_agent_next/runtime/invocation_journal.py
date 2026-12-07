@@ -35,7 +35,7 @@ import hashlib
 import json
 import threading
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from types import MappingProxyType
 from typing import Any, Protocol
 
@@ -325,6 +325,17 @@ class InvocationJournal(Protocol):
     def lookup(self, original_invocation_id: str) -> InvocationJournalEntry | None:
         ...
 
+    def advance_phase(
+        self, original_invocation_id: str, dispatch_phase: str
+    ) -> InvocationJournalEntry:
+        """Record that the original invocation reached a later dispatch phase.
+
+        Must be durable before the caller proceeds to dispatch. A journal that
+        cannot persist the phase must raise: silently continuing would leave a
+        record claiming "prepared" for a mutation that may already be in flight.
+        """
+        ...
+
 
 class InMemoryInvocationJournal:
     """Explicitly NON-DURABLE in-process journal for tests and early wiring.
@@ -364,6 +375,31 @@ class InMemoryInvocationJournal:
         )
         with self._lock:
             return self._entries.get(original_invocation_id)
+
+    def advance_phase(
+        self, original_invocation_id: str, dispatch_phase: str
+    ) -> InvocationJournalEntry:
+        _require_text(
+            original_invocation_id,
+            "originalInvocationId",
+            code=InvocationJournalCode.ENTRY_INVALID,
+        )
+        _require_text(
+            dispatch_phase,
+            "dispatchPhase",
+            code=InvocationJournalCode.ENTRY_INVALID,
+        )
+        with self._lock:
+            current = self._entries.get(original_invocation_id)
+            if current is None:
+                _fail(
+                    InvocationJournalCode.ENTRY_NOT_FOUND,
+                    "no journal entry to advance",
+                    details={"originalInvocationId": original_invocation_id},
+                )
+            advanced = replace(current, dispatch_phase=dispatch_phase)
+            self._entries[original_invocation_id] = advanced
+            return advanced
 
     def require(self, original_invocation_id: str) -> InvocationJournalEntry:
         entry = self.lookup(original_invocation_id)
