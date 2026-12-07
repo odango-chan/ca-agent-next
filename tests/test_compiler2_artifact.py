@@ -131,6 +131,19 @@ class Compiler2LayoutTests(unittest.TestCase):
         with self.assertRaises(TypeError):
             index.skills["example"].capability_bindings["urn:example:run"]["effect"] = "READ"
 
+    def test_valid_compiler_artifact_without_procedure_is_indexed(self) -> None:
+        # Compiler v3.0.0 internal/sl16/build.go emits procedure.json only
+        # when checked.Procedure is not None; ingress-links.json is unconditional.
+        item = self.document["skills"][0]
+        item["compiledFiles"].remove(PROCEDURE)
+        self.document["outputFiles"] = [
+            entry for entry in self.document["outputFiles"] if entry["path"] != PROCEDURE
+        ]
+        del self.files[PROCEDURE]
+        layout = load(self.document, self.files)
+        self.assertIsNone(layout.skills["example"].procedure_path)
+        self.assertEqual(INGRESS, layout.skills["example"].ingress_links_path)
+
     def test_reject_legacy_or_wrong_language(self) -> None:
         self.document["apiVersion"] = "connectionagent.io/compiler-artifact/v1alpha5"
         self.assert_code("ARTIFACT_API_UNSUPPORTED")
