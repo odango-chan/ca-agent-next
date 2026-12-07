@@ -1,0 +1,24 @@
+{
+  "establish": {
+    "body": "{}",
+    "http": "201",
+    "location": "http://10.30.20.4:7777/nsmf-pdusession/v1/sm-contexts/2"
+  },
+  "modify": {
+    "body": "{\"title\":\"MasOrchestration failed\",\"status\":400,\"detail\":\"Catalog Invoke failed\",\"cause\":\"E_VALIDATE\"}",
+    "http": "400"
+  },
+  "owner": "10.30.20.4:7777",
+  "psi": 1,
+  "release": {
+    "body": "{\"title\":\"MasOrchestration failed\",\"status\":502,\"detail\":\"Catalog Invoke failed\",\"cause\":\"E_SOUTHBOUND\"}",
+    "http": "502"
+  },
+  "smContextRef": "2",
+  "supi": "imsi-999700000000001",
+  "verdicts": {
+    "establish": true,
+    "modify": false,
+    "release": false
+  }
+}

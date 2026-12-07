@@ -1,0 +1,96 @@
+{
+  "createPASS": true,
+  "modifyPASS": false,
+  "phases": [
+    {
+      "http": "200",
+      "ownerResponse": {
+        "mas": "SC",
+        "op": "CREATE_SM_CONTEXT",
+        "outputs": {
+          "lifecycle": "OPERATIONAL",
+          "session_keys": "sess-1",
+          "sm_context_ref": "1"
+        },
+        "status": "OK",
+        "stepId": "s3"
+      },
+      "phase": "create",
+      "request": {
+        "idempotencyKey": "9dd2a537-4fd2-40b1-9848-e694d73dc7ee",
+        "inputs": {
+          "dnn": "internet",
+          "psi": "1",
+          "sNssai": {
+            "sst": 1
+          },
+          "subSummary": "{}",
+          "ue_identity": "imsi-999700000000001"
+        },
+        "mas": "SC",
+        "op": "CREATE_SM_CONTEXT",
+        "sessionRef": "imsi-999700000000001:1",
+        "stepId": "s3"
+      }
+    },
+    {
+      "http": "400",
+      "ownerResponse": {
+        "cause": "E_VALIDATE",
+        "detail": "Catalog Invoke failed",
+        "status": 400,
+        "title": "MasOrchestration failed"
+      },
+      "phase": "modify",
+      "request": {
+        "idempotencyKey": "a77fcf4a-3166-4396-8858-2c801a595860",
+        "inputs": {
+          "five_qi": "9",
+          "gfbr_dl": "200 Mbps",
+          "gfbr_ul": "100 Mbps",
+          "mfbr_dl": "400 Mbps",
+          "mfbr_ul": "200 Mbps",
+          "qfi": "9",
+          "qos_flows_delta": "1"
+        },
+        "mas": "UPN",
+        "op": "MODIFY_UP_SESSION",
+        "sessionRef": "imsi-999700000000001:1",
+        "stepId": "c-apply"
+      }
+    },
+    {
+      "http": "200",
+      "ownerResponse": {
+        "mas": "SC",
+        "op": "RELEASE_SM_CONTEXT",
+        "outputs": {
+          "lifecycle": "RELEASING",
+          "sm_context_ref": "1",
+          "user_plane_ready": "0"
+        },
+        "status": "OK",
+        "stepId": "r-sc"
+      },
+      "phase": "release",
+      "request": {
+        "idempotencyKey": "88604b95-4b13-468a-9cca-58d5a4d6e8b2",
+        "inputs": {
+          "finalize": "1",
+          "release": "1",
+          "trigger": "UE_REQUESTED"
+        },
+        "mas": "SC",
+        "op": "RELEASE_SM_CONTEXT",
+        "sessionRef": "imsi-999700000000001:1",
+        "stepId": "r-sc"
+      }
+    }
+  ],
+  "psi": "1",
+  "releasePASS": true,
+  "sessionGeneration": "1",
+  "sessionRef": "imsi-999700000000001:1",
+  "smf": "10.30.20.4:7777",
+  "supi": "imsi-999700000000001"
+}

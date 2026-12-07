@@ -1,0 +1,14 @@
+{
+  "createUpSession": {
+    "body": "{\"title\":\"MasOrchestration failed\",\"status\":502,\"detail\":\"Catalog Invoke failed\",\"cause\":\"E_SOUTHBOUND\"}",
+    "http": "502"
+  },
+  "establish": "201",
+  "modify": {
+    "body": "{\"title\":\"MasOrchestration failed\",\"status\":400,\"detail\":\"Catalog Invoke failed\",\"cause\":\"E_VALIDATE\"}",
+    "http": "400"
+  },
+  "psi": 1,
+  "smContextRef": "1",
+  "supi": "imsi-999700000000001"
+}

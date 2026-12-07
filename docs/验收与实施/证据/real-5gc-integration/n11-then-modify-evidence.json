@@ -1,0 +1,8 @@
+{
+  "establishHttp": "201",
+  "modifyBody": "{\"title\":\"MasOrchestration failed\",\"status\":400,\"detail\":\"Catalog Invoke failed\",\"cause\":\"E_VALIDATE\"}",
+  "modifyHttp": "400",
+  "psi": 1,
+  "smContextRef": "1",
+  "supi": "imsi-999700000000001"
+}

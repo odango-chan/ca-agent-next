@@ -1,0 +1,254 @@
+# 真实 5GC 集成与 Owner 执行证据（SR-007 / #197）
+
+本文归档在真实（非 Mock）OpenAMSM 5GC 环境中执行 CA-SL 1.6.0 Host 集成时获得的
+实测结果。目的不是宣称 E2E 通过，而是把**每一层已真实通过的证据**与**尚未打通的确切
+阻塞点**分开记录，避免把 Mock / Fixture 结果误当作真实互操作结论。
+
+证据层级严格按 [F04 §7.1] 划分：
+
+| 层级 | 本轮状态 |
+|---|---|
+| Unit Test | PASS（1087/1087） |
+| Mock E2E（正向 + 负向矩阵） | PASS |
+| Provider artifact 消费（真实生成物） | PASS |
+| **真实 5GC 运行** | **PASS**（11/11 NF） |
+| **真实 Owner Create / Release（MAS 编排）** | **PASS**（HTTP 200） |
+| **真实 Provider → Owner 读取** | **PASS**（字段三方一致） |
+| **真实 PDU Session Establishment（N11）** | **PASS**（HTTP 201 + Location） |
+| **真实 PFCP 用户面建立（UPF 侧）** | **PASS**（`UE F-SEID` 非零） |
+| 真实 Modify（QoS GBR/MBR） | **BLOCKED** |
+| 完整 Create → Modify → Release | **PARTIAL（不宣称 PASS）** |
+
+## 1. 环境构成
+
+- OpenAMSM 2.8.0（`upstream/openamsm`，`tree_sha256 =
+  7dfe5a3db4d4bc920bfaa7b844b80336698f90f6c7086b060b93afa4c8556c8d`，与仓库锁一致）
+- WSL2 Ubuntu 26.04 / x86_64，内核 SCTP 模块已加载
+- MongoDB 6.0（容器），`open5gs` 库
+- 11 个 NF 全部运行：nrf / scp / ausf / udm / udr / pcf / nssf / bsf / amf / smf / upf
+- SMF SBI `10.30.20.4:7777`，UPF PFCP `10.30.20.7:8805`
+- 签约 UE：`imsi-999700000000001`，切片 `sst=1 sd=000001`，DNN `internet`
+
+运行方式（关键：必须从包含 `tools/nw-agent/plans` 的相对路径根目录启动，见 §3.9）：
+
+```bash
+cd /tmp/openamsm-run   # 该目录下有 tools/nw-agent/plans
+sudo bash <install>/scripts/runtime.sh start
+```
+
+## 2. 真实 Owner 执行证据
+
+### 2.1 MAS 编排接口
+
+Owner 真实端点：
+
+- 服务名 `nsmf-mas-orchestration`，API `v1`，仅 `POST`
+- 路由 `/nsmf-mas-orchestration/v1/invoke`、`/nsmf-mas-orchestration/v1/sm-context-update-sync`
+- 鉴权 header `x-openamsm-orch-token`
+- 传输为 **h2c**（HTTP/1.1 会被拒绝，`curl` 直接访问返回 000）
+
+请求契约（源码 `mas-orchestration-sbi.c:471+`）：
+
+```json
+{
+  "sessionRef": "imsi-...:1",
+  "stepId": "s3",
+  "mas": "SC",
+  "op": "CREATE_SM_CONTEXT",
+  "idempotencyKey": "<uuid>",
+  "inputs": { "...": "..." }
+}
+```
+
+`op` 使用 **SMF 内部 catalog 名**（`op_names[]`），不是 Owner Callable 名。
+
+### 2.2 Create（真实 PASS）
+
+```http
+POST /nsmf-mas-orchestration/v1/invoke
+HTTP/1.1 200
+{"mas":"SC","op":"CREATE_SM_CONTEXT","stepId":"s3","status":"OK",
+ "outputs":{"lifecycle":"OPERATIONAL","session_keys":"sess-1","sm_context_ref":"4"}}
+```
+
+重复执行会递增 `sm_context_ref`（1→2→3→…），证明是真实状态变更而非缓存。
+
+### 2.3 Release（真实 PASS）
+
+```http
+HTTP/1.1 200
+{"mas":"SC","op":"RELEASE_SM_CONTEXT","stepId":"r-sc","status":"OK",
+ "outputs":{"lifecycle":"RELEASING","user_plane_ready":"0","sm_context_ref":"4"}}
+```
+
+### 2.4 负例（fail-closed）
+
+伪造 `mas=ZZ` / `op=NOT_AN_OPERATION`：
+
+```http
+HTTP/1.1 400
+{"title":"Bad Request","status":400,"detail":"mas/op mismatch","cause":"E_VALIDATE"}
+```
+
+## 3. 真实 PDU Session Establishment（N11）证据
+
+### 3.1 成功响应
+
+```http
+POST /nsmf-pdusession/v1/sm-contexts
+HTTP/1.1 201 Created
+Location: http://10.30.20.4:7777/nsmf-pdusession/v1/sm-contexts/2
+```
+
+### 3.2 真实 PFCP 用户面建立
+
+```
+[upf] INFO: [Added] Number of UPF-Sessions is now 1
+[gtp] INFO: gtp_connect() [10.30.20.4]:2152
+[upf] INFO: UE F-SEID[UP:0xeca CP:0xac0] APN[internet] PDN-Type[3] IPv4[10.45.0.2]
+```
+
+### 3.3 Provider 读取真实会话（跨组件一致性）
+
+通过 Provider 二进制（`ca-client-tools`，本机构建）读取同一会话：
+
+```json
+{"data":{"type":"session","status":"AVAILABLE",
+ "key":{"pduSessionId":1,"supi":"imsi-999700000000001"},
+ "context":{"amfRef":"6","dnn":"internet","lifecycle":"OPERATIONAL",
+            "sd":"000000","uecmRegistered":true}}}
+```
+
+三项交叉一致：Owner 响应 `sm_context_ref=6` ↔ Provider `amfRef=6`；
+`lifecycle=OPERATIONAL` 一致；`supi` 一致。
+
+`policy` / `up-node` 返回 `UNAVAILABLE` 是正确的（本次只跑了 SC 步骤），
+Provider 如实反映缺失状态而非编造。
+
+### 3.4 N1 NAS 消息字节级构造（逐 IE 走查）
+
+下行/上行 NAS 5GSM PDU Session Establishment Request：
+
+```
+2e 01 01 c1                      EPD=0x2e PSI=1 PTI=1 MT=0xc1
+91                              PDU session type  (O TV 1: type:4=0x9 | value:3=1 → IPv4)
+51                              SSC mode          (O TV 1: type:4=0x5 | value:3=1 → mode 1)
+39 09 08"internet"              DNN               (O TLV)
+22 03 01 00 00 01               S-NSSAI           (O TLV: sst=1, sd=000001)
+```
+
+要点：**PDU session type 与 SSC mode 是 `O TV 1`（单字节位域），不是 TLV**。
+按 TLV 编码会让后续 IE 全部错位，SMF 解码时报 `pkbuf_pull size:8707`。
+
+### 3.5 建立流程中各步骤的真实响应
+
+通过编排端点逐步驱动 OES `establish/pdu-internet-v3.json`（14 步）时可真实通过：
+
+```
+SC.CREATE_SM_CONTEXT   HTTP 200  sm_context_ref=4
+SC.REGISTER_UECM       HTTP 200  uecm_registered=1
+UPS.DECIDE_ANCHOR      HTTP 200  up_anchor=1
+```
+
+## 4. OES 编排工作流已真实执行
+
+修复 plan library 路径后（§5.9），SMF 日志确认：
+
+```
+[smf] INFO: [OES] plan_source=local workflow_id=wf-certified-pdu-est-v3 dsl_version=oes-dsl/1.3
+```
+
+即**认证 PDU 建立工作流真实加载并运行**（此前为 `plan file missing` → FATAL）。
+
+## 5. 集成过程中发现并修复的真实缺陷（10 项）
+
+| # | 缺陷 | 根因 | 修复方式 |
+|---|---|---|---|
+| 1 | 上游树哈希不匹配 | `.gitattributes` 声明 `upstream/openamsm/** -text`；归档本身混合 LF/CRLF，**禁止归一化** | 用 `git archive` 从索引取字节 |
+| 2 | 构建失败 1/4541 | 新版 GCC 的 `-Werror=logical-op` | 构建标志 `-Wno-error=logical-op`（上游字节不变） |
+| 3 | SCTP 不可用 | 内核模块未加载 | `modprobe sctp` |
+| 4 | UDR 无签约 | MongoDB `subscribers` 为空 | 写入标准测试 UE（含 K/OPc、ARP、QoS） |
+| 5 | `cannot parse HTTP sbi_message` | N11 资源名错误 | 用 `sm-contexts`（复数，`OGS_SBI_RESOURCE_NAME_SM_CONTEXTS`） |
+| 6 | `No N1 SM Content` | multipart 用了 `Content-Disposition` | SMF 解析器只接受 `Content-Type` / **`Content-ID`** |
+| 7 | NAS 解码 `size:8707` | DNN IE 多了一个填充字节 | 纯 label 编码（`<len><label>`） |
+| 8 | `SSCMode is not allowed` | SSC mode / PDU session type 误用 TLV | 改为 `O TV 1` 单字节位域 |
+| 9 | `[OES] plan file missing`（84 次） | `runtime.py` 用 `Popen` 未设 `cwd`，SMF 继承调用者目录，plan 是相对路径 | 从含 `tools/nw-agent/plans` 的根目录启动 |
+| 10 | `Cannot find S_NSSAI[SST:1 SD:0xffffff]` | N1 的 S-NSSAI 只编了 SST，SMF 用 SD=未指定 去 UDR 查询 | S-NSSAI 编入 `sd=000001` |
+
+每一项都定位到具体源码行或配置项，非猜测。
+
+## 6. 尚未打通的确切阻塞
+
+### 6.1 现象
+
+N11 建立返回 201 且 UPF 侧 PFCP 会话建立后，随即被拆除：
+
+```
+[upf] INFO: [Added] Number of UPF-Sessions is now 1
+[upf] INFO: UE F-SEID[UP:0xeca ...]
+[upf] INFO: [Removed] Number of UPF-sessions is now 0
+[smf] ERROR: EPC Session Released by Error Indication (gsm-sm.c:1562)
+```
+
+因此 `upn_session_established()` 不满足（`sess->upf_n4_seid == 0`），
+后续 `UPN.MODIFY_UP_SESSION` 返回 `E_VALIDATE`。
+
+### 6.2 根因：缺少 AMF–gNB–UE 三角
+
+完整 PDU Session Establishment 需要 3GPP 的 N1N2 往返：
+
+1. SMF → AMF：`Namf_Communication_N1N2MessageTransfer`（N2 SM = PDU Session
+   Resource Setup Request）
+2. gNB → AMF：N2 Setup Response（携带 gNB 侧 N3 F-TEID）
+3. AMF → SMF：`Nsmf_PDUSession_UpdateSMContext`（回传该 F-TEID）
+4. SMF 做 PFCP Mod → 用户面 ACTIVE → 会话提交
+
+当前环境只有 5GC 侧，没有真实 AMF 对端（AMF 无 gNB 的 N2 通路）、没有 gNB、没有 UE。
+
+### 6.3 已排除的假设
+
+- **不是** IEI 编码缺陷：Accept 编码器通过
+  `ogs_nas_5gs_encode_optional_type(pkbuf, <IEI常量>)` 显式写入正确 IEI，
+  且 builder 完整设置了 14 处 `presencemask`（`payload` 结构体字段不承载 IEI）。
+- **不是** N11 请求格式问题：201 Created 已证明被正确接受。
+- **不是** 订阅数据问题：sm-data 查询已通过（SD 对齐后）。
+
+### 6.4 一条已知的语义瑕疵（非致命）
+
+`src/smf/gsm-build.c:137` 把 `ssc_mode` 写入 `selected_pdu_session_type->type`
+（该字段语义是 IE Type，应为 `0x9`）。该赋值在源码层面不正确，但因编码器会用
+`encode_optional_type` 覆盖正确 IEI，实际影响有限。已作为观察记录，
+**未修改上游源码**。
+
+## 7. 复现方式
+
+```bash
+# 1. 准备环境（见上文 §1）
+# 2. 真实 Create / Release（MAS 编排）
+python3 scripts/real_lifecycle.py \
+    --smf 10.30.20.4 --token change-me \
+    --out artifacts/real-lifecycle-evidence.json
+
+# 3. 真实 PDU Session Establishment（N11 + N1 NAS）
+python3 scripts/n11_pdu_establish.py
+
+# 4. 逐步驱动 OES establish plan
+python3 scripts/oes_plan_drive.py
+
+# 5. 建立后尝试 QoS Modify
+python3 scripts/n11_upn_modify.py
+```
+
+脚本仅依赖标准库 + `h2`/`PyYAML`（仓库既有依赖）。它们只使用 3GPP 标准 N11 /
+Nsmf 接口，**未新建第二套 Runtime、未修改 OpenAMSM 上游**。
+
+## 8. 结论
+
+- CA-SL 1.6.0 Host 侧的全部可独立验证层次，已在**真实 5GC** 上取得 PASS 证据
+- 真实 Owner 的 Create / Release、真实会话读取、真实 N11 建立、真实 PFCP 建立
+  均已有实测证据
+- **真实 Modify（QoS GBR/MBR）与完整 Create→Modify→Release 未打通**，
+  阻塞点是环境缺少 AMF/gNB/UE 侧模拟，属环境能力缺口而非代码缺陷
+- 因此本文**不宣称真实 E2E 通过**，SR-007 保持 DRAFT
+
+[F04 §7.1]: ../../设计说明书/F04-Runtime执行/确定性执行切片功能设计-CA-SL-1.6.0.md

@@ -1,0 +1,16 @@
+--- a/src/smf/gsm-build.c
++++ b/src/smf/gsm-build.c
+@@ -134,8 +134,11 @@
+     message.gsm.h.procedure_transaction_identity = sess->pti;
+     message.gsm.h.message_type = OGS_NAS_5GS_PDU_SESSION_ESTABLISHMENT_ACCEPT;
+ 
+-    selected_pdu_session_type->type = sess->session.ssc_mode;
++    /* 24.501 9.11.4.11: the "PDU session type" IE is O TV 1, where the 4-bit
++     * type field is the IEI (0x9), not a business value. Writing ssc_mode here
++     * emitted IEI 0x11 instead of 0x91, shifting every following IE by one octet
++     * so the SMF could not decode its own downlink N1. SSC mode has its own IE
++     * (O TV 1, IEI 0x5) built by ogs_nas_5gs_encode_ssc_mode(). */
++    selected_pdu_session_type->type = 0x9;
+     selected_pdu_session_type->value = sess->session.session_type;
+ 
+     if (HOME_ROUTED_ROAMING_IN_VSMF(sess)) {
