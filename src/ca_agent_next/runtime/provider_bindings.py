@@ -101,6 +101,7 @@ class RuntimeBinding:
     owner_outcomes: tuple[str, ...] = ()
     scope_arguments: Mapping[str, str] = field(default_factory=dict)
     host_fields: tuple[str, ...] = ()
+    required_host_fields: tuple[str, ...] = ()
     commit_proof_mode: str = ""
     receipt_schema: Mapping[str, Any] = field(default_factory=dict)
 
@@ -256,6 +257,7 @@ def _parse_binding(
     # read for the wrong reason.
     scope_arguments: dict[str, str] = {}
     host_fields: tuple[str, ...] = ()
+    required_host_fields: tuple[str, ...] = ()
     raw_invocation = record.get("hostInvocation")
     if raw_invocation is not None:
         invocation = _require_mapping(raw_invocation, "hostInvocation")
@@ -266,12 +268,20 @@ def _parse_binding(
                 item.get("scopeField"), "arguments[].scopeField"
             )
             scope_arguments[name] = scope_field
-        host_fields = tuple(
-            _require_text(
-                _require_mapping(item, "hostInvocation.fields entry").get("name"),
-                "fields[].name",
-            )
+        field_entries = tuple(
+            _require_mapping(item, "hostInvocation.fields entry")
             for item in (invocation.get("fields") or ())
+        )
+        host_fields = tuple(
+            _require_text(item.get("name"), "fields[].name")
+            for item in field_entries
+        )
+        # required:false fields may legitimately be absent; treating every
+        # declared field as required would refuse a valid dispatch.
+        required_host_fields = tuple(
+            _require_text(item.get("name"), "fields[].name")
+            for item in field_entries
+            if item.get("required") is not False
         )
     elif effect == "MUTATION":
         _fail(
@@ -317,6 +327,7 @@ def _parse_binding(
         owner_outcomes=owner_outcomes,
         scope_arguments=scope_arguments,
         host_fields=host_fields,
+        required_host_fields=required_host_fields,
         commit_proof_mode=commit_proof_mode,
         receipt_schema=receipt_schema,
     )
