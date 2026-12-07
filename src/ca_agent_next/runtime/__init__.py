@@ -18,6 +18,15 @@ Boundary 切片，不是 SR-007 的完整实施：
 
 from __future__ import annotations
 
+from .owner_contract import (
+    OWNER_CONTRACT_CODES,
+    OwnerContractCode,
+    OwnerContractError,
+    OwnerMutationContract,
+    OwnerMutationContractReport,
+    assert_mutation_contract,
+    inspect_owner_mutation_contracts,
+)
 from .durable_journal import (
     JOURNAL_RECORD_VERSION,
     FileInvocationJournal,
@@ -74,6 +83,13 @@ __all__ = [
     "INVOCATION_JOURNAL_CODES",
     "MUTATION_GATEWAY_CODES",
     "JOURNAL_RECORD_VERSION",
+    "OWNER_CONTRACT_CODES",
+    "OwnerContractCode",
+    "OwnerContractError",
+    "OwnerMutationContract",
+    "OwnerMutationContractReport",
+    "assert_mutation_contract",
+    "inspect_owner_mutation_contracts",
     "FileInvocationJournal",
     "RECONCILE_CODES",
     "OwnerOutcomeReconciler",
