@@ -3,6 +3,8 @@
 > 类型：F04 补充功能设计（首轮实施用；不替代 F04 总设计、SR-007 完整双模式要求或正式 Compiler/Owner Schema）
 > 状态：DESIGN_PROPOSED / IMPLEMENTATION_NOT_STARTED / SYSTEM_E2E_NOT_RUN
 > 日期：2026-12-07
+> 全局评审范围：继承根目录 Agent.md 的 review_scope  
+> 本文局部非目标：详见第 1 节非目标清单，实施仅限确定性 Runtime 切片  
 > 基线：`ca-agent-next main@05319caf36e14f24c170d7a5c960777824f56e1f`
 > 目标：非意图 Piggyback 请求驱动的同一 UE/PSI PDU Session Create → Modify（QoS）→ Release
 
