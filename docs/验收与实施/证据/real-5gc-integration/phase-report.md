@@ -1,4 +1,4 @@
-﻿# CA-Agent-Next 确定性 E2E 实施 —— 阶段汇总报告
+# CA-Agent-Next 确定性 E2E 实施 —— 阶段汇总报告
 
 > 文档版本：1.0.0
 > 全局评审范围：继承根目录 Agent.md 的 review_scope
@@ -113,13 +113,38 @@ Base：所有 PR 均以 `main@05319caf36e14f24c170d7a5c960777824f56e1f` 为 base
 
 ### P0（阻塞真实 E2E）
 
-**上游能力缺口：`agent_step` 模式下 SMF 不发起南向交互。**
+**上游异步协议缺少可用的完成路径：park 之后无人释放 Frame。**
 
-- `smf_mas_park_invoke()`（`mas/common/mas-frame.c:136`）只登记 Frame 并返回
-  `E_PENDING`，**不发送南向请求**
-- orchestration 逐步 invoke 路径不承担「发起 UDM/PCF/PFCP 交互」的职责
-- 实测：PCF / UDM / UPF 收到业务请求数均为 **0**
-- 补齐需改动 UDM/PCF/PFCP 三条链路，实质改变上游行为
+精确因果链（第 37–39 轮实测）：
+
+1. Agent 通过 orchestration `invoke` 请求一个需要南向的 op（如
+   `SC.REGISTER_UECM` → UDM、`PA.CREATE_SM_POLICY` → PCF、
+   `UPN.CREATE_UP_SESSION` → PFCP）
+2. SMF 侧 `smf_mas_park_invoke()`（`mas/common/mas-frame.c:136`）**只登记 Frame
+   并返回 `E_PENDING`**；真正发请求的调用（如
+   `mas_session_context_register_uecm()` 里的
+   `smf_sbi_discover_and_send(nudm_uecm, …)`）在部分 op 上并未执行到
+3. 实测该轮：PCF / UDM / UPF 收到的业务请求数均为 **0**，
+   且 NRF 的 `NF-Discovered` 计数也是 **0**
+4. 客户端按设计应调用 `sm-context-update-sync` 轮询完成状态，但
+   `handle_update_sync()`（`mas-orchestration-sbi.c:631-669`）是**空壳**：
+   ```c
+   /* I-ACT: sync ACTIVATING response without Namf park. */
+   (void)sess;
+   ```
+   它无条件返回 `ACTIVATED`，**从不检查或完成 Frame**
+5. 因此 Frame 永远 outstanding；后续每个 op 都在
+   `smf_mas_frame_outstanding(sess)` 处返回 `E_MAS`（对外映射为
+   `E_SOUTHBOUND` 502）
+6. OES 无法推进到 s10 发出 Namf → `an_tunnel_*` 永远缺失 → 会话被回滚 →
+   `upf_n4_seid == 0` → QoS Modify 无合法目标
+
+**这不是配置问题、不是环境缺少组件、也不是单一 bug，而是
+`agent_step` 异步协议缺少可用的完成通路。** 补齐它需要实现
+`update-sync` 的真实语义（或让 invoke 路径同步发起南向），涉及
+UDM/PCF/PFCP 三条链路，会实质改变上游行为，**超出「不修改 OpenAMSM 上游」
+的约束**。
+
 
 ### P1（可跟进）
 
