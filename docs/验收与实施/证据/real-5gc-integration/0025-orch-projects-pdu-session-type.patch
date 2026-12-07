@@ -1,0 +1,39 @@
+--- a/src/smf/mas/common/mas-orchestration-sbi.c	2026-12-08 00:36:03.254646293 +0800
++++ b/src/smf/mas/common/mas-orchestration-sbi.c	2026-12-08 00:36:03.296361597 +0800
+@@ -393,6 +393,7 @@
+ {
+     const char *dnn;
+     const char *amf_id;
++    const char *pdu_session_type;
+ 
+     if (!sess || !inputs)
+         return;
+@@ -401,6 +402,28 @@
+     if (dnn && dnn[0] && !sess->session.name)
+         sess->session.name = ogs_strdup(dnn);
+ 
++    /*
++     * agent_step creates the session through orchestration only, so the N11
++     * create path (which normally sets session_type from the NAS PDU session
++     * type) never runs. Without this projection smf_sess_set_ue_ip() aborts on
++     * ogs_assert(session_type) when IAM.ALLOCATE_ADDRESS runs, which blocks the
++     * OES establish plan at step s5.
++     *
++     * Values match OpenAPI_pdu_session_type_e and OGS_PDU_SESSION_TYPE_*:
++     * IPV4=1, IPV6=2, IPV4V6=3.
++     */
++    if (!sess->session.session_type) {
++        pdu_session_type = smf_mas_kvmap_get(inputs, "pdu_session_type");
++        if (pdu_session_type && pdu_session_type[0]) {
++            if (!strcmp(pdu_session_type, "IPV4"))
++                sess->session.session_type = 1;
++            else if (!strcmp(pdu_session_type, "IPV6"))
++                sess->session.session_type = 2;
++            else if (!strcmp(pdu_session_type, "IPV4V6"))
++                sess->session.session_type = 3;
++        }
++    }
++
+     amf_id = smf_mas_kvmap_get(inputs, "servingNfId");
+     if (!amf_id)
+         amf_id = smf_mas_kvmap_get(inputs, "serving_nf_id");

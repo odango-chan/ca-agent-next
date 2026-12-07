@@ -86,7 +86,10 @@ BASE = {"ue_identity": SUPI, "psi": str(PSI), "dnn": DNN,
         "sNssai": {"sst": SST, "sd": SD}}
 
 STEPS = [
-    ("s3",  "SC",  "CREATE_SM_CONTEXT", {**BASE, "subSummary": "{}"}),
+    # pdu_session_type is supplied at CREATE_SM_CONTEXT because agent_step never
+    # runs the N11 create path that would otherwise derive it from the NAS IE.
+    ("s3",  "SC",  "CREATE_SM_CONTEXT", {**BASE, "subSummary": "{}",
+                                          "pdu_session_type": "IPV4"}),
     ("s3r", "SC",  "REGISTER_UECM", {**BASE, "sessionKeys": "sess-1"}),
     ("s4",  "UPS", "DECIDE_ANCHOR", {"dnn": DNN, "sNssai": {"sst": SST}}),
     ("s5",  "IAM", "ALLOCATE_ADDRESS", {"dnn": DNN, "allocator": "LOCAL_POOL"}),
