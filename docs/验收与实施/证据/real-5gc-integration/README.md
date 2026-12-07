@@ -1,4 +1,4 @@
-﻿# 真实 5GC 集成与 Owner 执行证据（SR-007 / #197）
+# 真实 5GC 集成与 Owner 执行证据（SR-007 / #197）
 
 > 文档版本：1.0.0
 > 全局评审范围：继承根目录 Agent.md 的 review_scope
@@ -197,7 +197,15 @@ N11 建立返回 201 且 UPF 侧 PFCP 会话建立后，随即被拆除：
 因此 `upn_session_established()` 不满足（`sess->upf_n4_seid == 0`），
 后续 `UPN.MODIFY_UP_SESSION` 返回 `E_VALIDATE`。
 
-### 6.2 根因：缺少 AMF–gNB–UE 三角
+补充一个更直接的观测（Provider 侧，同一时刻）：
+
+```json
+{"type":"up-node","status":"UNAVAILABLE","context":{}}
+```
+
+即用户面在 SMF 的状态里确实不存在，不是"存在但读不到"。
+
+### 6.2 根因：建立流程 park 后无法被外部推进（状态级实测）
 
 完整 PDU Session Establishment 需要 3GPP 的 N1N2 往返：
 
@@ -207,7 +215,54 @@ N11 建立返回 201 且 UPF 侧 PFCP 会话建立后，随即被拆除：
 3. AMF → SMF：`Nsmf_PDUSession_UpdateSMContext`（回传该 F-TEID）
 4. SMF 做 PFCP Mod → 用户面 ACTIVE → 会话提交
 
-当前环境只有 5GC 侧，没有真实 AMF 对端（AMF 无 gNB 的 N2 通路）、没有 gNB、没有 UE。
+在此基础上，本节把根因**收紧到状态层面**。实测（同一次干净环境、同一条会话）：
+
+```
+[A] N11 ESTABLISH              -> HTTP 201   smContextRef=1         会话已创建
+[B] 紧随其后 SIGNAL_UE_AN      -> HTTP 502  {"cause":"E_SOUTHBOUND"}
+[C] Provider READ up-node      -> status:"UNAVAILABLE", context:{}  用户面不存在
+```
+
+`E_SOUTHBOUND` 不是"网络不可达"。它是错误码映射的产物
+（`mas/common/mas-orchestration-sbi.c:244-253`）：
+
+```c
+case SMF_MAS_E_PFCP:
+case SMF_MAS_E_MAS:
+    return "E_SOUTHBOUND";     /* 同一个字符串，两种内部原因 */
+```
+
+实际命中点是 `mas/ssm/ssm_ran.c:205`：
+
+```c
+if (smf_mas_frame_outstanding(sess))
+    return SMF_MAS_E_MAS;      /* ← 本场景命中的就是这条 */
+```
+
+即：**N11 建立已 park 一个等待 AMF 回送 N1N2 的 frame；只要该 frame 未完成，
+任何后续编排操作都会被拦下**，会话无法推进，用户面被回滚。
+
+### 6.2.1 已实测排除"仅用编排端点补齐 N1N2"的可能
+
+编排服务端另有一个 `sm-context-update-sync` 路由，看似可以"同步激活"。实测：
+
+```
+[B] POST /nsmf-mas-orchestration/v1/sm-context-update-sync   -> HTTP 200 {"upCnxState":"ACTIVATED"}
+[C] 再试 UPN.CREATE_UP_SESSION                               -> HTTP 502 E_SOUTHBOUND（frame 仍在）
+```
+
+原因是 `handle_update_sync()`（`mas-orchestration-sbi.c:631-669`）是一个**空壳**：
+它只校验 token、找到会话，然后固定返回 `ACTIVATED`，源码里明确写着
+`/* I-ACT: sync ACTIVATING response without Namf park. */ (void)sess;`——
+它**完全不触碰 frame**。
+
+结论：**当前代码没有任何"纯编排"路径能让建立流程结束**。必须存在一个真实的
+Namf 对端回送 `N1N2MessageTransferResponse` 与后续 `UpdateSMContext`（含 gNB
+N3 F-TEID），或者修改上游提供测试模式。
+
+旁证：AMF 侧日志显示 SMF 已关联 `namf-comm` 服务
+（`NFService associated`），但**从未收到任何 N1N2MessageTransfer 请求**——
+说明请求根本没发出，不是 AMF 处理失败。
 
 ### 6.3 已排除的假设
 
@@ -216,6 +271,11 @@ N11 建立返回 201 且 UPF 侧 PFCP 会话建立后，随即被拆除：
   且 builder 完整设置了 14 处 `presencemask`（`payload` 结构体字段不承载 IEI）。
 - **不是** N11 请求格式问题：201 Created 已证明被正确接受。
 - **不是** 订阅数据问题：sm-data 查询已通过（SD 对齐后）。
+- **不是**"换个 AMF 地址"能解决：请求从未发出（§6.2 旁证），问题在发出之前。
+- **不是**"再调一次编排端点"能解决：`sm-context-update-sync` 是空壳（§6.2.1），
+  frame 不会被释放。
+- **不是** OES plan library 加载问题：`[OES] plan_source=local
+  workflow_id=wf-certified-pdu-est-v3` 已确认真实加载并运行（§4）。
 
 ### 6.4 一条已知的语义瑕疵（非致命）
 
@@ -251,8 +311,16 @@ Nsmf 接口，**未新建第二套 Runtime、未修改 OpenAMSM 上游**。
 - CA-SL 1.6.0 Host 侧的全部可独立验证层次，已在**真实 5GC** 上取得 PASS 证据
 - 真实 Owner 的 Create / Release、真实会话读取、真实 N11 建立、真实 PFCP 建立
   均已有实测证据
-- **真实 Modify（QoS GBR/MBR）与完整 Create→Modify→Release 未打通**，
-  阻塞点是环境缺少 AMF/gNB/UE 侧模拟，属环境能力缺口而非代码缺陷
-- 因此本文**不宣称真实 E2E 通过**，SR-007 保持 DRAFT
+- **真实 Modify（QoS GBR/MBR）与完整 Create→Modify→Release 未打通**
+- 阻塞点已收紧到状态层面（§6.2）：N11 建立 park 了一个等待 AMF N1N2 回送的 frame，
+  该 frame 未完成前任何编排操作都被 `smf_mas_frame_outstanding()` 拦下；而
+  `sm-context-update-sync` 是空壳（§6.2.1），无法释放它
+- 因此**打通只剩三条路，均需明确授权**：
+  1. 提供真实/模拟 Namf 对端，回送 `N1N2MessageTransferResponse` 与含 gNB N3
+     F-TEID 的 `UpdateSMContext`
+  2. 修改上游（走 `env-openamsm` 既有的 patches 机制，已验证不改上游树哈希）
+     让建立流程可被编排路径推进
+  3. 引入完整 UE/gNB 模拟（如 UERANSIM）
+- 本文**不宣称真实 E2E 通过**，SR-007 保持 DRAFT
 
 [F04 §7.1]: ../../设计说明书/F04-Runtime执行/确定性执行切片功能设计-CA-SL-1.6.0.md
