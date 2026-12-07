@@ -1,4 +1,8 @@
-# 候选补丁 0025：orchestration 投影 pdu_session_type
+﻿# 候选补丁 0025：orchestration 投影 pdu_session_type
+
+> 文档版本：1.0.0
+> 全局评审范围：继承根目录 Agent.md 的 review_scope
+> 本文局部非目标：不声明该补丁已合入产品；不声明真实 E2E 因此通过；不构成对 OpenAMSM 上游的修改
 
 ## 状态
 
