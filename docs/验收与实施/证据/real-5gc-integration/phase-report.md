@@ -113,37 +113,68 @@ Base：所有 PR 均以 `main@05319caf36e14f24c170d7a5c960777824f56e1f` 为 base
 
 ### P0（阻塞真实 E2E）
 
-**上游异步协议缺少可用的完成路径：park 之后无人释放 Frame。**
+**上游异步协议缺少可用的完成通路：PFCP 请求会发出，但响应回不到发起者。**
 
-精确因果链（第 37–39 轮实测）：
+第 39 轮的最小路径实验（`s3 → s4 → s5 → s8`，跳过会挂起的 `s3r` 与需要 PCF 的
+`s6`）给出了决定性证据：
 
-1. Agent 通过 orchestration `invoke` 请求一个需要南向的 op（如
-   `SC.REGISTER_UECM` → UDM、`PA.CREATE_SM_POLICY` → PCF、
-   `UPN.CREATE_UP_SESSION` → PFCP）
-2. SMF 侧 `smf_mas_park_invoke()`（`mas/common/mas-frame.c:136`）**只登记 Frame
-   并返回 `E_PENDING`**；真正发请求的调用（如
-   `mas_session_context_register_uecm()` 里的
-   `smf_sbi_discover_and_send(nudm_uecm, …)`）在部分 op 上并未执行到
-3. 实测该轮：PCF / UDM / UPF 收到的业务请求数均为 **0**，
-   且 NRF 的 `NF-Discovered` 计数也是 **0**
-4. 客户端按设计应调用 `sm-context-update-sync` 轮询完成状态，但
-   `handle_update_sync()`（`mas-orchestration-sbi.c:631-669`）是**空壳**：
-   ```c
-   /* I-ACT: sync ACTIVATING response without Namf park. */
-   (void)sess;
-   ```
-   它无条件返回 `ACTIVATED`，**从不检查或完成 Frame**
-5. 因此 Frame 永远 outstanding；后续每个 op 都在
-   `smf_mas_frame_outstanding(sess)` 处返回 `E_MAS`（对外映射为
-   `E_SOUTHBOUND` 502）
-6. OES 无法推进到 s10 发出 Namf → `an_tunnel_*` 永远缺失 → 会话被回滚 →
-   `upf_n4_seid == 0` → QoS Modify 无合法目标
+```
+s3  SC.CREATE_SM_CONTEXT   HTTP 200
+s4  UPS.DECIDE_ANCHOR      HTTP 200
+s5  IAM.ALLOCATE_ADDRESS   HTTP 200     ← 补丁 0025 消除了 abort
+s8  UPN.CREATE_UP_SESSION  HTTP None    ← 挂起
 
-**这不是配置问题、不是环境缺少组件、也不是单一 bug，而是
-`agent_step` 异步协议缺少可用的完成通路。** 补齐它需要实现
-`update-sync` 的真实语义（或让 invoke 路径同步发起南向），涉及
-UDM/PCF/PFCP 三条链路，会实质改变上游行为，**超出「不修改 OpenAMSM 上游」
-的约束**。
+[upf] INFO: [Added] Number of UPF-Sessions is now 1
+```
+
+**UPF 真的创建了 PFCP 会话**，说明南向请求确实发出并被处理。随后会话被回收，
+后续 `MODIFY_UP_SESSION` / `RELEASE_SM_CONTEXT` 返回
+`404 SESSION_ASSOC_NOT_FOUND`。
+
+精确根因（`mas/upn/upnode.c:1405-1413`）：
+
+```c
+if (sess->pfcp_node) {
+    rv = mas_upnode_apply_establish(sess, NULL, 0);   /* stream = NULL */
+    ...
+}
+rv = smf_mas_park_invoke(req, SMF_MAS_NF_PFCP);
+```
+
+- `mas_upnode_apply_establish(sess, NULL, 0)` 以 **`stream = NULL`** 发起 PFCP
+- PFCP 响应到达时没有关联的 SBI stream 可投递，也无 completion callback
+- `smf_mas_park_invoke()`（`mas-frame.c:136`）只登记 Frame 并返回 `E_PENDING`
+- 客户端本应调用 `sm-context-update-sync` 轮询完成状态，但
+  `handle_update_sync()`（`mas-orchestration-sbi.c:631-669`）是**空壳**：
+  ```c
+  /* I-ACT: sync ACTIVATING response without Namf park. */
+  (void)sess;
+  ```
+  它无条件返回 `ACTIVATED`，**从不检查或完成 Frame**
+- 结果：Frame 永远 outstanding → 会话超时回收 → 后续操作 404
+
+完整链路：
+
+```
+orchestration invoke
+  → s8 CREATE_UP_SESSION
+      → mas_upnode_apply_establish(sess, NULL, 0)      [stream = NULL]
+      → PFCP Session Establishment Request → UPF 真实创建会话      ✅
+      → smf_mas_park_invoke() 登记 Frame，返回 E_PENDING
+  → PFCP 响应到达，无 stream 可投递                                  ✗
+  → 客户端 sm-context-update-sync 轮询 → 空壳，不完成 Frame          ✗
+  → Frame 永远 outstanding → 会话回收
+  → MODIFY / RELEASE → 404
+```
+
+**这不是「南向不发请求」，而是「异步完成通路未实现」。** 缺口范围因此收窄为两点：
+
+1. 让 `mas_upnode_apply_establish` 在 orchestration 路径带上可用的 stream
+   或注册 completion callback
+2. 或实现 `handle_update_sync()` 的真实语义（检查并完成 Frame）
+
+两者都需要修改 `upstream/openamsm` 的 SMF，**超出「不修改 OpenAMSN 上游」的约束**。
+
 
 
 ### P1（可跟进）
