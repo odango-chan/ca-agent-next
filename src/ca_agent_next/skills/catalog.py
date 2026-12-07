@@ -41,7 +41,7 @@ import posixpath
 import re
 import threading
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass, fields, replace
+from dataclasses import dataclass, field, fields, replace
 from types import MappingProxyType
 from typing import Any
 
@@ -354,8 +354,31 @@ def _validate_allowed_tools(candidate: SkillImportCandidate, *, skill_id: str) -
         )
 
 
-def _validate_candidate(candidate: SkillImportCandidate) -> None:
-    """对单个 candidate 执行全部内存校验；不读取文件系统。"""
+def _candidate_from_assurance(assurance: object) -> SkillImportCandidate:
+    """从 Assurance 投影重建 candidate，并把它固定为 ``has_assurance=True``。
+
+    投影在导入期已用同一份 ``source_snapshot`` 验证过；这里只从该快照重建
+    candidate，避免"投影一套字节、驻留另一套字节"。
+    """
+    original = getattr(assurance, "candidate", None)
+    if type(original) is not SkillImportCandidate:
+        _raise(
+            CatalogErrorCode.CANDIDATE_INVALID,
+            "assurance projection carries no import candidate",
+            details={"reason": "candidate-missing"},
+        )
+    return replace(original, has_assurance=True)
+
+
+def _validate_candidate(
+    candidate: SkillImportCandidate, *, assured: bool = False
+) -> None:
+    """对单个 candidate 执行全部内存校验；不读取文件系统。
+
+    ``assured=True`` 是 D1b-2 的准入路径：它只允许 ``has_assurance is True``，
+    并且仍然执行下面全部 SKILL.md / snapshot / script / resource 复核。裸
+    candidate 的默认路径保持不变（仍要求 ``has_assurance is False``）。
+    """
     skill_id = _safe_skill_id(candidate)
     if skill_id is None or skill_id == "" or skill_id != skill_id.strip():
         _raise(
@@ -402,10 +425,16 @@ def _validate_candidate(candidate: SkillImportCandidate) -> None:
         )
     _validate_metadata(candidate, skill_id=skill_id)
     _validate_allowed_tools(candidate, skill_id=skill_id)
-    if candidate.has_assurance is not False:
+    if candidate.has_assurance is not False and not assured:
         _raise(
             CatalogErrorCode.CANDIDATE_INVALID,
             "assurance candidates are not supported in the current catalog stage",
+            details={"skillId": skill_id, "reason": "assurance"},
+        )
+    if assured and candidate.has_assurance is not True:
+        _raise(
+            CatalogErrorCode.CANDIDATE_INVALID,
+            "assured activation requires a candidate marked with assurance",
             details={"skillId": skill_id, "reason": "assurance"},
         )
 
@@ -1013,12 +1042,14 @@ class CatalogGeneration:
 
     generation: int
     skills: Mapping[str, SkillImportCandidate]
+    assurances: Mapping[str, object] = field(default_factory=dict)
 
     def __init__(
         self,
         generation: int,
         skills: Mapping[str, SkillImportCandidate],
         *,
+        assurances: Mapping[str, object] | None = None,
         _token: object | None = None,
     ) -> None:
         if _token is not _GENERATION_TOKEN:
@@ -1060,8 +1091,26 @@ class CatalogGeneration:
                     details={"skillId": skill_id, "field": "skills"},
                 )
             copied[skill_id] = candidate
+        copied_assurances: dict[str, object] = {}
+        for skill_id, assurance in (assurances or {}).items():
+            if type(skill_id) is not str or skill_id == "":
+                _raise(
+                    CatalogErrorCode.GENERATION_INVALID,
+                    "catalog generation assurance keys must be non-empty strings",
+                    details={"field": "assurances"},
+                )
+            if skill_id not in copied:
+                _raise(
+                    CatalogErrorCode.GENERATION_INVALID,
+                    "catalog generation assurance has no matching Skill",
+                    details={"skillId": skill_id, "field": "assurances"},
+                )
+            copied_assurances[skill_id] = assurance
         object.__setattr__(self, "generation", generation)
         object.__setattr__(self, "skills", MappingProxyType(copied))
+        object.__setattr__(
+            self, "assurances", MappingProxyType(copied_assurances)
+        )
 
     def get(self, skill_id: str) -> SkillImportCandidate:
         """返回该代际中的 candidate；不存在时抛 ``CATALOG_SKILL_NOT_FOUND``。"""
@@ -1177,3 +1226,143 @@ class SkillCatalog:
         """固定当前代际快照；后续激活不影响该对象（Invocation pinning）。"""
         with self._lock:
             return self._current
+
+    # -- D1b-2: validated Assurance residency ------------------------------
+
+    def activate_assured(
+        self, assurances: Iterable[object]
+    ) -> CatalogGeneration:
+        """把一批**已校验** Assurance 投影与它们对应的 candidate 原子驻留。
+
+        与 :meth:`activate` 的区别只在准入路径：
+
+        * 每个元素必须是 :class:`~._assurance.ValidatedAssurance`（由
+          ``validate_assurance`` 构造，模块私有令牌守卫）；裸
+          ``SkillImportCandidate`` 一律以 ``CATALOG_CANDIDATE_INVALID`` 拒绝。
+        * 每个 candidate 都从投影自带的、导入期固定的 ``source_snapshot`` 重建，
+          因此驻留内容与 Assurance 投影来自同一份字节，不存在"投影一套、驻留
+          另一套"的窗口。
+        * 任一投影不合法、批次内 Skill ID 重复或同一 Skill 已在该代际驻留时，
+          **整批失败**且当前 generation 与可见集合保持不变。
+
+        成功时返回新代际；``CatalogGeneration.get`` 仍返回
+        :class:`SkillImportCandidate`（``has_assurance=True``），Assurance 投影由
+        :meth:`assurance` / :meth:`assurance_digest` 只读暴露。
+        """
+        # 延迟导入避免 skills 子包在模块初始化期形成环。
+        from ._assurance import AssuranceError, ValidatedAssurance, assurance_digest
+
+        if isinstance(assurances, (str, bytes, bytearray)):
+            _raise(
+                CatalogErrorCode.BATCH_INVALID,
+                "assured activation batch must be an iterable of projections",
+                details={"reason": "batch-type"},
+            )
+        try:
+            batch = tuple(assurances)
+        except TypeError:
+            _raise(
+                CatalogErrorCode.BATCH_INVALID,
+                "assured activation batch is not iterable",
+                details={"reason": "batch-type"},
+            )
+        except Exception as exc:  # noqa: BLE001 - 迭化异常也必须是稳定 CatalogError
+            _raise(
+                CatalogErrorCode.BATCH_INVALID,
+                "assured activation batch could not be materialized",
+                details={"reason": _safe_type_name(exc)},
+            )
+        if not batch:
+            _raise(
+                CatalogErrorCode.BATCH_EMPTY,
+                "assured activation batch must not be empty",
+                details={"reason": "batch-empty"},
+            )
+
+        validated: dict[str, SkillImportCandidate] = {}
+        projections: dict[str, ValidatedAssurance] = {}
+        for item in batch:
+            if type(item) is not ValidatedAssurance:
+                _raise(
+                    CatalogErrorCode.CANDIDATE_INVALID,
+                    "assured activation only accepts validated Assurance projections",
+                    details={"reason": "projection-type"},
+                )
+            skill_id = item.skill_id
+            if skill_id in validated:
+                _raise(
+                    CatalogErrorCode.DUPLICATE_SKILL_ID,
+                    "assured activation batch contains a duplicate skill ID",
+                    details={"skillId": skill_id},
+                )
+            if skill_id in projections:
+                _raise(
+                    CatalogErrorCode.DUPLICATE_SKILL_ID,
+                    "assured activation batch contains a duplicate projection",
+                    details={"skillId": skill_id},
+                )
+            try:
+                candidate = _candidate_from_assurance(item)
+            except Exception as exc:  # noqa: BLE001 - 重建失败统一归一化
+                _raise(
+                    CatalogErrorCode.CANDIDATE_INVALID,
+                    "assured candidate cannot be materialized from its snapshot",
+                    details={
+                        "skillId": skill_id,
+                        "reason": _safe_type_name(exc),
+                    },
+                )
+            _check_candidate_identity(candidate)
+            candidate = _copy_for_residency(candidate)
+            _validate_candidate(candidate, assured=True)
+            try:
+                digest = assurance_digest(item)
+            except AssuranceError as exc:
+                _raise(
+                    CatalogErrorCode.CANDIDATE_INVALID,
+                    "assurance projection has no stable identity",
+                    details={"skillId": skill_id, "reason": exc.code},
+                )
+            validated[skill_id] = candidate
+            projections[skill_id] = item
+            del digest  # identity is recomputed lazily by assurance_digest()
+
+        with self._lock:
+            snapshot = CatalogGeneration(
+                self._current.generation + 1,
+                validated,
+                assurances=projections,
+                _token=_GENERATION_TOKEN,
+            )
+            self._current = snapshot
+            return snapshot
+
+    def assurance(
+        self, skill_id: str, *, generation: CatalogGeneration | None = None
+    ) -> object:
+        """返回代际内该 Skill 的已校验 Assurance 投影。
+
+        ``generation=None`` 使用读取瞬间的当前代际；传入已 pin 的代际即可取回
+        该代际的 Assurance（旧 Run 不因新代际激活而改变）。
+        """
+        target = self.current if generation is None else generation
+        if type(target) is not CatalogGeneration:
+            _raise(
+                CatalogErrorCode.GENERATION_INVALID,
+                "assurance lookup requires a catalog generation",
+                details={"field": "generation"},
+            )
+        assurance = target.assurances.get(skill_id)
+        if assurance is None:
+            _raise(
+                CatalogErrorCode.SKILL_NOT_FOUND,
+                "skill has no validated Assurance in this generation",
+                details={"skillId": skill_id},
+            )
+        return assurance
+
+    def assurance_digest(self, skill_id: str) -> str:
+        """返回当前代际该 Skill 的 Assurance 身份摘要（Run 绑定用）。"""
+        from ._assurance import assurance_digest
+
+        return assurance_digest(self.assurance(skill_id))  # type: ignore[arg-type]
