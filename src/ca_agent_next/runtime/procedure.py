@@ -343,6 +343,11 @@ class RunnerCursor:
     stage_index: int
     consumed_nodes: tuple[str, ...] = ()
     dispatched_invocations: tuple[tuple[str, str], ...] = ()
+    #: Capability ID -> observed payload for Observation/Operation results seen
+    #: so far. Persisting this with the cursor is what lets a later
+    #: postcondition, or a crash-recovered Run, judge on real observations
+    #: instead of on a caller-supplied mapping.
+    observations: tuple[tuple[str, Mapping[str, Any]], ...] = ()
 
     def signature(self) -> tuple[Any, ...]:
         return (
@@ -350,6 +355,20 @@ class RunnerCursor:
             self.stage_index,
             self.consumed_nodes,
             self.dispatched_invocations,
+            self.observations,
+        )
+
+    def with_observation(
+        self, capability_id: str, observation: Mapping[str, Any]
+    ) -> "RunnerCursor":
+        merged = dict(self.observations)
+        merged[capability_id] = MappingProxyType(dict(observation))
+        return RunnerCursor(
+            node_id=self.node_id,
+            stage_index=self.stage_index,
+            consumed_nodes=self.consumed_nodes,
+            dispatched_invocations=self.dispatched_invocations,
+            observations=tuple(sorted(merged.items())),
         )
 
 
@@ -517,7 +536,8 @@ class ProcedureRunner:
             record = (cursor.node_id, stage.kind)
             if record in cursor.dispatched_invocations:
                 # Replay/crash recovery: never re-dispatch a mutation that may
-                # already have reached the Owner.
+                # already have reached the Owner, whether it succeeded or the
+                # result is UNKNOWN.
                 return RunnerOutcome(
                     status=RunnerStatus.REJECTED,
                     code=ProcedureRunnerCode.DUPLICATE_MUTATION,
@@ -527,53 +547,60 @@ class ProcedureRunner:
                         "reconcile the original invocation, not re-send it"
                     ),
                 )
-            outcome = self._run_action_stage(cursor, stage, observations)
+            # P1-2: record the ATTEMPT before dispatching. A crash or an UNKNOWN
+            # result must leave the cursor unable to re-send the mutation, even
+            # though we do not know whether the Owner applied it.
+            attempted = cursor
+            if stage.kind == "operation":
+                attempted = RunnerCursor(
+                    node_id=cursor.node_id,
+                    stage_index=cursor.stage_index,
+                    consumed_nodes=cursor.consumed_nodes,
+                    dispatched_invocations=(
+                        *cursor.dispatched_invocations,
+                        record,
+                    ),
+                    observations=cursor.observations,
+                )
+            outcome = self._run_action_stage(attempted, stage)
             if outcome.status != RunnerStatus.ADVANCED:
-                return outcome
+                # The cursor still carries the attempt, so a caller that persists
+                # the returned cursor cannot silently re-dispatch this mutation.
+                return RunnerOutcome(
+                    status=outcome.status,
+                    code=outcome.code,
+                    cursor=attempted,
+                    stage=outcome.stage,
+                    action=outcome.action,
+                    detail=outcome.detail,
+                )
             action_outcome = outcome.action
             if action_outcome is None:
                 _fail(
                     ProcedureRunnerCode.ACTION_FAILED,
                     "action stage reported advance without an ActionOutcome",
                 )
-            dispatched = cursor.dispatched_invocations
-            if stage.kind == "operation":
-                # Only a mutation may have effects the Owner can observe, so only
-                # a mutation is recorded as dispatched (a read may be repeated).
-                dispatched = (*dispatched, record)
-            observations[stage.capability_id or ""] = dict(
-                action_outcome.observation or {}
-            )
+            advanced = attempted
+            if action_outcome.observation is not None:
+                advanced = advanced.with_observation(
+                    stage.capability_id or "", action_outcome.observation
+                )
             # An explicit route on the normal outcome overrides fall-through, for
             # action stages exactly as for predicate stages.
             routed = stage.route_for(stage.normal_outcome)
             if routed is not None:
                 routed_outcome = self._route_to(
-                    cursor, routed, stage, stage.normal_outcome
+                    advanced, routed, stage, stage.normal_outcome
                 )
                 return RunnerOutcome(
                     status=routed_outcome.status,
                     code=routed_outcome.code,
-                    cursor=RunnerCursor(
-                        node_id=routed_outcome.cursor.node_id,
-                        stage_index=routed_outcome.cursor.stage_index,
-                        consumed_nodes=routed_outcome.cursor.consumed_nodes,
-                        dispatched_invocations=dispatched,
-                    ),
+                    cursor=routed_outcome.cursor,
                     stage=routed_outcome.stage,
                     action=action_outcome,
                     detail=routed_outcome.detail,
                 )
-            fallthrough = self._fall_through(
-                RunnerCursor(
-                    node_id=cursor.node_id,
-                    stage_index=cursor.stage_index,
-                    consumed_nodes=cursor.consumed_nodes,
-                    dispatched_invocations=dispatched,
-                ),
-                node,
-                stage.normal_outcome,
-            )
+            fallthrough = self._fall_through(advanced, node, stage.normal_outcome)
             return RunnerOutcome(
                 status=fallthrough[0],
                 code=fallthrough[1],
@@ -590,7 +617,6 @@ class ProcedureRunner:
         self,
         cursor: RunnerCursor,
         stage: CompiledStage,
-        observations: Mapping[str, Any],
     ) -> RunnerOutcome:
         if self._budget is not None and self._budget <= 0:
             return RunnerOutcome(
@@ -681,13 +707,15 @@ class ProcedureRunner:
         observations: Mapping[str, Any],
         evidence: Mapping[str, Any],
     ) -> RunnerOutcome:
+        merged_observations = dict(cursor.observations)
+        merged_observations.update(observations)
         try:
             result = self._predicates.evaluate(
                 run_id=self._scope.run_id,
                 node_id=cursor.node_id,
                 kind=stage.kind,
                 predicates=stage.predicates,
-                action_observations=MappingProxyType(dict(observations)),
+                action_observations=MappingProxyType(merged_observations),
                 stage_evidence=MappingProxyType(dict(evidence)),
             )
         except Exception as exc:  # noqa: BLE001 - evaluator defects fail closed
@@ -794,6 +822,7 @@ class ProcedureRunner:
                     stage_index=next_index,
                     consumed_nodes=cursor.consumed_nodes,
                     dispatched_invocations=cursor.dispatched_invocations,
+                    observations=cursor.observations,
                 ),
                 None,
             )
@@ -806,6 +835,7 @@ class ProcedureRunner:
                 stage_index=len(node.stages),
                 consumed_nodes=consumed,
                 dispatched_invocations=cursor.dispatched_invocations,
+                observations=cursor.observations,
             ),
             "node declared no further stage and no route: the Run completes",
         )
@@ -828,6 +858,7 @@ class ProcedureRunner:
                     stage_index=cursor.stage_index,
                     consumed_nodes=cursor.consumed_nodes,
                     dispatched_invocations=cursor.dispatched_invocations,
+                    observations=cursor.observations,
                 ),
                 stage=StageOutcome(kind=stage.kind, passed=True, code=outcome),
                 detail=(
@@ -849,6 +880,7 @@ class ProcedureRunner:
                 stage_index=0,
                 consumed_nodes=cursor.consumed_nodes,
                 dispatched_invocations=cursor.dispatched_invocations,
+                observations=cursor.observations,
             ),
             stage=StageOutcome(kind=stage.kind, passed=True, code=outcome),
         )

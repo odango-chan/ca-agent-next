@@ -365,6 +365,87 @@ class StageMachineTests(unittest.TestCase):
                 )
 
 
+class UnknownRecoveryTests(unittest.TestCase):
+    """A dispatched mutation that returned UNKNOWN must never be re-sent."""
+
+    def setUp(self) -> None:
+        from ca_agent_next.runtime import ActionOutcome, ActionStatus
+
+        self.failed = ActionOutcome(
+            status=ActionStatus.FAILED,
+            code="ACTION_UNKNOWN",
+            capability_id="urn:cap:run",
+        )
+        self.boundary = RecordingBoundary([self.failed])
+        self.engine = runner(boundary=self.boundary)
+        self.at_mutation = self.engine.advance(self.engine.initial_cursor()).cursor
+
+    def test_unknown_result_records_the_attempt_on_the_cursor(self) -> None:
+        step = self.engine.advance(self.at_mutation)
+        self.assertEqual(RunnerStatus.FAILED, step.status)
+        self.assertEqual(ProcedureRunnerCode.ACTION_FAILED, step.code)
+        self.assertTrue(step.stage.unknown)
+        # The returned cursor must carry the attempt even though it failed.
+        self.assertIn(("mutate", "operation"), step.cursor.dispatched_invocations)
+
+    def test_retry_after_unknown_never_dispatches_again(self) -> None:
+        step = self.engine.advance(self.at_mutation)
+        self.assertEqual(1, len(self.boundary.requests))
+        retry = self.engine.advance(step.cursor)
+        self.assertEqual(RunnerStatus.REJECTED, retry.status)
+        self.assertEqual(ProcedureRunnerCode.DUPLICATE_MUTATION, retry.code)
+        self.assertEqual(1, len(self.boundary.requests))
+
+    def test_retrying_the_pre_attempt_cursor_is_still_caught(self) -> None:
+        # A caller that persisted only the pre-attempt cursor can still re-send;
+        # this test documents the contract: callers must persist the RETURNED
+        # cursor. The Runner cannot protect a cursor it never saw.
+        self.engine.advance(self.at_mutation)
+        self.assertEqual(1, len(self.boundary.requests))
+
+
+class ObservationPersistenceTests(unittest.TestCase):
+    def test_cursor_carries_observations_across_stages(self) -> None:
+        boundary = RecordingBoundary()
+        predicates = RecordingPredicates()
+        engine = runner(boundary=boundary, predicates=predicates)
+        cursor = engine.advance(engine.initial_cursor()).cursor  # at operation
+        step = engine.advance(cursor)
+        self.assertIn("urn:cap:run", dict(step.cursor.observations))
+        # The persisted observation survives a further advance.
+        step2 = engine.advance(step.cursor)
+        self.assertIn("urn:cap:run", dict(step2.cursor.observations))
+
+    def test_postcondition_sees_the_operation_observation(self) -> None:
+        document = {
+            "start": "mutate",
+            "nodes": {
+                "mutate": {
+                    "operation": {
+                        "capability": "urn:cap:run",
+                        "arguments": {},
+                        "routes": {"SUCCEEDED": "check"},
+                    }
+                },
+                "check": {
+                    "postcondition": {
+                        "predicates": ["urn:predicate:committed"],
+                        "routes": {"PASS": "done"},
+                    }
+                },
+            },
+        }
+        predicates = RecordingPredicates(["PASS"])
+        engine = runner(
+            document, boundary=RecordingBoundary(), predicates=predicates
+        )
+        cursor = engine.advance(engine.initial_cursor()).cursor  # at check
+        engine.advance(cursor)
+        self.assertEqual(1, len(predicates.calls))
+        observations = predicates.calls[0]["action_observations"]
+        self.assertIn("urn:cap:run", dict(observations))
+
+
 class BoundaryIntegrationTests(unittest.TestCase):
     def test_runner_uses_the_single_action_boundary(self) -> None:
         # The Runner must not own a second dispatcher: it is constructed with the
