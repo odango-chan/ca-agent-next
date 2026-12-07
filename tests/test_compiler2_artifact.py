@@ -5,8 +5,21 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
+import tempfile
 import unittest
 from pathlib import Path
+
+from ca_agent_next.skills._assurance_preflight import (
+    AssurancePreflightError,
+    preflight_compiler2_artifact,
+)
+from ca_agent_next.skills import (
+    CatalogError,
+    CatalogErrorCode,
+    SkillCatalog,
+    SkillImportError,
+    SkillImporter,
+)
 
 from ca_agent_next.skills._compiler2_artifact import (
     ARTIFACT_API,
@@ -26,6 +39,15 @@ WHEN_DESCRIPTOR = PREFIX + "when.types.pb"
 SCRIPT = PREFIX + "scripts/example.py"
 SCRIPT_SCHEMA = PREFIX + "scripts/schemas/1.json"
 SCRIPT_SCHEMA_2 = PREFIX + "scripts/schemas/2.json"
+
+# Controlled raw bytes, not ``write_text``: the latter applies platform
+# newline translation (CRLF on Windows) and would make the byte-level
+# assertions below platform-dependent. The product's byte validation is
+# intentionally NOT relaxed; only the fixture write is pinned to LF.
+SAMPLE_SKILL_MD_BYTES = (
+    b"---\nname: example\ndescription: Example skill.\n---\n# Example\n"
+)
+OTHER_SKILL_MD_BYTES = b"---\nname: other\ndescription: Different skill.\n---\n"
 
 # This tiny Schema checks consumer Schema-injection behavior; it is NOT an
 # official Compiler Schema or an authority for product acceptance. The real
@@ -767,6 +789,142 @@ class Compiler2OfficialSchemaTests(unittest.TestCase):
         with self.assertRaises(Compiler2LayoutError) as caught:
             load(document, files, json.loads(self.raw_schema))
         self.assertEqual("MANIFEST_INVALID", caught.exception.code)
+
+
+class Compiler2ImporterPreflightTests(unittest.TestCase):
+    """Structural pairing only: never admits runnable Assurance."""
+
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name) / "example"
+        self.root.mkdir()
+        (self.root / "SKILL.md").write_bytes(SAMPLE_SKILL_MD_BYTES)
+        self.document, self.files = fixture()
+
+    def preflight(self):
+        return preflight_compiler2_artifact(
+            self.root,
+            manifest_bytes=json.dumps(self.document).encode("utf-8"),
+            output_files=self.files,
+            official_manifest_schema=FIXTURE_SCHEMA,
+        )
+
+    def test_pairs_declared_skill_with_compiled_layout_without_scope(self) -> None:
+        result = self.preflight()
+        self.assertEqual("example", result.skill_id)
+        self.assertEqual("Example skill.", result.description)
+        self.assertEqual(PROCEDURE, result.compiled_skill.procedure_path)
+        self.assertEqual(b"{}", result.artifact_layout.output_files[PROCEDURE])
+        self.assertEqual(
+            SAMPLE_SKILL_MD_BYTES,
+            result.source_snapshot.read_bytes("SKILL.md"),
+        )
+        # This is deliberately not an activatable candidate.
+        self.assertFalse(hasattr(result, "has_assurance"))
+
+    def test_catalog_refuses_preflight_and_preserves_active_generation(self) -> None:
+        catalog = SkillCatalog()
+        original = SkillImporter.import_package(self.root)
+        previous = catalog.activate((original,))
+        self.assertEqual(1, previous.generation)
+        with self.assertRaises(CatalogError) as caught:
+            catalog.activate((self.preflight(),))
+        self.assertEqual(CatalogErrorCode.CANDIDATE_INVALID, caught.exception.code)
+        self.assertIs(catalog.current, previous)
+        self.assertEqual(("example",), catalog.skill_ids())
+
+    def test_preflight_rejects_other_skill_name_even_with_valid_compiled_layout(self) -> None:
+        other = Path(self.tmp.name) / "other"
+        other.mkdir()
+        (other / "SKILL.md").write_bytes(OTHER_SKILL_MD_BYTES)
+        with self.assertRaises(AssurancePreflightError) as caught:
+            preflight_compiler2_artifact(
+                other,
+                manifest_bytes=json.dumps(self.document).encode("utf-8"),
+                output_files=self.files,
+                official_manifest_schema=FIXTURE_SCHEMA,
+            )
+        self.assertEqual("SKILL_NAME_MISMATCH", caught.exception.code)
+
+    def test_invalid_compiler_api_fails_closed_as_import_error(self) -> None:
+        self.document["apiVersion"] = "connectionagent.io/compiler-artifact/v1alpha5"
+        with self.assertRaises(AssurancePreflightError) as caught:
+            self.preflight()
+        self.assertEqual("ARTIFACT_LAYOUT_INVALID", caught.exception.code)
+        self.assertEqual("ARTIFACT_API_UNSUPPORTED", caught.exception.artifact_code)
+
+    def test_author_source_is_not_a_published_runtime_skill_package(self) -> None:
+        assurance = self.root / "assurance"
+        assurance.mkdir()
+        (assurance / "contract.yaml").write_text("{}", encoding="utf-8")
+        with self.assertRaises(SkillImportError):
+            self.preflight()
+
+    def test_compiler_without_procedure_remains_staging_only(self) -> None:
+        self.document["skills"][0]["compiledFiles"].remove(PROCEDURE)
+        self.document["outputFiles"] = [
+            item for item in self.document["outputFiles"] if item["path"] != PROCEDURE
+        ]
+        del self.files[PROCEDURE]
+        stage = self.preflight()
+        self.assertIsNone(stage.compiled_skill.procedure_path)
+        with self.assertRaises(CatalogError):
+            SkillCatalog().activate((stage,))
+
+    def test_preflight_surfaces_layout_defects_as_controlled_errors(self) -> None:
+        # A defective artifact must never escape as KeyError/RecursionError from
+        # the composition seam; it stays a controlled preflight rejection.
+        for label, mutate in (
+            ("unknown-dependency", lambda: self.document["skills"][0].update(
+                contextBindings=[{
+                    "name": "ue",
+                    "dependencyId": "ghost",
+                    "stablePackageId": "urn:nobody",
+                    "schemaId": "urn:none",
+                    "dialect": "g4",
+                    "schemaPath": "schemas/ue.schema.yaml",
+                }]
+            )),
+            ("unresolved-schema-ref", lambda: self.document["skills"][0][
+                "capabilityBindings"
+            ][0].update(inputSchemaRef="urn:ghost:in")),
+            ("foreign-when-source", lambda: self._add_foreign_when()),
+        ):
+            with self.subTest(label=label):
+                self.document, self.files = fixture()
+                mutate()
+                with self.assertRaises(AssurancePreflightError) as caught:
+                    self.preflight()
+                self.assertEqual("ARTIFACT_LAYOUT_INVALID", caught.exception.code)
+
+    def _add_foreign_when(self) -> None:
+        item = self.document["skills"][0]
+        item["compiledFiles"].extend([CHECKED, WHEN_DESCRIPTOR])
+        item["when"] = {
+            "checkedExprPath": CHECKED,
+            "descriptorSetPath": WHEN_DESCRIPTOR,
+            "sourcePath": "skills/evil/assurance/contract.yaml",
+            "sourceRange": {
+                "startLine": 1, "startColumn": 1, "endLine": 1, "endColumn": 2
+            },
+        }
+        self.document["outputFiles"].extend([
+            {"path": CHECKED, "role": "when-checked-expr"},
+            {"path": WHEN_DESCRIPTOR, "role": "when-descriptor-set"},
+        ])
+        self.files[CHECKED] = b"x"
+        self.files[WHEN_DESCRIPTOR] = b"y"
+
+    def test_preflight_does_not_accept_a_foreign_same_named_artifact(self) -> None:
+        # The pairing is by Skill ID plus this Skill's own sourceFiles; a foreign
+        # artifact that merely declares the same name must not pair.
+        self.document["skills"][0]["sourceFiles"] = ["skills/other/SKILL.md"]
+        self.document, self.files = self.document, self.files
+        with self.assertRaises(AssurancePreflightError) as caught:
+            self.preflight()
+        self.assertEqual("ARTIFACT_LAYOUT_INVALID", caught.exception.code)
+
 
 
 if __name__ == "__main__":
