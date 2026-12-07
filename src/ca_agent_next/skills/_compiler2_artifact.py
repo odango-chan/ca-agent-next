@@ -194,22 +194,28 @@ def load_compiler2_layout(
                 _fail("SKILL_LAYOUT_INVALID", "G.4 RequestSchema root is missing")
 
         bindings: dict[str, Mapping[str, str]] = {}
+        seen_callables: set[str] = set()
         for binding in item["capabilityBindings"]:
             cap = binding["capabilityId"]
+            callable_id = binding["callableId"]
             dep = dependencies.get(binding["dependencyId"])
             if cap in bindings or dep is None:
                 _fail("CAPABILITY_BINDING_INVALID", "duplicate or unknown Binding")
+            if callable_id in seen_callables:
+                _fail("CAPABILITY_BINDING_INVALID", "Callable bound to multiple capabilities")
             if dep["stablePackageId"] != binding["stablePackageId"]:
                 _fail("CAPABILITY_BINDING_INVALID", "Binding package identity mismatch")
-            if not any(
-                export["id"] == binding["callableId"]
+            matches = sum(
+                export["id"] == callable_id
                 and export["owner"] == binding["owner"]
                 and export["kind"] == binding["kind"]
                 for export in dep["callableExports"]
-            ):
-                _fail("CAPABILITY_BINDING_INVALID", "Callable not in dependency closure")
+            )
+            if matches != 1:
+                _fail("CAPABILITY_BINDING_INVALID", "Callable export missing or ambiguous")
             if binding["kind"] == "observation" and binding["effect"] != "READ":
                 _fail("CAPABILITY_BINDING_INVALID", "observation must be READ")
+            seen_callables.add(callable_id)
             bindings[cap] = MappingProxyType(dict(binding))
         skills[name] = Compiler2SkillLayout(
             name=name,
