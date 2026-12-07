@@ -1,4 +1,8 @@
-# 真实 5GC 集成与 Owner 执行证据（SR-007 / #197）
+﻿# 真实 5GC 集成与 Owner 执行证据（SR-007 / #197）
+
+> 文档版本：1.0.0
+> 全局评审范围：继承根目录 Agent.md 的 review_scope
+> 本文局部非目标：不声明真实 E2E（Create → Modify → Release）通过；不覆盖 Provider/Owner 正式互操作 AC 验收；不替代 SR-007 整体验收
 
 本文归档在真实（非 Mock）OpenAMSM 5GC 环境中执行 CA-SL 1.6.0 Host 集成时获得的
 实测结果。目的不是宣称 E2E 通过，而是把**每一层已真实通过的证据**与**尚未打通的确切
@@ -225,18 +229,18 @@ N11 建立返回 201 且 UPF 侧 PFCP 会话建立后，随即被拆除：
 ```bash
 # 1. 准备环境（见上文 §1）
 # 2. 真实 Create / Release（MAS 编排）
-python3 scripts/real_lifecycle.py \
+uv run --no-sync python scripts/real5gc/real_lifecycle.py \
     --smf 10.30.20.4 --token change-me \
     --out artifacts/real-lifecycle-evidence.json
 
 # 3. 真实 PDU Session Establishment（N11 + N1 NAS）
-python3 scripts/n11_pdu_establish.py
+uv run --no-sync python scripts/real5gc/n11_pdu_establish.py
 
 # 4. 逐步驱动 OES establish plan
-python3 scripts/oes_plan_drive.py
+uv run --no-sync python scripts/real5gc/oes_plan_drive.py
 
 # 5. 建立后尝试 QoS Modify
-python3 scripts/n11_upn_modify.py
+uv run --no-sync python scripts/real5gc/n11_upn_modify.py
 ```
 
 脚本仅依赖标准库 + `h2`/`PyYAML`（仓库既有依赖）。它们只使用 3GPP 标准 N11 /

@@ -1,4 +1,8 @@
-## Upstream defect report: SMF builds an invalid downlink N1 (PDU Session Establishment Accept)
+﻿# 上游观察：SMF 构建的下行 N1 IEI 字段赋值
+
+> 文档版本：1.0.0
+> 全局评审范围：继承根目录 Agent.md 的 review_scope
+> 本文局部非目标：不声明该观察已被上游确认或修复；不构成 OpenAMSM 缺陷定论；不修改上游源码
 
 Discovered while integrating a real CA-SL 1.6.0 Host against a real OpenAMSM 5GC
 (`env-openamsm` pinned to OpenAMSM 2.8.0, `upstreamTreeSha256 7dfe5a3d…`).
