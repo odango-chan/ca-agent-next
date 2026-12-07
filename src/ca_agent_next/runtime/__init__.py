@@ -18,6 +18,32 @@ Boundary 切片，不是 SR-007 的完整实施：
 
 from __future__ import annotations
 
+from .mutation_gateway import (
+    MUTATION_GATEWAY_CODES,
+    MutationGateway,
+    MutationGatewayCode,
+    MutationGatewayError,
+    MutationIdentity,
+    MutationResult,
+    OriginalInvocationIds,
+)
+from .invocation_journal import (
+    INVOCATION_JOURNAL_CODES,
+    CommitBasis,
+    InMemoryInvocationJournal,
+    InvocationJournal,
+    InvocationJournalCode,
+    InvocationJournalEntry,
+    InvocationJournalError,
+    OwnerEvidence,
+    OwnerIdentity,
+    OwnerOutcome,
+    OwnerOutcomeCoordinator,
+    OwnerOutcomeStatus,
+    OwnerScope,
+    TransactionIdentity,
+    journal_entry_digest,
+)
 from .action import (
     ACTION_REJECTION_CODES,
     ACTION_STATUSES,
@@ -31,6 +57,28 @@ from .action import (
 
 __all__ = [
     "ACTION_REJECTION_CODES",
+    "INVOCATION_JOURNAL_CODES",
+    "MUTATION_GATEWAY_CODES",
+    "MutationGateway",
+    "MutationGatewayCode",
+    "MutationGatewayError",
+    "MutationIdentity",
+    "MutationResult",
+    "OriginalInvocationIds",
+    "CommitBasis",
+    "InMemoryInvocationJournal",
+    "InvocationJournal",
+    "InvocationJournalCode",
+    "InvocationJournalEntry",
+    "InvocationJournalError",
+    "OwnerEvidence",
+    "OwnerIdentity",
+    "OwnerOutcome",
+    "OwnerOutcomeCoordinator",
+    "OwnerOutcomeStatus",
+    "OwnerScope",
+    "TransactionIdentity",
+    "journal_entry_digest",
     "ACTION_STATUSES",
     "ActionBoundary",
     "ActionOutcome",
