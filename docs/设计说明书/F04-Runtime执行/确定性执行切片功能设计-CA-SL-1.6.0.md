@@ -1,4 +1,4 @@
-# F04：CA-SL 1.6.0 确定性执行切片——功能级详细设计
+﻿# F04：CA-SL 1.6.0 确定性执行切片——功能级详细设计
 
 > 类型：F04 补充功能设计（首轮实施用；不替代 F04 总设计、SR-007 完整双模式要求或正式 Compiler/Owner Schema）
 > 状态：DESIGN_PROPOSED / IMPLEMENTATION_IN_PROGRESS / SYSTEM_E2E_NOT_RUN（Demo 边界已收敛，见 §0）
@@ -57,7 +57,75 @@
 
 - §5.3/§5.4/§5.5 的接口与不变量仍然有效，但**持久化强度**按 §0.2 降级为进程内。
 - §7 测试矩阵按层标注：`Unit` / `Mock E2E` / `Provider-Owner 集成` / `Real 5GC E2E`。四层不得互相冒充。
+- §0.5 固定了复评提出的三处实施前必须钉死的细节（Procedure 形态、ActionBoundary 扩展方式、预算计数点），以它为准。
 - 真实 E2E 的验收标准**不变**：同一 SUPI/PSI/generation 的 Create → Modify(QoS GBR/MBR) → Release，含 N1/N2/PFCP/Receipt/Run/Response 证据。
+
+## 0.5 实施前必须钉死的三处细节（复评 P1 收敛）
+
+以下三点在原 §5.3/§5.4 中描述与实际已发布契约或现有代码不一致，照原样实施会返工或
+被迫软化 Gate。此处以**正式契约**为准固定口径，§5.3/§5.4 以本节的表述为准。
+
+### 0.5.1 已编译 Procedure 的真实形态，以及"阶段正常推进"的唯一判据
+
+`procedure.json` 的实际结构（Compiler v3.0.0 `internal/sl16/build.go` 的
+`procedureJSON`，以及 `internal/sl16/procedure.go`）：
+
+```jsonc
+{ "start": "<node-id>",
+  "inputs": { "<name>": "<context-expr>" },      // 可选
+  "nodes": { "<node-id>": {                       // 每个节点至少一个阶段
+      "precondition":  { ... },                   // 四个字段全部可选
+      "operation":     { ... },
+      "observation":   { ... },
+      "postcondition": { ... } } } }
+```
+
+- **不是**每个节点都有四阶段：`node` 只要求 `minProperties: 1`。
+- 阶段推进 = **节点内固定顺序 + 作者显式 `routes`**
+  （`producer_flow.go` 的 `nodeStages`：precondition→operation→observation→postcondition，
+  阶段间默认连边 `produces: true`）。跨阶段跳转**只**由 `routes` 决定。
+- route 的 outcome 词表是**固定的**，Runtime 不得自造公开词表：
+  `precondition` / `postcondition` 的正常结果是 **`PASS`**；
+  `operation` / `observation` 的正常结果是 **`SUCCEEDED`**。
+  其余 outcome 值即非正常路径。
+- 终态目标合法存在（dangling route / terminal target 由 graph check 报告即可），
+  这决定"节点耗尽"与 `GOAL_PASS` 的语义。
+
+因此 `WAITING / ADVANCE / REJECTED / FAILED / GOAL_PASS` 这类命名**仅为 Host 内部
+概念**，不外泄为契约词表；判断"阶段正常推进"的唯一依据是上面那组
+`PASS` / `SUCCEEDED` 字符串。
+
+### 0.5.2 "扩展 ActionBoundary"是跨模块契约扩展，不是加字段
+
+现状（`runtime/action.py`）：
+
+- `ActionScope.for_skill()` 在 candidate `has_assurance is not False` 时**直接
+  `raise ValueError`**（不是返回空 Scope），且 `business_capabilities` 恒为
+  `frozenset()`。
+- `ActionRequest` 只有 `run_id / catalog_generation / skill_id / capability_id /
+  arguments / correlation_id`，**没有** stage、kind、Effect、ArtifactRef、
+  Owner session scope、deadline、budget。
+- `ActionOutcome` 只有 `observation / rejected / failed`。
+
+结论：正式 Assurance 分支需要**显式扩展** `ActionScope`（新增从已验证 Assurance
+派生受限 Scope 的构造入口）、`ActionRequest`（新增上述字段）与 `ActionOutcome`
+（新增 UNKNOWN 与 Owner outcome 载体），并保持**同一个** `ActionBoundary` 类，
+不得并列第二 Dispatcher。该扩展需要独立的兼容性设计（现有 `for_skill()` 调用方
+行为必须不变），不能以"增量"轻描淡写。
+
+### 0.5.3 预算的计数点（唯一权威指向 F04 总设计，不在此重述矩阵）
+
+必须钉死以下三问，否则 §7 的 "Replay=0 新增 mutation" 无法判定：
+
+| 问题 | 口径 |
+|---|---|
+| 何时计数 | 通过**全部 pre-dispatch 校验**且**已创建 Journal 记录**之后、调用唯一 PluginManager **之前**预占 |
+| 被 `ActionBoundary` 拒绝的请求 | **不计入** |
+| 结果为 `UNKNOWN` 的动作 | **计入**（可能已到达 Owner，重试会重复消耗） |
+
+理由：若拒绝也计数，重复 continuation 会先把预算耗光，后续合法动作被误拒，测试会把
+这种误拒误判为"幂等成功"。计数矩阵本身以 F04 总设计对应章节为唯一权威，本节只固定
+这三个边界点。
 
 ## 1. 功能目标与阶段决策
 
