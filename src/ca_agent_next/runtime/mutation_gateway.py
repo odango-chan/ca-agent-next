@@ -1,0 +1,405 @@
+"""SR-007 D3: the one place a business mutation is journaled before dispatch.
+
+``MutationGateway`` sits **on top of** the existing
+:class:`~ca_agent_next.runtime.action.ActionBoundary`; it does not replace it and
+it adds no second dispatcher. Its only job is to guarantee the ordering SR-007
+§5.5 requires:
+
+1. allocate the original invocation ID once;
+2. validate the business identity that is about to be dispatched;
+3. **persist the original Invocation Journal entry before dispatch**;
+4. dispatch through the existing ActionBoundary;
+5. classify the result: a positive Observation/commit is only "committed" when
+   authoritative Owner evidence says so — a PluginManager/IPC success never is.
+
+If step 3 fails, nothing is dispatched (fail closed). If dispatch raises or the
+result is ambiguous, the journal entry already exists, so recovery must reconcile
+the original invocation rather than mint a new one.
+"""
+
+from __future__ import annotations
+
+import hashlib
+from collections.abc import Mapping
+from dataclasses import dataclass
+from typing import Any, Protocol
+
+from .action import (
+    ActionOutcome,
+    ActionRequest,
+    ActionScope,
+    ActionStatus,
+)
+from .invocation_journal import (
+    InvocationJournal,
+    InvocationJournalEntry,
+    InvocationJournalError,
+    OwnerEvidence,
+    OwnerIdentity,
+    OwnerOutcome,
+    OwnerOutcomeCoordinator,
+    OwnerOutcomeStatus,
+    OwnerScope,
+    TransactionIdentity,
+)
+
+__all__ = [
+    "MUTATION_GATEWAY_CODES",
+    "DISPATCH_PHASE_ATTEMPTED",
+    "DISPATCH_PHASE_PREPARED",
+    "MutationDispatcher",
+    "MutationGateway",
+    "MutationGatewayCode",
+    "MutationGatewayError",
+    "MutationIdentity",
+    "MutationResult",
+    "OriginalInvocationIds",
+]
+
+#: Domain separator for the argument digest.
+_DIGEST_DOMAIN = b"ca-agent-next/mutation-arguments/1\n"
+
+#: The entry is written as PREPARED before dispatch. Immediately before the
+#: boundary call it advances to ATTEMPTED, so a recovery that finds ATTEMPTED
+#: knows the request may have reached the Owner and must NOT re-send it.
+DISPATCH_PHASE_PREPARED = "prepared"
+DISPATCH_PHASE_ATTEMPTED = "attempted"
+
+
+class MutationGatewayCode:
+    """Stable private diagnostics of the mutation gateway."""
+
+    IDENTITY_INVALID = "MUTATION_IDENTITY_INVALID"
+    READ_NOT_JOURNALED = "MUTATION_READ_NOT_JOURNALED"
+    JOURNAL_FAILED = "MUTATION_JOURNAL_FAILED"
+    DISPATCH_FAILED = "MUTATION_DISPATCH_FAILED"
+    REJECTED = "MUTATION_REJECTED"
+    UNKNOWN = "MUTATION_UNKNOWN"
+    COMMITTED = "MUTATION_COMMITTED"
+
+
+MUTATION_GATEWAY_CODES = frozenset(
+    value
+    for name, value in vars(MutationGatewayCode).items()
+    if name.isupper() and isinstance(value, str)
+)
+
+
+class MutationGatewayError(RuntimeError):
+    """Fail-closed gateway error (never a business rejection)."""
+
+    def __init__(
+        self,
+        code: str,
+        message: str,
+        *,
+        details: Mapping[str, Any] | None = None,
+    ) -> None:
+        self.code = code
+        self.details = dict(details or {})
+        super().__init__(f"{code}: {message}")
+
+
+def _fail(
+    code: str, message: str, *, details: Mapping[str, Any] | None = None
+) -> None:
+    raise MutationGatewayError(code, message, details=details)
+
+
+def _canonical_arguments(arguments: Mapping[str, Any]) -> bytes:
+    import json
+
+    try:
+        return json.dumps(
+            dict(arguments),
+            ensure_ascii=False,
+            allow_nan=False,
+            sort_keys=True,
+            separators=(",", ":"),
+        ).encode("utf-8")
+    except (TypeError, ValueError):
+        _fail(
+            MutationGatewayCode.IDENTITY_INVALID,
+            "mutation arguments are not canonicalizable JSON",
+        )
+
+
+class MutationDispatcher(Protocol):
+    """The single Runtime Action dispatch surface (production: ActionBoundary)."""
+
+    def dispatch(self, request: ActionRequest, scope: ActionScope) -> ActionOutcome:
+        ...
+
+
+class OriginalInvocationIds(Protocol):
+    """Allocates the original invocation ID exactly once per mutation."""
+
+    def allocate(self) -> str:
+        ...
+
+
+@dataclass(frozen=True, slots=True)
+class MutationIdentity:
+    """Every fact the journal must record before a mutation is dispatched.
+
+    These are supplied by the composition root from already-validated inputs
+    (the Assurance projection, the pinned Run, the installed Owner package).
+    Nothing here is derived from Skill text, model output or an event payload.
+    """
+
+    run_id: str
+    skill_id: str
+    node_id: str
+    stage: str
+    capability_id: str
+    callable_id: str
+    binding_dependency_id: str
+    binding_stable_package_id: str
+    assurance_digest: str
+    catalog_generation: int
+    scope: OwnerScope
+    transaction: TransactionIdentity
+    owner: OwnerIdentity
+
+
+@dataclass(frozen=True, slots=True)
+class MutationResult:
+    """Outcome of one journaled mutation attempt."""
+
+    code: str
+    outcome: ActionOutcome
+    journal_entry: InvocationJournalEntry
+    owner_outcome: OwnerOutcome | None = None
+
+    @property
+    def committed(self) -> bool:
+        return (
+            self.owner_outcome is not None
+            and self.owner_outcome.status == OwnerOutcomeStatus.COMMITTED
+        )
+
+    @property
+    def unknown(self) -> bool:
+        return self.owner_outcome is not None and (
+            self.owner_outcome.status == OwnerOutcomeStatus.UNKNOWN
+        )
+
+
+class MutationGateway:
+    """Journal-then-dispatch for exactly one business mutation.
+
+    The gateway is constructed with the existing :class:`ActionBoundary` and the
+    injected journal; it holds no Capability knowledge and makes no business
+    decision beyond the ordering and the classification rules above.
+    """
+
+    __slots__ = (
+        "_boundary",
+        "_coordinator",
+        "_ids",
+        "_journal",
+        "_next_invocation_suffix",
+    )
+
+    def __init__(
+        self,
+        *,
+        boundary: MutationDispatcher,
+        journal: InvocationJournal,
+        invocation_ids: OriginalInvocationIds,
+        coordinator: OwnerOutcomeCoordinator | None = None,
+    ) -> None:
+        dispatch = getattr(boundary, "dispatch", None)
+        if not callable(dispatch):
+            # The production implementation is the existing ActionBoundary; the
+            # structural check keeps the gateway from owning a second dispatcher
+            # while allowing a counting double in tests.
+            _fail(
+                MutationGatewayCode.IDENTITY_INVALID,
+                "mutation gateway requires the single Action dispatcher",
+            )
+        record = getattr(journal, "record", None)
+        lookup = getattr(journal, "lookup", None)
+        if not callable(record) or not callable(lookup):
+            _fail(
+                MutationGatewayCode.IDENTITY_INVALID,
+                "mutation gateway requires an InvocationJournal",
+            )
+        allocate = getattr(invocation_ids, "allocate", None)
+        if not callable(allocate):
+            _fail(
+                MutationGatewayCode.IDENTITY_INVALID,
+                "mutation gateway requires an invocation ID source",
+            )
+        self._boundary = boundary
+        self._journal = journal
+        self._ids = invocation_ids
+        self._coordinator = coordinator or OwnerOutcomeCoordinator()
+
+    def dispatch_mutation(
+        self,
+        *,
+        identity: MutationIdentity,
+        scope: ActionScope,
+        arguments: Mapping[str, Any],
+        effect: str = "MUTATION",
+    ) -> MutationResult:
+        """Journal the original invocation, then dispatch it exactly once.
+
+        ``scope`` is the **already-derived** ActionScope for this bound Run (it
+        comes from the validated Assurance projection, never from Skill text or
+        model output). The gateway never builds a scope of its own: fabricating
+        one would authorize exactly the Capability it was asked to dispatch and
+        make the boundary's own scope check vacuous.
+        """
+        if type(identity) is not MutationIdentity:
+            _fail(
+                MutationGatewayCode.IDENTITY_INVALID,
+                "dispatch_mutation requires a MutationIdentity",
+            )
+        if effect != "MUTATION":
+            # A READ must never consume this path: it has an Observation, not a
+            # commit, and must not allocate a mutation invocation identity.
+            _fail(
+                MutationGatewayCode.READ_NOT_JOURNALED,
+                "the mutation gateway only dispatches MUTATION capabilities",
+                details={"effect": effect},
+            )
+        if type(scope) is not ActionScope:
+            _fail(
+                MutationGatewayCode.IDENTITY_INVALID,
+                "dispatch_mutation requires the Run's derived ActionScope",
+                details={"field": "scope"},
+            )
+        # Pre-dispatch consistency: the caller's scope must be the one this
+        # mutation claims, and it must actually authorize the Capability.
+        if (
+            scope.run_id != identity.run_id
+            or scope.skill_id != identity.skill_id
+            or scope.catalog_generation != identity.catalog_generation
+        ):
+            _fail(
+                MutationGatewayCode.IDENTITY_INVALID,
+                "ActionScope does not match the mutation identity",
+                details={"field": "scope"},
+            )
+        if identity.capability_id not in scope.business_capabilities:
+            _fail(
+                MutationGatewayCode.IDENTITY_INVALID,
+                "the Run's ActionScope does not authorize this Capability",
+                details={"capabilityId": identity.capability_id},
+            )
+        arguments = dict(arguments)
+        original_invocation_id = self._ids.allocate()
+        if type(original_invocation_id) is not str or not original_invocation_id:
+            _fail(
+                MutationGatewayCode.IDENTITY_INVALID,
+                "invocation ID source returned an invalid ID",
+            )
+        entry = InvocationJournalEntry(
+            original_invocation_id=original_invocation_id,
+            run_id=identity.run_id,
+            node_id=identity.node_id,
+            stage=identity.stage,
+            capability_id=identity.capability_id,
+            callable_id=identity.callable_id,
+            effect=effect,
+            binding_dependency_id=identity.binding_dependency_id,
+            binding_stable_package_id=identity.binding_stable_package_id,
+            assurance_digest=identity.assurance_digest,
+            catalog_generation=identity.catalog_generation,
+            scope=identity.scope,
+            transaction=identity.transaction,
+            owner=identity.owner,
+            argument_digest="sha256:"
+            + hashlib.sha256(
+                _DIGEST_DOMAIN + _canonical_arguments(arguments)
+            ).hexdigest(),
+            dispatch_phase=DISPATCH_PHASE_PREPARED,
+        )
+        # Ordering guarantee: the journal write happens BEFORE any dispatch.
+        try:
+            self._journal.record(entry)
+        except InvocationJournalError as exc:
+            _fail(
+                MutationGatewayCode.JOURNAL_FAILED,
+                "the original invocation could not be journaled; nothing was dispatched",
+                details={"reason": exc.code},
+            )
+        except Exception as exc:  # noqa: BLE001 - storage defects fail closed
+            _fail(
+                MutationGatewayCode.JOURNAL_FAILED,
+                "the original invocation could not be journaled; nothing was dispatched",
+                details={"reason": type(exc).__name__},
+            )
+
+        request = ActionRequest(
+            run_id=identity.run_id,
+            catalog_generation=identity.catalog_generation,
+            skill_id=identity.skill_id,
+            capability_id=identity.capability_id,
+            arguments=arguments,
+            correlation_id=identity.transaction.correlation_id,
+        )
+        # Advance the phase BEFORE the boundary call: from this point the request
+        # may reach the Owner, so recovery must reconcile rather than re-send.
+        try:
+            entry = self._journal.advance_phase(
+                original_invocation_id, DISPATCH_PHASE_ATTEMPTED
+            )
+        except Exception as exc:  # noqa: BLE001 - a phase write failure must abort
+            _fail(
+                MutationGatewayCode.JOURNAL_FAILED,
+                "the dispatch phase could not be advanced; nothing was dispatched",
+                details={
+                    "originalInvocationId": original_invocation_id,
+                    "reason": type(exc).__name__,
+                },
+            )
+        try:
+            outcome = self._boundary.dispatch(request, scope)
+        except Exception as exc:  # noqa: BLE001 - boundary defects stay fail-closed
+            # The journal entry exists, so recovery reconciles instead of
+            # re-sending. Nothing here claims the mutation happened.
+            _fail(
+                MutationGatewayCode.DISPATCH_FAILED,
+                "the action boundary failed after the invocation was journaled",
+                details={
+                    "reason": type(exc).__name__,
+                    "originalInvocationId": original_invocation_id,
+                },
+            )
+        if outcome.status == ActionStatus.REJECTED:
+            return MutationResult(
+                code=MutationGatewayCode.REJECTED,
+                outcome=outcome,
+                journal_entry=entry,
+            )
+        if outcome.status != ActionStatus.OBSERVATION:
+            return MutationResult(
+                code=MutationGatewayCode.UNKNOWN,
+                outcome=outcome,
+                journal_entry=entry,
+            )
+        # A successful IPC/Observation is NOT a commit. The caller must resolve
+        # the Owner outcome from authoritative evidence for this invocation, so
+        # the gateway reports UNKNOWN rather than inventing COMMITTED.
+        return MutationResult(
+            code=MutationGatewayCode.UNKNOWN,
+            outcome=outcome,
+            journal_entry=entry,
+        )
+
+    def resolve_owner_outcome(
+        self, original_invocation_id: str, evidence: OwnerEvidence
+    ) -> OwnerOutcome:
+        """Reconcile a journaled invocation against authoritative Owner evidence."""
+        lookup = getattr(self._journal, "lookup", None)
+        entry = lookup(original_invocation_id) if callable(lookup) else None
+        if entry is None:
+            _fail(
+                MutationGatewayCode.IDENTITY_INVALID,
+                "no journaled original invocation to reconcile",
+                details={"originalInvocationId": original_invocation_id},
+            )
+        return self._coordinator.evaluate(entry, evidence)
