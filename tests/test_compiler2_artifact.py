@@ -16,12 +16,19 @@ from ca_agent_next.skills._compiler2_artifact import (
 PREFIX = "skills/example/compiled/"
 PROCEDURE = PREFIX + "procedure.json"
 INGRESS = PREFIX + "ingress-links.json"
-CHECKED = PREFIX + "when-checked-expr.pb"
-DESCRIPTOR = PREFIX + "when-descriptor-set.pb"
-G4_ROOT = PREFIX + "request-schema.json"
+DESCRIPTOR = PREFIX + "request-schema/descriptor.json"
+G4_ROOT = PREFIX + "request-schema/g4/root.json"
+G4_RESOURCE = PREFIX + "request-schema/g4/resources/1.json"
+CHECKED = PREFIX + "when.checked.pb"
+WHEN_DESCRIPTOR = PREFIX + "when.types.pb"
+SCRIPT = PREFIX + "scripts/example.py"
+SCRIPT_SCHEMA = PREFIX + "scripts/schemas/1.json"
+SCRIPT_SCHEMA_2 = PREFIX + "scripts/schemas/2.json"
 
 # This tiny Schema checks consumer Schema-injection behavior; it is NOT an
-# official Compiler Schema or an authority for product acceptance.
+# official Compiler Schema or an authority for product acceptance. The real
+# official `artifact-manifest.schema.json` is exercised by the separate
+# `OfficialManifestSchemaTests` below when the pinned release is available.
 FIXTURE_SCHEMA = {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "type": "object",
@@ -77,7 +84,10 @@ def fixture() -> tuple[dict, dict[str, bytes]]:
                 "callableExports": [
                     {"kind": "operation", "id": "EXAMPLE.RUN", "owner": "owner.example"}
                 ],
-                "schemaExports": [],
+                "schemaExports": [
+                    {"id": "urn:example:run-in", "dialect": "g4"},
+                    {"id": "urn:example:run-out", "dialect": "g4"},
+                ],
             }
         ],
         "skills": [
@@ -251,12 +261,28 @@ class Compiler2LayoutTests(unittest.TestCase):
         self.document["dependencyClosure"][0]["callableExports"][0]["kind"] = "observation"
         self.assert_code("CAPABILITY_BINDING_INVALID")
 
+    def test_reject_unresolved_capability_schema_refs(self) -> None:
+        # The official Compiler rejects this as CAPABILITY_SCHEMA_MISMATCH; the
+        # Runtime reader must not accept a binding whose Schemas do not resolve.
+        binding = self.document["skills"][0]["capabilityBindings"][0]
+        for field_name in ("inputSchemaRef", "outputSchemaRef"):
+            with self.subTest(field=field_name):
+                original = binding[field_name]
+                binding[field_name] = "urn:ghost:schema"
+                self.assert_code("CAPABILITY_BINDING_INVALID")
+                binding[field_name] = original
+
+    def test_reject_duplicate_schema_export_identity(self) -> None:
+        exports = self.document["dependencyClosure"][0]["schemaExports"]
+        exports.append(copy.deepcopy(exports[0]))
+        self.assert_code("CAPABILITY_BINDING_INVALID")
+
     def test_when_bytes_and_roles_are_pinned_to_skill(self) -> None:
         item = self.document["skills"][0]
-        item["compiledFiles"].extend([CHECKED, DESCRIPTOR])
+        item["compiledFiles"].extend([CHECKED, WHEN_DESCRIPTOR])
         item["when"] = {
             "checkedExprPath": CHECKED,
-            "descriptorSetPath": DESCRIPTOR,
+            "descriptorSetPath": WHEN_DESCRIPTOR,
             "sourcePath": "skills/example/assurance/contract.yaml",
             "sourceRange": {
                 "startLine": 1, "startColumn": 1, "endLine": 1, "endColumn": 100
@@ -264,13 +290,61 @@ class Compiler2LayoutTests(unittest.TestCase):
         }
         self.document["outputFiles"].extend([
             {"path": CHECKED, "role": "when-checked-expr"},
-            {"path": DESCRIPTOR, "role": "when-descriptor-set"},
+            {"path": WHEN_DESCRIPTOR, "role": "when-descriptor-set"},
         ])
         self.files[CHECKED] = b"checked-expr-fixture"
-        self.files[DESCRIPTOR] = b"descriptor-fixture"
+        self.files[WHEN_DESCRIPTOR] = b"descriptor-fixture"
         layout = load(self.document, self.files)
-        self.assertEqual((CHECKED, DESCRIPTOR), layout.skills["example"].when_paths)
+        self.assertEqual((CHECKED, WHEN_DESCRIPTOR), layout.skills["example"].when_paths)
+        self.assertEqual(
+            "skills/example/assurance/contract.yaml",
+            layout.skills["example"].when.source_path,
+        )
+        self.assertEqual((1, 1, 1, 100), layout.skills["example"].when.source_range)
         self.document["outputFiles"][-1]["role"] = "script-schema"
+        self.assert_code("SKILL_LAYOUT_INVALID")
+
+    def test_reject_foreign_when_source_path(self) -> None:
+        # README: when.sourcePath is exactly this Skill's Contract.
+        item = self.document["skills"][0]
+        item["compiledFiles"].extend([CHECKED, WHEN_DESCRIPTOR])
+        item["when"] = {
+            "checkedExprPath": CHECKED,
+            "descriptorSetPath": WHEN_DESCRIPTOR,
+            "sourcePath": "skills/evil/assurance/contract.yaml",
+            "sourceRange": {
+                "startLine": 1, "startColumn": 1, "endLine": 1, "endColumn": 2
+            },
+        }
+        self.document["outputFiles"].extend([
+            {"path": CHECKED, "role": "when-checked-expr"},
+            {"path": WHEN_DESCRIPTOR, "role": "when-descriptor-set"},
+        ])
+        self.files[CHECKED] = b"x"
+        self.files[WHEN_DESCRIPTOR] = b"y"
+        self.assert_code("SKILL_LAYOUT_INVALID")
+
+    def test_when_program_must_match_compiled_files(self) -> None:
+        # A declared when must have both compiled files; the files must not
+        # exist without the declaration either.
+        item = self.document["skills"][0]
+        item["when"] = {
+            "checkedExprPath": CHECKED,
+            "descriptorSetPath": WHEN_DESCRIPTOR,
+            "sourcePath": "skills/example/assurance/contract.yaml",
+            "sourceRange": {
+                "startLine": 1, "startColumn": 1, "endLine": 1, "endColumn": 2
+            },
+        }
+        self.assert_code("SKILL_LAYOUT_INVALID")
+        item.pop("when")
+        item["compiledFiles"].extend([CHECKED, WHEN_DESCRIPTOR])
+        self.document["outputFiles"].extend([
+            {"path": CHECKED, "role": "when-checked-expr"},
+            {"path": WHEN_DESCRIPTOR, "role": "when-descriptor-set"},
+        ])
+        self.files[CHECKED] = b"x"
+        self.files[WHEN_DESCRIPTOR] = b"y"
         self.assert_code("SKILL_LAYOUT_INVALID")
 
     def test_g4_root_requires_declared_compiled_file(self) -> None:
@@ -281,6 +355,414 @@ class Compiler2LayoutTests(unittest.TestCase):
             "resources": [],
         }
         self.assert_code("SKILL_LAYOUT_INVALID")
+
+    def _declare_g4(self, resources: list[dict] | None = None) -> None:
+        item = self.document["skills"][0]
+        compiled = [PROCEDURE, INGRESS, DESCRIPTOR, G4_ROOT]
+        outputs = [
+            {"path": PROCEDURE, "role": "procedure"},
+            {"path": INGRESS, "role": "ingress-links"},
+            {"path": DESCRIPTOR, "role": "request-schema-descriptor"},
+            {"path": G4_ROOT, "role": "request-schema-g4-root"},
+        ]
+        for entry in resources or []:
+            compiled.append(entry["artifactPath"])
+            outputs.append(
+                {"path": entry["artifactPath"], "role": "request-schema-g4-resource"}
+            )
+        item["compiledFiles"] = compiled
+        item["requestSchema"] = {
+            "sourceRef": "schemas/request.schema.yaml",
+            "rootDialect": "g4",
+            "rootLocation": {"artifactPath": G4_ROOT},
+            "resources": resources or [],
+        }
+        self.document["outputFiles"] = outputs
+        files = {PROCEDURE: b"{}", INGRESS: b"{}", DESCRIPTOR: b"{}", G4_ROOT: b"{}"}
+        for entry in resources or []:
+            files[entry["artifactPath"]] = b"{}"
+        self.files = files
+
+    def test_g4_closure_is_indexed(self) -> None:
+        self._declare_g4([{"dialect": "g4", "artifactPath": G4_RESOURCE}])
+        layout = load(self.document, self.files)
+        schema = layout.skills["example"].request_schema
+        self.assertEqual("g4", schema.root_dialect)
+        self.assertEqual(G4_ROOT, schema.root_artifact_path)
+        self.assertEqual((G4_RESOURCE,), schema.resource_paths)
+        self.assertEqual(DESCRIPTOR, schema.descriptor_path)
+
+    def test_g4_requires_descriptor(self) -> None:
+        self._declare_g4()
+        # Drop the declaration first so the mismatch is a Skill-layout defect
+        # rather than an undeclared output file.
+        self.document["skills"][0]["requestSchema"].pop("rootLocation")
+        self.assert_code("MANIFEST_INVALID")
+        self.document["skills"][0]["requestSchema"]["rootLocation"] = {
+            "artifactPath": G4_ROOT
+        }
+        self.document["outputFiles"] = [
+            entry
+            for entry in self.document["outputFiles"]
+            if entry["path"] != DESCRIPTOR
+        ]
+        self.document["skills"][0]["compiledFiles"].remove(DESCRIPTOR)
+        del self.files[DESCRIPTOR]
+        self.assert_code("SKILL_LAYOUT_INVALID")
+
+    def test_g4_resource_must_belong_to_this_skill(self) -> None:
+        # A Schema closure must never escape into another Skill's compiled files.
+        self._declare_g4()
+        foreign = "skills/other/compiled/request-schema/g4/resources/1.json"
+        self.document["skills"][0]["requestSchema"]["resources"] = [
+            {"dialect": "g4", "artifactPath": foreign}
+        ]
+        self.assert_code("SKILL_LAYOUT_INVALID")
+
+    def test_g4_resource_must_be_declared(self) -> None:
+        self._declare_g4()
+        self.document["skills"][0]["requestSchema"]["resources"] = [
+            {"dialect": "g4", "artifactPath": PREFIX + "request-schema/g4/resources/9.json"}
+        ]
+        self.assert_code("SKILL_LAYOUT_INVALID")
+
+    def test_g4_orphan_resource_is_rejected(self) -> None:
+        self._declare_g4([{"dialect": "g4", "artifactPath": G4_RESOURCE}])
+        self.document["skills"][0]["requestSchema"]["resources"] = []
+        self.assert_code("SKILL_LAYOUT_INVALID")
+
+    def test_descriptor_without_request_schema_is_rejected(self) -> None:
+        self.document["skills"][0]["compiledFiles"].append(DESCRIPTOR)
+        self.document["outputFiles"].append(
+            {"path": DESCRIPTOR, "role": "request-schema-descriptor"}
+        )
+        self.files[DESCRIPTOR] = b"{}"
+        self.assert_code("SKILL_LAYOUT_INVALID")
+
+    def test_oas3_closure_requires_root_and_dependency(self) -> None:
+        item = self.document["skills"][0]
+        dep = self.document["dependencyClosure"][0]
+        dep["publisher"] = {"id": "oas.publisher", "kind": "3gpp-common"}
+        dep["schemaExports"].append({"id": "urn:oas:root", "dialect": "openapi-3.0"})
+        root = {
+            "dependencyId": "mas",
+            "sourceFile": "openapi/common.yaml",
+            "pointer": "#/components/schemas/Root",
+        }
+        item["compiledFiles"].append(DESCRIPTOR)
+        self.document["outputFiles"].append(
+            {"path": DESCRIPTOR, "role": "request-schema-descriptor"}
+        )
+        self.files[DESCRIPTOR] = b"{}"
+        item["requestSchema"] = {
+            "sourceRef": "schemas/request.schema.yaml",
+            "rootDialect": "openapi-3.0",
+            "rootLocation": copy.deepcopy(root),
+            "resources": [{"dialect": "openapi-3.0", **copy.deepcopy(root)}],
+        }
+        layout = load(self.document, self.files)
+        self.assertEqual(
+            "openapi-3.0", layout.skills["example"].request_schema.root_dialect
+        )
+
+        item["requestSchema"]["resources"] = []
+        self.assert_code("SKILL_LAYOUT_INVALID")
+        item["requestSchema"]["resources"] = [{"dialect": "openapi-3.0", **root}]
+        item["requestSchema"]["rootLocation"]["dependencyId"] = "ghost"
+        item["requestSchema"]["resources"] = [
+            {"dialect": "openapi-3.0", "dependencyId": "ghost",
+             "sourceFile": "openapi/common.yaml",
+             "pointer": "#/components/schemas/Root"}
+        ]
+        self.assert_code("SKILL_LAYOUT_INVALID")
+
+    def test_oas3_rejects_local_g4_files_and_mixed_dialects(self) -> None:
+        item = self.document["skills"][0]
+        dep = self.document["dependencyClosure"][0]
+        dep["schemaExports"].append({"id": "urn:oas:root", "dialect": "openapi-3.0"})
+        root = {
+            "dependencyId": "mas",
+            "sourceFile": "openapi/common.yaml",
+            "pointer": "#/components/schemas/Root",
+        }
+        item["compiledFiles"].extend([DESCRIPTOR, G4_ROOT])
+        self.document["outputFiles"].extend([
+            {"path": DESCRIPTOR, "role": "request-schema-descriptor"},
+            {"path": G4_ROOT, "role": "request-schema-g4-root"},
+        ])
+        self.files[DESCRIPTOR] = b"{}"
+        self.files[G4_ROOT] = b"{}"
+        item["requestSchema"] = {
+            "sourceRef": "schemas/request.schema.yaml",
+            "rootDialect": "openapi-3.0",
+            "rootLocation": copy.deepcopy(root),
+            "resources": [{"dialect": "openapi-3.0", **copy.deepcopy(root)}],
+        }
+        self.assert_code("SKILL_LAYOUT_INVALID")
+        item["compiledFiles"] = [PROCEDURE, INGRESS, DESCRIPTOR]
+        self.document["outputFiles"] = [
+            entry
+            for entry in self.document["outputFiles"]
+            if entry["path"] != G4_ROOT
+        ]
+        del self.files[G4_ROOT]
+        item["requestSchema"]["resources"] = [
+            {"dialect": "g4", "artifactPath": G4_ROOT}
+        ]
+        self.assert_code("SKILL_LAYOUT_INVALID")
+
+    def test_context_bindings_are_resolved(self) -> None:
+        item = self.document["skills"][0]
+        dep = self.document["dependencyClosure"][0]
+        item["contextBindings"] = [
+            {
+                "name": "ue",
+                "dependencyId": "mas",
+                "stablePackageId": "urn:owner:example",
+                "schemaId": "urn:example:run-in",
+                "dialect": "g4",
+                "schemaPath": "schemas/ue.schema.yaml",
+            }
+        ]
+        layout = load(self.document, self.files)
+        self.assertEqual("ue", layout.skills["example"].context_bindings["ue"].name)
+        self.assertEqual(
+            "urn:example:run-in",
+            layout.skills["example"].context_bindings["ue"].schema_id,
+        )
+
+        cases = {
+            "ghost-dependency": {"dependencyId": "ghost"},
+            "unknown-schema": {"schemaId": "urn:ghost"},
+            "dialect-mismatch": {"dialect": "openapi-3.0"},
+            "package-mismatch": {"stablePackageId": "urn:owner:other"},
+        }
+        for label, override in cases.items():
+            with self.subTest(label=label):
+                binding = {
+                    "name": "ue",
+                    "dependencyId": "mas",
+                    "stablePackageId": "urn:owner:example",
+                    "schemaId": "urn:example:run-in",
+                    "dialect": "g4",
+                    "schemaPath": "schemas/ue.schema.yaml",
+                }
+                binding.update(override)
+                item["contextBindings"] = [binding]
+                self.assert_code("CONTEXT_BINDING_INVALID")
+
+    def test_scripts_are_indexed_and_fail_closed(self) -> None:
+        item = self.document["skills"][0]
+        item["compiledFiles"].extend([SCRIPT, SCRIPT_SCHEMA, SCRIPT_SCHEMA_2])
+        self.document["outputFiles"].extend([
+            {"path": SCRIPT, "role": "script-source"},
+            {"path": SCRIPT_SCHEMA, "role": "script-schema"},
+            {"path": SCRIPT_SCHEMA_2, "role": "script-schema"},
+        ])
+        self.files[SCRIPT] = b"# script\n"
+        self.files[SCRIPT_SCHEMA] = b"{}"
+        self.files[SCRIPT_SCHEMA_2] = b"{}"
+        item["scripts"] = [
+            {
+                "scriptId": "normalize",
+                "purpose": "transform",
+                "entrypoint": "run",
+                "sourcePath": "scripts/normalize.py",
+                "artifactPath": SCRIPT,
+                "inputSchema": {
+                    "sourcePath": "schemas/in.schema.yaml",
+                    "artifactPath": SCRIPT_SCHEMA,
+                    "resources": [],
+                },
+                "outputSchema": {
+                    "sourcePath": "schemas/out.schema.yaml",
+                    "artifactPath": SCRIPT_SCHEMA_2,
+                    "resources": [],
+                },
+            }
+        ]
+        layout = load(self.document, self.files)
+        self.assertEqual(
+            SCRIPT_SCHEMA_2, layout.skills["example"].scripts["normalize"].output_schema_path
+        )
+
+        # An escaping Package-relative source is rejected, not silently indexed.
+        item["scripts"][0]["sourcePath"] = "scripts/../../escape.py"
+        self.assert_code("SCRIPT_BINDING_INVALID")
+        item["scripts"][0]["sourcePath"] = "scripts/normalize.py"
+
+        # A predicate must not declare an output Schema.
+        item["scripts"][0]["purpose"] = "predicate"
+        self.assert_code("SCRIPT_BINDING_INVALID")
+        item["scripts"][0]["purpose"] = "transform"
+
+        # An unbound compiled Script file is an orphan.
+        item["scripts"] = []
+        self.assert_code("SCRIPT_BINDING_INVALID")
+
+    def test_evidence_guarantees_are_resolved(self) -> None:
+        item = self.document["skills"][0]
+        dep = self.document["dependencyClosure"][0]
+        dep["evidenceGuaranteeExports"] = [
+            {
+                "id": "urn:evidence:commit",
+                "owner": "owner.example",
+                "sourcePath": "evidence/commit.yaml",
+            }
+        ]
+        item["evidenceGuarantees"] = [
+            {
+                "predicateId": "urn:predicate:committed",
+                "parameter": "evidence",
+                "guarantee": "OWNER_COMMIT",
+                "dependencyId": "mas",
+                "stablePackageId": "urn:owner:example",
+                "exportId": "urn:evidence:commit",
+                "owner": "owner.example",
+                "sourcePath": "evidence/commit.yaml",
+            }
+        ]
+        layout = load(self.document, self.files)
+        self.assertEqual(
+            1, len(layout.skills["example"].evidence_guarantees)
+        )
+        cases = {
+            "ghost-dependency": {"dependencyId": "ghost"},
+            "unknown-export": {"exportId": "urn:evidence:missing"},
+            "owner-mismatch": {"owner": "another.owner"},
+            "source-mismatch": {"sourcePath": "evidence/other.yaml"},
+            "package-mismatch": {"stablePackageId": "urn:owner:other"},
+        }
+        base = copy.deepcopy(item["evidenceGuarantees"][0])
+        for label, override in cases.items():
+            with self.subTest(label=label):
+                forged = copy.deepcopy(base)
+                forged.update(override)
+                item["evidenceGuarantees"] = [forged]
+                self.assert_code("EVIDENCE_GUARANTEE_INVALID")
+
+    def test_reject_foreign_source_files(self) -> None:
+        self.document["skills"][0]["sourceFiles"] = ["skills/other/SKILL.md"]
+        self.assert_code("SKILL_LAYOUT_INVALID")
+        self.document["skills"][0]["sourceFiles"] = [
+            "skills/example/../../../outside.md"
+        ]
+        self.assert_code("SKILL_LAYOUT_INVALID")
+
+    def test_reject_windows_hostile_paths(self) -> None:
+        for hostile in (
+            "skills/example/compiled/a.",
+            "skills/example/compiled/a ",
+            "skills/example/compiled/con.json",
+        ):
+            with self.subTest(path=hostile):
+                document = copy.deepcopy(self.document)
+                files = dict(self.files)
+                document["outputFiles"] = [
+                    {"path": hostile, "role": "procedure"},
+                    {"path": INGRESS, "role": "ingress-links"},
+                ]
+                document["skills"][0]["compiledFiles"] = [hostile, INGRESS]
+                files.pop(PROCEDURE, None)
+                files[hostile] = b"{}"
+                with self.assertRaises(Compiler2LayoutError) as caught:
+                    load(document, files)
+                self.assertEqual("OUTPUT_FILES_INVALID", caught.exception.code)
+
+
+class Compiler2LaxSchemaTests(unittest.TestCase):
+    """A caller-supplied Schema must never turn a defect into a bare exception."""
+
+    def setUp(self) -> None:
+        self.document, self.files = fixture()
+
+    def test_missing_required_arrays_fail_closed(self) -> None:
+        lax = {"type": "object"}
+        for key in ("outputFiles", "skills"):
+            with self.subTest(key=key):
+                document = copy.deepcopy(self.document)
+                document.pop(key)
+                with self.assertRaises(Compiler2LayoutError) as caught:
+                    load(document, self.files, lax)
+                self.assertEqual("MANIFEST_INVALID", caught.exception.code)
+
+    def test_untyped_json_document_fails_closed(self) -> None:
+        lax = {"type": "object"}
+        for raw in (b"[]", b'"text"', b"123"):
+            with self.subTest(raw=raw):
+                with self.assertRaises(Compiler2LayoutError) as caught:
+                    load_compiler2_layout(raw, {}, official_manifest_schema=lax)
+                self.assertEqual("MANIFEST_INVALID", caught.exception.code)
+
+    def test_recursion_and_schema_ref_defects_fail_closed(self) -> None:
+        lax = {"type": "object"}
+        deep = (
+            b'{"apiVersion":"connectionagent.io/compiler-artifact/2",'
+            b'"languageTarget":"connectionagent.io/v1.6.0",'
+            b'"generator":{"name":"ca-skill-compiler","version":"3.0.0"},'
+            b'"validationScope":{},"dependencyClosure":[],"skills":[],'
+            b'"outputFiles":[],"x":' + b"[" * 100000 + b"]" * 100000 + b"}"
+        )
+        with self.assertRaises(Compiler2LayoutError) as caught:
+            load_compiler2_layout(deep, {}, official_manifest_schema=lax)
+        self.assertEqual("MANIFEST_INVALID", caught.exception.code)
+
+        unresolvable = {
+            "type": "object",
+            "properties": {"apiVersion": {"$ref": "#/$defs/missing"}},
+        }
+        with self.assertRaises(Compiler2LayoutError) as caught:
+            load(self.document, self.files, unresolvable)
+        self.assertEqual("MANIFEST_SCHEMA_INVALID", caught.exception.code)
+
+
+class Compiler2OfficialSchemaTests(unittest.TestCase):
+    """Exercise the real pinned /2 Schema when the official release is present.
+
+    The release contract package is an external published input; when it is not
+    mounted this test skips rather than pretending the fixture Schema is official.
+    Point ``CA_COMPILER2_CONTRACTS`` at either the extracted
+    ``contracts/2/artifact-manifest.schema.json`` or the release zip that contains
+    it (``ca-skill-compiler-contracts-2-v3.0.0.zip``).
+    """
+
+    def _official_schema(self) -> dict:
+        import os
+        import zipfile
+        from pathlib import Path
+
+        configured = os.environ.get("CA_COMPILER2_CONTRACTS")
+        if not configured:
+            self.skipTest("CA_COMPILER2_CONTRACTS is not set")
+        path = Path(configured)
+        if not path.exists():
+            self.skipTest(f"CA_COMPILER2_CONTRACTS does not exist: {path}")
+        if path.is_dir():
+            schema_path = path / "artifact-manifest.schema.json"
+            if not schema_path.is_file():
+                schema_path = path / "contracts" / "2" / "artifact-manifest.schema.json"
+            if not schema_path.is_file():
+                self.skipTest("no artifact-manifest.schema.json under CA_COMPILER2_CONTRACTS")
+            return json.loads(schema_path.read_text(encoding="utf-8"))
+        with zipfile.ZipFile(path) as archive:
+            name = "contracts/2/artifact-manifest.schema.json"
+            if name not in archive.namelist():
+                self.skipTest("release archive has no contracts/2 manifest Schema")
+            return json.loads(archive.read(name).decode("utf-8"))
+
+    def test_official_schema_accepts_the_minimum_fixture(self) -> None:
+        schema = self._official_schema()
+        document, files = fixture()
+        layout = load(document, files, schema)
+        self.assertEqual({"example"}, set(layout.skills))
+
+    def test_official_schema_rejects_unknown_extra_field(self) -> None:
+        schema = self._official_schema()
+        document, files = fixture()
+        document["unknown"] = "x"
+        with self.assertRaises(Compiler2LayoutError) as caught:
+            load(document, files, schema)
+        self.assertEqual("MANIFEST_INVALID", caught.exception.code)
 
 
 if __name__ == "__main__":
