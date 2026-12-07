@@ -1,12 +1,63 @@
 # F04：CA-SL 1.6.0 确定性执行切片——功能级详细设计
 
 > 类型：F04 补充功能设计（首轮实施用；不替代 F04 总设计、SR-007 完整双模式要求或正式 Compiler/Owner Schema）
-> 状态：DESIGN_PROPOSED / IMPLEMENTATION_NOT_STARTED / SYSTEM_E2E_NOT_RUN
+> 状态：DESIGN_PROPOSED / IMPLEMENTATION_IN_PROGRESS / SYSTEM_E2E_NOT_RUN（Demo 边界已收敛，见 §0）
 > 日期：2026-12-07
 > 全局评审范围：继承根目录 Agent.md 的 review_scope  
 > 本文局部非目标：详见第 1 节非目标清单，实施仅限确定性 Runtime 切片  
 > 基线：`ca-agent-next main@05319caf36e14f24c170d7a5c960777824f56e1f`
 > 目标：非意图 Piggyback 请求驱动的同一 UE/PSI PDU Session Create → Modify（QoS）→ Release
+> Demo 边界跟踪：[#213](https://github.com/odango-chan/ca-agent-next/issues/213)；执行闭环 [#214](https://github.com/odango-chan/ca-agent-next/issues/214)；Assurance 集成 [#215](https://github.com/odango-chan/ca-agent-next/issues/215)；Procedure 语义 [#216](https://github.com/odango-chan/ca-agent-next/issues/216)
+
+## 0. Demo 执行边界与生产加固非目标（2026-12-07 收敛）
+
+本节由 [#213](https://github.com/odango-chan/ca-agent-next/issues/213) 引入，用来把"当前 Demo 必须证明什么"与"生产化才需要什么"分开。**本节的收敛不放宽任何业务、授权或 Owner Outcome 要求**；Create / Modify / Release 的真实 E2E 验收标准与 #197 原目标完全不变。
+
+### 0.1 当前 Demo 必须做到（Gate）
+
+| # | Demo 要求 | 说明 |
+|---|---|---|
+| D-1 | Run、Cursor、Invocation 状态常驻当前进程 | 进程内 Run 即可；不要求跨进程共享 |
+| D-2 | **In-memory** Invocation Journal | `InMemoryInvocationJournal` 是 Demo 的默认与唯一必需实现 |
+| D-3 | Mutation **派发前**记录 original Invocation | 顺序不可倒置；记录失败则不得派发 |
+| D-4 | 同一 Run 内同一逻辑 Mutation 不重复派发 | 重入同一 Node/Stage 复用同一个 originalInvocationId |
+| D-5 | Owner Receipt + Commit Proof 正确匹配才 COMMITTED | 按已发布 Owner 1.6.0 契约逐字段核对 |
+| D-6 | UNKNOWN fail-closed | 停止该 Run，保留诊断身份；**不盲目重试、不继续后续阶段** |
+| D-7 | Scope / Capability / Callable / 业务参数严格校验 | 全部在派发前完成；Gateway 不得自造或放宽 Scope |
+| D-8 | 正确区分 READ Observation 与 MUTATION COMMITTED | READ 不进 Mutation Journal，也不产生 COMMITTED |
+
+### 0.2 生产加固（**不是**当前 Demo 的 Gate）
+
+下列能力属于未来生产化，当前 Demo **不要求**，也不得作为验收前置条件：
+
+- SQLite / 数据库型 Journal；
+- `fsync` / crash-safe append-only 持久化；
+- 进程 kill/restart 后的自动恢复；
+- 跨进程 Replay；
+- 自动跨进程 Reconcile；
+- HA、分布式锁、集群调度、独立 Journal 服务。
+
+进程退出后未完成的 Demo Run **允许失效**。UNKNOWN 之后允许**人工**核对 Owner 状态，但人工结论不得静默转化为新的 Mutation。
+
+### 0.3 既有实现的归类（不删除、不阻塞）
+
+| 既有实现 | 归类 | 本 Demo 处理方式 |
+|---|---|---|
+| PR [#209](https://github.com/odango-chan/ca-agent-next/pull/209) in-memory Journal + Owner Outcome | **Demo Required** | 保留，作为默认路径 |
+| PR [#210](https://github.com/odango-chan/ca-agent-next/pull/210) journal-before-dispatch Gateway | **Demo Required** | 保留；Scope 必须由调用方传入已派生值 |
+| PR [#211](https://github.com/odango-chan/ca-agent-next/pull/211) exact-original Reconcile | **可选加固 / Production Hardening** | 保留实现；**不在 Demo 正常路径必需** |
+| PR [#212](https://github.com/odango-chan/ca-agent-next/pull/212) crash-safe append-only Journal | **Production Hardening（可选）** | 保留实现与 PR，**移出 Demo 关键路径**；不作为前置依赖 |
+| PR [#208](https://github.com/odango-chan/ca-agent-next/pull/208) generic Runner | **Demo Required**（语义需按 #216 收敛） | 保留并修正语义 |
+| PR [#207](https://github.com/odango-chan/ca-agent-next/pull/207) validated Assurance | **Demo Required**（按 #215 补齐集成） | 保留并补齐 |
+| PR [#204](https://github.com/odango-chan/ca-agent-next/pull/204) / [#205](https://github.com/odango-chan/ca-agent-next/pull/205) Artifact 索引与预检 | **Demo Required** | 保留 |
+
+**不因本节而合并、关闭或删除任何上述 PR。** #211 / #212 的实现保留价值：它们证明过更严格的路径可行，只是不构成 Demo 的准入条件。
+
+### 0.4 与 §5～§7 的关系
+
+- §5.3/§5.4/§5.5 的接口与不变量仍然有效，但**持久化强度**按 §0.2 降级为进程内。
+- §7 测试矩阵按层标注：`Unit` / `Mock E2E` / `Provider-Owner 集成` / `Real 5GC E2E`。四层不得互相冒充。
+- 真实 E2E 的验收标准**不变**：同一 SUPI/PSI/generation 的 Create → Modify(QoS GBR/MBR) → Release，含 N1/N2/PFCP/Receipt/Run/Response 证据。
 
 ## 1. 功能目标与阶段决策
 
@@ -164,6 +215,17 @@ Runner 是单 Skill 运行时状态机，输入为 `PinnedExecution` 和已验�
 | Create→Modify→Release | 同一 SUPI/PSI、generation、QoS 与 Release N1/N2/PFCP/Owner 证据闭合 | 仅已声明动作 |
 
 **停工条件**：正式 Artifact/Package identity 对不齐、Mutation Handler 不能保证 Owner 原始调用证据、Owner Receipt/Proof 无法匹配、真实重放可能重复 mutation 或出现 P0/P1 的授权绕过，均不得继续向系统 E2E 宣称 PASS。允许并行开发 mock 测试，但不允许通过软化 Gate “先跑通”。
+
+### 7.1 证据分层（四层不得互相冒充）
+
+| 层级 | 含义 | 可宣称的结论 |
+|---|---|---|
+| `Unit` | 单模块、fixture 输入、无真实进程边界 | 该模块语义正确；**不是**互操作 |
+| `Mock E2E` | 进程内多模块连通，Provider/Owner 用计数替身 | 接线正确、计数与负例成立；**不是** Owner 执行 |
+| `Provider-Owner 集成` | 真实 Provider 进程 + 真实 Owner 契约证据 | 该绑定真实可用；仍需标注 runtimeSupport 状态 |
+| `Real 5GC E2E` | 隔离 5GC + 真实 Owner + 三正式 SKILL | 生命周期 PASS；才能升级原 Goal |
+
+**只有第四层通过才可声称原 Goal 的 Create → Modify → Release 完成。** 前三层通过时，对应真实 AC 必须保持 `BLOCKED` / `NOT_RUN`。
 
 ## 8. SR/AC 归属与阶段性报告
 
