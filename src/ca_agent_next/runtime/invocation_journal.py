@@ -315,6 +315,10 @@ class InvocationJournal(Protocol):
     boundary (F04 §5.5); this module must never grow a second business database.
     """
 
+    #: Whether entries survive a process crash. The production journal MUST be
+    #: durable; the in-process default is explicitly not.
+    durable: bool
+
     def record(self, entry: InvocationJournalEntry) -> None:
         ...
 
@@ -400,6 +404,11 @@ class OwnerOutcome:
     receipt_state: str | None = None
     detail: str | None = None
     receipt_id: str | None = None
+    #: Owner-reported ``resultDigest`` verbatim. This module never parses,
+    #: recomputes or trusts it as self-proving content: it is carried so the
+    #: Host/Journal and any exact-original reconcile can compare it against the
+    #: same invocation later. ``None`` when the receipt omits it.
+    result_digest: str | None = None
 
 
 class OwnerOutcomeCoordinator:
@@ -420,6 +429,15 @@ class OwnerOutcomeCoordinator:
             _fail(
                 InvocationJournalCode.ENTRY_INVALID,
                 "outcome evaluation requires a journal entry",
+            )
+        if entry.effect != "MUTATION":
+            # This module is the original-invocation journal for mutations. A
+            # READ has an Observation, not a commit, so it must not enter the
+            # COMMITTED decision path at all.
+            _fail(
+                InvocationJournalCode.ENTRY_INVALID,
+                "Owner commit outcome requires a MUTATION invocation",
+                details={"effect": entry.effect},
             )
         if type(evidence) is not OwnerEvidence:
             _fail(
@@ -445,6 +463,8 @@ class OwnerOutcomeCoordinator:
                 details={"state": str(state)},
             )
         receipt_id = receipt.get("receiptId")
+        result_digest = receipt.get("resultDigest")
+        result_digest = result_digest if type(result_digest) is str else None
         if state == OwnerOutcomeStatus.UNKNOWN:
             return OwnerOutcome(
                 status=OwnerOutcomeStatus.UNKNOWN,
@@ -452,6 +472,7 @@ class OwnerOutcomeCoordinator:
                 original_invocation_id=entry.original_invocation_id,
                 receipt_state=state,
                 receipt_id=receipt_id if type(receipt_id) is str else None,
+                result_digest=result_digest,
                 detail=(
                     "Owner reports UNKNOWN; this is never promoted to COMMITTED "
                     "and must be reconciled against the original invocation"
@@ -464,6 +485,7 @@ class OwnerOutcomeCoordinator:
                 original_invocation_id=entry.original_invocation_id,
                 receipt_state=state,
                 receipt_id=receipt_id if type(receipt_id) is str else None,
+                result_digest=result_digest,
                 detail=_receipt_detail(receipt),
             )
         # From here on the receipt claims COMMITTED: it must be terminal and must
@@ -514,6 +536,7 @@ class OwnerOutcomeCoordinator:
             basis=CommitBasis.RECEIPT_AND_PROOF,
             receipt_state=state,
             receipt_id=receipt_id if type(receipt_id) is str else None,
+            result_digest=result_digest,
         )
 
     def _require_receipt_identity(
@@ -566,6 +589,8 @@ class OwnerOutcomeCoordinator:
                     f"receipt scope {key} does not match the journal",
                     details={"field": f"scope.{key}"},
                 )
+        # An omitted ``smContextRef`` and an explicit JSON null are equivalent:
+        # the Owner schema allows both for an unassigned SM context.
         if "smContextRef" in scope and scope.get("smContextRef") != entry.scope.sm_context_ref:
             _fail(
                 InvocationJournalCode.RECEIPT_IDENTITY_MISMATCH,
@@ -578,12 +603,26 @@ class OwnerOutcomeCoordinator:
                 InvocationJournalCode.RECEIPT_INVALID,
                 "receipt transaction identity is missing",
             )
-        if transaction.get("correlationId") != entry.transaction.correlation_id:
-            _fail(
-                InvocationJournalCode.RECEIPT_IDENTITY_MISMATCH,
-                "receipt transaction correlationId does not match the journal",
-                details={"field": "transaction.correlationId"},
-            )
+        for key, expected in (
+            ("correlationId", entry.transaction.correlation_id),
+            ("frameEpoch", entry.transaction.frame_epoch),
+            ("n4Seid", entry.transaction.n4_seid),
+            ("policyAssocId", entry.transaction.policy_assoc_id),
+            ("releaseGeneration", entry.transaction.release_generation),
+            ("releaseTxn", entry.transaction.release_txn),
+            ("upfId", entry.transaction.upf_id),
+        ):
+            # A field the journal recorded must match exactly; a field the
+            # journal left as None is not constrained (the receipt may omit it,
+            # send null, or - per the Owner schema - send a concrete value).
+            if expected is None:
+                continue
+            if transaction.get(key) != expected:
+                _fail(
+                    InvocationJournalCode.RECEIPT_IDENTITY_MISMATCH,
+                    f"receipt transaction {key} does not match the journal",
+                    details={"field": f"transaction.{key}"},
+                )
         operation = receipt.get("operation")
         if not isinstance(operation, Mapping):
             _fail(

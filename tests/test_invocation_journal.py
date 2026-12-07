@@ -353,6 +353,113 @@ class EvidenceInputTests(unittest.TestCase):
         self.assertEqual(InvocationJournalCode.ENTRY_INVALID, caught.exception.code)
 
 
+class MutationOnlyTests(unittest.TestCase):
+    """This journal models mutations only; a READ must not reach COMMITTED."""
+
+    def setUp(self) -> None:
+        self.coordinator = OwnerOutcomeCoordinator()
+
+    def test_read_entry_is_rejected(self) -> None:
+        read_entry = entry(effect="READ")
+        read_receipt = receipt()
+        read_receipt["operation"] = {**read_receipt["operation"], "effect": "READ"}
+        with self.assertRaises(InvocationJournalError) as caught:
+            self.coordinator.evaluate(
+                read_entry, OwnerEvidence(receipt=read_receipt, proof=proof())
+            )
+        self.assertEqual(InvocationJournalCode.ENTRY_INVALID, caught.exception.code)
+
+
+class ResultDigestTests(unittest.TestCase):
+    """resultDigest is carried verbatim, never parsed or self-proving."""
+
+    def setUp(self) -> None:
+        self.coordinator = OwnerOutcomeCoordinator()
+
+    def test_result_digest_is_surfaced_on_commit(self) -> None:
+        outcome = self.coordinator.evaluate(
+            entry(), OwnerEvidence(receipt=receipt(), proof=proof())
+        )
+        self.assertEqual("sha256:result", outcome.result_digest)
+
+    def test_result_digest_survives_unknown(self) -> None:
+        unknown = receipt(state="UNKNOWN")
+        unknown["resultDigest"] = "sha256:unknown-result"
+        outcome = self.coordinator.evaluate(
+            entry(), OwnerEvidence(receipt=unknown)
+        )
+        self.assertEqual(OwnerOutcomeStatus.UNKNOWN, outcome.status)
+        self.assertEqual("sha256:unknown-result", outcome.result_digest)
+
+    def test_absent_result_digest_is_none(self) -> None:
+        document = receipt()
+        del document["resultDigest"]
+        outcome = self.coordinator.evaluate(
+            entry(), OwnerEvidence(receipt=document, proof=proof())
+        )
+        self.assertIsNone(outcome.result_digest)
+
+
+class TransactionFieldTests(unittest.TestCase):
+    """Every transaction field the journal recorded must match the receipt."""
+
+    def setUp(self) -> None:
+        self.coordinator = OwnerOutcomeCoordinator()
+
+    def _reject(self, document: dict) -> None:
+        with self.assertRaises(InvocationJournalError) as caught:
+            self.coordinator.evaluate(
+                entry(), OwnerEvidence(receipt=document, proof=proof())
+            )
+        self.assertEqual(
+            InvocationJournalCode.RECEIPT_IDENTITY_MISMATCH, caught.exception.code
+        )
+
+    def test_frame_epoch_mismatch(self) -> None:
+        document = receipt()
+        document["transaction"] = {**document["transaction"], "frameEpoch": "999"}
+        self._reject(document)
+
+    def test_n4_seid_mismatch(self) -> None:
+        document = receipt()
+        document["transaction"] = {**document["transaction"], "n4Seid": "other-seid"}
+        self._reject(document)
+
+    def test_release_generation_mismatch(self) -> None:
+        journal = entry(
+            transaction=TransactionIdentity(
+                correlation_id="corr-1", release_generation="5", release_txn="txn-5"
+            )
+        )
+        document = receipt()
+        document["transaction"] = {
+            **document["transaction"],
+            "releaseGeneration": "6",
+            "releaseTxn": "txn-5",
+        }
+        with self.assertRaises(InvocationJournalError) as caught:
+            self.coordinator.evaluate(
+                journal, OwnerEvidence(receipt=document, proof=proof())
+            )
+        self.assertEqual(
+            InvocationJournalCode.RECEIPT_IDENTITY_MISMATCH, caught.exception.code
+        )
+
+    def test_unrecorded_transaction_field_is_not_constrained(self) -> None:
+        # frameEpoch is None in this journal entry, so the receipt may send one.
+        journal = entry(transaction=TransactionIdentity(correlation_id="corr-1"))
+        document = receipt()
+        document["transaction"] = {
+            "correlationId": "corr-1",
+            "frameEpoch": "42",
+            "n4Seid": "seid-x",
+        }
+        outcome = self.coordinator.evaluate(
+            journal, OwnerEvidence(receipt=document, proof=proof())
+        )
+        self.assertEqual(OwnerOutcomeStatus.COMMITTED, outcome.status)
+
+
 class ErrorVocabularyTests(unittest.TestCase):
     def test_codes_are_unique(self) -> None:
         from ca_agent_next.runtime import INVOCATION_JOURNAL_CODES
