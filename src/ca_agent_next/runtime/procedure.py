@@ -87,6 +87,7 @@ class ProcedureRunnerCode:
     ACTION_FAILED = "RUNNER_ACTION_FAILED"
     DUPLICATE_MUTATION = "RUNNER_DUPLICATE_MUTATION"
     BUDGET_EXHAUSTED = "RUNNER_BUDGET_EXHAUSTED"
+    INPUT_UNBOUND = "RUNNER_INPUT_UNBOUND"
     TERMINAL = "RUNNER_TERMINAL"
 
 
@@ -229,11 +230,29 @@ def parse_procedure(document: object) -> CompiledProcedure:
         raw_inputs = {}
     if type(raw_inputs) is not dict:
         _fail(ProcedureRunnerCode.PROCEDURE_INVALID, "procedure.inputs must be an object")
-    inputs = {
-        name: source
-        for name, source in raw_inputs.items()
-        if type(name) is str and type(source) is str
-    }
+    inputs: dict[str, str] = {}
+    for name, source in raw_inputs.items():
+        # Never silently drop a malformed entry: an ignored input binding would
+        # change what the Procedure can read without any diagnostic.
+        if type(name) is not str or not name:
+            _fail(
+                ProcedureRunnerCode.PROCEDURE_INVALID,
+                "procedure.inputs names must be non-empty strings",
+            )
+        if type(source) is not str:
+            _fail(
+                ProcedureRunnerCode.PROCEDURE_INVALID,
+                "procedure.inputs sources must be strings",
+                details={"input": name},
+            )
+        if not source.startswith("context."):
+            # CA-SL 1.6.0 procedure.schema.json requires ^context\..+$
+            _fail(
+                ProcedureRunnerCode.PROCEDURE_INVALID,
+                "procedure.inputs source must be a context.* reference",
+                details={"input": name, "source": source},
+            )
+        inputs[name] = source
     return CompiledProcedure(
         start=start, nodes=MappingProxyType(nodes), inputs=MappingProxyType(inputs)
     )
@@ -343,10 +362,10 @@ class RunnerCursor:
     stage_index: int
     consumed_nodes: tuple[str, ...] = ()
     dispatched_invocations: tuple[tuple[str, str], ...] = ()
-    #: Capability ID -> observed payload for Observation/Operation results seen
-    #: so far. Persisting this with the cursor is what lets a later
-    #: postcondition, or a crash-recovered Run, judge on real observations
-    #: instead of on a caller-supplied mapping.
+    #: Observation records seen so far, keyed by
+    #: ``node_id/stage/invocation_id`` so that the SAME Capability used by two
+    #: different stages cannot overwrite or leak each other's evidence. Each
+    #: record also carries the capability id for lookup convenience.
     observations: tuple[tuple[str, Mapping[str, Any]], ...] = ()
 
     def signature(self) -> tuple[Any, ...]:
@@ -359,16 +378,44 @@ class RunnerCursor:
         )
 
     def with_observation(
-        self, capability_id: str, observation: Mapping[str, Any]
+        self,
+        capability_id: str,
+        observation: Mapping[str, Any],
+        *,
+        invocation_id: str | None = None,
+        stage: str | None = None,
+        node_id: str | None = None,
     ) -> "RunnerCursor":
+        record_node = node_id if node_id is not None else self.node_id
+        record_stage = stage if stage is not None else self.observations_key_stage()
+        key = "/".join(
+            (record_node, record_stage, invocation_id or "no-invocation")
+        )
+        payload = dict(observation)
+        payload["__capabilityId"] = capability_id
+        payload["__node"] = record_node
+        payload["__stage"] = record_stage
+        payload["__invocationId"] = invocation_id
         merged = dict(self.observations)
-        merged[capability_id] = MappingProxyType(dict(observation))
+        merged[key] = MappingProxyType(payload)
         return RunnerCursor(
             node_id=self.node_id,
             stage_index=self.stage_index,
             consumed_nodes=self.consumed_nodes,
             dispatched_invocations=self.dispatched_invocations,
             observations=tuple(sorted(merged.items())),
+        )
+
+    def observations_key_stage(self) -> str:
+        return str(self.stage_index)
+
+    def observations_for_capability(
+        self, capability_id: str
+    ) -> tuple[Mapping[str, Any], ...]:
+        return tuple(
+            payload
+            for _key, payload in self.observations
+            if payload.get("__capabilityId") == capability_id
         )
 
 
@@ -442,7 +489,14 @@ class ProcedureRunner:
     Create/Modify/Release exists here.
     """
 
-    __slots__ = ("_boundary", "_predicates", "_procedure", "_scope", "_budget")
+    __slots__ = (
+        "_boundary",
+        "_correlation_id",
+        "_predicates",
+        "_procedure",
+        "_scope",
+        "_budget",
+    )
 
     def __init__(
         self,
@@ -451,6 +505,7 @@ class ProcedureRunner:
         scope: ActionScope,
         boundary: ActionDispatcher,
         predicates: PredicateEvaluator,
+        correlation_id: str,
         max_actions: int | None = None,
     ) -> None:
         if type(procedure) is not CompiledProcedure:
@@ -469,6 +524,13 @@ class ProcedureRunner:
                 ProcedureRunnerCode.PROCEDURE_INVALID,
                 "runner requires a predicate evaluator",
             )
+        # The transaction correlation must be the ORIGINAL Event identity, not
+        # the Run ID: SR-007 requires the Owner to see the event correlation.
+        if type(correlation_id) is not str or not correlation_id.strip():
+            _fail(
+                ProcedureRunnerCode.PROCEDURE_INVALID,
+                "runner requires the original event correlation_id",
+            )
         if max_actions is not None and (
             type(max_actions) is not int or max_actions < 0
         ):
@@ -480,6 +542,7 @@ class ProcedureRunner:
         self._scope = scope
         self._boundary = boundary
         self._predicates = predicates
+        self._correlation_id = correlation_id
         self._budget = max_actions
 
     @property
@@ -500,12 +563,41 @@ class ProcedureRunner:
             )
         return RunnerCursor(node_id=self._procedure.start, stage_index=0)
 
+    def bind_inputs(
+        self, context: Mapping[str, Any]
+    ) -> Mapping[str, Any]:
+        """Bind each declared ``procedure.inputs`` entry from Run Context.
+
+        ``procedure.inputs`` maps a Procedure input name to a ``context.<name>``
+        source. Binding is exact: a declared source that the Run Context does not
+        provide fails closed rather than resolving to nothing. This is deliberately
+        separate from ``operation.arguments``: inputs are Context data, arguments
+        are the explicit Callable payload.
+        """
+        if not isinstance(context, Mapping):
+            _fail(
+                ProcedureRunnerCode.PROCEDURE_INVALID,
+                "Run Context must be a mapping",
+            )
+        bound: dict[str, Any] = {}
+        for name, source in self._procedure.inputs.items():
+            key = source[len("context.") :]
+            if key not in context:
+                _fail(
+                    ProcedureRunnerCode.INPUT_UNBOUND,
+                    "a declared Procedure input has no Run Context value",
+                    details={"input": name, "source": source},
+                )
+            bound[name] = context[key]
+        return MappingProxyType(bound)
+
     def advance(
         self,
         cursor: RunnerCursor,
         *,
         stage_evidence: Mapping[str, Any] | None = None,
         action_observations: Mapping[str, Any] | None = None,
+        bound_inputs: Mapping[str, Any] | None = None,
     ) -> RunnerOutcome:
         """Execute exactly one stage at ``cursor`` and return the next position.
 
@@ -583,7 +675,11 @@ class ProcedureRunner:
             advanced = attempted
             if action_outcome.observation is not None:
                 advanced = advanced.with_observation(
-                    stage.capability_id or "", action_outcome.observation
+                    stage.capability_id or "",
+                    action_outcome.observation,
+                    invocation_id=action_outcome.invocation_id,
+                    stage=stage.kind,
+                    node_id=cursor.node_id,
                 )
             # An explicit route on the normal outcome overrides fall-through, for
             # action stages exactly as for predicate stages.
@@ -610,7 +706,9 @@ class ProcedureRunner:
                 detail=fallthrough[3],
             )
 
-        outcome = self._run_predicate_stage(cursor, node, stage, observations, evidence)
+        outcome = self._run_predicate_stage(
+            cursor, node, stage, observations, evidence, bound_inputs or {}
+        )
         return outcome
 
     def _run_action_stage(
@@ -637,7 +735,7 @@ class ProcedureRunner:
             skill_id=self._scope.skill_id,
             capability_id=capability_id,
             arguments=arguments,
-            correlation_id=self._scope.run_id,
+            correlation_id=self._correlation_id,
         )
         try:
             action = self._boundary.dispatch(request, self._scope)
@@ -706,6 +804,7 @@ class ProcedureRunner:
         stage: CompiledStage,
         observations: Mapping[str, Any],
         evidence: Mapping[str, Any],
+        bound_inputs: Mapping[str, Any] | None = None,
     ) -> RunnerOutcome:
         merged_observations = dict(cursor.observations)
         merged_observations.update(observations)
@@ -717,6 +816,7 @@ class ProcedureRunner:
                 predicates=stage.predicates,
                 action_observations=MappingProxyType(merged_observations),
                 stage_evidence=MappingProxyType(dict(evidence)),
+                inputs=MappingProxyType(dict(bound_inputs or {})),
             )
         except Exception as exc:  # noqa: BLE001 - evaluator defects fail closed
             return RunnerOutcome(

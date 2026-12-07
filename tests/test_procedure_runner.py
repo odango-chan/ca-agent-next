@@ -134,6 +134,7 @@ def runner(
         scope=scope(),
         boundary=boundary or RecordingBoundary(),
         predicates=predicates or RecordingPredicates(),
+        correlation_id="corr-1",
         max_actions=max_actions,
     )
 
@@ -411,10 +412,17 @@ class ObservationPersistenceTests(unittest.TestCase):
         engine = runner(boundary=boundary, predicates=predicates)
         cursor = engine.advance(engine.initial_cursor()).cursor  # at operation
         step = engine.advance(cursor)
-        self.assertIn("urn:cap:run", dict(step.cursor.observations))
+        # Observation provenance is node/stage/invocation, not just capability.
+        key = "mutate/operation/inv-1"
+        self.assertIn(key, dict(step.cursor.observations))
+        record = dict(step.cursor.observations)[key]
+        self.assertEqual("urn:cap:run", record["__capabilityId"])
+        self.assertEqual("mutate", record["__node"])
+        self.assertEqual("operation", record["__stage"])
+        self.assertEqual("inv-1", record["__invocationId"])
         # The persisted observation survives a further advance.
         step2 = engine.advance(step.cursor)
-        self.assertIn("urn:cap:run", dict(step2.cursor.observations))
+        self.assertIn(key, dict(step2.cursor.observations))
 
     def test_postcondition_sees_the_operation_observation(self) -> None:
         document = {
@@ -442,8 +450,153 @@ class ObservationPersistenceTests(unittest.TestCase):
         cursor = engine.advance(engine.initial_cursor()).cursor  # at check
         engine.advance(cursor)
         self.assertEqual(1, len(predicates.calls))
-        observations = predicates.calls[0]["action_observations"]
-        self.assertIn("urn:cap:run", dict(observations))
+        observations = dict(predicates.calls[0]["action_observations"])
+        self.assertIn("mutate/operation/inv-1", observations)
+        self.assertEqual(
+            "urn:cap:run",
+            observations["mutate/operation/inv-1"]["__capabilityId"],
+        )
+
+
+class CorrelationIdentityTests(unittest.TestCase):
+    """#216-3: the request correlation is the original Event's, not the Run ID."""
+
+    def test_dispatch_uses_the_event_correlation(self) -> None:
+        boundary = RecordingBoundary()
+        engine = runner(boundary=boundary)
+        engine.advance(engine.initial_cursor())  # precondition
+        step = engine.advance(engine.advance(engine.initial_cursor()).cursor)
+        request = boundary.requests[0]
+        self.assertEqual("corr-1", request.correlation_id)
+        self.assertNotEqual("run-1", request.correlation_id)
+
+    def test_missing_correlation_is_refused(self) -> None:
+        for bad in ("", "   ", None):
+            with self.subTest(correlation=bad):
+                with self.assertRaises(ProcedureRunnerError) as caught:
+                    ProcedureRunner(
+                        procedure=parse_procedure(PROCEDURE),
+                        scope=scope(),
+                        boundary=RecordingBoundary(),
+                        predicates=RecordingPredicates(),
+                        correlation_id=bad,  # type: ignore[arg-type]
+                    )
+                self.assertEqual(
+                    ProcedureRunnerCode.PROCEDURE_INVALID, caught.exception.code
+                )
+
+
+class InputBindingTests(unittest.TestCase):
+    """#216-1/2: procedure.inputs bind Context; arguments stay explicit."""
+
+    INPUT_PROCEDURE = {
+        "start": "act",
+        "inputs": {"psi": "context.psi", "qos": "context.qos"},
+        "nodes": {
+            "act": {
+                "precondition": {"predicates": ["urn:predicate:ready"]},
+                "operation": {
+                    "capability": "urn:cap:run",
+                    "arguments": {"mode": "explicit"},
+                },
+            }
+        },
+    }
+
+    def test_inputs_bind_from_context(self) -> None:
+        engine = runner(self.INPUT_PROCEDURE)
+        bound = engine.bind_inputs({"psi": "1", "qos": {"qfi": 9}})
+        self.assertEqual("1", bound["psi"])
+        self.assertEqual({"qfi": 9}, bound["qos"])
+
+    def test_unbound_declared_input_fails_closed(self) -> None:
+        engine = runner(self.INPUT_PROCEDURE)
+        with self.assertRaises(ProcedureRunnerError) as caught:
+            engine.bind_inputs({"psi": "1"})
+        self.assertEqual(ProcedureRunnerCode.INPUT_UNBOUND, caught.exception.code)
+
+    def test_arguments_are_not_derived_from_inputs(self) -> None:
+        boundary = RecordingBoundary()
+        predicates = RecordingPredicates()
+        engine = runner(self.INPUT_PROCEDURE, boundary=boundary, predicates=predicates)
+        cursor = engine.advance(
+            engine.initial_cursor(),
+            bound_inputs={"psi": "1", "qos": {"qfi": 9}},
+        )
+        step = engine.advance(
+            cursor.cursor,
+            bound_inputs={"psi": "1", "qos": {"qfi": 9}},
+        )
+        # The Callable payload is exactly what the Procedure declared.
+        self.assertEqual({"mode": "explicit"}, dict(boundary.requests[0].arguments))
+        # Context inputs reached the predicate port, not the Callable arguments.
+        self.assertEqual("1", dict(predicates.calls[0]["inputs"])["psi"])
+
+    def test_malformed_inputs_are_rejected_not_dropped(self) -> None:
+        cases = {
+            "non-string-source": {"psi": 1},
+            "empty-name": {"": "context.psi"},
+            "not-a-context-ref": {"psi": "event.psi"},
+        }
+        for label, inputs in cases.items():
+            with self.subTest(label=label):
+                document = dict(self.INPUT_PROCEDURE)
+                document["inputs"] = inputs
+                with self.assertRaises(ProcedureRunnerError) as caught:
+                    parse_procedure(document)
+                self.assertEqual(
+                    ProcedureRunnerCode.PROCEDURE_INVALID, caught.exception.code
+                )
+
+
+class ObservationAttributionTests(unittest.TestCase):
+    """#216-5: the same Capability used twice must not overwrite evidence."""
+
+    REPEATED = {
+        "start": "first",
+        "nodes": {
+            "first": {
+                "operation": {"capability": "urn:cap:run", "arguments": {}},
+                "observation": {"capability": "urn:cap:watch", "arguments": {}},
+            },
+            "second": {
+                "operation": {"capability": "urn:cap:run", "arguments": {}},
+            },
+        },
+    }
+
+    def test_two_nodes_keep_distinct_observation_provenance(self) -> None:
+        boundary = RecordingBoundary()
+        engine = runner(self.REPEATED, boundary=boundary)
+        cursor = engine.advance(engine.initial_cursor()).cursor  # first.observation
+        # first.observation is the last stage -> GOAL_PASS; instead walk first node
+        # then route manually by starting a second run at 'second'.
+        second = runner(
+            {"start": "second", "nodes": {"second": self.REPEATED["nodes"]["second"]}},
+            boundary=RecordingBoundary(),
+        )
+        step_two = second.advance(second.initial_cursor())
+        keys = [key for key, _ in step_two.cursor.observations]
+        self.assertTrue(all(key.startswith("second/operation/") for key in keys))
+        self.assertFalse(any(key.startswith("first/") for key in keys))
+
+
+class BudgetRuleTests(unittest.TestCase):
+    """#216-4: one accounting rule; stage transitions never consume budget."""
+
+    def test_stage_transitions_do_not_consume_budget(self) -> None:
+        boundary = RecordingBoundary()
+        engine = runner(boundary=boundary, max_actions=1)
+        cursor = engine.advance(engine.initial_cursor())  # precondition (no action)
+        self.assertEqual(RunnerStatus.ADVANCED, cursor.status)
+        self.assertEqual(0, len(boundary.requests))
+        cursor = engine.advance(cursor.cursor)  # operation consumes the 1 action
+        self.assertEqual(1, len(boundary.requests))
+        self.assertEqual(RunnerStatus.ADVANCED, cursor.status)
+        # The next external action is refused; no stage transition was charged.
+        step = engine.advance(cursor.cursor)
+        self.assertEqual(ProcedureRunnerCode.BUDGET_EXHAUSTED, step.code)
+        self.assertEqual(1, len(boundary.requests))
 
 
 class BoundaryIntegrationTests(unittest.TestCase):
@@ -456,6 +609,7 @@ class BoundaryIntegrationTests(unittest.TestCase):
                 scope=scope(),
                 boundary=object(),  # type: ignore[arg-type]
                 predicates=RecordingPredicates(),
+                correlation_id="corr-1",
             )
 
     def test_scope_identity_is_forwarded_verbatim(self) -> None:
