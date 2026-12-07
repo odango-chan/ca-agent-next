@@ -18,6 +18,10 @@ Boundary 切片，不是 SR-007 的完整实施：
 
 from __future__ import annotations
 
+from .durable_journal import (
+    JOURNAL_RECORD_VERSION,
+    FileInvocationJournal,
+)
 from .reconcile import (
     RECONCILE_CODES,
     OwnerOutcomeReconciler,
@@ -69,6 +73,8 @@ __all__ = [
     "ACTION_REJECTION_CODES",
     "INVOCATION_JOURNAL_CODES",
     "MUTATION_GATEWAY_CODES",
+    "JOURNAL_RECORD_VERSION",
+    "FileInvocationJournal",
     "RECONCILE_CODES",
     "OwnerOutcomeReconciler",
     "ReconcileCode",
