@@ -212,6 +212,18 @@ class Compiler2LayoutTests(unittest.TestCase):
         self.document["skills"][0]["capabilityBindings"].append(copy.deepcopy(binding))
         self.assert_code("CAPABILITY_BINDING_INVALID")
 
+    def test_reject_two_capabilities_for_one_callable(self) -> None:
+        original = self.document["skills"][0]["capabilityBindings"][0]
+        other = copy.deepcopy(original)
+        other["capabilityId"] = "urn:example:other"
+        self.document["skills"][0]["capabilityBindings"].append(other)
+        self.assert_code("CAPABILITY_BINDING_INVALID")
+
+    def test_reject_duplicate_callable_export(self) -> None:
+        exports = self.document["dependencyClosure"][0]["callableExports"]
+        exports.append(copy.deepcopy(exports[0]))
+        self.assert_code("CAPABILITY_BINDING_INVALID")
+
     def test_reject_mutating_observation(self) -> None:
         binding = self.document["skills"][0]["capabilityBindings"][0]
         binding["kind"] = "observation"
