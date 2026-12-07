@@ -18,6 +18,17 @@ Boundary 切片，不是 SR-007 的完整实施：
 
 from __future__ import annotations
 
+from .demo_composition import (
+    DEMO_COMPOSITION_CODES,
+    DemoComposition,
+    DemoCompositionCode,
+    DemoCompositionError,
+    DemoIdentitySource,
+    DemoOriginalInvocationIds,
+    DemoOwnerContext,
+    assemble_demo_path,
+    build_demo_runner,
+)
 from .procedure import (
     PROCEDURE_RUNNER_CODES,
     RUNNER_STATUSES,
@@ -103,6 +114,15 @@ __all__ = [
     "JOURNAL_RECORD_VERSION",
     "OWNER_CONTRACT_CODES",
     "PROCEDURE_RUNNER_CODES",
+    "DEMO_COMPOSITION_CODES",
+    "DemoComposition",
+    "DemoCompositionCode",
+    "DemoCompositionError",
+    "DemoIdentitySource",
+    "DemoOriginalInvocationIds",
+    "DemoOwnerContext",
+    "assemble_demo_path",
+    "build_demo_runner",
     "RUNNER_STATUSES",
     "STAGE_ORDER",
     "ActionDispatcher",

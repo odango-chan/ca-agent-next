@@ -1,0 +1,258 @@
+"""SR-007 / issue #214: the Demo composition root.
+
+One function wires the already-built pieces into the single Demo execution path:
+
+    Resolver-bound Run
+      -> ProcedureRunner  (compiled Procedure state machine)
+      -> ActionBoundary   (the ONLY dispatch boundary)
+      -> MutationGateway  (journal-before-dispatch, MUTATION only)
+      -> Owner Outcome    (Receipt + Commit Proof matching)
+
+This module adds **no** new execution mechanism. It is assembly only: every
+component it returns already exists and is independently tested. It contains no
+PDU Session business logic and no Skill-specific branching.
+
+Demo boundary (issue #213): state is in-process, the journal is in-memory, and a
+process exit may invalidate unfinished Runs. Durable/crash-safe journals and
+cross-process Replay are deliberately NOT wired here.
+
+Real Owner E2E remains BLOCKED: the published Provider `ca-client-tools v3.0.0`
+Interface Package exports 4 READ callables and 0 MUTATION callables, so no
+formal mutation binding exists. This root is proven with counted doubles.
+"""
+
+from __future__ import annotations
+
+import itertools
+from collections.abc import Mapping
+from dataclasses import dataclass
+from typing import Any, Protocol
+
+from .action import ActionBoundary, ActionScope
+from .invocation_journal import (
+    InMemoryInvocationJournal,
+    InvocationJournal,
+    OwnerIdentity,
+    OwnerOutcomeCoordinator,
+    OwnerScope,
+    TransactionIdentity,
+)
+from .mutation_gateway import MutationGateway, MutationIdentity
+from .procedure import (
+    CompiledProcedure,
+    PredicateEvaluator,
+    ProcedureRunner,
+    parse_procedure,
+)
+
+__all__ = [
+    "DEMO_COMPOSITION_CODES",
+    "DemoComposition",
+    "DemoCompositionCode",
+    "DemoCompositionError",
+    "DemoIdentitySource",
+    "assemble_demo_path",
+    "build_demo_runner",
+]
+
+#: No digest, no persistence claim: this is an in-process Demo identity source.
+DEMO_COMPOSITION_CODES = frozenset(
+    {
+        "DEMO_COMPOSITION_INVALID",
+        "DEMO_IDENTITY_INVALID",
+    }
+)
+
+
+class DemoCompositionCode:
+    INVALID = "DEMO_COMPOSITION_INVALID"
+    IDENTITY_INVALID = "DEMO_IDENTITY_INVALID"
+
+
+class DemoCompositionError(ValueError):
+    """Fail-closed Demo assembly error (never a business rejection)."""
+
+    def __init__(self, code: str, message: str, *, details: Mapping[str, Any] | None = None):
+        self.code = code
+        self.details = dict(details or {})
+        super().__init__(f"{code}: {message}")
+
+
+def _fail(code: str, message: str, *, details: Mapping[str, Any] | None = None) -> None:
+    raise DemoCompositionError(code, message, details=details)
+
+
+class OriginalInvocationIds(Protocol):
+    def allocate(self) -> str:
+        ...
+
+
+class DemoOriginalInvocationIds:
+    """Monotonic in-process allocator for the Demo.
+
+    Deliberately a plain counter: the Demo does not need collision-resistant IDs
+    across processes, and a process exit invalidates unfinished Runs anyway.
+    """
+
+    __slots__ = ("_counter", "_prefix")
+
+    def __init__(self, prefix: str = "demo-orig") -> None:
+        self._prefix = prefix
+        self._counter = itertools.count(1)
+
+    def allocate(self) -> str:
+        return f"{self._prefix}-{next(self._counter)}"
+
+
+@dataclass(frozen=True, slots=True)
+class DemoOwnerContext:
+    """The Owner-side identity the Demo journals for each mutation.
+
+    Supplied by the composition root from the *validated* Assurance/package
+    facts. It is never derived from Skill text, model output or an event payload.
+    """
+
+    owner: OwnerIdentity
+    scope: OwnerScope
+    binding_dependency_id: str
+    binding_stable_package_id: str
+    assurance_digest: str
+    callable_by_capability: Mapping[str, str]
+
+
+class DemoIdentitySource:
+    """Builds a :class:`MutationIdentity` for the stage being dispatched.
+
+    This is the only place that knows how to turn Runner stage facts into a
+    journal identity; the Runner itself stays free of Owner knowledge.
+    """
+
+    __slots__ = ("_context",)
+
+    def __init__(self, context: DemoOwnerContext) -> None:
+        if type(context) is not DemoOwnerContext:
+            _fail(
+                DemoCompositionCode.IDENTITY_INVALID,
+                "Demo identity source requires a DemoOwnerContext",
+            )
+        self._context = context
+
+    def for_stage(
+        self,
+        *,
+        run_id: str,
+        skill_id: str,
+        node_id: str,
+        stage: str,
+        capability_id: str,
+        catalog_generation: int,
+        correlation_id: str,
+    ) -> MutationIdentity:
+        callable_id = self._context.callable_by_capability.get(capability_id)
+        if not isinstance(callable_id, str) or not callable_id:
+            _fail(
+                DemoCompositionCode.IDENTITY_INVALID,
+                "no published Callable for this Capability in the Demo context",
+                details={"capabilityId": capability_id},
+            )
+        return MutationIdentity(
+            run_id=run_id,
+            skill_id=skill_id,
+            node_id=node_id,
+            stage=stage,
+            capability_id=capability_id,
+            callable_id=callable_id,
+            binding_dependency_id=self._context.binding_dependency_id,
+            binding_stable_package_id=self._context.binding_stable_package_id,
+            assurance_digest=self._context.assurance_digest,
+            catalog_generation=catalog_generation,
+            scope=self._context.scope,
+            # The Demo correlates on the ORIGINAL event correlation.
+            transaction=TransactionIdentity(correlation_id=correlation_id),
+            owner=self._context.owner,
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class DemoComposition:
+    """The assembled Demo path. Hold the runner; it owns the cursor."""
+
+    runner: ProcedureRunner
+    boundary: ActionBoundary
+    gateway: MutationGateway
+    journal: InvocationJournal
+    coordinator: OwnerOutcomeCoordinator
+    scope: ActionScope
+    procedure: CompiledProcedure
+
+
+def assemble_demo_path(
+    *,
+    boundary: ActionBoundary,
+    scope: ActionScope,
+    procedure_document: object,
+    owner_context: DemoOwnerContext,
+    correlation_id: str,
+    predicates: PredicateEvaluator,
+    max_actions: int | None = None,
+    journal: InvocationJournal | None = None,
+    invocation_ids: OriginalInvocationIds | None = None,
+) -> DemoComposition:
+    """Assemble the single Demo execution path from existing components.
+
+    Every argument is already validated by its owning module; this function only
+    checks the assembly-level invariants and refuses a partial wiring.
+    """
+    # Structural check: the production implementation IS the existing
+    # ActionBoundary (enforced by the Runner's own dispatch protocol); allowing a
+    # structural match lets a counted double exercise the same assembly.
+    dispatch = getattr(boundary, "dispatch", None)
+    if not callable(dispatch):
+        _fail(
+            DemoCompositionCode.INVALID,
+            "the Demo path requires the single Action dispatch boundary",
+        )
+    if type(scope) is not ActionScope:
+        _fail(DemoCompositionCode.INVALID, "the Demo path requires an ActionScope")
+    if type(owner_context) is not DemoOwnerContext:
+        _fail(
+            DemoCompositionCode.INVALID,
+            "the Demo path requires a DemoOwnerContext",
+        )
+    if not scope.business_capabilities:
+        _fail(
+            DemoCompositionCode.INVALID,
+            "the Demo path requires a non-empty business Capability Scope",
+        )
+    procedure = parse_procedure(procedure_document)
+    journal = journal if journal is not None else InMemoryInvocationJournal()
+    ids = invocation_ids if invocation_ids is not None else DemoOriginalInvocationIds()
+    gateway = MutationGateway(
+        boundary=boundary,
+        journal=journal,
+        invocation_ids=ids,
+    )
+    runner = ProcedureRunner(
+        procedure=procedure,
+        scope=scope,
+        boundary=boundary,
+        predicates=predicates,
+        correlation_id=correlation_id,
+        mutation_gateway=gateway,
+        mutation_identity=DemoIdentitySource(owner_context),
+        max_actions=max_actions,
+    )
+    return DemoComposition(
+        runner=runner,
+        boundary=boundary,
+        gateway=gateway,
+        journal=journal,
+        coordinator=OwnerOutcomeCoordinator(),
+        scope=scope,
+        procedure=procedure,
+    )
+
+
+def build_demo_runner(**kwargs: Any) -> ProcedureRunner:
+    """Convenience wrapper returning only the runner."""
+    return assemble_demo_path(**kwargs).runner

@@ -790,6 +790,21 @@ class ProcedureRunner:
                 cursor, stage, outcome, passed_code=ProcedureRunnerCode.MUTATION_COMMITTED
             )
             return stepped
+        gateway_code = getattr(result, "code", None)
+        if gateway_code == "MUTATION_REJECTED":
+            # The boundary refused before dispatch: this is a rejection, not an
+            # unknown Owner state.
+            return RunnerOutcome(
+                status=RunnerStatus.REJECTED,
+                code=ProcedureRunnerCode.ACTION_REJECTED,
+                cursor=cursor,
+                stage=StageOutcome(
+                    kind=stage.kind,
+                    passed=False,
+                    code=getattr(getattr(result, "outcome", None), "code", None),
+                ),
+                detail="the action boundary rejected the mutation before dispatch",
+            )
         if status == "NOT_COMMITTED":
             return RunnerOutcome(
                 status=RunnerStatus.REJECTED,
