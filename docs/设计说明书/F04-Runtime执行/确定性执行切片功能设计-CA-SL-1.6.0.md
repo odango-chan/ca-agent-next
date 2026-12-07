@@ -58,6 +58,7 @@
 - §5.3/§5.4/§5.5 的接口与不变量仍然有效，但**持久化强度**按 §0.2 降级为进程内。
 - §7 测试矩阵按层标注：`Unit` / `Mock E2E` / `Provider-Owner 集成` / `Real 5GC E2E`。四层不得互相冒充。
 - §0.5 固定了复评提出的三处实施前必须钉死的细节（Procedure 形态、ActionBoundary 扩展方式、预算计数点），以它为准。
+- §0.6 澄清三处与当前代码现状的差异（CEL 为注入端口、event 向量为 fixture、Journal 为新增模块），避免实施时误引入未锁定依赖或误判已完成。
 - 真实 E2E 的验收标准**不变**：同一 SUPI/PSI/generation 的 Create → Modify(QoS GBR/MBR) → Release，含 N1/N2/PFCP/Receipt/Run/Response 证据。
 
 ## 0.5 实施前必须钉死的三处细节（复评 P1 收敛）
@@ -126,6 +127,52 @@
 理由：若拒绝也计数，重复 continuation 会先把预算耗光，后续合法动作被误拒，测试会把
 这种误拒误判为"幂等成功"。计数矩阵本身以 F04 总设计对应章节为唯一权威，本节只固定
 这三个边界点。
+
+### 0.6 与当前代码现状对齐的三点澄清（复评 P2 收敛）
+
+复评指出 §5.1/§5.2/§4 的若干表述与仓库现状不完全一致，照此实施会误引入未锁定依赖
+或误以为某项能力已就绪。此处以现状为准固定表述。
+
+#### 0.6.1 CEL / CheckedExpr 在本阶段是**注入端口**，不是内置运行时
+
+`skills/resolver.py` 的 `WhenEvaluator` 是**注入 Protocol**，注释已写明「正式实现
+（AC-006-05 / 1.6.0 CheckedExpr）在导入时反序列化一次」。而 `uv.lock` 中**没有**
+`cel-expr-python` / `protobuf`——SR-013 §2 记录的 Python PoC 环境不在本仓依赖内。
+
+因此：
+
+- 本阶段一切 `when` 求值仍走注入端口，测试用 fixture 求值器
+- **正式 CEL 运行时是外部依赖**，接入它需要先走依赖评审并锁定，不能在本阶段顺手加入
+- §5.1/§5.2 中「Catalog 构造一次 CEL Program」应理解为「构造一次**已校验的
+  WhenProgram 投影**」，其执行器由外部注入
+
+#### 0.6.2 `event.type` 选择向量是 fixture 测试向量，不是真实事件契约
+
+§5.2 给出的三条件向量（`event.type` 等）来自注入 fixture，而 `EventEnvelope` 实际字段是
+`protocol_identity / correlation_id / event_id / event_type / payload /
+business_metadata / artifacts`，`RunFacts.node_position` / `wait_position` 目前也由
+fixture 提供。
+
+因此：
+
+- 这些向量必须标注为 **`TEST_FIXTURE_ONLY`**，不得作为真实 3GPP 事件契约引用
+- typed input 需要扩展 `SchemaQualification`（当前只有 `kind + diagnostic`），
+  这属实施期工作，不在本设计文档内假定已完成
+
+#### 0.6.3 Journal 的持久化落点在本阶段是**新增模块**，不是复用既有存储
+
+`§4` 提到「复用 Host 已有持久化边界」，但本仓 `src/ca_agent_next/runtime/` 原本只有
+`action.py`，**没有任何 durable store**。
+
+因此：
+
+- Demo 阶段的 Journal 是 `runtime/invocation_journal.py` 的 `InMemoryInvocationJournal`
+- 崩溃安全版本是 `runtime/durable_journal.py`（append-only fsync JSONL），
+  按 §0.3 归类为 **Production Hardening**，不在 Demo 关键路径
+- 不新建第二个业务数据库，也不把上述模块描述成「复用既有存储」
+
+以上三点均不改变 §0.1 的 Demo Gate 与 §5 的不变量，只是把「已实现 / 待注入 /
+属加固」三者分清楚。
 
 ## 1. 功能目标与阶段决策
 
