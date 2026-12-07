@@ -761,12 +761,16 @@ class Compiler2OfficialSchemaTests(unittest.TestCase):
         self.raw_schema = self.SCHEMA_PATH.read_bytes()
 
     def test_vendored_schema_matches_its_recorded_provenance(self) -> None:
+        # A Windows checkout with core.autocrlf can hand us CRLF worktree bytes
+        # even for an LF blob; the provenance digest is defined over the canonical
+        # LF form recorded at vendoring time.
+        canonical = self.raw_schema.replace(b"\r\n", b"\n")
         self.assertEqual(
             self.provenance["memberSha256"],
-            hashlib.sha256(self.raw_schema).hexdigest(),
+            hashlib.sha256(canonical).hexdigest(),
         )
         self.assertEqual(
-            self.provenance["memberByteLength"], len(self.raw_schema)
+            self.provenance["memberByteLength"], len(canonical)
         )
         schema = json.loads(self.raw_schema)
         self.assertEqual(self.provenance["schemaId"], schema["$id"])
