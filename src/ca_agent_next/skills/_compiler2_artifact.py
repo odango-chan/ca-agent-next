@@ -205,13 +205,15 @@ def load_compiler2_layout(
                 _fail("CAPABILITY_BINDING_INVALID", "Callable bound to multiple capabilities")
             if dep["stablePackageId"] != binding["stablePackageId"]:
                 _fail("CAPABILITY_BINDING_INVALID", "Binding package identity mismatch")
-            matches = sum(
-                export["id"] == callable_id
-                and export["owner"] == binding["owner"]
-                and export["kind"] == binding["kind"]
+            matching_exports = [
+                export
                 for export in dep["callableExports"]
-            )
-            if matches != 1:
+                if export["id"] == callable_id
+            ]
+            if len(matching_exports) != 1 or (
+                matching_exports[0]["owner"] != binding["owner"]
+                or matching_exports[0]["kind"] != binding["kind"]
+            ):
                 _fail("CAPABILITY_BINDING_INVALID", "Callable export missing or ambiguous")
             if binding["kind"] == "observation" and binding["effect"] != "READ":
                 _fail("CAPABILITY_BINDING_INVALID", "observation must be READ")
