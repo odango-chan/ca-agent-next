@@ -224,6 +224,13 @@ class Compiler2LayoutTests(unittest.TestCase):
         exports.append(copy.deepcopy(exports[0]))
         self.assert_code("CAPABILITY_BINDING_INVALID")
 
+    def test_reject_same_callable_export_id_with_different_owner(self) -> None:
+        exports = self.document["dependencyClosure"][0]["callableExports"]
+        shadow = copy.deepcopy(exports[0])
+        shadow["owner"] = "another.owner"
+        exports.append(shadow)
+        self.assert_code("CAPABILITY_BINDING_INVALID")
+
     def test_reject_mutating_observation(self) -> None:
         binding = self.document["skills"][0]["capabilityBindings"][0]
         binding["kind"] = "observation"
