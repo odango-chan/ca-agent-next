@@ -38,6 +38,12 @@ from .invocation_journal import (
     TransactionIdentity,
 )
 from .mutation_gateway import MutationGateway, MutationIdentity
+from .provider_bindings import (
+    RuntimeBinding,
+    RuntimeBindingError,
+    RuntimeBindingsPackage,
+    require_mutation_binding,
+)
 from .procedure import (
     CompiledProcedure,
     PredicateEvaluator,
@@ -53,6 +59,7 @@ __all__ = [
     "DemoIdentitySource",
     "assemble_demo_path",
     "assemble_demo_path_from_run",
+    "verify_procedure_bindings",
     "build_demo_runner",
 ]
 
@@ -61,6 +68,7 @@ DEMO_COMPOSITION_CODES = frozenset(
     {
         "DEMO_COMPOSITION_INVALID",
         "DEMO_IDENTITY_INVALID",
+        "DEMO_BINDING_UNUSABLE",
     }
 )
 
@@ -68,6 +76,7 @@ DEMO_COMPOSITION_CODES = frozenset(
 class DemoCompositionCode:
     INVALID = "DEMO_COMPOSITION_INVALID"
     IDENTITY_INVALID = "DEMO_IDENTITY_INVALID"
+    BINDING_UNUSABLE = "DEMO_BINDING_UNUSABLE"
 
 
 class DemoCompositionError(ValueError):
@@ -280,6 +289,91 @@ def assemble_demo_path(
     )
 
 
+def _verify_procedure_scope(
+    *, procedure_document: object, scope: ActionScope
+) -> None:
+    """Refuse a Procedure whose Capabilities the Run's scope does not authorise."""
+    procedure = parse_procedure(procedure_document)
+    authorised = set(scope.business_capabilities)
+    for node in procedure.nodes.values():
+        for stage in node.stages:
+            capability_id = stage.capability_id
+            if not isinstance(capability_id, str) or not capability_id:
+                continue
+            if capability_id not in authorised:
+                _fail(
+                    DemoCompositionCode.INVALID,
+                    "the Run's ActionScope does not authorise a Capability this "
+                    "Procedure declares",
+                    details={
+                        "nodeId": node.node_id,
+                        "stage": stage.kind,
+                        "capabilityId": capability_id,
+                    },
+                )
+
+
+def verify_procedure_bindings(
+    *,
+    procedure_document: object,
+    package: RuntimeBindingsPackage,
+    owner_context: DemoOwnerContext,
+) -> dict[str, RuntimeBinding]:
+    """Prove every MUTATION Capability in the Procedure has a usable binding.
+
+    Runs at ASSEMBLY time, before the Runner can dispatch anything, so a Procedure
+    the Provider has not published a binding for is refused up front instead of
+    failing halfway through a lifecycle. Only ``operation`` stages are checked:
+    precondition/observation stages never dispatch a mutation.
+
+    Returns the resolved bindings so a caller can inspect exactly which published
+    contract the Run will use.
+    """
+    procedure = parse_procedure(procedure_document)
+    # The Owner context carries the session scope the dispatch will actually use;
+    # the ActionScope is the separate authorization boundary.
+    scope_fields = ("supi", "psi", "sessionGeneration")
+    resolved: dict[str, RuntimeBinding] = {}
+    for node in procedure.nodes.values():
+        for stage in node.stages:
+            if stage.kind != "operation":
+                continue
+            capability_id = stage.capability_id
+            if not isinstance(capability_id, str) or not capability_id:
+                _fail(
+                    DemoCompositionCode.INVALID,
+                    "an operation stage declares no Capability",
+                    details={"nodeId": node.node_id},
+                )
+            callable_id = owner_context.callable_by_capability.get(capability_id)
+            if not callable_id:
+                _fail(
+                    DemoCompositionCode.IDENTITY_INVALID,
+                    "no published Callable for a mutation Capability in the Demo context",
+                    details={"capabilityId": capability_id},
+                )
+            try:
+                binding = require_mutation_binding(
+                    package,
+                    capability_id=capability_id,
+                    owner_callable_id=callable_id,
+                    action_scope_fields=scope_fields,
+                )
+            except RuntimeBindingError as exc:
+                _fail(
+                    DemoCompositionCode.BINDING_UNUSABLE,
+                    f"the installed Provider publishes no usable binding: {exc}",
+                    details={
+                        "capabilityId": capability_id,
+                        "callableId": callable_id,
+                        "bindingCode": exc.code,
+                        **dict(exc.details),
+                    },
+                )
+            resolved[capability_id] = binding
+    return resolved
+
+
 def assemble_demo_path_from_run(
     *,
     boundary: ActionBoundary,
@@ -292,6 +386,7 @@ def assemble_demo_path_from_run(
     journal: InvocationJournal | None = None,
     invocation_ids: OriginalInvocationIds | None = None,
     owner_evidence: object | None = None,
+    bindings: RuntimeBindingsPackage | None = None,
 ) -> DemoComposition:
     """Assemble the Demo path FROM a Resolver-bound Run.
 
@@ -329,6 +424,22 @@ def assemble_demo_path_from_run(
             DemoCompositionCode.INVALID,
             "the bound Run carries no event correlation",
             details={"runId": run.run_id},
+        )
+    # Every Capability the Procedure declares must be authorised by the Run's
+    # derived ActionScope. Checking this only at dispatch time would let a Run be
+    # assembled that can never legally complete, and would leave the failure to the
+    # middle of a lifecycle.
+    _verify_procedure_scope(
+        procedure_document=procedure_document, scope=scope
+    )
+    if bindings is not None:
+        # Refuse at assembly time if the installed Provider package does not
+        # publish a usable mutation binding for every Capability this Procedure
+        # declares as an operation stage.
+        verify_procedure_bindings(
+            procedure_document=procedure_document,
+            package=bindings,
+            owner_context=owner_context,
         )
     return assemble_demo_path(
         boundary=boundary,

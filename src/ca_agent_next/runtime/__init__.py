@@ -29,6 +29,7 @@ from .demo_composition import (
     DemoOwnerEvidenceSource,
     assemble_demo_path,
     assemble_demo_path_from_run,
+    verify_procedure_bindings,
     build_demo_runner,
 )
 from .provider_bindings import (
@@ -142,6 +143,7 @@ __all__ = [
     "DemoOwnerEvidenceSource",
     "assemble_demo_path",
     "assemble_demo_path_from_run",
+    "verify_procedure_bindings",
     "build_demo_runner",
     "RUNNER_STATUSES",
     "STAGE_ORDER",

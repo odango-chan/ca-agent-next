@@ -26,6 +26,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from ca_agent_next.runtime import (  # noqa: E402
     DemoCompositionCode,
+    DemoOwnerContext,
     DemoCompositionError,
     DemoOwnerEvidenceSource,
     InMemoryInvocationJournal,
@@ -48,6 +49,32 @@ LIFECYCLE_CALLABLES = (
     ("SC.CREATE_SM_CONTEXT", "demo-orig-1"),
     ("UPN.MODIFY_QOS_DELTA", "demo-orig-2"),
     ("SC.RELEASE_SM_CONTEXT_C", "demo-orig-3"),
+)
+
+
+#: A Procedure using ONLY the capabilities the fixture Assurance grants, so it can
+#: be assembled and driven without tripping the (correct) scope preflight.
+AUTHORIZED_PROCEDURE = {
+    "start": "run",
+    "nodes": {
+        "run": {
+            "operation": {
+                "capability": "urn:example:run",
+                "arguments": {"psi": 1},
+            }
+        },
+    },
+}
+
+#: Owner context that maps the fixture Assurance's own capability to a Callable,
+#: so the Demo can build a mutation identity for it.
+AUTHORIZED_OWNER_CONTEXT = DemoOwnerContext(
+    owner=OWNER_CONTEXT.owner,
+    scope=OWNER_CONTEXT.scope,
+    binding_dependency_id="example",
+    binding_stable_package_id="urn:example:package",
+    assurance_digest="sha256:assurance",
+    callable_by_capability={"urn:example:run": "EX.RUN"},
 )
 
 
@@ -76,20 +103,24 @@ class ResolverBoundRunTests(unittest.TestCase):
             source.set(invocation_id, _evidence(invocation_id, callable_id))
         return source
 
-    def _assemble(self, *, run=None, assurance=None, source=None):
+    def _assemble(self, *, run=None, assurance=None, source=None, procedure=None):
         return assemble_demo_path_from_run(
             boundary=CountingBoundary(),
             run=run or _bound_run(self.assurance),
             assurance=assurance or self.assurance,
-            procedure_document=LIFECYCLE_PROCEDURE,
-            owner_context=OWNER_CONTEXT,
+            procedure_document=procedure or LIFECYCLE_PROCEDURE,
+            owner_context=(
+                AUTHORIZED_OWNER_CONTEXT
+                if procedure is AUTHORIZED_PROCEDURE
+                else OWNER_CONTEXT
+            ),
             predicates=ScriptedPredicates(),
             journal=InMemoryInvocationJournal(),
             owner_evidence=source if source is not None else self._evidence_source(),
         )
 
     def test_scope_is_derived_from_the_pinned_assurance(self) -> None:
-        composition = self._assemble()
+        composition = self._assemble(procedure=AUTHORIZED_PROCEDURE)
         # The Demo scope must be exactly the Assurance's compiled capabilities,
         # NOT the hand-written test SCOPE used by the focused tests.
         self.assertEqual(
@@ -100,17 +131,28 @@ class ResolverBoundRunTests(unittest.TestCase):
         self.assertEqual(1, composition.scope.catalog_generation)
 
     def test_correlation_comes_from_the_bound_run(self) -> None:
-        composition = self._assemble()
+        composition = self._assemble(procedure=AUTHORIZED_PROCEDURE)
         self.assertEqual("corr-pdu-1", composition.runner._correlation_id)
 
-    def test_resolver_bound_run_completes_the_lifecycle(self) -> None:
-        composition = self._assemble()
-        final, trace = _drive(composition)
-        # The lifecycle Procedure references capabilities outside this
-        # Assurance's scope, so the boundary/scope check must refuse them rather
-        # than silently widening the scope.
-        self.assertNotEqual(RunnerStatus.GOAL_PASS, final.status)
-        self.assertLessEqual(len(trace), 3)
+    def test_a_procedure_outside_the_pinned_assurance_is_refused(self) -> None:
+        """Assembly must refuse capabilities the pinned Assurance does not grant."""
+        with self.assertRaises(DemoCompositionError) as caught:
+            self._assemble()
+        self.assertEqual(DemoCompositionCode.INVALID, caught.exception.code)
+
+    def test_authorised_procedure_is_dispatched_not_refused(self) -> None:
+        """A Procedure within the pinned Assurance reaches dispatch.
+
+        With no Owner evidence wired, the correct terminal state is
+        RUNNER_MUTATION_UNKNOWN -- the point is that the Run was authorised and
+        dispatched rather than refused at assembly or blocked by scope.
+        """
+        composition = self._assemble(procedure=AUTHORIZED_PROCEDURE)
+        final, _ = _drive(composition)
+        self.assertEqual(RunnerStatus.FAILED, final.status)
+        self.assertEqual(
+            "RUNNER_MUTATION_UNKNOWN", final.code
+        )
 
     def test_unpinned_assurance_is_refused(self) -> None:
         with self.assertRaises(DemoCompositionError) as caught:
