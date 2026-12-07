@@ -2,12 +2,12 @@
 
 > 文档类型：机制设计说明书  
 > 状态：**设计待评审**（CA-SL 1.6.0 Capability-first 增量设计；实施及外部发布仍 NOT_RUN）
-> 文档版本：0.3.16
+> 文档版本：0.3.17
 > 功能归属：F04 — Runtime 执行  
 > 关联 SR：SR-007、SR-032    
 > 全局评审范围：继承根目录 Agent.md 的 review_scope    
 > 本文局部非目标：以本文范围与非目标章节为准；无额外扩展  
-> 修订日期：2026-11-27\
+> 修订日期：2026-12-07\
 > 适用范围：Python Runtime、Run、Callable Scope 检查、Outcome/Evidence、异步 Operation Continuation / Reconcile
 
 关联需求项见 [IR-003](../../IR/IR%20总登记册.md#ir-003)、[IR-004](../../IR/IR%20总登记册.md#ir-004)、[IR-008](../../IR/IR%20总登记册.md#ir-008)。Host Script Execution 的 Runtime Action 边界由 Issue #49 / SR-032 追踪。
@@ -54,6 +54,8 @@ Runtime 分发前必须按固定顺序：
 ### 4.1 Deterministic
 
 前提是 Skill 发布包包含有效 Assurance Artifact，且该 Artifact 已由外部 Compiler 构建并发布。Procedure Engine 只消费已发布 Procedure，不调用 Compiler，不重新做 Procedure Graph 验证。它推进 Procedure 并通过统一 Action Boundary 执行其中的 Action。Procedure 的 precondition、operation、observation、postcondition 阶段以正式 **CA-SL 1.6.0** 和新 Compiler 发布契约为准；Operation / Observation 是阶段而非对外 Operation ID。
+
+**本轮实施切片（2026-12-07）**：非意图 PDU Session Create→Modify→Release 仅推进确定性模式，复用本文件既有唯一 Action Boundary / PluginManager / Owner Outcome；逐步验收不改变 §4.2 LLM-guided 的长期目标。正式功能接口、代码落点、阶段门禁及负例详见 [CA-SL 1.6.0 确定性执行切片功能设计](确定性执行切片功能设计-CA-SL-1.6.0.md)。未完成 SR-007 双模式等价性测试前，不得宣布整个 SR-007 VERIFIED。
 
 ### 4.2 LLM-guided
 
@@ -189,3 +191,5 @@ MAS.RECONCILE 不是 Skill-facing Capability.普通 Skill / LLM Action 必须在
 | 2026-11-27 | 0.3.15 | GPT-6.2（ChatGPT） | §10.3、修订记录 | 明确 Script Execution 各调用计入 Host per-Run Runtime Action Budget，并与只统计业务 Capability Actions 的 Contract.limits.maxActions 分离 | 避免 LLM / Procedure 重复调用 Script 绕过 Host 预算，且与 F05 Resource Read 预算口径一致 | Issue #49；IR-008；SR-007/032；PR #52 |
 
 | 2026-11-27 | 0.3.16 | GPT-6.2（ChatGPT） | §3、§10.3、修订记录 | 定义 Host per-Run Runtime Action Budget 对业务 Capability、Resource Read 与 Script Execution 的计数边界，并与 Contract.limits.maxActions 分离 | 防止 Host 系统动作绕过统一预算，同时避免将纯 Script / Resource Read 错计为业务 Capability Actions | Issue #49；IR-008；SR-007/032；PR #52 |
+
+| 2026-12-07 | 0.3.17 | CA-Agent Next 设计增量 | §4.1 / F04 补充功能设计 | 将本轮非意图 E2E 确定性纵向切片独立细化为可实施接口、状态机与测试门禁 | 不启动第二条 Runtime；保留双模式完整规范及 AC 的未来验收 | Issue #197；SR-007；SR-011 |
