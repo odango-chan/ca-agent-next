@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+﻿#!/usr/bin/env python3
 """Real 5GC PDU Session lifecycle against a running OpenAMSM Owner.
 
 Drives the Owner's MAS orchestration endpoint over h2c on the real SMF and
@@ -11,7 +11,7 @@ records every response as evidence.
 Same UE/SUPI/PSI/session generation throughout.
 
 Usage:
-  python3 real_lifecycle.py --smf 10.30.20.4 --token change-me \
+  uv run --no-sync python real_lifecycle.py --smf 10.30.20.4 --token change-me \
       --out artifacts/real-lifecycle-evidence.json
 
 This is the Owner leg of the Host path. It does not bypass the Host modules; the
