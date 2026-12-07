@@ -1,4 +1,4 @@
-# 真实 5GC 集成与 Owner 执行证据（SR-007 / #197）
+﻿# 真实 5GC 集成与 Owner 执行证据（SR-007 / #197）
 
 > 文档版本：1.0.0
 > 全局评审范围：继承根目录 Agent.md 的 review_scope
@@ -263,6 +263,55 @@ N3 F-TEID），或者修改上游提供测试模式。
 旁证：AMF 侧日志显示 SMF 已关联 `namf-comm` 服务
 （`NFService associated`），但**从未收到任何 N1N2MessageTransfer 请求**——
 说明请求根本没发出，不是 AMF 处理失败。
+
+### 6.2.2 OES 工作流实际停在哪一步，缺什么（最精确的证据）
+
+`pdu-internet-v3.json` 的 14 步，日志显示工作流**执行到 s10 后停止**：
+
+```
+[OES] plan_source=local workflow_id=wf-certified-pdu-est-v3 dsl_version=oes-dsl/1.3
+[OES] output_missing step=s10 key=an_tunnel_teid
+[OES] output_missing step=s10 key=an_tunnel_ip
+[OES] output_missing step=s10 key=an_tunnel
+（无任何 s11 / MODIFY_UP_SESSION 日志）
+```
+
+**s10 = `SIGNAL_UE_AN`**（14 步中第 11 步）。它之后的三步**从未执行**：
+
+| 索引 | step | op |
+|---|---|---|
+| 11 | s11 | `MODIFY_UP_SESSION`（用 RAN F-TEID 做 PFCP Mod） |
+| 12 | s13 | `EMIT_EVENTS` |
+| 13 | s14 | `COMPENSATE_RELEASE` |
+
+缺失的三个键及其唯一来源：
+
+| 键 | 含义 | 来源 |
+|---|---|---|
+| `an_tunnel_ip` | RAN 侧 N3 隧道 IP | gNB 的 N2 Setup Response |
+| `an_tunnel_teid` | RAN 侧 N3 TEID | 同上 |
+| `an_tunnel` | 上述两者的组合结构 | 同上 |
+
+注意 `output_missing` 本身只是 **warning，不阻断**（`oes/runtime.c:1232-1237`），
+阻断来自 s10 返回 PENDING 后 frame 保持 outstanding（§6.2）。
+
+这条因果链把此前所有现象串成一个根因：
+
+```
+s10 拿不到 an_tunnel_*（需 AMF 回送 RAN F-TEID）
+  → OES 停在 s10，frame outstanding
+  → s11 MODIFY_UP_SESSION 不执行 → 用户面未激活
+  → up-node UNAVAILABLE、upf_n4_seid == 0
+  → 后续编排调用被 frame_outstanding 拦下（E_MAS，对外显示 E_SOUTHBOUND）
+  → PFCP deletion 时 owns_release_teardown()==false → EPC 误拆
+  → QoS Modify 无合法目标
+```
+
+这一点也说明了 patches 方案的**具体最小改动目标**：让 `handle_update_sync()`
+真正接收 `an_tunnel_ip` / `an_tunnel_teid`、写入 Frame outputs 并推进 OES 到 s11，
+而不是只回一个 `ACTIVATED` 字符串。这样验收脚本就能扮演"AMF 回送 N2 Setup
+Response"的角色，无需真实 gNB，语义上也确实是模拟 AMF 而非伪造业务结果。
+
 
 ### 6.3 已排除的假设
 
