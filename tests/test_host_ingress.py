@@ -1540,8 +1540,14 @@ class _InboundArtifactTests(_HostTests):
             self.assertIsNone(store.binding(ref))
         # F05 §8: the Host imports, then cleans the inbound staging files.
         self.assertFalse((inbound / "event-evt-in-1").exists())
-        # Neither raw bytes nor a staging path ever enters the Event.
-        self.assertNotIn(b"7e", repr(event.artifact_refs).encode())
+        # Neither raw bytes nor a staging path ever enters the Event. The refs
+        # are opaque tokens (regex asserted above); check the full byte
+        # sequences rather than a two-character fragment, which a random
+        # base64url token can legitimately contain.
+        for ref in event.artifact_refs:
+            self.assertNotIn(NAS_BYTES.hex(), ref)
+            self.assertNotIn(NGAP_BYTES.hex(), ref)
+            self.assertNotIn("event-evt-in-1", ref)
         self.assertNotIn("event-evt-in-1", repr(event.artifact_refs))
 
     def test_accepted_events_do_not_grow_retained_ingress_invocations(self) -> None:
