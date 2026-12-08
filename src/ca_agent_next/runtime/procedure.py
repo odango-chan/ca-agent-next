@@ -582,6 +582,7 @@ class ProcedureRunner:
         "_scope",
         "_budget",
         "_observation_materials",
+        "_argument_binder",
     )
 
     def __init__(
@@ -595,7 +596,10 @@ class ProcedureRunner:
         mutation_gateway: object | None = None,
         mutation_identity: object | None = None,
         max_actions: int | None = None,
-        observation_materials: Mapping[str, Mapping[str, bytes]] | None = None,
+        observation_materials: Mapping[
+            str, Mapping[str, bytes] | "Callable[[Mapping[str, Any]], Mapping[str, bytes]]"
+        ] | None = None,
+        argument_binder: "Callable[[Mapping[str, Any], Mapping[str, Any], Mapping[str, Any]], Mapping[str, Any]] | None" = None,
     ) -> None:
         if type(procedure) is not CompiledProcedure:
             _fail(ProcedureRunnerCode.PROCEDURE_INVALID, "runner requires a compiled Procedure")
@@ -645,16 +649,27 @@ class ProcedureRunner:
         self._gateway = mutation_gateway
         self._mutation_identity = mutation_identity
         self._budget = max_actions
+        if argument_binder is not None and not callable(argument_binder):
+            _fail(
+                ProcedureRunnerCode.PROCEDURE_INVALID,
+                "argument_binder must be callable when provided",
+            )
+        self._argument_binder = argument_binder
         # Host-owned private material for observation READs, keyed by Capability
-        # ID then Provider artifact slot. It is composition-root content, never
-        # Skill/LLM/caller content.
-        materials: dict[str, dict[str, bytes]] = {}
+        # ID then Provider artifact slot. A value may be a callable that derives
+        # the bytes from the cursor observations (for example the N2 command a
+        # previous Owner mutation just built). It is composition-root content,
+        # never Skill/LLM/caller content.
+        materials: dict[str, Mapping[str, bytes] | object] = {}
         for capability_id, slots in dict(observation_materials or {}).items():
             if type(capability_id) is not str or not capability_id.strip():
                 _fail(
                     ProcedureRunnerCode.PROCEDURE_INVALID,
                     "observation material requires non-empty Capability IDs",
                 )
+            if callable(slots):
+                materials[capability_id] = slots
+                continue
             if not isinstance(slots, Mapping) or not slots:
                 _fail(
                     ProcedureRunnerCode.PROCEDURE_INVALID,
@@ -780,7 +795,7 @@ class ProcedureRunner:
                     ),
                     observations=cursor.observations,
                 )
-            outcome = self._run_action_stage(attempted, stage)
+            outcome = self._run_action_stage(attempted, stage, bound_inputs or {})
             if outcome.status != RunnerStatus.ADVANCED:
                 # The cursor still carries the attempt, so a caller that persists
                 # the returned cursor cannot silently re-dispatch this mutation.
@@ -1007,10 +1022,49 @@ class ProcedureRunner:
             detail=fallthrough[3],
         )
 
+    def _bind_stage_arguments(
+        self,
+        stage: CompiledStage,
+        bound_inputs: Mapping[str, Any],
+        cursor: RunnerCursor,
+    ) -> Mapping[str, Any]:
+        """Resolve compiled arguments / inject Host-private arguments."""
+        arguments = dict(stage.arguments)
+        binder = self._argument_binder
+        if binder is None:
+            return arguments
+        bound = binder(
+            arguments,
+            dict(bound_inputs),
+            dict(cursor.observations),
+        )
+        if not isinstance(bound, Mapping):
+            _fail(
+                ProcedureRunnerCode.PROCEDURE_INVALID,
+                "argument_binder must return a mapping",
+            )
+        return dict(bound)
+
+    def _observation_artifact_inputs(
+        self, capability_id: str, cursor: RunnerCursor
+    ) -> Mapping[str, bytes] | None:
+        material = self._observation_materials.get(capability_id)
+        if material is None:
+            return None
+        if callable(material):
+            material = material(dict(cursor.observations))
+            if not isinstance(material, Mapping) or not material:
+                _fail(
+                    ProcedureRunnerCode.PROCEDURE_INVALID,
+                    "dynamic observation material must produce slot->bytes",
+                )
+        return dict(material)
+
     def _run_action_stage(
         self,
         cursor: RunnerCursor,
         stage: CompiledStage,
+        bound_inputs: Mapping[str, Any],
     ) -> RunnerOutcome:
         if self._budget is not None and self._budget <= 0:
             return RunnerOutcome(
@@ -1021,7 +1075,7 @@ class ProcedureRunner:
             )
         capability_id = stage.capability_id
         assert capability_id is not None
-        arguments = dict(stage.arguments)
+        arguments = dict(self._bind_stage_arguments(stage, bound_inputs, cursor))
         if stage.kind == "operation":
             # F1: a MUTATION stage has exactly one legal path — the Mutation
             # Gateway (journal-before-dispatch + Owner evidence). There is NO
@@ -1051,11 +1105,8 @@ class ProcedureRunner:
             effect=ActionEffect.READ,
             arguments=arguments,
             correlation_id=self._correlation_id,
-            artifact_inputs=(
-                dict(self._observation_materials[capability_id])
-                if capability_id in self._observation_materials
-                else None
-            ),
+            artifact_inputs=self._observation_artifact_inputs(
+                capability_id, cursor),
         )
         try:
             action = self._boundary.dispatch(request, self._scope)

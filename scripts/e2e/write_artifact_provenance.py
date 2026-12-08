@@ -24,6 +24,17 @@ SOURCES = {
         "ca-skills PR #105 (draft) head ca1fe1c8ecf1551aaff1a0c37404871b3d755b67, "
         "skills/modify-pdu-session-mas/SKILL.md; copied byte-identical"
     ),
+    "release-pdu-session-mas/": (
+        "ca-skill-compiler v3.0.0 `skillc2 build` output for the formal "
+        "release-pdu-session-mas package (release artifact manifest sha256 "
+        "3725e95f83f51553a96f5ab51ef570796f1afd29c1d4da2b5ddc02ba25a188d4); "
+        "copied byte-identical from _art-integration/artifacts/"
+        "release-pdu-session-mas"
+    ),
+    "skills/release-pdu-session-mas/SKILL.md": (
+        "ca-skills PR #105 (draft) head ca1fe1c8ecf1551aaff1a0c37404871b3d755b67, "
+        "skills/release-pdu-session-mas/SKILL.md; copied byte-identical"
+    ),
     "installed/owner-mas-1.6.0/": (
         "Owner MAS 1.6.0 publication pinned by ca-client-tools PR #59 contract "
         "contracts/owner/openamsm-mas/1.6.0 (publicationDigest "

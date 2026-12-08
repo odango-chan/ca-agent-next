@@ -1,0 +1,2 @@
+host_driver_exit=0
+independent_verification_exit=0

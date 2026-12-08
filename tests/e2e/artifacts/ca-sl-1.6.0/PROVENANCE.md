@@ -34,7 +34,15 @@ The three formal artifacts were independently validated against Host PR
 - `modify-pdu-session-mas/skills/modify-pdu-session-mas/compiled/request-schema/g4/root.json`: ca-skill-compiler v3.0.0 `skillc2 build` output (release binary sha256 65e9ffd8432339598af09ed31cf442b32bdfb07e44f930c7f1340ff034ca1342); copied byte-identical from the artifact integration workspace _art-integration/artifacts/modify-pdu-session-mas (see _art-integration/report.md and validation/validation-results.json)
 - `modify-pdu-session-mas/skills/modify-pdu-session-mas/compiled/when.checked.pb`: ca-skill-compiler v3.0.0 `skillc2 build` output (release binary sha256 65e9ffd8432339598af09ed31cf442b32bdfb07e44f930c7f1340ff034ca1342); copied byte-identical from the artifact integration workspace _art-integration/artifacts/modify-pdu-session-mas (see _art-integration/report.md and validation/validation-results.json)
 - `modify-pdu-session-mas/skills/modify-pdu-session-mas/compiled/when.types.pb`: ca-skill-compiler v3.0.0 `skillc2 build` output (release binary sha256 65e9ffd8432339598af09ed31cf442b32bdfb07e44f930c7f1340ff034ca1342); copied byte-identical from the artifact integration workspace _art-integration/artifacts/modify-pdu-session-mas (see _art-integration/report.md and validation/validation-results.json)
+- `release-pdu-session-mas/manifest.json`: ca-skill-compiler v3.0.0 `skillc2 build` output for the formal release-pdu-session-mas package (release artifact manifest sha256 3725e95f83f51553a96f5ab51ef570796f1afd29c1d4da2b5ddc02ba25a188d4); copied byte-identical from _art-integration/artifacts/release-pdu-session-mas
+- `release-pdu-session-mas/skills/release-pdu-session-mas/compiled/ingress-links.json`: ca-skill-compiler v3.0.0 `skillc2 build` output for the formal release-pdu-session-mas package (release artifact manifest sha256 3725e95f83f51553a96f5ab51ef570796f1afd29c1d4da2b5ddc02ba25a188d4); copied byte-identical from _art-integration/artifacts/release-pdu-session-mas
+- `release-pdu-session-mas/skills/release-pdu-session-mas/compiled/procedure.json`: ca-skill-compiler v3.0.0 `skillc2 build` output for the formal release-pdu-session-mas package (release artifact manifest sha256 3725e95f83f51553a96f5ab51ef570796f1afd29c1d4da2b5ddc02ba25a188d4); copied byte-identical from _art-integration/artifacts/release-pdu-session-mas
+- `release-pdu-session-mas/skills/release-pdu-session-mas/compiled/request-schema/descriptor.json`: ca-skill-compiler v3.0.0 `skillc2 build` output for the formal release-pdu-session-mas package (release artifact manifest sha256 3725e95f83f51553a96f5ab51ef570796f1afd29c1d4da2b5ddc02ba25a188d4); copied byte-identical from _art-integration/artifacts/release-pdu-session-mas
+- `release-pdu-session-mas/skills/release-pdu-session-mas/compiled/request-schema/g4/root.json`: ca-skill-compiler v3.0.0 `skillc2 build` output for the formal release-pdu-session-mas package (release artifact manifest sha256 3725e95f83f51553a96f5ab51ef570796f1afd29c1d4da2b5ddc02ba25a188d4); copied byte-identical from _art-integration/artifacts/release-pdu-session-mas
+- `release-pdu-session-mas/skills/release-pdu-session-mas/compiled/when.checked.pb`: ca-skill-compiler v3.0.0 `skillc2 build` output for the formal release-pdu-session-mas package (release artifact manifest sha256 3725e95f83f51553a96f5ab51ef570796f1afd29c1d4da2b5ddc02ba25a188d4); copied byte-identical from _art-integration/artifacts/release-pdu-session-mas
+- `release-pdu-session-mas/skills/release-pdu-session-mas/compiled/when.types.pb`: ca-skill-compiler v3.0.0 `skillc2 build` output for the formal release-pdu-session-mas package (release artifact manifest sha256 3725e95f83f51553a96f5ab51ef570796f1afd29c1d4da2b5ddc02ba25a188d4); copied byte-identical from _art-integration/artifacts/release-pdu-session-mas
 - `skills/modify-pdu-session-mas/SKILL.md`: ca-skills PR #105 (draft) head ca1fe1c8ecf1551aaff1a0c37404871b3d755b67, skills/modify-pdu-session-mas/SKILL.md; copied byte-identical
+- `skills/release-pdu-session-mas/SKILL.md`: ca-skills PR #105 (draft) head ca1fe1c8ecf1551aaff1a0c37404871b3d755b67, skills/release-pdu-session-mas/SKILL.md; copied byte-identical
 
 ## File digests
 
@@ -52,5 +60,13 @@ d1bea62664226e46e0a376db7276da26cff9307a84cc210ab8de76464bfd7c2b  modify-pdu-ses
 4a5d1d0aa12f05dae9716301c78789a17a93a62642b7e594524e18723ef21c93  modify-pdu-session-mas/skills/modify-pdu-session-mas/compiled/request-schema/g4/root.json
 9c2c5c6dbe1761b1d283251d8e49139c1f3ed7de354c2344415f4628cf9cb770  modify-pdu-session-mas/skills/modify-pdu-session-mas/compiled/when.checked.pb
 bc3a10c8d17643c589ee27aad045bf498ee2b774740af75caa97bf2659b48116  modify-pdu-session-mas/skills/modify-pdu-session-mas/compiled/when.types.pb
+3725e95f83f51553a96f5ab51ef570796f1afd29c1d4da2b5ddc02ba25a188d4  release-pdu-session-mas/manifest.json
+ba008b3ff2e64fd0f721e62a4159d1068da4c3f8ca432bf40a0414c167013059  release-pdu-session-mas/skills/release-pdu-session-mas/compiled/ingress-links.json
+3b32d112edc7b37d80b7b640d22a4a2edd2a54db078e6a405991583923e578a4  release-pdu-session-mas/skills/release-pdu-session-mas/compiled/procedure.json
+b862b388f58d975d3c49d896cb3927c7f559a39408aa5b8dba1042700684039e  release-pdu-session-mas/skills/release-pdu-session-mas/compiled/request-schema/descriptor.json
+5c8367989a5eb54776031fc2f45e53abed4c9e823bda2e9bbf7101954289fcba  release-pdu-session-mas/skills/release-pdu-session-mas/compiled/request-schema/g4/root.json
+fd43ed54754c9c8af3a0c07e0e2e860b26f78accb4126064f276c49ef049105b  release-pdu-session-mas/skills/release-pdu-session-mas/compiled/when.checked.pb
+0f5ab5a73ea762df5cf58b8624208df9c391606ae4672608d2dbd4fa5b51a364  release-pdu-session-mas/skills/release-pdu-session-mas/compiled/when.types.pb
 66a5889987b23b00861240ed216baf489448bb7da4eca54d3b336b650b35991d  skills/modify-pdu-session-mas/SKILL.md
+1ef9dd234f57300ee6d558c31d6887fef932c2601b12c53b6f029c1286034766  skills/release-pdu-session-mas/SKILL.md
 ```
