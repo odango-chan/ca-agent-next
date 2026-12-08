@@ -101,6 +101,11 @@ class ToolsExtensionDriver(ABC):
     def extensions(self) -> frozenset[str]:
         """已完成握手并注册的 Extension 集合。"""
 
+    #: Whether this driver can carry the Provider v2 typed-MAS ``hostInvocation``.
+    #: A plain/native driver must leave this False: the typed MAS invocation is a
+    #: private Provider v2 dispatch path, never a generic tool argument.
+    supports_typed_host_invocation: bool = False
+
     @property
     @abstractmethod
     def state(self) -> str:
@@ -123,8 +128,13 @@ class ToolsExtensionDriver(ABC):
         *,
         invocation_id: str,
         timeout: float,
+        host_invocation: Mapping[str, Any] | None = None,
     ) -> ToolInvocationHandle:
-        """发起一次 Tools Extension 调用；callableId 与 backend ID 的映射由 Driver 内部决定。"""
+        """发起一次 Tools Extension 调用；callableId 与 backend ID 的映射由 Driver 内部决定。
+
+        ``host_invocation`` 只由 Provider v2 的 typed-MAS 路径提供，且必须原样
+        进入 ``invoke`` 帧的私有 ``hostInvocation``；普通 Driver 忽略/拒绝它。
+        """
 
     @abstractmethod
     def dispatch_delivery(
@@ -176,6 +186,8 @@ class ProviderV2ToolsExtensionDriver(ToolsExtensionDriver):
     专用成员时必须保持本类的通用 Driver 语义不变，并继续由唯一 Manager
     统一管理进程生命周期。
     """
+
+    supports_typed_host_invocation = True
 
     @property
     def protocol(self) -> str:

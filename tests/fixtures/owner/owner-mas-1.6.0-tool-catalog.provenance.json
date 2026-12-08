@@ -1,0 +1,22 @@
+{
+  "purpose": "Pinned Owner MAS 1.6.0 published tool catalog, vendored byte-for-byte so the Owner mutation-contract preflight is asserted against the real release instead of a hand-written fixture. It is a TEST INPUT: it does not authorize a dispatch, does not prove Provider qualification, and does not make any AC PASS.",
+  "sourceRepo": "odango-chan/env-openamsm",
+  "release": "owner-mas-1.6.0",
+  "releasePublishedAt": "2026-11-30T02:39:24Z",
+  "releaseAsset": "openamsm-mas-owner-1.6.0.zip",
+  "releaseAssetSha256": "a4d5272b8a71ca673293eb837834d588465cb5b6a7e8279da5f4f2a68a99d027",
+  "archiveMember": "tool-catalog.yaml",
+  "memberSha256": "82b9bae153a3d6d0f70e0f86d9bf0d280d7c71081890643550db9550fe73ab91",
+  "memberByteLength": 19846,
+  "catalogApiVersion": "connectionagent.io/toolcatalog/2",
+  "recordedFacts": {
+    "operationCount": 23,
+    "mutationCount": 21,
+    "mutationsWithReceiptAndCommitProof": 21,
+    "receiptSchemaId": "urn:openamsm:mas:v2:mutation-receipt",
+    "commitProofSchemaId": "urn:openamsm:mas:v2:commit-proof",
+    "reconcileDecisionSchemaId": "urn:openamsm:mas:v2:reconcile-decision"
+  },
+  "whyThisMatters": "The published Provider ca-client-tools v3.0.0 pins an Owner contract snapshot from ca-client-tools v1.1.0 (2026-11-23) whose owner-outcome-contract.md still says NOT_PUBLISHED, four days BEFORE Owner 1.6.0 published full receipt+commitProof contracts for all 21 mutations. That stale Provider pin is the actual D3 blocker, not a missing Owner contract. This fixture makes the distinction assertable.",
+  "sha256Normalization": "sha256 over the exact bytes of tool-catalog.yaml inside the pinned release archive (LF; the member contains no CRLF). The test folds CRLF to LF before asserting, so a mis-configured Windows worktree still proves the canonical digest instead of silently passing on different bytes."
+}

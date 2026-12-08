@@ -1659,9 +1659,22 @@ class ProviderV2InitializeTests(_ProviderTestCase):
         )
         self.assertTrue((Path(self._tmp) / "marker").exists())
 
-    def test_provider_binding_spec_rejects_mutation_effect(self) -> None:
+    def test_provider_binding_spec_accepts_a_typed_mas_mutation_effect(self) -> None:
+        # A MUTATION binding is a private typed-MAS runtime binding: the
+        # deployment may declare it, but only the typed hostInvocation path can
+        # dispatch it (enforced by the driver at invoke time).
         binding = ProviderBindingSpec(
             "test.mutation", "backend.mutation", effect="MUTATION"
+        )
+        binding.validate()
+        self.assertEqual("MUTATION", binding.effect)
+        plain = ProviderBindingSpec("test.plain.read", "backend.plain")
+        plain.validate()
+        self.assertEqual("READ", plain.effect)
+
+    def test_provider_binding_spec_rejects_an_unknown_effect(self) -> None:
+        binding = ProviderBindingSpec(
+            "test.write", "backend.write", effect="WRITE"
         )
         with self.assertRaises(PluginError) as context:
             binding.validate()

@@ -74,6 +74,23 @@ _RESPONSE_KEYS = frozenset(
 )
 _DEFAULT_HOST_INSTANCE = "ca-agent-next-host"
 
+#: The exact private typed-MAS ``hostInvocation`` key set of Provider v2. The
+#: Provider accepts exactly these keys (``smContextRef`` optional) and nothing
+#: else; the Host builds the frame itself, so it must never widen it.
+_HOST_INVOCATION_REQUIRED_KEYS = frozenset(
+    {
+        "version",
+        "deploymentId",
+        "ownerInstanceId",
+        "originalInvocationId",
+        "sessionRef",
+        "supi",
+        "psi",
+    }
+)
+_HOST_INVOCATION_OPTIONAL_KEYS = frozenset({"smContextRef"})
+_HOST_INVOCATION_KEYS = _HOST_INVOCATION_REQUIRED_KEYS | _HOST_INVOCATION_OPTIONAL_KEYS
+
 
 @dataclass(frozen=True)
 class ProviderLimits:
@@ -142,7 +159,13 @@ class ArtifactSlotSpec:
 
 @dataclass(frozen=True)
 class ProviderBindingSpec:
-    """部署选定的 public Callable → private backendOperationId 投影。"""
+    """部署选定的 public Callable → private backendOperationId 投影。
+
+    ``effect`` 只能是 ``READ`` 或 ``MUTATION``。``MUTATION`` 表示该 Callable 是
+    Provider 的私有 typed-MAS runtime binding：它**只能**通过 Host 投影的
+    ``hostInvocation`` 派发，不能走公开工具目录/普通 READ 调用路径。本类只
+    校验部署声明；typed-MAS 派发约束由 Driver 在 ``invoke`` 前强制。
+    """
 
     callable_id: str
     backend_operation_id: str
@@ -160,10 +183,10 @@ class ProviderBindingSpec:
                     PluginErrorCode.PROVIDER_CONFIGURATION_INVALID,
                     f"{name} must be a non-empty string",
                 )
-        if self.effect != "READ":
+        if self.effect not in ("READ", "MUTATION"):
             raise PluginError(
                 PluginErrorCode.PROVIDER_CONFIGURATION_INVALID,
-                "this driver only dispatches READ; MUTATION requires the typed MAS handler",
+                "effect must be READ or MUTATION",
             )
         seen_slots: set[str] = set()
         for spec in (*self.input_slots, *self.output_slots):
@@ -555,12 +578,27 @@ class StdioProviderV2Driver(ProviderV2ToolsExtensionDriver):
         *,
         invocation_id: str,
         timeout: float,
+        host_invocation: Mapping[str, Any] | None = None,
     ) -> ToolInvocationHandle:
         if not isinstance(invocation_id, str) or not invocation_id.strip():
             raise PluginError(
                 PluginErrorCode.INVALID_ARGUMENT,
                 "invocationId must be a non-empty string",
             )
+        validated_host_invocation: Mapping[str, Any] | None = None
+        if host_invocation is not None:
+            validated_host_invocation = _validate_host_invocation(
+                host_invocation
+            )
+            if (
+                validated_host_invocation["originalInvocationId"]
+                != invocation_id
+            ):
+                raise PluginError(
+                    PluginErrorCode.INVALID_ARGUMENT,
+                    "hostInvocation.originalInvocationId must be the invocation id",
+                    details={"invocationId": invocation_id},
+                )
         raw_timeout = self._config.request_timeout if timeout is None else timeout
         if (
             not isinstance(raw_timeout, (int, float))
@@ -606,6 +644,21 @@ class StdioProviderV2Driver(ProviderV2ToolsExtensionDriver):
                     details={"callableId": callable_id, "status": state.status},
                 )
             binding = state.spec
+            # The typed-MAS hostInvocation is the ONLY dispatch form of a MUTATION
+            # binding, and a READ binding must never carry it: this is the
+            # "private typed-MAS path only, never the public tool path" rule.
+            if binding.effect == "MUTATION" and validated_host_invocation is None:
+                raise PluginError(
+                    PluginErrorCode.BACKEND_OPERATION_UNSUPPORTED,
+                    "a MUTATION binding requires the typed-MAS hostInvocation",
+                    details={"callableId": callable_id, "effect": binding.effect},
+                )
+            if binding.effect != "MUTATION" and validated_host_invocation is not None:
+                raise PluginError(
+                    PluginErrorCode.BACKEND_OPERATION_UNSUPPORTED,
+                    "hostInvocation is only valid for a MUTATION binding",
+                    details={"callableId": callable_id, "effect": binding.effect},
+                )
             if binding.artifact_bearing and self._channel is None:
                 raise PluginError(
                     PluginErrorCode.BACKEND_OPERATION_UNSUPPORTED,
@@ -635,6 +688,10 @@ class StdioProviderV2Driver(ProviderV2ToolsExtensionDriver):
                 "deadline": self._deadline(effective_timeout),
             },
         }
+        if validated_host_invocation is not None:
+            # Present only for the typed-MAS path; READ frames stay byte-for-byte
+            # the same (no key at all).
+            params["hostInvocation"] = dict(validated_host_invocation)
         try:
             with self._lock:
                 pending = self._request_locked("invoke", params, request_id)
@@ -1920,6 +1977,68 @@ def _strip_artifact_refs(document: Any) -> None:
 
 def _reject_json_constant(value: str) -> None:
     raise ValueError(f"non-finite JSON number {value}")
+
+
+def _validate_host_invocation(raw: object) -> dict[str, Any]:
+    """Validate the exact private typed-MAS ``hostInvocation`` key set.
+
+    Provider v2 accepts exactly the 7 required keys plus the optional
+    ``smContextRef`` and rejects anything else, so the Host refuses to emit a
+    widened frame before any process I/O. The ``version`` value is carried from
+    the published binding and is not invented here.
+    """
+    if not isinstance(raw, Mapping):
+        raise PluginError(
+            PluginErrorCode.INVALID_ARGUMENT,
+            "hostInvocation must be a JSON object",
+        )
+    keys = set(raw.keys())
+    missing = _HOST_INVOCATION_REQUIRED_KEYS - keys
+    unknown = keys - _HOST_INVOCATION_KEYS
+    if missing or unknown:
+        raise PluginError(
+            PluginErrorCode.INVALID_ARGUMENT,
+            "hostInvocation does not match the exact typed-MAS key set",
+            details={
+                "missing": sorted(missing),
+                "unknown": sorted(str(item) for item in unknown),
+            },
+        )
+    for key in _HOST_INVOCATION_REQUIRED_KEYS - {"psi"}:
+        value = raw[key]
+        if not isinstance(value, str) or not value.strip():
+            raise PluginError(
+                PluginErrorCode.INVALID_ARGUMENT,
+                "hostInvocation string fields must be non-empty strings",
+                details={"field": key},
+            )
+    psi = raw["psi"]
+    if isinstance(psi, bool) or not isinstance(psi, int) or psi <= 0:
+        raise PluginError(
+            PluginErrorCode.INVALID_ARGUMENT,
+            "hostInvocation.psi must be a positive integer",
+            details={"field": "psi"},
+        )
+    if "smContextRef" in raw:
+        value = raw["smContextRef"]
+        if not isinstance(value, str) or not value.strip():
+            raise PluginError(
+                PluginErrorCode.INVALID_ARGUMENT,
+                "hostInvocation.smContextRef must be a non-empty string",
+                details={"field": "smContextRef"},
+            )
+    # Canonical key order, exactly the Provider's expected object.
+    ordered = (
+        "version",
+        "deploymentId",
+        "ownerInstanceId",
+        "originalInvocationId",
+        "sessionRef",
+        "supi",
+        "psi",
+        "smContextRef",
+    )
+    return {key: raw[key] for key in ordered if key in raw}
 
 
 def _reject_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:

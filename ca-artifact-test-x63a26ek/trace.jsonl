@@ -1,0 +1,4 @@
+{"event": "start", "ts": 1796729481.7013774, "pid": 21264}
+{"event": "initialize", "ts": 1796729481.7021515, "channelConfigured": true}
+{"event": "catalog", "ts": 1796729481.7030718, "requested": ["backend.codec", "backend.plain", "backend.optional"], "supported": ["backend.codec", "backend.plain", "backend.optional"], "unsupported": []}
+{"event": "invoke_start", "ts": 1796729481.7049913, "requestId": "3f892b825f9c4874a9c58230a1977755", "backendOperationId": "backend.plain", "invocationId": "inv-deep", "deadline": "2026-12-08T11:31:24.703Z", "hasHostInvocation": false, "hostInvocation": null}
