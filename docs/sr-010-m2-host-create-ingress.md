@@ -1,4 +1,4 @@
-# SR-010 / issue #94: M2 Host create-ingress evidence (lab-free)
+﻿# SR-010 / issue #94: M2 Host create-ingress evidence (lab-free)
 
 **Status: Phase-1 lab-free evidence GREEN. This is NOT a real Owner/5GC E2E.**
 
@@ -20,12 +20,12 @@ Because this slice uses a fake Provider/Owner, its evidence layer is
 | SBI h2c listener + Nsmf PostSmContexts multipart ingress | **real plugin process**, real request over HTTP/2 prior knowledge |
 | `PluginManager` (manifest validation, inbound artifact import, IPC, outbound staging, delivery) | **real** |
 | Host `ArtifactStore`, `AgentHost`, `SkillResolver`, `ProcedureRunner`, `ActionBoundary`, `MutationGateway`, `InvocationJournal` (in-memory), `ProviderOwnerEvidenceSource` | **real merged implementations** |
-| Provider v1 Runtime Bindings sidecar (`runtime-bindings.yaml`, sidecar160) | **real** — verified; the real `MutationGateway` projects the typed `hostInvocation` |
+| Provider v1 Runtime Bindings sidecar (`runtime-bindings.yaml`, sidecar160) | **real** 鈥?verified; the real `MutationGateway` projects the typed `hostInvocation` |
 | Provider tools dispatch transport | **TEST DOUBLE** (`FakeProviderToolsDriver`; no Provider process, no PFCP) |
 | Owner mutation receipt / commit proof | **TEST DOUBLE** (`FakeTypedProviderResponses` fabricates a COMMITTED receipt + proof for the journaled invocation) |
 | Predicate evaluator | **TEST DOUBLE** (`ScriptedPredicates`, always PASS) |
 | Model/selection port + When evaluator | **TEST DOUBLE** (`DeterministicSelectionModel`, `AbsentWhenEvaluator`) |
-| Executed Skill package | **TEST FIXTURE** (`fixture-establish-pdu-session`): compiler-/2-shaped, plugin-wrapper request schema, two nodes — one MUTATION operation + one READ observation |
+| Executed Skill package | **TEST FIXTURE** (`fixture-establish-pdu-session`): compiler-/2-shaped, plugin-wrapper request schema, two nodes 鈥?one MUTATION operation + one READ observation |
 | Real `establish-pdu-session-mas` artifact | **admitted and probed separately**; not executed (see below) |
 
 ## Reproduce
@@ -85,7 +85,7 @@ Stage-by-stage:
 6. Real `ProcedureRunner` + `MutationGateway`:
    - `create_context` operation dispatches `SC.CREATE_SM_CONTEXT`
      (`mas.sc.context.create`, MUTATION) with original invocation `host-orig-1`;
-   - the gateway journals PREPARED → ATTEMPTED **before** the boundary call;
+   - the gateway journals PREPARED 鈫?ATTEMPTED **before** the boundary call;
    - the real `ActionBoundary` + `PluginManager` forwards the Provider-v1
      `hostInvocation` projected from the real sidecar: `deploymentId`,
      `ownerInstanceId`, `originalInvocationId`, `sessionRef`, `supi`, `psi`;
@@ -101,9 +101,7 @@ Stage-by-stage:
    whose bytes equal the staged `n1.response` artifact exactly. `delivery.result`
    is `delivered` / 201.
 
-IPC frames observed: `host.initialize` → `plugin.ready` → `ingress.event` →
-`ingress.ack` (accepted, host called) → `delivery.dispatch` →
-`delivery.result` → `host.shutdown`/`plugin.stopped`.
+IPC frames observed: `host.initialize` 鈫?`plugin.ready` 鈫?`ingress.event` 鈫?`ingress.ack` (accepted, host called) 鈫?`delivery.dispatch` 鈫?`delivery.result` 鈫?`host.shutdown`/`plugin.stopped`.
 
 ## Findings / gaps
 
@@ -118,7 +116,7 @@ IPC frames observed: `host.initialize` → `plugin.ready` → `ingress.event` �
    but the product configuration fails closed at the Resolver:
    - Skill-owned request-schema qualification of the plugin payload is
      `rejected`: `Event payload does not match the Skill request schema at
-     <root>` — the real establish Skill expects the business context
+     <root>` 鈥?the real establish Skill expects the business context
      `{supi, pduSessionId, dnn, sNssai}`, while the plugin Event payload is the
      normalized SBI wrapper `{operationId, request}`;
    - the Resolver therefore returns `RESOLVER_NO_SEMANTIC_CANDIDATE`
@@ -154,6 +152,7 @@ reviewable. Lab readiness was sampled only: WSL `/tmp/env-main` is present,
 (7777/18091/18092/8091/18080) or OpenAMSM/Provider processes were running.
 
 No real-lab result, Owner response, or terminal is claimed. The expected
-stopping point from the task brief — inside `s10 SSM.SIGNAL_UE_AN`, with the
+stopping point from the task brief 鈥?inside `s10 SSM.SIGNAL_UE_AN`, with the
 Owner parked and the N1N2 round trip needing `UpdateSMContext` to return as a
-continuation into the same Run — remains an **expectation**, not an observation.
+continuation into the same Run 鈥?remains an **expectation**, not an observation.
+
