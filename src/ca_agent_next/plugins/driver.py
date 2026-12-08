@@ -129,6 +129,7 @@ class ToolsExtensionDriver(ABC):
         invocation_id: str,
         timeout: float,
         host_invocation: Mapping[str, Any] | None = None,
+        artifact_inputs: Mapping[str, bytes] | None = None,
     ) -> ToolInvocationHandle:
         """发起一次 Tools Extension 调用；callableId 与 backend ID 的映射由 Driver 内部决定。
 

@@ -579,6 +579,7 @@ class StdioProviderV2Driver(ProviderV2ToolsExtensionDriver):
         invocation_id: str,
         timeout: float,
         host_invocation: Mapping[str, Any] | None = None,
+        artifact_inputs: Mapping[str, bytes] | None = None,
     ) -> ToolInvocationHandle:
         if not isinstance(invocation_id, str) or not invocation_id.strip():
             raise PluginError(
@@ -670,6 +671,12 @@ class StdioProviderV2Driver(ProviderV2ToolsExtensionDriver):
             self._reserving.add(invocation_id)
         self._sweep()
         try:
+            # Host-owned observation material: raw bytes are staged into the Host
+            # ArtifactStore under this invocation, and only the resulting
+            # {"artifactRef": ...} reference is injected at the declared slot
+            # pointer by _prepare_arguments. The bytes never cross the NDJSON
+            # Provider protocol.
+            self._stage_artifact_inputs(binding, invocation_id, artifact_inputs)
             prepared = self._prepare_arguments(binding, arguments, invocation_id)
         except BaseException:
             # 预派发失败不终结 invocationId：修正输入后可用同一 ID 重试。
@@ -1252,6 +1259,65 @@ class StdioProviderV2Driver(ProviderV2ToolsExtensionDriver):
                 )
 
     # -- private: invocation ------------------------------------------
+
+    def _stage_artifact_inputs(
+        self,
+        binding: ProviderBindingSpec,
+        invocation_id: str,
+        artifact_inputs: Mapping[str, bytes] | None,
+    ) -> None:
+        """Stage Host-owned observation artifact bytes for one invocation.
+
+        Only slots the deployment declared for this binding may be filled, and
+        only when the Host configured a channel: a caller can never widen the
+        slot set, and a non-artifact binding never receives raw material.
+        """
+        if artifact_inputs is None:
+            return
+        if not isinstance(artifact_inputs, Mapping) or not artifact_inputs:
+            raise PluginError(
+                PluginErrorCode.BACKEND_ARGUMENTS_INVALID,
+                "artifact inputs must be a non-empty slot->bytes mapping",
+            )
+        slots = {spec.slot: spec for spec in binding.input_slots}
+        if not slots:
+            raise PluginError(
+                PluginErrorCode.BACKEND_ARGUMENTS_INVALID,
+                "binding declares no artifact input slot",
+                details={"callableId": binding.callable_id},
+            )
+        store = self._store
+        if store is None or self._channel is None:
+            raise PluginError(
+                PluginErrorCode.BACKEND_OPERATION_UNSUPPORTED,
+                "artifact inputs require a configured artifact channel",
+                details={"callableId": binding.callable_id},
+            )
+        unknown = sorted(set(artifact_inputs) - set(slots))
+        if unknown:
+            raise PluginError(
+                PluginErrorCode.BACKEND_ARGUMENTS_INVALID,
+                "artifact input slot is not declared for this binding",
+                details={"callableId": binding.callable_id, "slots": unknown},
+            )
+        try:
+            store.create_invocation(invocation_id)
+            for slot, data in artifact_inputs.items():
+                if not isinstance(data, bytes) or not data:
+                    raise PluginError(
+                        PluginErrorCode.BACKEND_ARGUMENTS_INVALID,
+                        "artifact input data must be non-empty bytes",
+                        details={"slot": slot},
+                    )
+                store.publish_input(
+                    invocation_id, slot, slots[slot].media_type, data
+                )
+        except ArtifactError as error:
+            raise PluginError(
+                PluginErrorCode.BACKEND_ARGUMENTS_INVALID,
+                error.message,
+                details={"callableId": binding.callable_id},
+            ) from None
 
     def _prepare_arguments(
         self,

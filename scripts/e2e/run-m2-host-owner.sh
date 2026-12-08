@@ -252,7 +252,7 @@ tshark -r "$OUT/host-mutation-pfcp.pcap" -Y 'pfcp.msg_type == 52 || pfcp.msg_typ
 grep -E 'Message Type|Update QER|QER ID|GBR|MBR' "$OUT/pfcp-update-qer.txt" > "$OUT/pfcp-update-qer-summary.txt" 2>/dev/null || true
 cat "$OUT/pfcp-update-qer-summary.txt" | tee -a "$RUNLOG" >/dev/null
 
-ORIGINAL_ID="$(python3 -c 'import json,sys;d=json.load(open(sys.argv[1]));print((d.get("phases",{}).get("mutation") or {}).get("originalInvocationId") or "")' "$OUT/host-run.json" 2>/dev/null)"
+ORIGINAL_ID="$(python3 -c 'import json,sys;d=json.load(open(sys.argv[1]));p=d.get("phases",{});print((p.get("full") or p.get("mutation") or {}).get("originalInvocationId") or "")' "$OUT/host-run.json" 2>/dev/null)"
 echo "original_invocation_id=$ORIGINAL_ID" > "$OUT/original-invocation-id.txt"
 if [ -n "$ORIGINAL_ID" ]; then
   if sudo ls "$RECEIPTS_DIR"/*.json >/dev/null 2>&1; then
@@ -276,7 +276,8 @@ from pathlib import Path
 out = Path(sys.argv[1])
 original = sys.argv[2]
 host = json.loads((out / "host-run.json").read_text()) if (out / "host-run.json").is_file() else {}
-phase = (host.get("phases") or {}).get("mutation") or {}
+phases = host.get("phases") or {}
+phase = phases.get("full") or phases.get("mutation") or {}
 receipt = phase.get("ownerReceipt") or {}
 commit = phase.get("ownerCommit") or {}
 direct = json.loads((out / "owner-receipt-direct.json").read_text()) if (out / "owner-receipt-direct.json").is_file() else {}
@@ -302,6 +303,35 @@ def check(name, ok, detail=""):
 
 check("host_driver_verdict_pass", host.get("verdict") == "PASS", host.get("failedChecks"))
 check("journal_original_invocation_id", bool(phase.get("originalInvocationId")), original)
+journal_entries = phase.get("journalEntries") or {}
+check("journal_only_the_mutation",
+      len(journal_entries) == 1
+      and next(iter(journal_entries.values()), {}).get("capability_id")
+      == "mas.upn.up.qos.delta",
+      {"count": len(journal_entries)})
+n1 = host.get("n1Material") or {}
+check("host_n1_material_digest",
+      n1.get("sha256") == "sha256:21c9f0f9338b929a41a1f5bff833f4b022d9d53f8f0a7ddce9edfc0445581f6b"
+      and n1.get("bytes") == 33,
+      {"sha256": n1.get("sha256"), "bytes": n1.get("bytes")})
+decode = (phase.get("decodeProviderResponse") or {}).get("response") or {}
+decode_header = decode.get("header") or {}
+check("decode_message_type",
+      decode.get("messageType") == "PDU_SESSION_MODIFICATION_REQUEST",
+      decode.get("messageType"))
+check("decode_psi_pti_raw_length",
+      decode_header.get("pduSessionIdentity") == 6
+      and isinstance(decode_header.get("procedureTransactionIdentity"), int)
+      and decode.get("rawLength") == 33,
+      {"psi": decode_header.get("pduSessionIdentity"),
+       "pti": decode_header.get("procedureTransactionIdentity"),
+       "rawLength": decode.get("rawLength")})
+check("provider_decode_request_uses_host_material",
+      isinstance(((phase.get("decodeProviderRequest") or {}).get("preparedArguments") or {}).get("n1_sm"), dict),
+      ((phase.get("decodeProviderRequest") or {}).get("preparedArguments") or {}).get("n1_sm"))
+check("full_procedure_goal_pass",
+      phase.get("finalStatus") == "goal-pass",
+      [phase.get("finalStatus"), phase.get("finalCode")])
 check("journal_dispatch_attempted",
       any(entry.get("dispatch_phase") == "attempted"
           for entry in (phase.get("journalEntries") or {}).values()),
@@ -340,9 +370,10 @@ check("provider_wire_idempotency_key_prefix",
       isinstance(wire_key, str) and isinstance(journal_corr, str)
       and wire_key.startswith(journal_corr) and len(wire_key) == 64,
       {"wire": wire_key, "journal": journal_corr})
-check("host_wire_idempotency_original_invocation",
-      (host.get("procedureInputBinding") or {}).get("entryNode") == "apply_qos_delta",
-      (host.get("procedureInputBinding") or {}).get("entryNode"))
+check("full_procedure_entry_node",
+      (phase.get("procedureInputBinding") or {}).get("entryNode")
+      == "formal start (admit_request)",
+      (phase.get("procedureInputBinding") or {}).get("entryNode"))
 check("owner_build_identity",
       (direct_receipt.get("owner") or {}).get("buildIdentity")
       == "sha256:5837a9a097a7bf0b5116199f2f9f5e2ddca0e2c2ae7fc19f2fc1ee87b55fe35b",

@@ -12,6 +12,50 @@
       "detail": "demo-orig-1"
     },
     {
+      "check": "journal_only_the_mutation",
+      "ok": true,
+      "detail": {
+        "count": 1
+      }
+    },
+    {
+      "check": "host_n1_material_digest",
+      "ok": true,
+      "detail": {
+        "sha256": "sha256:21c9f0f9338b929a41a1f5bff833f4b022d9d53f8f0a7ddce9edfc0445581f6b",
+        "bytes": 33
+      }
+    },
+    {
+      "check": "decode_message_type",
+      "ok": true,
+      "detail": "PDU_SESSION_MODIFICATION_REQUEST"
+    },
+    {
+      "check": "decode_psi_pti_raw_length",
+      "ok": true,
+      "detail": {
+        "psi": 6,
+        "pti": 1,
+        "rawLength": 33
+      }
+    },
+    {
+      "check": "provider_decode_request_uses_host_material",
+      "ok": true,
+      "detail": {
+        "artifactRef": "art_bOpgSmIdsXg1OqrO7mcR6NMSOOgL5Qo7CVp-PNgA5Fw"
+      }
+    },
+    {
+      "check": "full_procedure_goal_pass",
+      "ok": true,
+      "detail": [
+        "goal-pass",
+        "RUNNER_TERMINAL"
+      ]
+    },
+    {
       "check": "journal_dispatch_attempted",
       "ok": true,
       "detail": [
@@ -58,9 +102,9 @@
       }
     },
     {
-      "check": "host_wire_idempotency_original_invocation",
+      "check": "full_procedure_entry_node",
       "ok": true,
-      "detail": "apply_qos_delta"
+      "detail": "formal start (admit_request)"
     },
     {
       "check": "owner_build_identity",

@@ -144,6 +144,11 @@ class CompiledStage:
     capability_id: str | None = None
     arguments: Mapping[str, Any] = field(default_factory=dict)
     predicates: tuple[str, ...] = ()
+    #: Declared predicate argument expressions, one ``(predicate_id, arguments)``
+    #: entry per compiled predicate. Kept separate from ``predicates`` so the
+    #: existing evaluator protocol stays compatible; the Runner exposes this
+    #: material to the evaluator as ``stage_evidence["predicateSpecs"]``.
+    predicate_specs: tuple[tuple[str, tuple[str, ...]], ...] = ()
     routes: Mapping[str, str] = field(default_factory=dict)
 
     @property
@@ -303,14 +308,44 @@ def _parse_stage(node_id: str, kind: str, raw_stage: object) -> CompiledStage:
             )
         capability_id = None
         arguments = MappingProxyType({})
-        predicate_ids = tuple(
-            item for item in predicates if type(item) is str and item
-        )
+        predicate_ids: list[str] = []
+        predicate_specs: list[tuple[str, tuple[str, ...]]] = []
+        for item in predicates:
+            if type(item) is str and item:
+                predicate_ids.append(item)
+                predicate_specs.append((item, ()))
+                continue
+            if type(item) is dict:
+                predicate_id = item.get("predicate")
+                if type(predicate_id) is not str or not predicate_id:
+                    _fail(
+                        ProcedureRunnerCode.PROCEDURE_INVALID,
+                        "predicate entry requires a non-empty predicate id",
+                        details={"node": node_id, "stage": kind},
+                    )
+                raw_arguments = item.get("arguments", [])
+                if type(raw_arguments) is not list or any(
+                    type(argument) is not str for argument in raw_arguments
+                ):
+                    _fail(
+                        ProcedureRunnerCode.PROCEDURE_INVALID,
+                        "predicate arguments must be strings",
+                        details={"node": node_id, "predicate": predicate_id},
+                    )
+                predicate_ids.append(predicate_id)
+                predicate_specs.append((predicate_id, tuple(raw_arguments)))
+                continue
+            _fail(
+                ProcedureRunnerCode.PROCEDURE_INVALID,
+                "predicate entries must be ids or {predicate, arguments}",
+                details={"node": node_id, "stage": kind},
+            )
         return CompiledStage(
             kind=kind,
             capability_id=capability_id,
             arguments=arguments,
-            predicates=predicate_ids,
+            predicates=tuple(predicate_ids),
+            predicate_specs=tuple(predicate_specs),
             routes=_parse_routes(node_id, kind, raw_stage.get("routes", {})),
         )
     return CompiledStage(
@@ -546,6 +581,7 @@ class ProcedureRunner:
         "_procedure",
         "_scope",
         "_budget",
+        "_observation_materials",
     )
 
     def __init__(
@@ -559,6 +595,7 @@ class ProcedureRunner:
         mutation_gateway: object | None = None,
         mutation_identity: object | None = None,
         max_actions: int | None = None,
+        observation_materials: Mapping[str, Mapping[str, bytes]] | None = None,
     ) -> None:
         if type(procedure) is not CompiledProcedure:
             _fail(ProcedureRunnerCode.PROCEDURE_INVALID, "runner requires a compiled Procedure")
@@ -608,6 +645,31 @@ class ProcedureRunner:
         self._gateway = mutation_gateway
         self._mutation_identity = mutation_identity
         self._budget = max_actions
+        # Host-owned private material for observation READs, keyed by Capability
+        # ID then Provider artifact slot. It is composition-root content, never
+        # Skill/LLM/caller content.
+        materials: dict[str, dict[str, bytes]] = {}
+        for capability_id, slots in dict(observation_materials or {}).items():
+            if type(capability_id) is not str or not capability_id.strip():
+                _fail(
+                    ProcedureRunnerCode.PROCEDURE_INVALID,
+                    "observation material requires non-empty Capability IDs",
+                )
+            if not isinstance(slots, Mapping) or not slots:
+                _fail(
+                    ProcedureRunnerCode.PROCEDURE_INVALID,
+                    "observation material must map a Capability to slot->bytes",
+                )
+            checked: dict[str, bytes] = {}
+            for slot, data in slots.items():
+                if type(slot) is not str or not slot.strip() or not isinstance(data, bytes):
+                    _fail(
+                        ProcedureRunnerCode.PROCEDURE_INVALID,
+                        "observation material slots must map names to bytes",
+                    )
+                checked[slot] = data
+            materials[capability_id] = checked
+        self._observation_materials = materials
 
     @property
     def procedure(self) -> CompiledProcedure:
@@ -749,8 +811,11 @@ class ProcedureRunner:
                 advanced, stage, action_outcome, passed_code=outcome.stage.code
             )
 
+        predicate_evidence = dict(evidence)
+        predicate_evidence["predicateSpecs"] = stage.predicate_specs
         outcome = self._run_predicate_stage(
-            cursor, node, stage, observations, evidence, bound_inputs or {}
+            cursor, node, stage, observations, predicate_evidence,
+            bound_inputs or {},
         )
         return outcome
 
@@ -986,6 +1051,11 @@ class ProcedureRunner:
             effect=ActionEffect.READ,
             arguments=arguments,
             correlation_id=self._correlation_id,
+            artifact_inputs=(
+                dict(self._observation_materials[capability_id])
+                if capability_id in self._observation_materials
+                else None
+            ),
         )
         try:
             action = self._boundary.dispatch(request, self._scope)

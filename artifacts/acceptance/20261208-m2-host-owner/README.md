@@ -1,215 +1,188 @@
-# M2 Host-driven live E2E �?real ca-agent-next Host �?real Provider �?real Owner
+# M2 Host-driven live E2E — real Host → real Provider → real Owner (full formal modify Procedure)
 
-**Verdict: PASS** �?the real Host runtime dispatched the formal CA-SL 1.6.0
-QoS-Modify mutation through the real Provider process to the real OpenAMSM
-Owner, and the Owner returned a real COMMITTED receipt + commit proof that the
-Host journal/gateway accepted. One real PDU session, one real PFCP
-`Update QER (52/53)`, independent SMF/UPF readback.
-
-This is the M2 target of the Goal: **Host �?Provider �?Owner COMMITTED**, not a
-Mock-E2E and not a Provider-only run.
-
-## What actually ran
+**Verdict: PASS** — the **complete formal CA-SL 1.6.0 modify Procedure** runs from
+its formal `start` node to `goal-pass` on the real Host, dispatching the real
+`decode_n1` Provider READ over Host-owned real N1 bytes and the real
+`apply_qos_delta` Owner mutation through the Provider, ending in a real Owner
+Receipt + Commit Proof that the Host journal/gateway accepts as COMMITTED.
+Independent PFCP `Update QER (52/53)` and `/pdu-info` readback prove the network
+state.
 
 ```
-formal CA-SL 1.6.0 modify artifact (Compiler v3.0.0 /2)
-  -> SkillImporter.import_package            (Host)
-  -> load_compiler2_layout                   (Host)
-  -> validate_assurance                      (Host; when runtime seam)
-  -> preflight_compiler2_artifact            (Host)
-  -> load_runtime_bindings + verify_procedure_bindings (published v1 sidecar)
-  -> ProcedureRunner  (formal procedure, entered at its formal apply_qos_delta node)
-  -> ActionBoundary   (single dispatch boundary; Effect/Scope checks)
-  -> MutationGateway  (journal-before-dispatch; Owner evidence required for COMMIT)
-  -> PluginManager -> StdioProviderV2Driver -> `ca-client-tools provider serve`
-  -> real OpenAMSM SMF /nsmf-mas-orchestration/v1/invoke -> real PDU session
-  -> Owner Receipt + Commit Proof in the Provider response -> Host journal decides COMMITTED
+admit_request (predicate, PASS)
+  -> decode_n1 (REAL Provider READ protocol.nas.5gsm.decode over real N1 0xC9)
+        postcondition PASS (decoded PSI/PTI/message from the real decode)
+  -> apply_qos_delta (REAL Owner UPN.MODIFY_QOS_DELTA, COMMITTED receipt)
+        postcondition PASS (real Owner outputs)
+  -> goal-pass
 ```
 
 Nothing in the Owner path is mocked. The Mock AMF is only the AMF-side SBI test
-peer used to create/terminate the N1/N2 legs of the session (Scheme C NW-Agent
-relay), exactly as in the M1/Provider-live harness; it never answers for the SMF
-and never produces a receipt. The Host never calls the Owner directly: the only
-Owner invoke is the one the Provider process makes.
+peer that creates the N1/N2 legs of the session (Scheme C NW-Agent relay); it
+never answers for the SMF and never produces a receipt. The Host never calls the
+Owner directly: the only Owner invoke is the one the Provider process makes.
 
 ## Verdict table
 
 | step | verdict | evidence |
 |---|---|---|
-| formal modify artifact loaded (import + `/2` layout + assurance + preflight) | **PASS** | `host-run.json` (`import`, `preflight`) |
-| published v1 sidecar loaded + Capability binding verified | **PASS** | `host-run.json` (`bindings`), `sidecar-sha256.txt` |
-| real Provider process started (`provider serve`), MUTATION binding READY | **PASS** | `host-run.json` (`provider`), `provider-sha256.txt` |
-| Host journal entry written **before** dispatch (`phase=attempted`) | **PASS** | `host-run.json` (`journalEntries.demo-orig-1`) |
-| Provider received the exact 8-field `hostInvocation` | **PASS** | `host-run.json` (`providerRequest`) |
-| one real Owner mutation (`UPN.MODIFY_QOS_DELTA`, QFI 1, 5QI 9, GFBR 200/400 kbps, MFBR 500/1000 kbps) | **PASS** | `smf-window.txt`, Owner receipt |
-| Owner receipt `phase=TERMINAL`, `state=COMMITTED` | **PASS** | see receipt below |
-| Owner commit proof `commit.commitState=COMMITTED`, same `originalInvocationId` | **PASS** | `host-run.json` (`ownerCommit`) |
-| Host gateway code `MUTATION_COMMITTED`; Runner `goal-pass` | **PASS** | `host-run.json` (`verdict`, `gatewayCodeCommitted`) |
-| Owner durable receipt read directly from the Owner matches the Host receipt | **PASS** | `owner-receipt-direct.json`, `independent-verification.json` |
-| journal transaction correlation == receipt transaction correlation | **PASS** | `independent-verification.json` |
-| independent PFCP `Session Modification Request (52)` / `Response (53)` Update QER | **PASS** | `pfcp-update-qer-summary.txt`, `host-mutation-pfcp.pcap` |
-| independent `/pdu-info` modified GBR/MBR | **PASS** | `pdu-info-pre.json` vs `pdu-info-post.json` |
-| UPF active sessions | **PASS** (=1) | `upf-metrics-post.txt` |
-| full formal procedure from its formal `start` (`admit_request`) | **BLOCKED (recorded)** | `host-run.json` (`phases.full`): `decode_n1` READ refused `RUNNER_ACTION_REJECTED` �?no published callable binding for `protocol.nas.5gsm.decode` in this deployment |
-| Host-driven Create / Release | **NOT_RUN** (out of this round) | �?|
+| formal modify artifact loaded (importer + `/2` layout + assurance + preflight) | **PASS** | `host-run.json` (`import`, `preflight`) |
+| published v1 sidecar + Capability bindings verified | **PASS** | `host-run.json` (`bindings`), `sidecar-sha256.txt` |
+| Provider process started; MUTATION + codec READ bindings READY, artifact channel live | **PASS** | `host-run.json` (`provider`) |
+| `admit_request` predicate on real Run Context | **PASS** | trace step 0 |
+| `decode_n1` REAL Provider READ over the real N1 bytes | **PASS** | `host-run.json` (`phases.full.decodeProviderRequest/Response`) |
+| decode output PSI/PTI/message/rawLength consistent with the real 0xC9 | **PASS** | checks `decode_*` |
+| `decode_n1` postcondition evaluated on the **real decoded values** | **PASS** | trace step 2 |
+| `apply_qos_delta` REAL Owner mutation through Provider | **PASS** | receipt below |
+| `apply_qos_delta` postcondition evaluated on the **real Owner outputs** | **PASS** | trace step 4 |
+| journal: exactly ONE mutation entry (the READ is not journaled) | **PASS** | `journalEntries`, `journal_only_the_mutation` |
+| Owner receipt `phase=TERMINAL`, `state=COMMITTED`, commit proof COMMITTED | **PASS** | receipt below |
+| Host gateway `MUTATION_COMMITTED`, Runner terminal `goal-pass` | **PASS** | trace, `checks` |
+| Owner durable receipt read directly matches the Host receipt | **PASS** | `owner-receipt-direct.json` |
+| independent PFCP `Session Modification (52/53)` Update QER | **PASS** | `pfcp-update-qer-summary.txt` |
+| independent `/pdu-info` modified GBR/MBR, UPF sessions | **PASS** | `pdu-info-{pre,post}.json`, `upf-metrics-post.txt` |
+| Host-driven Create / Release | **NOT_RUN** | out of this round |
 
-Machine-readable: `host-run.json` (`checks`, `failedChecks`, `verdict`) and
+Machine-readable: `host-run.json` (`verdict`, `checks`, `failedChecks`) and
 `independent-verification.json`.
 
-### The real receipt
+## The real decode (closes the recorded `decode_n1` blocker)
+
+Host-owned private material: the **real 33-byte N1 5GSM PDU Session Modification
+Request (0xC9)** that the pinned Mock AMF sent for this session, extracted from
+its wire capture (never synthesized):
+
+* hex `2e0601c979001a01604501010902030100c8030301019004030101f405030103e8`
+* sha256 `21c9f0f9338b929a41a1f5bff833f4b022d9d53f8f0a7ddce9edfc0445581f6b`
+  (matches the Mock AMF ledger `requestDigest`)
+* committed at `tests/e2e/artifacts/n1/` with `PROVENANCE.md` + extraction script
+  + source capture digests.
+
+Wire path: `ActionRequest.artifact_inputs["n1Message"]` (Host-owned bytes) →
+`PluginManager` → Provider v2 driver **stages the bytes into the Host
+ArtifactStore** → only `{"artifactRef": "art_…"}` is injected at the published
+`/n1_sm` slot pointer → the Provider **GETs the artifact over the Host artifact
+channel (`ca-host.artifact-store/v2`)**, decodes the bytes and returns:
+
+```
+messageType=PDU_SESSION_MODIFICATION_REQUEST  messageTypeCode=201
+header={extendedProtocolDiscriminator:46, pduSessionIdentity:6,
+        procedureTransactionIdentity:1}
+lifecycle=MODIFY  direction=UE_TO_NETWORK  rawLength=33
+status=NOT_QUALIFIED  qualification.structuralParse=true
+        qualification.projectionValid=true
+projection.requestedQosFlows[0]={qfi:1, fiveQi:9, gfbrUplinkBps:200000,
+        gfbrDownlinkBps:400000, mfbrUplinkBps:500000, mfbrDownlinkBps:1000000}
+```
+
+The postcondition predicate `pdu.modify.n1_request_admitted` was evaluated on
+these real decoded values (message type, decoded PSI == Run PSI 6, integer PTI,
+structural parse + projection valid, rawLength > 0). A value outside the
+admitted set returns FAIL, never PASS.
+
+## Receipt / commit (mutation stage)
 
 ```
 schemaVersion: openamsm.mas-mutation-receipt/v1
 receiptId:     sha256:ea9733fb78dc61a49f2277db1c8bfbd9064ae074fc7de82dd2738255b368e7ca
-phase:         TERMINAL
-state:         COMMITTED
-owner:         id=openamsm.smf.mas
-               instanceId=urn:openamsm:owner-instance:smf-local-wsl
+phase:         TERMINAL          state: COMMITTED
+originalInvocationId: demo-orig-1      (the Host journal's original invocation)
+operation:     callable=UPN.MODIFY_QOS_DELTA mas=UPN op=MODIFY_UP_SESSION stepId=c-apply
+commitBasis:   PFCP_TRANSACTION
+owner:         id=openamsm.smf.mas instanceId=urn:openamsm:owner-instance:smf-local-wsl
                deploymentId=urn:connectionagent:deployment:ac-lab
                buildIdentity=sha256:5837a9a097a7bf0b5116199f2f9f5e2ddca0e2c2ae7fc19f2fc1ee87b55fe35b
-originalInvocationId: demo-orig-1          (the Host journal's original invocation)
-operation:     callable=UPN.MODIFY_QOS_DELTA mas=UPN op=MODIFY_UP_SESSION stepId=c-apply effect=MUTATION
-scope:         supi=imsi-999700000000001 psi=6 sessionRef=host-m2-session-20261208 smContextRef=1
-transaction:   correlationId=bf3965845e226bf18ea4ad92c8c5ff1ca63fb10b510eeb5c7de5e110a309d46
-commitBasis:   PFCP_TRANSACTION
 commit:        {originalInvocationId: demo-orig-1, commitState: COMMITTED}
 ```
 
-`owner.buildIdentity` is exactly the value pinned by the owner-mas-1.6.0 contract
-(`contracts/owner/openamsm-mas/1.6.0/deployment-binding.yaml`).
+(The build identity is exactly the pinned owner-mas-1.6.0 contract value.)
 
-### Independent state proof
+## Independent network proof
 
-`/pdu-info` before: `qos_flows:[{qfi:1,5qi:9}]`; after:
-`qos_flows:[{qfi:1,5qi:9,gbr_ul:200000,gbr_dl:400000,mbr_ul:500000,mbr_dl:1000000}]`.
+`/pdu-info` before `qos_flows:[{qfi:1,5qi:9}]`; after
+`[{qfi:1,5qi:9,gbr_ul:200000,gbr_dl:400000,mbr_ul:500000,mbr_dl:1000000}]`.
+PFCP on `lo`: `Session Modification Request (52)` with `Update QER` id 1
+`GBR UL 200 / DL 400 kbps`, `MBR UL 500 / DL 1000 kbps`, `Response (53)`;
+UPF active sessions 1.
 
-PFCP on `lo`:
+## Host-side product changes in this PR (minimal, tested)
 
-```text
-Message Type: PFCP Session Modification Request (52)
-    Update QER: QER ID 1
-        MBR  UL MBR: 500   DL MBR: 1000
-        GBR  UL GBR: 200  DL GBR: 400
-Message Type: PFCP Session Modification Response (53)
-```
+1. **Host-owned observation artifact inputs** (real Host support, not a
+   harness-side hack): `ActionRequest.artifact_inputs` (slot → bytes) is
+   threaded through `ActionBoundary` → `PluginManager` → `ToolsExtensionDriver`.
+   The Provider v2 driver stages the bytes into the Host `ArtifactStore` and
+   injects only an `artifactRef` at the declared slot pointer; a MUTATION
+   dispatch carrying artifact inputs is rejected before I/O, and a native
+   plugin rejects them. Tests:
+   `tests/test_observation_artifact_inputs.py` (5 tests, including the real
+   N1 bytes being received by a provider fixture through the channel).
+2. **Compiled predicate arguments**: the `/2` Procedure declares predicates as
+   `{"predicate": id, "arguments": [...]}`; the parser previously kept only
+   string entries and dropped the object form, so predicate stages passed
+   trivially. The parser now records `CompiledStage.predicate_specs`, and the
+   Runner exposes them to the evaluator as
+   `stage_evidence["predicateSpecs"]` (existing evaluator signatures are
+   unchanged). Tests: `tests/test_procedure_runner.py` (compiled
+   predicate-arguments case).
+3. **Provider catalog envelope** (from #219, unchanged): the driver accepts the
+   real Provider v2 envelope (ids in `supported`, descriptors in `bindings`).
 
-## Pins
+Documented harness-side adaptations (no fake results): the composition-root
+`observation_materials` maps the codec Capability to the Host N1 bytes; the
+formal artifact's `inputs.<path>` argument expressions are materialized from the
+verified Run Context; the real Owner receipt arrives in the real Provider
+response and a thin transport adapter re-shapes those already-received bytes for
+`ProviderOwnerEvidenceSource`; the Owner-observable transaction correlation is
+the 63-char Owner echo of the Provider idempotency key (prefix proven in
+`independent-verification.json`). Predicate evaluation is value-based because
+the SR-013 CEL runtime remains external.
+
+## Pins / environment
 
 | item | value |
 |---|---|
-| Host base | `ca-agent-next` PR #217 head `852d01c19bcddbb23e7b8a18e26cf608644b435d` |
-| Host harness branch | `feat/issue-197-m2-host-owner-e2e` (this worktree) |
-| Formal artifact | ca-skill-compiler v3.0.0 `/2`, from `_art-integration/artifacts/modify-pdu-session-mas`; see `tests/e2e/artifacts/ca-sl-1.6.0/PROVENANCE.md` + `SHA256SUMS.txt` (14 files verified) |
-| Skill source | ca-skills PR #105 head `ca1fe1c8ecf1551aaff1a0c37404871b3d755b67` |
-| Compiler | v3.0.0 release binary sha256 `65e9ffd8432339598af09ed31cf442b32bdfb07e44f930c7f1340ff034ca1342` |
-| Provider binary | PR #59 build, sha256 `a3409607a081340936fba3c86636deb812be6dbdf0a78392ca33050202efbc46` (`provider serve`, go1.26.8 linux/amd64) |
-| Provider sidecar | PR #59 output sha256 `bcd838a8e8b7e77de58a17cbd3435cc0be5b2ce72da4ae74be352453a817a3b3` (22 bindings), vendored under `tests/e2e/artifacts/provider/` |
-| Owner | real OpenAMSM 2.8.0 lab, patches `0001`, `0006`–`0024` (no `0025`); tree `sha256:7dfe5a3d…`; patch identity / `owner.buildIdentity` `sha256:5837a9a0…` |
-| Lab | `env-openamsm` local profile; SMF 10.30.20.4, UPF 10.30.20.7, SCP 10.30.20.200; receipts dir `OPENAMSM_MAS_RECEIPT_DIR`, identity `OPENAMSM_BUILD_IDENTITY` (proven in `owner-process-environment.txt`) |
-| AMF-side test peer | pinned Mock AMF binary `7fda27b6…`, NW-Agent Scheme C facade `127.0.0.1:18091`, Mock AMF `127.0.0.1:18092` |
+| Host base | PR #217 head `852d01c19bcddbb23e7b8a18e26cf608644b435d` |
+| Formal artifact | ca-skill-compiler v3.0.0 `/2` output, `tests/e2e/artifacts/ca-sl-1.6.0/` (14 files, `SHA256SUMS.txt`, `PROVENANCE.md`) |
+| Skill source | ca-skills PR #105 head `ca1fe1c8` |
+| Compiler binary | `skillc2_v3.0.0_windows_amd64.exe` sha256 `65e9ffd8432339598af09ed31cf442b32bdfb07e44f930c7f1340ff034ca1342` |
+| Provider | PR #59 build sha256 `a3409607a081340936fba3c86636deb812be6dbdf0a78392ca33050202efbc46` (`provider serve`) |
+| Provider sidecar | PR #59 output `bcd838a8e8b7e77de58a17cbd3435cc0be5b2ce72da4ae74be352453a817a3b3` (22 bindings), vendored |
+| Owner | real OpenAMSM 2.8.0 lab, patches `0001`,`0006`–`0024` (no `0025`), tree `7dfe5a3d…`, `owner.buildIdentity` `sha256:5837a9a0…` |
+| Host-owned N1 | `tests/e2e/artifacts/n1/modify-request.n1`, sha256 `21c9f0f9…` (real Mock AMF 0xC9, see its `PROVENANCE.md`) |
+| Lab | `env-openamsm` local profile, SMF/UPF/SCP on 10.30.20.x; receipt env vars proven in `owner-process-environment.txt` |
 
-## Exact commands
+## Reproduce
 
 ```bash
-# 1. Host runtime + lab (WSL: the Provider is a Linux binary and SBI/PFCP live
-#    on WSL loopback aliases)
 cd /mnt/c/.../_wt-m2-e2e
-bash scripts/e2e/run-m2-host-owner.sh
-#    -> artifacts/acceptance/20261208-m2-host-owner/ (this directory)
-#    The script stops a stale lab, renders the Scheme C + receipt profile, starts
-#    the stack, creates one real session, captures PFCP, runs the Host driver,
-#    verifies independently, stops the lab and restores the pristine config.
+bash scripts/e2e/run-m2-host-owner.sh     # WSL: Provider ELF + lab loopback
+# -> artifacts/acceptance/20261208-m2-host-owner/ (this directory)
 ```
 
-```bash
-# 2. repository unit gates (Windows repo venv)
-cd C:\...\_wt-m2-e2e
-$env:PYTHONPATH="src;.;tests"
-C:\...\ca-agent-next\.venv\Scripts\python.exe -m unittest \
-  tests.test_provider_mutation_dispatch tests.test_runner_mutation_closure \
-  tests.test_demo_composition tests.test_owner_evidence_source \
-  tests.test_owner_invocation tests.test_assurance tests.test_compiler2_artifact \
-  tests.test_provider_binding_assembly tests.test_procedure_runner \
-  tests.test_owner_evidence_matrix tests.test_plugin
-```
-
-The Host-side driver is `scripts/e2e/m2_host_owner_live.py`; it is invoked by
-the shell harness with the pinned paths and writes `host-run.json`.
-`M2_PROVIDER_BINARY` can override the Provider binary; `M2_SIDECAR` the sidecar.
-
-## Host-side adaptations (explicit, minimal, and evidenced)
-
-1. **Provider catalog envelope compatibility (source fix in this branch).**
-   PR #217's `StdioProviderV2Driver._catalog` only accepted the historical
-   fixture envelope where `supported` holds descriptor objects. The real
-   Provider v2 frame (provider-protocol-v2.md §3) carries backend operation IDs
-   in `supported` and descriptors in `bindings`; against the real Provider the
-   Host failed at `catalog` with `PROVIDER_BINDING_CATALOG_INVALID`. The driver
-   now accepts both shapes, and
-   `tests/test_provider_mutation_dispatch.py::RealProviderCatalogEnvelopeTests`
-   pins the real shape (adds no new protocol and weakens no existing test).
-2. **Procedure argument binding adapter (harness-side).** PR #217's Runner
-   passes compiled `operation.arguments` literally (there is even a unit test
-   asserting arguments are never derived from inputs), while the formal
-   artifact declares Host-context expressions (`inputs.qosTarget.qfi`, �?.
-   `resolve_procedure_inputs` materializes exactly those declared expressions
-   from the verified Run Context and records the substitution map in
-   `host-run.json`. No value is invented; the Owner contract's canonical
-   decimal strings are used.
-3. **Owner evidence transport adapter (harness-side).** The Provider returns
-   the Owner receipt inline in its mutation observation. `LiveProviderResponseSource`
-   re-shapes the already-received Provider response bytes into the
-   `ProviderOwnerEvidenceSource` contract (`{"observation": {"receipt": …},
-   "commit": …}` where `commit` is the receipt's own commit block). It performs
-   no I/O and fabricates no receipt; a missing response stays `None` = UNKNOWN.
-4. **Owner-observable transaction correlation (documented finding).** PR #217's
-   `OwnerOutcomeCoordinator` requires journal transaction `correlationId` to
-   equal the receipt's. The Owner encodes the Provider idempotency key into a
-   64-byte C buffer with `ogs_cpystrn`, so the receipt carries the **first 63
-   hex chars** of the 64-char Provider idempotency key (verified:
-   `provider_wire_idempotency_key_prefix` in `independent-verification.json`).
-   The journal records that Owner-observable form; the full key is retained in
-   `host-run.json` and the prefix relation is asserted.
-5. **Full-procedure entry (recorded blocker, not hidden).** From the formal
-   `start`, the `decode_n1` READ (`protocol.nas.5gsm.decode`) is refused by the
-   ActionBoundary (`RUNNER_ACTION_REJECTED`: no published callable binding for
-   that Capability in this deployment; the Host would also need a Host-owned N1
-   artifact input and a real N1 5GSM Modify Request, which the QoS-delta Host
-   path does not own). The M2 slice therefore enters the same formal procedure
-   document at its formal `apply_qos_delta` operation node; the artifact bytes
-   are untouched. This is the exact remaining gap for the full
-   Create→Modify→Release Host-driven lifecycle.
-6. **Sidecar fixture drift (recorded).** `tests/fixtures/provider/runtime-bindings-owner160.yaml`
-   at this branch head is not byte-identical to the PR #59 publication
-   (fixture blob `e0e96533…` / 102,707 bytes vs publication `bcd838a8…` /
-   99,954 bytes) although its provenance JSON claims the publication digest.
-   The live run consumes the vendored exact publication bytes and verifies the
-   digest; the fixture is not modified.
+The driver is `scripts/e2e/m2_host_owner_live.py`; unit gates use the Windows
+repo venv (`PYTHONPATH=src;.;tests`, `python -m unittest ...`).
 
 ## What is NOT proven
 
-* Full Host-driven Create �?Modify �?Release lifecycle (Create/Release are not
-  driven through the Host in this round; the full formal procedure is blocked at
-  `decode_n1` as recorded above).
-* Publication/release packaging of the Provider v1 sidecar (the sidecar is a PR
-  #59 generated artifact that is not a published Provider release asset).
+* Host-driven Create and Release (this round proves Modify end to end).
+* Publication/release packaging of the Provider v1 sidecar (PR #59 output is not
+  a released Provider asset).
 * Host-driven reconcile of an UNKNOWN occurrence.
-* Provider release `v3.0.0` packaged binary: the tested Provider is the PR #59
-  source build, whose `providerVersion` is the development default
-  `1.1.0-dev` (the release stamps `3.0.0`); the runtime binding closure is the
-  PR #59 v1 sidecar.
+* SR-013 CEL predicate runtime (external); the E2E uses the documented
+  value-based evaluator over the compiled predicate arguments.
+* Provider packaged `v3.0.0` binary: the tested Provider is the PR #59 source
+  build (release reports `3.0.0` via ldflags; `initialize` shows `1.1.0-dev`).
 
 ## Evidence inventory
 
 | file | content |
 |---|---|
-| `host-run.json` | Host import/assurance/preflight, binding resolution, Provider deployment, journal entries, Provider request/response, Owner receipt + commit, checks and verdict |
-| `independent-verification.json` | checks derived only from Owner/PFCP/SMF evidence (not the Host receipt decision) |
-| `owner-receipt-direct.json`, `owner-receipts/` | durable Owner receipt read directly from the Owner, and the raw receipt files |
-| `host-mutation-pfcp.pcap`, `pfcp-update-qer*.txt`, `pfcp-messages.tsv` | N4 capture and decoded Update QER |
-| `pdu-info-{at-barrier,pre,post}.json`, `upf-metrics-*.txt` | independent SMF/UPF state |
-| `smf-window.txt`, `smf-key-lines.txt`, `mas-trace.jsonl` | Owner MAS invoke/response window and MAS trace |
-| `session-at-barrier.json`, `mock-amf-result.json` | session establishment facts |
-| `environment.txt`, `provider-*.txt`, `owner-*.txt`, `sidecar-sha256.txt`, `artifacts-sha256-check.txt` | identity/build pins and digest verification |
-| `run.log`, `run-outcome.txt` | harness log/outcome (`host_driver_exit=0`, `independent_verification_exit=0`) |
+| `host-run.json` | import/assurance/preflight, bindings, Provider deployment, full Procedure trace, journal entries, real decode request/response, Owner receipt/commit, checks and verdict |
+| `independent-verification.json` | checks from Owner/PFCP/SMF evidence (not the Host decision) |
+| `owner-receipt-direct.json`, `owner-receipts/` | durable Owner receipt read directly from the Owner |
+| `host-mutation-pfcp.pcap`, `pfcp-update-qer*`, `pfcp-messages.tsv` | N4 capture + decoded Update QER |
+| `pdu-info-*.json`, `upf-metrics-*.txt` | independent SMF/UPF state |
+| `smf-window.txt`, `mas-trace.jsonl` | Owner MAS invoke/response window + MAS trace |
+| `environment.txt`, `provider-*`, `owner-*`, `sidecar-sha256.txt`, `artifacts-sha256-check.txt` | pins and digest verification |
+| `run.log`, `run-outcome.txt` | harness log/outcome |
 | `SHA256SUMS` | digests of every evidence file except itself and `run.log` |

@@ -1670,6 +1670,7 @@ class PluginManager:
         invocation_id: str | None = None,
         timeout: float | None = None,
         host_invocation: Mapping[str, Any] | None = None,
+        artifact_inputs: Mapping[str, bytes] | None = None,
     ) -> ToolInvocation | ToolInvocationHandle:
         process = self.process(plugin_id)
         driver = None if process is not None else self.driver(plugin_id)
@@ -1697,6 +1698,18 @@ class PluginManager:
                     PluginErrorCode.INVALID_ARGUMENT,
                     "hostInvocation must be a JSON object",
                 )
+        if artifact_inputs is not None:
+            if not isinstance(artifact_inputs, Mapping) or not artifact_inputs:
+                raise PluginError(
+                    PluginErrorCode.INVALID_ARGUMENT,
+                    "artifactInputs must be a non-empty slot->bytes mapping",
+                )
+            for slot, data in artifact_inputs.items():
+                if not _non_blank_str(slot) or not isinstance(data, bytes):
+                    raise PluginError(
+                        PluginErrorCode.INVALID_ARGUMENT,
+                        "artifactInputs must map slot names to bytes",
+                    )
         if invocation_id is None:
             invocation_id = uuid.uuid4().hex
         elif not _non_blank_str(invocation_id):
@@ -1726,12 +1739,16 @@ class PluginManager:
                     "this driver does not support the typed hostInvocation",
                     details={"pluginId": plugin_id},
                 )
+            extra: dict[str, Any] = {}
+            if artifact_inputs is not None:
+                extra["artifact_inputs"] = artifact_inputs
             if host_invocation is None:
                 return driver.invoke_tool_async(
                     callable_id,
                     arguments,
                     invocation_id=invocation_id,
                     timeout=self._timeouts.request if timeout is None else timeout,
+                    **extra,
                 )
             return driver.invoke_tool_async(
                 callable_id,
@@ -1739,8 +1756,15 @@ class PluginManager:
                 invocation_id=invocation_id,
                 timeout=self._timeouts.request if timeout is None else timeout,
                 host_invocation=host_invocation,
+                **extra,
             )
         assert process is not None
+        if artifact_inputs is not None:
+            raise PluginError(
+                PluginErrorCode.INVALID_ARGUMENT,
+                "native plugins do not support Host-owned artifact inputs",
+                details={"pluginId": plugin_id},
+            )
         if host_invocation is not None:
             raise PluginError(
                 PluginErrorCode.INVALID_ARGUMENT,
@@ -1765,6 +1789,7 @@ class PluginManager:
         invocation_id: str | None = None,
         timeout: float | None = None,
         host_invocation: Mapping[str, Any] | None = None,
+        artifact_inputs: Mapping[str, bytes] | None = None,
     ) -> ToolOutcome:
         handle = self.invoke_tool_async(
             plugin_id,
@@ -1773,6 +1798,7 @@ class PluginManager:
             invocation_id=invocation_id,
             timeout=timeout,
             host_invocation=host_invocation,
+            artifact_inputs=artifact_inputs,
         )
         return handle.wait(timeout)
 

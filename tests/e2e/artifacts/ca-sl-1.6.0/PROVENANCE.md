@@ -39,7 +39,7 @@ The three formal artifacts were independently validated against Host PR
 ## File digests
 
 ```
-0e90b3616b1211bd6ecb3935a3b78d7554e0dbf8f36db60ed1b33bf85630e8cb  installed/host-context-1.6.0-CANDIDATE/package.json
+f73fc58df5c1f7fddb60b8124a7af7790e63d3a0ad2df132fcf06f5b0ee0a073  installed/host-context-1.6.0-CANDIDATE/package.json
 a8c98616a6ef8edf409a1f982e8f4e6c183b3caa535bdc73586a4db7db24c8bc  installed/owner-mas-1.6.0/evidence-guarantees.yaml
 8fa47d2b9b0e8ac67540ff7c8411415fad11efaaa21f5f5a94e1c69a96e488a5  installed/owner-mas-1.6.0/manifest.json
 82b9bae153a3d6d0f70e0f86d9bf0d280d7c71081890643550db9550fe73ab91  installed/owner-mas-1.6.0/tool-catalog.yaml
@@ -52,5 +52,5 @@ d1bea62664226e46e0a376db7276da26cff9307a84cc210ab8de76464bfd7c2b  modify-pdu-ses
 4a5d1d0aa12f05dae9716301c78789a17a93a62642b7e594524e18723ef21c93  modify-pdu-session-mas/skills/modify-pdu-session-mas/compiled/request-schema/g4/root.json
 9c2c5c6dbe1761b1d283251d8e49139c1f3ed7de354c2344415f4628cf9cb770  modify-pdu-session-mas/skills/modify-pdu-session-mas/compiled/when.checked.pb
 bc3a10c8d17643c589ee27aad045bf498ee2b774740af75caa97bf2659b48116  modify-pdu-session-mas/skills/modify-pdu-session-mas/compiled/when.types.pb
-bffa7bc1c3b8b243e85e49692ebbed1694b89591bb58ded1f9224b449d561f13  skills/modify-pdu-session-mas/SKILL.md
+66a5889987b23b00861240ed216baf489448bb7da4eca54d3b336b650b35991d  skills/modify-pdu-session-mas/SKILL.md
 ```

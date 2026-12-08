@@ -848,5 +848,96 @@ class ErrorVocabularyTests(unittest.TestCase):
         self.assertEqual(len(PROCEDURE_RUNNER_CODES), len(set(PROCEDURE_RUNNER_CODES)))
 
 
+class CompiledPredicateArgumentsTests(unittest.TestCase):
+    """The /2 Procedure declares predicates as {predicate, arguments}.
+
+    The parser must keep the object form, and the Runner must expose the
+    declared argument expressions to the evaluator so a predicate is evaluated
+    on real values instead of passing trivially on an empty tuple.
+    """
+
+    PROCEDURE = {
+        "start": "decode",
+        "nodes": {
+            "decode": {
+                "observation": {"capability": "protocol.nas.5gsm.decode"},
+                "postcondition": {
+                    "predicates": [
+                        {
+                            "predicate": "pdu.modify.n1_request_admitted",
+                            "arguments": [
+                                "decode.observation.output",
+                                "inputs.psi",
+                            ],
+                        }
+                    ],
+                    "routes": {"FAIL": "FAILED", "PASS": "DONE", "UNKNOWN": "FAILED"},
+                },
+            }
+        },
+    }
+
+    def test_object_predicate_arguments_are_parsed_and_exposed(self) -> None:
+        from ca_agent_next.runtime import ActionOutcome
+
+        procedure = parse_procedure(self.PROCEDURE)
+        node = procedure.node("decode")
+        stage = node.stage("postcondition")
+        self.assertEqual(("pdu.modify.n1_request_admitted",), stage.predicates)
+        self.assertEqual(
+            (
+                (
+                    "pdu.modify.n1_request_admitted",
+                    ("decode.observation.output", "inputs.psi"),
+                ),
+            ),
+            stage.predicate_specs,
+        )
+
+        class _Boundary:
+            def dispatch(self, request: object, scope: object) -> ActionOutcome:
+                return ActionOutcome(
+                    status=ActionStatus.OBSERVATION,
+                    code="ACTION_OBSERVED",
+                    capability_id="protocol.nas.5gsm.decode",
+                    invocation_id="read-1",
+                    observation={"httpStatus": 200, "response": {"ok": True}},
+                )
+
+        seen: list[dict] = []
+
+        class _Predicates:
+            def evaluate(self, **kwargs: object) -> str:
+                seen.append(dict(kwargs.get("stage_evidence") or {}))
+                return "PASS"
+
+        scope = ActionScope(
+            run_id="run-pred-1",
+            skill_id="modify-pdu-session-mas",
+            catalog_generation=1,
+            business_capabilities=frozenset({"protocol.nas.5gsm.decode"}),
+            system_capabilities=frozenset(),
+            capability_effects={"protocol.nas.5gsm.decode": "READ"},
+        )
+        runner = ProcedureRunner(
+            procedure=procedure,
+            scope=scope,
+            boundary=_Boundary(),
+            predicates=_Predicates(),
+            correlation_id="corr-pred-1",
+        )
+        cursor = runner.initial_cursor()
+        bound = runner.bind_inputs({"psi": 6})
+        for _ in range(4):
+            step = runner.advance(cursor, bound_inputs=bound)
+            cursor = step.cursor
+            if step.status != RunnerStatus.ADVANCED:
+                break
+        self.assertTrue(seen)
+        self.assertEqual(
+            stage.predicate_specs, seen[-1].get("predicateSpecs")
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

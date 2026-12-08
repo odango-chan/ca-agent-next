@@ -1,7 +1,9 @@
 {
   "verdict": "PASS",
   "failedChecks": [],
+  "phase": "full",
   "finalStatus": "goal-pass",
+  "finalCode": "RUNNER_TERMINAL",
   "originalInvocationId": "demo-orig-1",
   "receiptState": "COMMITTED",
   "commitState": "COMMITTED"

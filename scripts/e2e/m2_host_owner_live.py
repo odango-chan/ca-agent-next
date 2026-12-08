@@ -47,6 +47,7 @@ import shutil
 import sys
 import tempfile
 import time
+from collections.abc import Mapping as _Mapping
 from dataclasses import dataclass, fields as dataclass_fields, is_dataclass
 from pathlib import Path
 from typing import Any
@@ -85,6 +86,7 @@ from ca_agent_next.skills._assurance_preflight import (  # noqa: E402
 from ca_agent_next.skills._compiler2_artifact import (  # noqa: E402
     load_compiler2_layout,
 )
+from ca_agent_next.artifacts import ArtifactLimits  # noqa: E402
 from ca_agent_next.plugins import (  # noqa: E402
     PluginManager,
     ProviderBindingSpec,
@@ -92,6 +94,7 @@ from ca_agent_next.plugins import (  # noqa: E402
     ProviderV2Config,
     StdioProviderV2Driver,
 )
+from ca_agent_next.plugins.provider_v2 import ArtifactSlotSpec  # noqa: E402
 
 ARTIFACTS = REPO / "tests" / "e2e" / "artifacts" / "ca-sl-1.6.0"
 FIXTURES = REPO / "tests" / "fixtures"
@@ -104,6 +107,18 @@ MODIFY_CAPABILITY = "mas.upn.up.qos.delta"
 MODIFY_CALLABLE = "UPN.MODIFY_QOS_DELTA"
 MODIFY_BACKEND = "openamsm.smf.mas.upn.modify_qos_delta"
 MODIFY_STEP_NODE = "apply_qos_delta"
+CODEC_CAPABILITY = "protocol.nas.5gsm.decode"
+CODEC_CALLABLE = "ca-client-tools.codec.nas.5gsm.decode"
+CODEC_BACKEND = "protocol.nas.5gsm.decode"
+
+#: Host-owned N1 private material: the REAL 33-byte 5GSM PDU Session
+#: Modification Request the pinned Mock AMF sent for this session, extracted
+#: from its wire capture (see tests/e2e/artifacts/n1/PROVENANCE.md). Never
+#: synthesized and never a Skill/LLM argument.
+N1_PATH = (REPO / "tests" / "e2e" / "artifacts" / "n1" / "modify-request.n1")
+N1_EXPECTED_SHA256 = (
+    "21c9f0f9338b929a41a1f5bff833f4b022d9d53f8f0a7ddce9edfc0445581f6b"
+)
 
 PROVIDER_ID = "ca-client-tools.sbi"
 PROVIDER_VERSION = "1.1.0-dev"
@@ -288,11 +303,18 @@ class RecordingProviderDriver(StdioProviderV2Driver):
         self.responses: dict[str, dict[str, Any]] = {}
 
     def invoke_tool_async(self, callable_id, arguments, *, invocation_id, timeout,
-                          host_invocation=None):
+                          host_invocation=None, artifact_inputs=None):
+        staged = None
+        if artifact_inputs:
+            staged = {
+                slot: {"bytes": len(data), "sha256": _sha256(data)}
+                for slot, data in artifact_inputs.items()
+            }
         self.invocations[invocation_id] = {
             "callableId": callable_id,
             "arguments": dict(arguments),
             "hostInvocation": dict(host_invocation) if host_invocation else None,
+            "hostMaterialStaged": staged,
         }
         return super().invoke_tool_async(
             callable_id,
@@ -300,7 +322,17 @@ class RecordingProviderDriver(StdioProviderV2Driver):
             invocation_id=invocation_id,
             timeout=timeout,
             host_invocation=host_invocation,
+            artifact_inputs=artifact_inputs,
         )
+
+    def _prepare_arguments(self, binding, arguments, invocation_id):
+        # Record the exact Provider-visible arguments AFTER the driver injected
+        # the Host artifact reference at the declared slot pointer.
+        prepared = super()._prepare_arguments(binding, arguments, invocation_id)
+        record = self.invocations.get(invocation_id)
+        if record is not None:
+            record["preparedArguments"] = dict(prepared)
+        return prepared
 
     def _outcome_for(self, invocation_id, request_id, future):
         outcome = super()._outcome_for(invocation_id, request_id, future)
@@ -403,83 +435,134 @@ class RealPredicateEvaluator:
     `pdu.modify.qos_delta_applied(operation_output, qosTarget)`
     """
 
+    _MISSING = object()
+
+    @classmethod
+    def _resolve_expression(cls, expression: str, bound: dict, observations):
+        """Resolve one compiled predicate argument against the real Run state."""
+        if expression.startswith("inputs."):
+            current: object = bound
+            for part in expression[len("inputs."):].split("."):
+                if not isinstance(current, dict) or part not in current:
+                    return cls._MISSING
+                current = current[part]
+            return current
+        node_id = expression.split(".", 1)[0]
+        records = [
+            value for value in dict(observations or {}).values()
+            if isinstance(value, _Mapping) and value.get("__node") == node_id
+        ]
+        if not records:
+            return cls._MISSING
+        # Provider result frame of the last observation of that node.
+        return records[-1]
+
     def evaluate(self, *, run_id, node_id, kind, predicates, action_observations,
                  stage_evidence, inputs=None) -> str:
         import re
 
         bound = dict(inputs or {})
-        # bind_inputs() returns the Procedure input names, e.g. supi,
-        # pduSessionId, entryKind, qosTarget.
-        request_supi = bound.get("supi")
-        request_psi = bound.get("pduSessionId")
-        request_entry_kind = bound.get("entryKind")
-        target = bound.get("qosTarget") or {}
-        for predicate in predicates:
-            if predicate == "pdu.modify.request.admitted":
-                try:
-                    # qosTarget carries the Owner contract's canonical decimal
-                    # strings; psi is an integer. Never coerce a malformed value.
-                    def canonical(value, maximum):
-                        return (isinstance(value, str)
-                                and re.fullmatch(r"[1-9][0-9]{0,12}", value) is not None
-                                and 1 <= int(value) <= maximum)
+        stage_evidence = dict(stage_evidence or {})
+        specs = stage_evidence.get("predicateSpecs")
+        if not specs:
+            specs = tuple((predicate, ()) for predicate in predicates)
 
-                    ok = (
-                        isinstance(request_supi, str)
-                        and re.fullmatch(r"imsi-[0-9]{1,15}", request_supi) is not None
-                        and isinstance(request_psi, int) and 1 <= request_psi <= 15
-                        and request_entry_kind in (
-                            "UE_INITIATED", "AMF_INITIATED", "NETWORK_TRIGGERED")
-                        and isinstance(target, dict)
-                        and canonical(target.get("qfi"), 63)
-                        and canonical(target.get("five_qi"), 255)
-                        and all(canonical(target.get(key), 9999999999999)
-                                for key in ("gfbr_ul", "gfbr_dl", "mfbr_ul", "mfbr_dl"))
-                        and int(target["gfbr_ul"]) <= int(target["mfbr_ul"])
-                        and int(target["gfbr_dl"]) <= int(target["mfbr_dl"])
-                    )
-                except Exception:  # noqa: BLE001 - malformed facts are UNKNOWN
-                    return "UNKNOWN"
-                if not ok:
-                    return "FAIL"
-            elif predicate == "pdu.modify.n1_request_admitted":
+        def canonical(value, maximum):
+            return (isinstance(value, str)
+                    and re.fullmatch(r"[1-9][0-9]{0,12}", value) is not None
+                    and 1 <= int(value) <= maximum)
+
+        def request_admitted(values) -> str:
+            supi, psi, entry_kind, qfi, five_qi = values[:5]
+            gfbr_ul, gfbr_dl, mfbr_ul, mfbr_dl = values[5:9]
+            if not (isinstance(supi, str)
+                    and re.fullmatch(r"imsi-[0-9]{1,15}", supi) is not None
+                    and isinstance(psi, int) and 1 <= psi <= 15
+                    and entry_kind in (
+                        "UE_INITIATED", "AMF_INITIATED", "NETWORK_TRIGGERED")
+                    and canonical(qfi, 63)
+                    and canonical(five_qi, 255)
+                    and all(canonical(value, 9999999999999)
+                            for value in (gfbr_ul, gfbr_dl, mfbr_ul, mfbr_dl))
+                    and int(gfbr_ul) <= int(mfbr_ul)
+                    and int(gfbr_dl) <= int(mfbr_dl)):
+                return "FAIL"
+            return "PASS"
+
+        def n1_request_admitted(values) -> str:
+            output, psi = values[0], values[1]
+            if not isinstance(output, _Mapping) or not isinstance(psi, int):
                 return "UNKNOWN"
-            elif predicate == "pdu.modify.qos_delta_applied":
-                # The Runner stores each action observation keyed by
-                # "<node>/<stage>/<invocation>" and carries __node/__stage
-                # metadata inside the record.
-                records = [
-                    value for value in dict(action_observations or {}).values()
-                    if isinstance(value, dict) and value.get("__node") == node_id
-                ]
-                if not records:
-                    return "UNKNOWN"
-                provider_result = records[-1]
-                response = provider_result.get("response")
-                if not isinstance(response, dict):
-                    return "UNKNOWN"
-                owner = response.get("observation") or {}
-                if not isinstance(owner, dict) or owner.get("code") != "WIRE_OK":
-                    return "UNKNOWN"
-                outputs = owner.get("outputs") or {}
-                expected = {
-                    "qfi": str(target.get("qfi")),
-                    "five_qi": str(target.get("five_qi")),
-                    "gfbr_ul": str(target.get("gfbr_ul")),
-                    "gfbr_dl": str(target.get("gfbr_dl")),
-                    "mfbr_ul": str(target.get("mfbr_ul")),
-                    "mfbr_dl": str(target.get("mfbr_dl")),
-                }
-                if (outputs.get("qos_delta_state") != "APPLIED"
-                        or outputs.get("n1n2_dispatched") != "1"):
+            response = output.get("response")
+            if not isinstance(response, _Mapping):
+                return "UNKNOWN"
+            header = response.get("header") or {}
+            qualification = response.get("qualification") or {}
+            if response.get("messageType") != "PDU_SESSION_MODIFICATION_REQUEST":
+                return "FAIL"
+            if response.get("status") not in (
+                    "SUCCESS", "PARTIAL", "NOT_QUALIFIED"):
+                return "FAIL"
+            if not (isinstance(qualification, _Mapping)
+                    and qualification.get("structuralParse") is True
+                    and qualification.get("projectionValid") is True):
+                return "FAIL"
+            if header.get("pduSessionIdentity") != psi:
+                return "FAIL"
+            if not isinstance(header.get("procedureTransactionIdentity"), int):
+                return "FAIL"
+            if not isinstance(response.get("rawLength"), int) or response["rawLength"] <= 0:
+                return "FAIL"
+            return "PASS"
+
+        def qos_delta_applied(values) -> str:
+            output, target = values[0], values[1]
+            if not isinstance(output, _Mapping) or not isinstance(target, _Mapping):
+                return "UNKNOWN"
+            observation = (output.get("response") or {}).get("observation") or {}
+            if not isinstance(observation, _Mapping) or observation.get("code") != "WIRE_OK":
+                return "UNKNOWN"
+            outputs = observation.get("outputs") or {}
+            if (outputs.get("qos_delta_state") != "APPLIED"
+                    or outputs.get("n1n2_dispatched") != "1"):
+                return "FAIL"
+            for key in ("qfi", "five_qi", "gfbr_ul", "gfbr_dl", "mfbr_ul", "mfbr_dl"):
+                if str(target.get(key)) != outputs.get(key):
                     return "FAIL"
-                for key, value in expected.items():
-                    if outputs.get(key) != value:
-                        return "FAIL"
+            return "PASS"
+
+        unknown = False
+        for predicate_id, argument_expressions in specs:
+            resolved = [
+                self._resolve_expression(expression, bound, action_observations)
+                for expression in argument_expressions
+            ]
+            if any(value is self._MISSING for value in resolved):
+                unknown = True
+                continue
+            if predicate_id == "pdu.modify.request.admitted":
+                if len(resolved) != 9:
+                    unknown = True
+                    continue
+                outcome = request_admitted(resolved)
+            elif predicate_id == "pdu.modify.n1_request_admitted":
+                if len(resolved) != 2:
+                    unknown = True
+                    continue
+                outcome = n1_request_admitted(resolved)
+            elif predicate_id == "pdu.modify.qos_delta_applied":
+                if len(resolved) != 2:
+                    unknown = True
+                    continue
+                outcome = qos_delta_applied(resolved)
             else:
-                return "UNKNOWN"
-        return "PASS"
-
+                unknown = True
+                continue
+            if outcome == "FAIL":
+                return "FAIL"
+            if outcome != "PASS":
+                unknown = True
+        return "UNKNOWN" if unknown else "PASS"
 
 # ---------------------------------------------------------------------------
 # Assembly and drive
@@ -587,7 +670,7 @@ def main() -> int:
     parser.add_argument("--gfbr-dl", default="400000")
     parser.add_argument("--mfbr-ul", default="500000")
     parser.add_argument("--mfbr-dl", default="1000000")
-    parser.add_argument("--phase", default="all", choices=["all", "full", "mutation"])
+    parser.add_argument("--phase", default="full", choices=["full", "mutation"])
     args = parser.parse_args()
 
     out = Path(args.out)
@@ -596,6 +679,21 @@ def main() -> int:
 
     loaded = load_formal_artifact()
     assurance = loaded["assurance"]
+    n1_bytes = N1_PATH.read_bytes()
+    n1_digest = _sha256(n1_bytes)
+    if n1_digest != "sha256:" + N1_EXPECTED_SHA256:
+        raise SystemExit(
+            f"Host-owned N1 material digest mismatch: {n1_digest}")
+    evidence["n1Material"] = {
+        "path": str(N1_PATH),
+        "bytes": len(n1_bytes),
+        "hex": n1_bytes.hex(),
+        "sha256": n1_digest,
+        "expectedSha256": "sha256:" + N1_EXPECTED_SHA256,
+        "source": "real Mock AMF 5GSM PDU Session Modification Request (0xC9), "
+                   "extracted from the wire capture (see "
+                   "tests/e2e/artifacts/n1/PROVENANCE.md)",
+    }
     evidence["import"] = {
         "skillId": loaded["candidate"].skill_id,
         "hasAssurance": loaded["candidate"].has_assurance,
@@ -652,6 +750,10 @@ def main() -> int:
         },
     }
 
+    artifact_root = Path(
+        os.environ.get("M2_ARTIFACT_ROOT")
+        or tempfile.mkdtemp(prefix="m2-host-artifacts-")
+    )
     provider_config = ProviderV2Config(
         provider_id=PROVIDER_ID,
         provider_version=PROVIDER_VERSION,
@@ -660,8 +762,33 @@ def main() -> int:
         args=("provider", "serve"),
         bindings=(
             ProviderBindingSpec(MODIFY_CALLABLE, MODIFY_BACKEND, effect="MUTATION"),
+            # The public Provider READ the formal procedure declares at
+            # decode_n1. The Host supplies its raw N1 through the Host-owned
+            # n1Message artifact slot; the reference object is injected at the
+            # published /n1_sm pointer after caller validation.
+            ProviderBindingSpec(
+                CODEC_CALLABLE,
+                CODEC_BACKEND,
+                effect="READ",
+                input_slots=(
+                    ArtifactSlotSpec(
+                        pointer="/n1_sm",
+                        slot="n1Message",
+                        media_type="application/vnd.3gpp.5gnas",
+                        required=True,
+                    ),
+                ),
+            ),
         ),
         limits=ProviderLimits(max_call_duration_ms=30000),
+        artifact_limits=ArtifactLimits(
+            max_artifact_bytes=1024 * 1024,
+            max_aggregate_bytes=1024 * 1024,
+            max_attachments=2,
+            request_timeout_ms=3000,
+            ttl_seconds=300.0,
+        ),
+        artifact_root=artifact_root,
         initialize_timeout=15.0,
         request_timeout=30.0,
         shutdown_timeout=5.0,
@@ -679,12 +806,17 @@ def main() -> int:
         "catalogVersion": PROVIDER_CATALOG_VERSION,
         "availableCallables": list(driver.available_callables()),
         "bindingStatus": driver.binding_status(MODIFY_CALLABLE),
+        "readBindingStatus": driver.binding_status(CODEC_CALLABLE),
+        "artifactChannelConfigured": driver.artifact_channel is not None,
     }
     try:
         boundary = ActionBoundary(
             manager,
             plugin_id=PROVIDER_ID,
-            capability_bindings={MODIFY_CAPABILITY: MODIFY_CALLABLE},
+            capability_bindings={
+                MODIFY_CAPABILITY: MODIFY_CALLABLE,
+                CODEC_CAPABILITY: CODEC_CALLABLE,
+            },
         )
         owner_evidence = ProviderOwnerEvidenceSource(
             LiveProviderResponseSource(driver))
@@ -727,6 +859,8 @@ def main() -> int:
         # key is retained for the prefix proof.
         owner_transaction_correlation = provider_idempotency_key[:63]
 
+        observation_materials = {CODEC_CAPABILITY: {"n1Message": n1_bytes}}
+
         def assemble(procedure_document, phase_journal):
             return assemble_demo_path_from_run(
                 boundary=boundary,
@@ -748,54 +882,28 @@ def main() -> int:
                 journal=phase_journal,
                 owner_evidence=owner_evidence,
                 bindings=package,
+                observation_materials=observation_materials,
             )
 
-        # -- phase 1: the formal procedure exactly as compiled -----------------
-        if args.phase in ("all", "full"):
-            full_journal = InMemoryInvocationJournal()
-            full_composition = assemble(loaded["procedure_document"], full_journal)
-            bound = full_composition.runner.bind_inputs(context)
-            full_trace = drive(full_composition, bound)
-            evidence["phases"]["full"] = {
-                "entry": "formal start (admit_request)",
-                "trace": full_trace,
-                "journalEntries": list(getattr(full_journal, "_entries", {})),
-                "providerInvocations": driver.invocations,
-                "providerResponses": driver.responses,
-            }
+        bound_inputs = {
+            "supi": args.supi,
+            "pduSessionId": args.psi,
+            "entryKind": args.entry_kind,
+            "qosTarget": context["request.qosTarget"],
+        }
 
-        # -- phase 2: M2 mutation slice entered at the formal operation node ---
-        if args.phase in ("all", "mutation"):
-            bound_inputs_for_slice = mutation_composition_inputs = None
-            resolved_document, substitutions = resolve_procedure_inputs(
-                loaded["procedure_document"],
-                {
-                    "supi": args.supi,
-                    "pduSessionId": args.psi,
-                    "entryKind": args.entry_kind,
-                    "qosTarget": context["request.qosTarget"],
-                },
-                start_node=MODIFY_STEP_NODE,
-            )
-            evidence["procedureInputBinding"] = {
-                "adapter": "resolve_procedure_inputs (harness-side; PR #217 Runner "
-                           "passes compiled operation arguments literally)",
-                "entryNode": MODIFY_STEP_NODE,
-                "substitutions": substitutions,
-            }
-            mutation_journal = InMemoryInvocationJournal()
-            mutation_composition = assemble(resolved_document, mutation_journal)
-            bound = mutation_composition.runner.bind_inputs(context)
-            trace = drive(mutation_composition, bound)
-            entries = dict(getattr(mutation_journal, "_entries", {}))
-            entry = next(iter(entries.values())) if entries else None
-            original_invocation_id = (
-                entry.original_invocation_id if entry is not None else None)
+        def run_phase(procedure_document, label, entry, substitutions):
+            phase_journal = InMemoryInvocationJournal()
+            composition = assemble(procedure_document, phase_journal)
+            bound = composition.runner.bind_inputs(context)
+            trace = drive(composition, bound)
+            entries = dict(getattr(phase_journal, "_entries", {}))
+            journal_entry = next(iter(entries.values())) if entries else None
+            original_id = (
+                journal_entry.original_invocation_id if journal_entry else None)
             provider_response = (
-                driver.responses.get(original_invocation_id)
-                if original_invocation_id else None)
-            receipt = None
-            commit = None
+                driver.responses.get(original_id) if original_id else None)
+            receipt = commit = None
             if isinstance(provider_response, dict):
                 observation = (provider_response.get("response") or {}).get(
                     "observation") or {}
@@ -804,24 +912,37 @@ def main() -> int:
                     commit = receipt.get("commit")
             owner_outcome = None
             owner_outcome_error = None
-            if entry is not None and receipt is not None:
+            if journal_entry is not None and receipt is not None:
                 try:
-                    owner_outcome = mutation_composition.gateway.resolve_owner_outcome(
-                        original_invocation_id,
+                    owner_outcome = composition.gateway.resolve_owner_outcome(
+                        original_id,
                         ProviderOwnerEvidenceSource(
                             LiveProviderResponseSource(driver)).fetch(
-                                original_invocation_id),
+                                original_id),
                     )
                 except Exception as error:  # noqa: BLE001 - record, never upgrade
                     owner_outcome_error = f"{type(error).__name__}: {error}"
-            evidence["phases"]["mutation"] = {
-                "entry": MODIFY_STEP_NODE,
+            decode_request = decode_response = None
+            for invocation_id, invocation in driver.invocations.items():
+                if invocation.get("callableId") == CODEC_CALLABLE:
+                    decode_request = invocation
+                    decode_response = driver.responses.get(invocation_id)
+            phase = {
+                "entry": entry,
+                "procedureInputBinding": {
+                    "adapter": "resolve_procedure_inputs (harness-side; the "
+                               "PR #217 Runner passes compiled operation "
+                               "arguments literally)",
+                    "entryNode": entry,
+                    "substitutions": substitutions,
+                },
                 "trace": trace,
                 "finalStatus": trace[-1]["status"],
                 "finalCode": trace[-1]["code"],
                 "journalEntries": _jsonable(entries),
-                "originalInvocationId": original_invocation_id,
-                "providerRequest": driver.invocations.get(original_invocation_id),
+                "originalInvocationId": original_id,
+                "providerRequest": (
+                    driver.invocations.get(original_id) if original_id else None),
                 "providerResponse": provider_response,
                 "ownerReceipt": receipt,
                 "ownerCommit": commit,
@@ -830,7 +951,23 @@ def main() -> int:
                 "gatewayCodeCommitted":
                     owner_outcome is not None
                     and owner_outcome.status == OwnerOutcomeStatus.COMMITTED,
+                "decodeProviderRequest": decode_request,
+                "decodeProviderResponse": decode_response,
             }
+            evidence["phases"][label] = phase
+            return phase
+
+        if args.phase == "full":
+            resolved_full_document, full_substitutions = resolve_procedure_inputs(
+                loaded["procedure_document"], bound_inputs, start_node=None)
+            run_phase(resolved_full_document, "full",
+                      "formal start (admit_request)", full_substitutions)
+        else:
+            resolved_slice_document, slice_substitutions = resolve_procedure_inputs(
+                loaded["procedure_document"], bound_inputs,
+                start_node=MODIFY_STEP_NODE)
+            run_phase(resolved_slice_document, "mutation",
+                      MODIFY_STEP_NODE, slice_substitutions)
     finally:
         manager.shutdown_all()
 
@@ -850,7 +987,11 @@ def main() -> int:
     check("provider_binding_ready", driver.binding_status(MODIFY_CALLABLE) == "READY",
           driver.binding_status(MODIFY_CALLABLE))
 
-    mutation_phase = evidence["phases"].get("mutation")
+    mutation_phase = (
+        evidence["phases"].get(args.phase)
+        or evidence["phases"].get("full")
+        or evidence["phases"].get("mutation")
+    )
     if mutation_phase:
         receipt = mutation_phase.get("ownerReceipt") or {}
         commit = mutation_phase.get("ownerCommit") or {}
@@ -926,6 +1067,44 @@ def main() -> int:
                or {}).get("originalInvocationId")
               == mutation_phase.get("originalInvocationId"),
               (mutation_phase.get("providerRequest") or {}).get("hostInvocation"))
+        journal_entries = mutation_phase.get("journalEntries") or {}
+        check("journal_only_the_mutation",
+              len(journal_entries) == 1
+              and next(iter(journal_entries.values()), {}).get("capability_id")
+              == MODIFY_CAPABILITY,
+              {"count": len(journal_entries),
+               "capabilities": [entry.get("capability_id")
+                                for entry in journal_entries.values()]})
+        if args.phase == "full":
+            decode_response = (
+                (mutation_phase.get("decodeProviderResponse") or {}).get("response")
+                or {})
+            decode_header = decode_response.get("header") or {}
+            decode_request = mutation_phase.get("decodeProviderRequest") or {}
+            decode_slots = (decode_request.get("preparedArguments") or {}).get("n1_sm")
+            check("decode_read_dispatched_through_provider",
+                  bool(decode_request) and isinstance(decode_slots, dict)
+                  and decode_slots.get("artifactRef") is not None,
+                  {"callableId": decode_request.get("callableId"),
+                   "preparedArgument": decode_slots})
+            check("decode_message_type",
+                  decode_response.get("messageType")
+                  == "PDU_SESSION_MODIFICATION_REQUEST",
+                  decode_response.get("messageType"))
+            check("decode_psi_matches_run_input",
+                  decode_header.get("pduSessionIdentity") == args.psi,
+                  decode_header.get("pduSessionIdentity"))
+            check("decode_pti",
+                  isinstance(decode_header.get("procedureTransactionIdentity"), int),
+                  decode_header.get("procedureTransactionIdentity"))
+            check("decode_raw_length",
+                  decode_response.get("rawLength") == len(n1_bytes),
+                  {"decoded": decode_response.get("rawLength"),
+                   "hostMaterialBytes": len(n1_bytes)})
+            check("full_procedure_goal_pass",
+                  mutation_phase.get("finalStatus") == RunnerStatus.GOAL_PASS,
+                  [mutation_phase.get("finalStatus"),
+                   mutation_phase.get("finalCode")])
     else:
         check("mutation_phase_run", False, "mutation phase not executed")
 
@@ -935,16 +1114,21 @@ def main() -> int:
     evidence["verdict"] = "PASS" if not failed else "FAIL"
     (out / "host-run.json").write_text(
         json.dumps(_jsonable(evidence), indent=2) + "\n", encoding="utf-8")
+    active_phase = (
+        evidence["phases"].get(args.phase)
+        or evidence["phases"].get("full")
+        or evidence["phases"].get("mutation")
+        or {}
+    )
     print(json.dumps({
         "verdict": evidence["verdict"],
         "failedChecks": evidence["failedChecks"],
-        "finalStatus": (evidence["phases"].get("mutation") or {}).get("finalStatus"),
-        "originalInvocationId": (evidence["phases"].get("mutation") or {}).get(
-            "originalInvocationId"),
-        "receiptState": ((evidence["phases"].get("mutation") or {}).get(
-            "ownerReceipt") or {}).get("state"),
-        "commitState": ((evidence["phases"].get("mutation") or {}).get(
-            "ownerCommit") or {}).get("commitState"),
+        "phase": args.phase,
+        "finalStatus": active_phase.get("finalStatus"),
+        "finalCode": active_phase.get("finalCode"),
+        "originalInvocationId": active_phase.get("originalInvocationId"),
+        "receiptState": (active_phase.get("ownerReceipt") or {}).get("state"),
+        "commitState": (active_phase.get("ownerCommit") or {}).get("commitState"),
     }, indent=2))
     return 0 if not failed else 1
 

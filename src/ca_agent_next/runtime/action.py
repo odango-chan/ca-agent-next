@@ -171,6 +171,12 @@ class ActionRequest:
     invocation_id: str | None = None
     owner_scope: OwnerInvocationScope | None = None
     host_invocation: Mapping[str, JSONValue] | None = None
+    #: Host-owned private material for an observation READ with declared
+    #: artifact slots, keyed by the Provider slot name (for example
+    #: ``{"n1Message": b"\x2e\x06\x01..."}``). Raw bytes are staged into the
+    #: Host ArtifactStore; they never become a Skill/LLM/caller argument and
+    #: never enter the NDJSON Provider protocol.
+    artifact_inputs: Mapping[str, bytes] | None = None
 
 
 def _normalize_capability_effects(
@@ -488,6 +494,15 @@ class ActionBoundary:
         # Run context. There is no public/plain tool fallback, and a missing scope
         # is refused BEFORE any Plugin readiness check or IPC.
         host_invocation: Mapping[str, JSONValue] | None = None
+        if binding_effect == ActionEffect.MUTATION and request.artifact_inputs is not None:
+            return _rejected(
+                ActionRejectionCode.REQUEST_INVALID,
+                capability_id=capability_id,
+                detail=(
+                    "artifact_inputs is Host-owned observation material and is "
+                    "rejected on a MUTATION dispatch"
+                ),
+            )
         if binding_effect == ActionEffect.MUTATION:
             if type(request.owner_scope) is not OwnerInvocationScope:
                 return _rejected(
@@ -559,6 +574,7 @@ class ActionBoundary:
                     callable_id,
                     request.arguments,
                     invocation_id=request.invocation_id,
+                    artifact_inputs=request.artifact_inputs,
                 )
             else:
                 outcome = self._plugin_manager.invoke_tool(
@@ -659,6 +675,20 @@ def _validate_request(request: object) -> ActionOutcome | None:
             capability_id=request.capability_id,
             detail="host_invocation must be a mapping when provided",
         )
+    if request.artifact_inputs is not None:
+        if not isinstance(request.artifact_inputs, Mapping) or not request.artifact_inputs:
+            return _rejected(
+                ActionRejectionCode.REQUEST_INVALID,
+                capability_id=request.capability_id,
+                detail="artifact_inputs must be a non-empty slot->bytes mapping",
+            )
+        for slot, data in request.artifact_inputs.items():
+            if not _non_blank(slot) or not isinstance(data, bytes):
+                return _rejected(
+                    ActionRejectionCode.REQUEST_INVALID,
+                    capability_id=request.capability_id,
+                    detail="artifact_inputs must map slot names to bytes",
+                )
     if not isinstance(request.arguments, Mapping):
         return _rejected(
             ActionRejectionCode.REQUEST_INVALID,
