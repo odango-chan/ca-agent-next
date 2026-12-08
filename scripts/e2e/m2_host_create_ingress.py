@@ -24,12 +24,14 @@ involved. Every double is prefixed ``Fake``/``TestDouble``/``Deterministic`` and
 is named in the trace output.
 
 The Skill used for execution is a labelled *fixture* Skill package (same
-compiler-/2 shape and request schema as the real establish Skill wrapper); the
-real ``establish-pdu-session-mas`` artifact is probed separately by
-``--real-artifact`` and the exact place it is refused is recorded as a gap.
-The real establish artifact's compiled Procedure is not faked in the Phase-1
-trace because its Skill-owned request schema does not accept the plugin's
-normalized ``{operationId, request}`` payload (see the probe result).
+compiler-/2 shape; its request schema is the plugin wrapper). The real
+``establish-pdu-session-mas`` artifact is probed separately by ``--real-artifact``
+using the **live Event the real plugin published**: without the declarative
+Event→Skill context projection the Phase-1 refusal
+(``RESOLVER_NO_SEMANTIC_CANDIDATE``) is reproduced; with it the real Event passes
+the Skill-owned request schema and the Resolver binds the real establish Skill.
+The When port in that proof is a labelled ``TEST_DOUBLE_WHEN_RUNTIME`` because no
+official CheckedExpr/CEL runtime is installed; that remains a recorded blocker.
 
 Usage (PowerShell wrapper builds the plugin from a commit):
     scripts/e2e/m2_host_create_ingress.ps1 -OutDir .agent-tmp/m2-ingress
@@ -115,6 +117,12 @@ CREATE_REQUEST_PROVENANCE = (
 #: to the plugin (it stages/serializes them verbatim); they are NOT a decoded
 #: NAS accept and are not Owner/Provider evidence.
 N1_RESPONSE_ACCEPT_TEST_DOUBLE = bytes.fromhex("2e0601c2900101")
+
+#: The SBI Content-ID token the Host puts on the outbound N1 artifact and
+#: references from the 201 JSON body (`n1SmMsg.contentId`). It matches the
+#: Mock-AMF's request-side content-id; the Plugin emits it as
+#: ``Content-ID: <5gnas-sm>`` on the multipart N1 part, unmodified.
+RESPONSE_N1_CONTENT_ID = "5gnas-sm"
 
 FIXTURE_SKILL_ID = "fixture-establish-pdu-session"
 MUTATION_CAPABILITY = "mas.sc.context.create"
@@ -1237,9 +1245,14 @@ def run_create_ingress(
     policy = FakeProviderRunPolicy(identity=identity, bindings=provider_bindings)
     policy.response = RunResponse(
         status_code=201,
+        # The Host-owned SBI response body references the N1 part by the same
+        # Content-ID token carried on the ResponseArtifact below. The plugin
+        # serializes this body verbatim and the SBI response schema is open, so
+        # this is where a real Nsmf 201 `n1SmMsg.contentId` reference lives.
         body={
             "statusCode": 201,
             "testDouble": "host-projected SmContextCreatedData (not Owner evidence)",
+            "n1SmMsg": {"contentId": RESPONSE_N1_CONTENT_ID},
         },
         headers={"Location": "/nsmf-pdusession/v1/sm-contexts/6"},
         artifacts=(
@@ -1247,6 +1260,7 @@ def run_create_ingress(
                 slot="n1.response",
                 media_type="application/vnd.3gpp.5gnas",
                 data=N1_RESPONSE_ACCEPT_TEST_DOUBLE,
+                content_id=RESPONSE_N1_CONTENT_ID,
             ),
         ),
     )
@@ -1574,11 +1588,17 @@ def run_create_ingress(
                 {
                     "slot": artifact.slot,
                     "mediaType": artifact.media_type,
+                    "contentId": artifact.content_id,
                     "dataHex": artifact.data.hex(),
                 }
                 for artifact in pending.artifacts
             ],
         }
+        checks.equal(
+            "Host response artifact carries the SBI Content-ID",
+            pending.artifacts[0].content_id,
+            RESPONSE_N1_CONTENT_ID,
+        )
 
         transport = PluginManagerDeliveryTransport(manager, PLUGIN_ID)
         delivery_results = agent_host.deliver_pending(transport)
@@ -1657,19 +1677,51 @@ def run_create_ingress(
             delivery_result.pending.response_obligation_id,
             pending.response_obligation_id,
         )
-        # Explicit gap finding: the Host response contract has no Content-ID for
-        # outbound artifacts, so the plugin cannot attach the SBI Content-ID that
-        # a 3GPP multipart response references from its JSON part.
-        trace["gaps"] = [
+        # Gap B closed: the Host response contract carries an optional Content-ID
+        # through the Manager's outbound descriptor, so the real plugin emits the
+        # multipart Content-ID header a real Nsmf 201 references, and the Host
+        # response body can reference the same token (the SBI response schema is
+        # an open object, so `n1SmMsg.contentId` is allowed).
+        body_has_content_id_header = (
+            b"content-id:" in response.body.lower()
+            and b"<" + RESPONSE_N1_CONTENT_ID.encode("ascii") + b">" in response.body
+        )
+        checks.check(
+            "plugin emitted a Content-ID header on the multipart N1 part",
+            body_has_content_id_header,
+            response.body[:400].decode("latin-1", errors="replace"),
+        )
+        checks.equal(
+            "multipart N1 part Content-ID equals the Host artifact Content-ID",
+            n1_part["contentId"],
+            RESPONSE_N1_CONTENT_ID,
+        )
+        checks.equal(
+            "201 JSON part references the N1 part Content-ID where the schema allows",
+            (json_body or {}).get("n1SmMsg", {}).get("contentId"),
+            n1_part["contentId"],
+        )
+        trace["contentId"] = {
+            "hostArtifactContentId": pending.artifacts[0].content_id,
+            "multipartPartContentId": n1_part["contentId"],
+            "jsonPartContentId": (json_body or {}).get("n1SmMsg", {}).get("contentId"),
+            "headerPresentOnWire": body_has_content_id_header,
+            "descriptorContentId": [
+                artifact.get("contentId")
+                for artifact in trace.get("pendingDelivery", {}).get("artifacts", [])
+            ],
+            "sbiResponseSchema": "open object (additionalProperties: true)",
+        }
+        trace["closedGaps"] = [
             {
                 "id": "OUTBOUND_ARTIFACT_CONTENT_ID",
                 "statement": (
-                    "ResponseArtifact carries no Content-ID; PluginManager's outbound "
-                    "descriptor therefore has no contentId and the plugin's "
-                    "multipart/related N1 part is emitted without a Content-ID. A real "
-                    "Nsmf 201 response references the N1 part by contentId."
+                    "ResponseArtifact.contentId is validated by the Host, carried "
+                    "through the Manager's outbound delivery descriptor and emitted "
+                    "by the real plugin as the multipart N1 part Content-ID; the "
+                    "Host body references the same token where the schema allows."
                 ),
-                "observedContentId": n1_part["contentId"],
+                "evidence": trace["contentId"],
             }
         ]
 
@@ -1718,7 +1770,7 @@ class _FixtureProcedureSource:
 
 
 # ---------------------------------------------------------------------------
-# Real establish artifact probe (expected to be refused; records the gap)
+# Real establish artifact probe: projection closes the Phase-1 resolver gap
 # ---------------------------------------------------------------------------
 
 
@@ -2226,6 +2278,8 @@ def _summary_markdown(result: IngressRunResult, provenance: dict) -> str:
     lines.append("")
     for gap in result.trace.get("gaps", []):
         lines.append(f"- `{gap['id']}`: {gap['statement']}")
+    for gap in result.trace.get("closedGaps", []):
+        lines.append(f"- `{gap['id']}` (CLOSED in this run): {gap['statement']}")
     lines.append("")
     probe = result.trace.get("realEstablishArtifactProbe")
     if probe:

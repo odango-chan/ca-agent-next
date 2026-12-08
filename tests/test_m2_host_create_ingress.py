@@ -1,4 +1,4 @@
-﻿"""SR-010 / issue #94: M2 Host create-ingress harness tests.
+"""SR-010 / issue #94: M2 Host create-ingress harness tests.
 
 These tests cover the harness's wire construction, the labelled test doubles'
 contract, and the fixture Skill admission path. The full lab-free E2E (real
@@ -62,7 +62,7 @@ class MultipartRequestTests(unittest.TestCase):
 
     def test_multipart_response_decoder_keeps_bytes_verbatim(self) -> None:
         boundary = "test-boundary"
-        payload = b'{"statusCode":201}'
+        payload = b'{"statusCode":201,"n1SmMsg":{"contentId":"5gnas-sm"}}'
         binary = bytes.fromhex(HARNESS.N1_RESPONSE_ACCEPT_TEST_DOUBLE.hex())
         body = (
             b"--"
@@ -71,7 +71,8 @@ class MultipartRequestTests(unittest.TestCase):
             + payload
             + b"\r\n--"
             + boundary.encode()
-            + b"\r\nContent-Type: application/vnd.3gpp.5gnas\r\n\r\n"
+            + b"\r\nContent-Type: application/vnd.3gpp.5gnas\r\n"
+            + b"Content-ID: <5gnas-sm>\r\n\r\n"
             + binary
             + b"\r\n--"
             + boundary.encode()
@@ -82,6 +83,34 @@ class MultipartRequestTests(unittest.TestCase):
         )
         self.assertEqual(payload, decoded["jsonPart"]["payload"])
         self.assertEqual(binary, decoded["parts"][0]["payload"])
+        # The SBI multipart Content-ID header survives the decoder verbatim.
+        self.assertEqual("5gnas-sm", decoded["parts"][0]["contentId"])
+
+    def test_harness_projection_declaration_is_data_and_projects_the_wrapper(
+        self,
+    ) -> None:
+        projection = HARNESS._m2_projection_declaration()
+        self.assertEqual(
+            {
+                "supi": "/request/supi",
+                "pduSessionId": "/request/pduSessionId",
+                "dnn": "/request/dnn",
+                "sNssai": "/request/sNssai",
+            },
+            dict(projection.fields),
+        )
+        self.assertEqual({}, dict(projection.constants))
+        self.assertEqual(
+            {
+                "supi": HARNESS.CREATE_REQUEST_JSON["supi"],
+                "pduSessionId": HARNESS.CREATE_REQUEST_JSON["pduSessionId"],
+                "dnn": HARNESS.CREATE_REQUEST_JSON["dnn"],
+                "sNssai": HARNESS.CREATE_REQUEST_JSON["sNssai"],
+            },
+            HARNESS._project_m2_create_payload(
+                {"operationId": "PostSmContexts", "request": HARNESS.CREATE_REQUEST_JSON}
+            ),
+        )
 
 
 class FakeOwnerEvidenceTests(unittest.TestCase):

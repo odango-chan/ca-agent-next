@@ -1801,6 +1801,196 @@ class ResponseArtifactTests(_HostTests):
 
 
 # ---------------------------------------------------------------------------
+# Response artifact Content-ID (SBI multipart N1/N2 part reference)
+# ---------------------------------------------------------------------------
+
+
+class ResponseContentIdTests(_HostTests):
+    def _compose_with_artifacts(
+        self, artifacts: tuple[ResponseArtifact, ...]
+    ) -> _Composed:
+        policy = _Policy(
+            response=RunResponse(
+                status_code=201,
+                body={"statusCode": 201, "runId": "bound"},
+                headers={"Location": "/sm-contexts/1"},
+                artifacts=artifacts,
+            )
+        )
+        return self._compose(policy=policy)
+
+    def test_content_id_is_carried_to_the_pending_and_delivery_artifact(self) -> None:
+        composed = self._compose_with_artifacts(
+            (
+                ResponseArtifact(
+                    "n1.response",
+                    NAS_MEDIA,
+                    NAS_BYTES,
+                    content_id="5gnas-sm",
+                ),
+            )
+        )
+        composed.host.handle_event(self._event())
+        pending = composed.host.pending_deliveries()[0]
+        self.assertEqual("5gnas-sm", pending.artifacts[0].content_id)
+        transport = _RecordingTransport()
+        composed.host.deliver_pending(transport)
+        self.assertEqual("5gnas-sm", transport.pending[0].artifacts[0].content_id)
+
+    def test_invalid_content_id_fails_closed(self) -> None:
+        for invalid in ("", " ", "a\r\nb", "a b", "<5gnas-sm>", "x" * 129, 7):
+            with self.subTest(content_id=invalid):
+                composed = self._compose_with_artifacts(
+                    (
+                        ResponseArtifact(
+                            "n1.response",
+                            NAS_MEDIA,
+                            NAS_BYTES,
+                            content_id=invalid,  # type: ignore[arg-type]
+                        ),
+                    )
+                )
+                with self.assertRaises(AgentHostError) as caught:
+                    composed.host.handle_event(self._event())
+                self.assertEqual(
+                    AgentHostCode.RESPONSE_ARTIFACT_CONTENT_ID_INVALID,
+                    caught.exception.diagnostic_code,
+                )
+                self.assertEqual((), composed.host.pending_deliveries())
+
+    def test_duplicate_content_id_fails_closed(self) -> None:
+        composed = self._compose_with_artifacts(
+            (
+                ResponseArtifact(
+                    "n1.response", NAS_MEDIA, NAS_BYTES, content_id="dup"
+                ),
+                ResponseArtifact(
+                    "n2.response", NGAP_MEDIA, NGAP_BYTES, content_id="dup"
+                ),
+            )
+        )
+        with self.assertRaises(AgentHostError) as caught:
+            composed.host.handle_event(self._event())
+        self.assertEqual(
+            AgentHostCode.RESPONSE_ARTIFACT_CONTENT_ID_DUPLICATE,
+            caught.exception.diagnostic_code,
+        )
+        self.assertEqual((), composed.host.pending_deliveries())
+
+    def test_absent_content_id_keeps_the_outbound_descriptor_key_set(self) -> None:
+        _store, staging, _inbound = self._artifact_channel()
+        process = self._process(staging=staging, store=None)
+        descriptors, paths = process.stage_outbound_artifacts(
+            CREATE_EVENT,
+            (DeliveryArtifact("n1.response", NAS_MEDIA, NAS_BYTES),),
+        )
+        self.addCleanup(process._discard_outbound, paths)
+        self.assertNotIn("contentId", descriptors[0])
+        self.assertEqual(
+            {"slot", "mediaType", "stagingPath", "byteLength"},
+            set(descriptors[0]),
+        )
+
+    def test_manager_descriptor_carries_a_valid_content_id(self) -> None:
+        _store, staging, _inbound = self._artifact_channel()
+        process = self._process(staging=staging, store=None)
+        descriptors, paths = process.stage_outbound_artifacts(
+            CREATE_EVENT,
+            (
+                DeliveryArtifact(
+                    "n1.response", NAS_MEDIA, NAS_BYTES, content_id="5gnas-sm"
+                ),
+            ),
+        )
+        self.addCleanup(process._discard_outbound, paths)
+        self.assertEqual("5gnas-sm", descriptors[0]["contentId"])
+        self.assertEqual(
+            {"slot", "mediaType", "contentId", "stagingPath", "byteLength"},
+            set(descriptors[0]),
+        )
+
+    def test_manager_rejects_invalid_and_duplicate_content_ids(self) -> None:
+        _store, staging, _inbound = self._artifact_channel()
+        process = self._process(staging=staging, store=None)
+        for invalid in ("", "a b", "<n1>", "a\r\nb"):
+            with self.subTest(content_id=invalid):
+                with self.assertRaises(Exception) as caught:
+                    process.stage_outbound_artifacts(
+                        CREATE_EVENT,
+                        (
+                            DeliveryArtifact(
+                                "n1.response",
+                                NAS_MEDIA,
+                                NAS_BYTES,
+                                content_id=invalid,
+                            ),
+                        ),
+                    )
+                self.assertEqual(
+                    PluginArtifactCode.CONTENT_ID_INVALID,
+                    getattr(caught.exception, "code", None),
+                )
+        with self.assertRaises(Exception) as duplicate:
+            process.stage_outbound_artifacts(
+                CREATE_EVENT,
+                (
+                    DeliveryArtifact(
+                        "n1.response", NAS_MEDIA, NAS_BYTES, content_id="dup"
+                    ),
+                    DeliveryArtifact(
+                        "n2.response", NGAP_MEDIA, NGAP_BYTES, content_id="dup"
+                    ),
+                ),
+            )
+        self.assertEqual(
+            PluginArtifactCode.CONTENT_ID_DUPLICATE,
+            getattr(duplicate.exception, "code", None),
+        )
+        self.assertEqual([], list(Path(staging.outbound_directory).iterdir()))
+
+    def test_delivery_transport_forwards_the_content_id_to_the_manager(self) -> None:
+        class _FakeManager:
+            supports_outbound_artifact_staging = True
+
+            def __init__(self) -> None:
+                self.calls: list[dict] = []
+
+            def dispatch_delivery(self, plugin_id, **kwargs):  # noqa: ANN001
+                self.calls.append({"plugin_id": plugin_id, **kwargs})
+                return DeliveryOutcome(
+                    delivery_id=kwargs.get("delivery_id") or "d",
+                    response_obligation_id=kwargs["response_obligation_id"],
+                    status="delivered",
+                    status_code=kwargs["status_code"],
+                )
+
+        manager = _FakeManager()
+        transport = PluginManagerDeliveryTransport(manager, PLUGIN_ID)
+        transport.dispatch(
+            PendingDelivery(
+                response_obligation_id="o-cid",
+                response_channel_id="ch-cid",
+                event_type=CREATE_EVENT,
+                run_id="run-cid",
+                status_code=201,
+                body={"statusCode": 201},
+                artifacts=(
+                    ResponseArtifact(
+                        "n1.response",
+                        NAS_MEDIA,
+                        NAS_BYTES,
+                        content_id="5gnas-sm",
+                    ),
+                ),
+                delivery_id="d-cid",
+            )
+        )
+        forwarded = manager.calls[0]["artifacts"][0]
+        self.assertIsInstance(forwarded, DeliveryArtifact)
+        self.assertEqual("5gnas-sm", forwarded.content_id)
+
+
+# ---------------------------------------------------------------------------
 # Inbound artifact import: real bytes -> Host ArtifactStore -> Event refs
 # ---------------------------------------------------------------------------
 

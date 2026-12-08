@@ -142,6 +142,8 @@ class PluginArtifactCode:
     STORE_REJECTED = "ARTIFACT_STORE_REJECTED"
     WRITE_FAILED = "ARTIFACT_WRITE_FAILED"
     CHANNEL_NOT_CONFIGURED = "ARTIFACT_CHANNEL_NOT_CONFIGURED"
+    CONTENT_ID_INVALID = "ARTIFACT_CONTENT_ID_INVALID"
+    CONTENT_ID_DUPLICATE = "ARTIFACT_CONTENT_ID_DUPLICATE"
 
 
 #: Descriptor keys from F05 §7 plus the optional ``digest`` redundancy field.
@@ -151,6 +153,15 @@ class PluginArtifactCode:
 _INGRESS_DESCRIPTOR_KEYS = frozenset(
     {"slot", "mediaType", "contentId", "stagingPath", "byteLength", "digest", "direction"}
 )
+#: Outbound mirror of the inbound descriptor key set: the same optional
+#: ``contentId`` field is transported, so the Plugin can attach the multipart
+#: ``Content-ID`` header a real SBI response references. No extra outbound key is
+#: invented (no artifactRef, no digest, no direction).
+_OUTBOUND_DESCRIPTOR_KEYS = frozenset(
+    {"slot", "mediaType", "contentId", "stagingPath", "byteLength"}
+)
+_CONTENT_ID_TOKEN_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+~-]*$")
+_MAX_CONTENT_ID_LENGTH = 128
 _CONTINUATION_SUFFIX = ".continuation"
 _SHA256_HEX_RE = re.compile(r"^[0-9a-fA-F]{64}$")
 #: Inbound verification opens the staged file once (preferably with
@@ -178,12 +189,15 @@ class DeliveryArtifact:
     The Host keeps ownership of the bytes and of every ``artifactRef``; the
     Manager only writes them into the Plugin's Host-owned ``outboundDirectory``
     and sends the relative descriptors. ``media_type`` must equal the declared
-    Response output slot.
+    Response output slot. ``content_id`` is the optional SBI ``Content-ID`` token
+    (without ``<>``) the Host wants the Plugin to attach to that multipart part;
+    it is forwarded verbatim in the descriptor and the Plugin emits the header.
     """
 
     slot: str
     media_type: str
     data: bytes
+    content_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -2076,6 +2090,7 @@ class PluginProcess:
                 "delivery artifact count exceeds maxAttachments",
             )
         seen: set[str] = set()
+        content_ids: set[str] = set()
         aggregate = 0
         for artifact in artifacts:
             if type(artifact) is not DeliveryArtifact:
@@ -2101,6 +2116,26 @@ class PluginProcess:
                     PluginErrorCode.INVALID_ARGUMENT,
                     "delivery artifact data must be bytes",
                 )
+            content_id = artifact.content_id
+            if content_id is not None:
+                if (
+                    type(content_id) is not str
+                    or not content_id
+                    or len(content_id) > _MAX_CONTENT_ID_LENGTH
+                    or _CONTENT_ID_TOKEN_RE.match(content_id) is None
+                ):
+                    raise PluginError(
+                        PluginArtifactCode.CONTENT_ID_INVALID,
+                        "delivery artifact Content-ID is not an RFC 2045 token",
+                        details={"slot": artifact.slot},
+                    )
+                if content_id in content_ids:
+                    raise PluginError(
+                        PluginArtifactCode.CONTENT_ID_DUPLICATE,
+                        "two delivery artifacts carry the same Content-ID",
+                        details={"contentId": content_id},
+                    )
+                content_ids.add(content_id)
             if not artifact.data:
                 raise PluginError(
                     PluginArtifactCode.EMPTY_FILE,
@@ -2194,14 +2229,21 @@ class PluginProcess:
                         "outbound artifact staging file escaped the outbound directory",
                         details={"slot": artifact.slot},
                     ) from None
-                descriptors.append(
-                    {
-                        "slot": artifact.slot,
-                        "mediaType": artifact.media_type,
-                        "stagingPath": name,
-                        "byteLength": len(artifact.data),
-                    }
-                )
+                descriptor: dict[str, object] = {
+                    "slot": artifact.slot,
+                    "mediaType": artifact.media_type,
+                    "stagingPath": name,
+                    "byteLength": len(artifact.data),
+                }
+                if artifact.content_id is not None:
+                    descriptor["contentId"] = artifact.content_id
+                if set(descriptor) - _OUTBOUND_DESCRIPTOR_KEYS:
+                    raise PluginError(
+                        PluginArtifactCode.DESCRIPTOR_INVALID,
+                        "outbound descriptor carries a non-contract field",
+                        details={"slot": artifact.slot},
+                    )
+                descriptors.append(descriptor)
         except BaseException:
             self._discard_outbound(written)
             raise

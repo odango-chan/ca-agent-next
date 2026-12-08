@@ -58,6 +58,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import threading
 import time
 import uuid
@@ -192,6 +193,12 @@ class AgentHostCode:
     RESPONSE_ARTIFACT_NOT_TRANSPORTABLE = (
         "AGENT_HOST_RESPONSE_ARTIFACT_NOT_TRANSPORTABLE"
     )
+    RESPONSE_ARTIFACT_CONTENT_ID_INVALID = (
+        "AGENT_HOST_RESPONSE_ARTIFACT_CONTENT_ID_INVALID"
+    )
+    RESPONSE_ARTIFACT_CONTENT_ID_DUPLICATE = (
+        "AGENT_HOST_RESPONSE_ARTIFACT_CONTENT_ID_DUPLICATE"
+    )
     # Resolver
     RESOLVER_REJECTED = "AGENT_HOST_RESOLVER_REJECTED"
     RESOLVER_FAILED = "AGENT_HOST_RESOLVER_FAILED"
@@ -299,6 +306,12 @@ def _internal(
 #: Resolver's content digest, so a projection can never make two different raw
 #: Event payloads look like the same Event for identity-conflict purposes.
 _PROJECTION_SOURCE_DIGEST_KEY = "hostContextProjectionSourceDigest"
+
+#: RFC 2045 ``token`` subset accepted for a ``Content-ID`` value (the Host never
+#: writes the enclosing ``<...>``; the Plugin does). The token is header-safe by
+#: construction: no CR, LF, whitespace, ``<``, ``>`` or other tspecials.
+_CONTENT_ID_TOKEN_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+~-]*$")
+_MAX_CONTENT_ID_LENGTH = 128
 
 
 class ContextProjectionError(Exception):
@@ -505,11 +518,19 @@ class ResponseArtifact:
     Manager stages them into the Plugin's Host-owned ``outboundDirectory`` and
     sends only relative descriptors in ``delivery.dispatch`` (F05 §9). No
     ``artifactRef`` is handed to a Delivery Plugin.
+
+    ``content_id`` is the optional SBI ``Content-ID`` token (RFC 2045, without
+    the enclosing angle brackets) that a multipart/related response part is
+    referenced by. It is Host-supplied deployment data, not derived from the
+    plugin descriptor: the Manager forwards it verbatim and the Plugin emits the
+    ``Content-ID`` header. When present it must be a non-empty token, unique per
+    response obligation and free of CR/LF.
     """
 
     slot: str
     media_type: str
     data: bytes
+    content_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -887,6 +908,7 @@ class PluginManagerDeliveryTransport:
                     slot=artifact.slot,
                     media_type=artifact.media_type,
                     data=artifact.data,
+                    content_id=artifact.content_id,
                 )
                 for artifact in pending.artifacts
             )
@@ -2177,6 +2199,7 @@ class AgentHost:
             )
         declared = {slot.slot: slot for slot in binding.output_artifacts}
         produced: set[str] = set()
+        content_ids: set[str] = set()
         aggregate = 0
         for artifact in response.artifacts:
             if type(artifact) is not ResponseArtifact:
@@ -2184,6 +2207,26 @@ class AgentHost:
                     AgentHostCode.RESPONSE_INVALID,
                     "the response artifact is not a ResponseArtifact",
                 )
+            content_id = artifact.content_id
+            if content_id is not None:
+                if (
+                    type(content_id) is not str
+                    or not content_id
+                    or len(content_id) > _MAX_CONTENT_ID_LENGTH
+                    or _CONTENT_ID_TOKEN_RE.match(content_id) is None
+                ):
+                    _fail(
+                        AgentHostCode.RESPONSE_ARTIFACT_CONTENT_ID_INVALID,
+                        "the response artifact Content-ID is not an RFC 2045 token",
+                        details={"eventType": event_type, "slot": artifact.slot},
+                    )
+                if content_id in content_ids:
+                    _fail(
+                        AgentHostCode.RESPONSE_ARTIFACT_CONTENT_ID_DUPLICATE,
+                        "two response artifacts carry the same Content-ID",
+                        details={"eventType": event_type, "contentId": content_id},
+                    )
+                content_ids.add(content_id)
             slot = declared.get(artifact.slot)
             if slot is None:
                 _fail(
