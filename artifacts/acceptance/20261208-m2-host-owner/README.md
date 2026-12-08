@@ -173,6 +173,27 @@ repo venv (`PYTHONPATH=src;.;tests`, `python -m unittest ...`).
 * Provider packaged `v3.0.0` binary: the tested Provider is the PR #59 source
   build (release reports `3.0.0` via ldflags; `initialize` shows `1.1.0-dev`).
 
+## Evaluation fidelity (2026-12-08 clarification)
+
+What is real in this run: the compiler `/2` artifacts, import/assurance/preflight,
+the Provider v1 runtime-binding sidecar, the typed Provider transaction, the real
+`owner-mas-1.6.0` callables, the Owner receipts and commit proofs (read directly
+from the Owner), N4/PFCP, and the SMF/UPF state.
+
+What is **not** the product evaluator: `when` applicability and the stage
+predicates are evaluated by the harness value-based evaluator
+(`RealPredicateEvaluator`) over the compiled predicate arguments, not by a
+product CEL runtime. That runtime is not available yet: `ca-runtime`'s `/2`
+wiring plan is `PLAN_ONLY / NOT_STARTED / BLOCKED_ON_AC_013_03_FREEZE` and states
+that Procedure execution, `when` CheckedExpr and Script/Evidence semantics stay
+NOT_RUN until the AC-013-03 field freeze (ca-runtime docs, 2025-12-01 plan;
+ca-skill-compiler#62 open). The official CEL implementation (cel-go) exists but
+is internal to ca-runtime and is not a published port.
+
+So this evidence proves the Host→Provider→Owner execution path and the real
+Owner commit, not product-faithful CEL evaluation. Any acceptance statement must
+keep the two apart.
+
 ## Evidence inventory
 
 | file | content |

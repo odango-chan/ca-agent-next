@@ -1,4 +1,5 @@
-653a9e7f7b518fd5fdb5113b23c9fa5657d0229c332026c81bb81bea71e79d41  ./README.md
+705fd4d6451a31d36b3df7de96f83f30ac976c9b4a6d1e51671d8e2f33e2d0da  ./.gitattributes
+93eb2a51a457e28b8f9c038e0775f8c840950dc2d5e699c06dfd264f7493e0af  ./README.md
 78bef35e7e9ae7643bad0878a957012df321e5bad14d39ff8ca42bf3f8d6af74  ./artifacts-sha256-check.txt
 27ba9010deae2dee7135500da67fe218f2329cb91c3742b2fd7695e45bee41e2  ./continue-response.json
 ce16d9bd8403833850a06c952c271deca3f7c19b36b1b264eb02cdb7e7bf7b6e  ./environment.txt
