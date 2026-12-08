@@ -14,8 +14,11 @@ Contract points this module fixes (see the official Compiler v3.0.0
 * an explicit ``routes`` entry overrides the fall-through for that outcome;
 * the normal outcome is ``PASS`` for a predicate stage and ``SUCCEEDED`` for an
   operation/observation stage — any other outcome is a non-normal path;
-* a route target that is not a declared node is a terminal target: the Run ends
-  there instead of continuing.
+* a route target that is not a declared node must be one of the reserved
+  Invocation terminals the frozen Compiler /2 Check surface accepts
+  (``SUCCEEDED`` / ``FAILED``): ``SUCCEEDED`` ends the Run as a goal pass and
+  ``FAILED`` ends it as a failure. Any other undeclared target makes the
+  compiled Procedure invalid instead of silently becoming a pass.
 
 The Runner never dispatches anything itself. Every business Action goes through
 the existing :class:`~ca_agent_next.runtime.action.ActionBoundary`, which already
@@ -27,7 +30,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from types import MappingProxyType
-from typing import Any, Protocol
+from typing import Any, NoReturn, Protocol
 
 from .action import (
     ActionBoundary,
@@ -51,6 +54,8 @@ __all__ = [
     "RunnerOutcome",
     "RunnerStatus",
     "StageOutcome",
+    "TERMINAL_TARGETS",
+    "TerminalTarget",
     "parse_procedure",
 ]
 
@@ -95,6 +100,7 @@ class ProcedureRunnerCode:
     MUTATION_COMMITTED = "RUNNER_MUTATION_COMMITTED"
     MUTATION_IDENTITY_REQUIRED = "RUNNER_MUTATION_IDENTITY_REQUIRED"
     TERMINAL = "RUNNER_TERMINAL"
+    TERMINAL_FAILED = "RUNNER_TERMINAL_FAILED"
 
 
 PROCEDURE_RUNNER_CODES = frozenset(
@@ -121,7 +127,7 @@ class ProcedureRunnerError(ValueError):
 
 def _fail(
     code: str, message: str, *, details: Mapping[str, Any] | None = None
-) -> None:
+) -> NoReturn:
     raise ProcedureRunnerError(code, message, details=details)
 
 
@@ -357,6 +363,42 @@ RUNNER_STATUSES = frozenset(
     value
     for name, value in vars(RunnerStatus).items()
     if name.isupper() and isinstance(value, str)
+)
+
+
+@dataclass(frozen=True, slots=True)
+class TerminalTarget:
+    """One reserved Invocation terminal route target and its Runner mapping.
+
+    ``passed`` says whether the terminating stage may be recorded as passed;
+    only ``SUCCEEDED`` may. ``unknown`` marks a terminal whose key fact is not
+    determinable, so it can never be read as a pass either.
+    """
+
+    status: str
+    code: str
+    passed: bool
+    unknown: bool = False
+
+
+#: The only route targets the frozen Compiler /2 Check surface accepts in place
+#: of a declared Node ID (``internal/sl16/procedure_check.go``:
+#: ``terminalRouteTargets``). A compiled Procedure ends a Run by routing to one
+#: of these; every other undeclared target is a defective Procedure, never an
+#: implicit success.
+TERMINAL_TARGETS: Mapping[str, TerminalTarget] = MappingProxyType(
+    {
+        "SUCCEEDED": TerminalTarget(
+            status=RunnerStatus.GOAL_PASS,
+            code=ProcedureRunnerCode.TERMINAL,
+            passed=True,
+        ),
+        "FAILED": TerminalTarget(
+            status=RunnerStatus.FAILED,
+            code=ProcedureRunnerCode.TERMINAL_FAILED,
+            passed=False,
+        ),
+    }
 )
 
 
@@ -866,11 +908,27 @@ class ProcedureRunner:
             routed_outcome = self._route_to(
                 cursor, routed, stage, stage.normal_outcome
             )
+            # A route may deliberately terminate the Run as a failure even
+            # though this stage itself produced positive evidence. The terminal
+            # must never be reported as a passed stage; keep the Action evidence
+            # so the success of the stage remains traceable without claiming a
+            # goal pass.
+            stage_outcome = passed
+            routed_stage = routed_outcome.stage
+            if routed_stage is not None and not routed_stage.passed:
+                stage_outcome = StageOutcome(
+                    kind=stage.kind,
+                    passed=False,
+                    unknown=routed_stage.unknown,
+                    code=routed_stage.code,
+                    action=action_outcome,
+                    observation=action_outcome.observation,
+                )
             return RunnerOutcome(
                 status=routed_outcome.status,
                 code=routed_outcome.code,
                 cursor=routed_outcome.cursor,
-                stage=passed,
+                stage=stage_outcome,
                 action=action_outcome,
                 detail=routed_outcome.detail,
             )
@@ -1034,18 +1092,10 @@ class ProcedureRunner:
             )
         normal = stage.normal_outcome
         if result == normal:
-            next_cursor = self._advance_or_route(cursor, node, stage, result)
-            return RunnerOutcome(
-                status=next_cursor[0],
-                code=next_cursor[1],
-                cursor=next_cursor[2],
-                stage=StageOutcome(
-                    kind=stage.kind,
-                    passed=True,
-                    code=result,
-                ),
-                detail=next_cursor[3],
-            )
+            # ``_advance_or_route`` owns the stage outcome too: a normal outcome
+            # that an explicit route sends to a failure terminal must not leave
+            # this stage recorded as passed.
+            return self._advance_or_route(cursor, node, stage, result)
         if result == "UNKNOWN":
             return RunnerOutcome(
                 status=RunnerStatus.FAILED,
@@ -1089,17 +1139,20 @@ class ProcedureRunner:
         node: CompiledNode,
         stage: CompiledStage,
         outcome: str,
-    ) -> tuple[str, str, RunnerCursor, str | None]:
+    ) -> RunnerOutcome:
         routed = stage.route_for(outcome)
         if routed is not None:
-            routed_outcome = self._route_to(cursor, routed, stage, outcome)
-            return (
-                routed_outcome.status,
-                routed_outcome.code,
-                routed_outcome.cursor,
-                routed_outcome.detail,
-            )
-        return self._fall_through(cursor, node, outcome)
+            return self._route_to(cursor, routed, stage, outcome)
+        status, code, next_cursor, detail = self._fall_through(
+            cursor, node, outcome
+        )
+        return RunnerOutcome(
+            status=status,
+            code=code,
+            cursor=next_cursor,
+            stage=StageOutcome(kind=stage.kind, passed=True, code=outcome),
+            detail=detail,
+        )
 
     def _fall_through(
         self, cursor: RunnerCursor, node: CompiledNode, outcome: str
@@ -1141,10 +1194,27 @@ class ProcedureRunner:
     ) -> RunnerOutcome:
         target_node = self._procedure.node(target)
         if target_node is None:
-            # Official semantics: an undeclared target is a terminal target.
+            # A compiled Procedure ends the Run by routing to a reserved
+            # Invocation terminal. Only the terminals the frozen Compiler /2
+            # Check surface accepts are allowed; any other undeclared target is
+            # a defective Procedure (typo or unsupported token) and must fail
+            # closed instead of being read as an implicit goal pass.
+            terminal = TERMINAL_TARGETS.get(target)
+            if terminal is None:
+                _fail(
+                    ProcedureRunnerCode.PROCEDURE_INVALID,
+                    "route target is neither a declared node nor a reserved "
+                    "invocation terminal",
+                    details={
+                        "node": cursor.node_id,
+                        "stage": stage.kind,
+                        "outcome": outcome,
+                        "target": target,
+                    },
+                )
             return RunnerOutcome(
-                status=RunnerStatus.GOAL_PASS,
-                code=ProcedureRunnerCode.TERMINAL,
+                status=terminal.status,
+                code=terminal.code,
                 cursor=RunnerCursor(
                     node_id=cursor.node_id,
                     stage_index=cursor.stage_index,
@@ -1152,7 +1222,12 @@ class ProcedureRunner:
                     dispatched_invocations=cursor.dispatched_invocations,
                     observations=cursor.observations,
                 ),
-                stage=StageOutcome(kind=stage.kind, passed=True, code=outcome),
+                stage=StageOutcome(
+                    kind=stage.kind,
+                    passed=terminal.passed,
+                    unknown=terminal.unknown,
+                    code=outcome,
+                ),
                 detail=(
                     f"outcome {outcome!r} routes to terminal target {target!r}"
                 ),

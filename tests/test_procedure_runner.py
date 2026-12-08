@@ -26,6 +26,7 @@ from ca_agent_next.runtime import (
     PROCEDURE_RUNNER_CODES,
     ProcedureRunnerCode,
     ProcedureRunnerError,
+    TERMINAL_TARGETS,
     TransactionIdentity,
     parse_procedure,
 )
@@ -446,6 +447,8 @@ class StageMachineTests(unittest.TestCase):
         self.assertEqual(1, len(boundary.requests))
 
     def test_terminal_route_target_completes_the_run(self) -> None:
+        # SUCCEEDED is a reserved Invocation terminal accepted by the frozen
+        # Compiler /2 Check surface; it ends the Run as a goal pass.
         document = {
             "start": "a",
             "nodes": {
@@ -453,16 +456,17 @@ class StageMachineTests(unittest.TestCase):
                     "operation": {
                         "capability": "urn:cap:run",
                         "arguments": {},
-                        "routes": {"SUCCEEDED": "not-a-node"},
+                        "routes": {"SUCCEEDED": "SUCCEEDED"},
                     }
                 }
             },
         }
-        step = runner(document, boundary=RecordingBoundary()).advance(
-            runner(document, boundary=RecordingBoundary()).initial_cursor()
-        )
+        engine = runner(document, boundary=RecordingBoundary())
+        step = engine.advance(engine.initial_cursor())
         self.assertEqual(RunnerStatus.GOAL_PASS, step.status)
         self.assertEqual(ProcedureRunnerCode.TERMINAL, step.code)
+        self.assertTrue(step.stage.passed)
+        self.assertFalse(step.stage.unknown)
 
     def test_invalid_cursor_is_rejected(self) -> None:
         engine = runner()
@@ -475,6 +479,100 @@ class StageMachineTests(unittest.TestCase):
                     engine.advance(bad)
                 self.assertEqual(
                     ProcedureRunnerCode.CURSOR_INVALID, caught.exception.code
+                )
+
+
+class TerminalTargetTests(unittest.TestCase):
+    """Reserved Invocation terminals: the frozen /2 Check surface set.
+
+    The compiled-procedure Check surface (``internal/sl16/procedure_check.go``:
+    ``terminalRouteTargets``) accepts exactly ``SUCCEEDED`` and ``FAILED`` in
+    place of a declared Node ID. Every other undeclared target is a defective
+    Procedure and must fail closed rather than become a goal pass.
+    """
+
+    def test_reserved_target_classification_matches_the_check_surface(self) -> None:
+        self.assertEqual({"SUCCEEDED", "FAILED"}, set(TERMINAL_TARGETS))
+        self.assertEqual(
+            RunnerStatus.GOAL_PASS, TERMINAL_TARGETS["SUCCEEDED"].status
+        )
+        self.assertEqual(RunnerStatus.FAILED, TERMINAL_TARGETS["FAILED"].status)
+        self.assertTrue(TERMINAL_TARGETS["SUCCEEDED"].passed)
+        self.assertFalse(TERMINAL_TARGETS["FAILED"].passed)
+
+    @staticmethod
+    def _postcondition_engine(target: str, result: str = "FAIL"):
+        document = {
+            "start": "decode-n1",
+            "nodes": {
+                "decode-n1": {
+                    "postcondition": {
+                        "predicates": ["urn:predicate:decoded"],
+                        "routes": {result: target},
+                    }
+                }
+            },
+        }
+        return runner(
+            document,
+            boundary=RecordingBoundary(),
+            predicates=RecordingPredicates([result]),
+        )
+
+    def test_failed_terminal_target_fails_the_run(self) -> None:
+        # The observed defect: postcondition FAIL routing to FAILED was reported
+        # as goal-pass. It must fail the Run and must not pass the stage.
+        engine = self._postcondition_engine("FAILED")
+        step = engine.advance(engine.initial_cursor())
+        self.assertEqual(RunnerStatus.FAILED, step.status)
+        self.assertEqual(ProcedureRunnerCode.TERMINAL_FAILED, step.code)
+        self.assertNotEqual(RunnerStatus.GOAL_PASS, step.status)
+        self.assertFalse(step.stage.passed)
+        self.assertFalse(step.stage.unknown)
+        self.assertEqual("FAIL", step.stage.code)
+
+    def test_successful_stage_routed_to_failed_terminal_is_not_passed(self) -> None:
+        # A legal route can end the Run on FAILED even after the stage itself
+        # succeeded; positive stage evidence must not be reported as a pass.
+        document = {
+            "start": "mutate",
+            "nodes": {
+                "mutate": {
+                    "operation": {
+                        "capability": "urn:cap:run",
+                        "arguments": {},
+                        "routes": {"SUCCEEDED": "FAILED"},
+                    }
+                }
+            },
+        }
+        engine = runner(document, boundary=RecordingBoundary())
+        step = engine.advance(engine.initial_cursor())
+        self.assertEqual(RunnerStatus.FAILED, step.status)
+        self.assertEqual(ProcedureRunnerCode.TERMINAL_FAILED, step.code)
+        self.assertFalse(step.stage.passed)
+
+    def test_undeclared_non_token_target_is_rejected(self) -> None:
+        # A typo must not become a pass, and tokens the frozen /2 Check surface
+        # does not accept as route targets (UNKNOWN is a Stage Outcome key, and
+        # the four-value TerminalStatus grammar is not the frozen Check surface)
+        # are not silently read as goal passes either.
+        for target in (
+            "not-a-node",
+            "SUCCESS",
+            "succeeded",
+            "UNKNOWN",
+            "OUTCOME_UNKNOWN",
+            "UNRESOLVED",
+            "SAFE_STOPPED",
+        ):
+            with self.subTest(target=target):
+                engine = self._postcondition_engine(target)
+                with self.assertRaises(ProcedureRunnerError) as caught:
+                    engine.advance(engine.initial_cursor())
+                self.assertEqual(
+                    ProcedureRunnerCode.PROCEDURE_INVALID,
+                    caught.exception.code,
                 )
 
 
@@ -552,7 +650,9 @@ class ObservationPersistenceTests(unittest.TestCase):
                 "check": {
                     "postcondition": {
                         "predicates": ["urn:predicate:committed"],
-                        "routes": {"PASS": "done"},
+                        # Final Postcondition PASS requests the Invocation
+                        # SUCCEEDED terminal (the only legal success edge).
+                        "routes": {"PASS": "SUCCEEDED"},
                     }
                 },
             },

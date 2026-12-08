@@ -75,6 +75,8 @@ from .procedure import (
     RunnerOutcome,
     RunnerStatus,
     StageOutcome,
+    TERMINAL_TARGETS,
+    TerminalTarget,
     parse_procedure,
 )
 from .owner_contract import (
@@ -197,6 +199,8 @@ __all__ = [
     "RunnerOutcome",
     "RunnerStatus",
     "StageOutcome",
+    "TERMINAL_TARGETS",
+    "TerminalTarget",
     "parse_procedure",
     "OwnerContractCode",
     "OwnerContractError",
