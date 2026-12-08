@@ -34,6 +34,23 @@ from .catalog import (
     CatalogGeneration,
     SkillCatalog,
 )
+from ._assurance import (
+    ASSURANCE_ERROR_CODES,
+    AssuranceBindingView,
+    AssuranceError,
+    AssuranceErrorCode,
+    AssuranceIdentity,
+    ArtifactIdentity,
+    CheckedExprRuntime,
+    DependencyPin,
+    InstalledPackage,
+    LoadedWhenProgram,
+    RequestSchemaProjection,
+    ValidatedAssurance,
+    WhenProgramProjection,
+    assurance_digest,
+    validate_assurance,
+)
 from .resolver import (
     CONTINUATION_MESSAGE_VERSION,
     EVENT_CONTENT_VERSION,
@@ -74,6 +91,21 @@ from .resolver import (
 )
 
 __all__ = [
+    "ASSURANCE_ERROR_CODES",
+    "AssuranceBindingView",
+    "AssuranceError",
+    "AssuranceErrorCode",
+    "AssuranceIdentity",
+    "ArtifactIdentity",
+    "CheckedExprRuntime",
+    "DependencyPin",
+    "InstalledPackage",
+    "LoadedWhenProgram",
+    "RequestSchemaProjection",
+    "ValidatedAssurance",
+    "WhenProgramProjection",
+    "assurance_digest",
+    "validate_assurance",
     "CATALOG_ERROR_CODES",
     "CONTINUATION_MESSAGE_VERSION",
     "CatalogError",
