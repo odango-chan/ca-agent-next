@@ -19,6 +19,7 @@ from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from ca_agent_next.runtime import (  # noqa: E402
+    HOST_CONTEXT_FIELDS,
     OwnerInvocationCode,
     OwnerInvocationError,
     OwnerInvocationScope,
@@ -50,7 +51,7 @@ def _binding(capability_id: str, callable_id: str):
         package,
         capability_id=capability_id,
         owner_callable_id=callable_id,
-        action_scope_fields=("supi", "psi", "sessionGeneration"),
+        action_scope_fields=HOST_CONTEXT_FIELDS,
     )
 
 
@@ -78,6 +79,33 @@ class CreateProjectionTests(unittest.TestCase):
         self.assertEqual(1, invocation.host_invocation["psi"])
         self.assertEqual("deploy-1", invocation.host_invocation["deploymentId"])
         self.assertEqual("mas-1", invocation.host_invocation["ownerInstanceId"])
+        # The private scope version is the binding's contract value, not a Host
+        # constant, and the optional smContextRef is absent when unset.
+        self.assertEqual(
+            "openamsm.mas-host-invocation/v1",
+            invocation.host_invocation["version"],
+        )
+        self.assertNotIn("smContextRef", invocation.host_invocation)
+
+    def test_optional_sm_context_ref_is_carried_when_the_scope_has_it(self) -> None:
+        binding = _binding("mas.sc.context.create", "SC.CREATE_SM_CONTEXT")
+        scoped = OwnerInvocationScope(
+            supi="imsi-001010000000001",
+            psi=1,
+            session_ref="smf-session-1",
+            session_generation="1",
+            deployment_id="deploy-1",
+            owner_instance_id="mas-1",
+            sm_context_ref="smctx-1",
+        )
+        invocation = project_owner_invocation(
+            binding=binding,
+            scope=scoped,
+            original_invocation_id="orig-create-1",
+            arguments={},
+        )
+        self.assertEqual("smctx-1", invocation.host_invocation["smContextRef"])
+        self.assertEqual(8, len(invocation.host_invocation))
 
     def test_scope_arguments_are_filled_from_the_scope(self) -> None:
         binding = _binding("mas.upn.up.qos.delta", "UPN.MODIFY_QOS_DELTA")

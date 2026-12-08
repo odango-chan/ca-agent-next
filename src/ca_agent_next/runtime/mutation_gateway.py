@@ -43,6 +43,12 @@ from .invocation_journal import (
     OwnerScope,
     TransactionIdentity,
 )
+from .owner_invocation import (
+    OwnerInvocationError,
+    OwnerInvocationScope,
+    project_owner_invocation,
+)
+from .provider_bindings import RuntimeBinding
 
 __all__ = [
     "MUTATION_GATEWAY_CODES",
@@ -78,6 +84,8 @@ class MutationGatewayCode:
     UNKNOWN = "MUTATION_UNKNOWN"
     COMMITTED = "MUTATION_COMMITTED"
     NOT_COMMITTED = "MUTATION_NOT_COMMITTED"
+    OWNER_INVOCATION_BINDING_MISSING = "OWNER_INVOCATION_BINDING_MISSING"
+    OWNER_INVOCATION_CALLABLE_MISMATCH = "OWNER_INVOCATION_CALLABLE_MISMATCH"
 
 
 MUTATION_GATEWAY_CODES = frozenset(
@@ -124,6 +132,27 @@ def _canonical_arguments(arguments: Mapping[str, Any]) -> bytes:
             MutationGatewayCode.IDENTITY_INVALID,
             "mutation arguments are not canonicalizable JSON",
         )
+
+
+def _owner_invocation_scope(identity: MutationIdentity) -> OwnerInvocationScope:
+    """Thin adapter: journal Owner scope + Owner identity → dispatch scope.
+
+    The values come from the journaled :class:`MutationIdentity`, i.e. from the
+    composition root's already-validated Run facts — never from Skill text, model
+    output or an event payload. ``OwnerInvocationScope`` is the single scope type
+    the projection consumes; no second scope type is introduced.
+    """
+    scope = identity.scope
+    owner = identity.owner
+    return OwnerInvocationScope(
+        supi=scope.supi,
+        psi=scope.psi,
+        session_ref=scope.session_ref,
+        session_generation=scope.session_generation,
+        deployment_id=owner.deployment_id,
+        owner_instance_id=owner.instance_id,
+        sm_context_ref=getattr(scope, "sm_context_ref", None),
+    )
 
 
 class MutationDispatcher(Protocol):
@@ -220,6 +249,7 @@ class MutationGateway:
         "_journal",
         "_next_invocation_suffix",
         "_owner_evidence",
+        "_owner_invocation_bindings",
     )
 
     def __init__(
@@ -230,6 +260,7 @@ class MutationGateway:
         invocation_ids: OriginalInvocationIds,
         coordinator: OwnerOutcomeCoordinator | None = None,
         owner_evidence: OwnerEvidenceSource | None = None,
+        owner_invocation_bindings: Mapping[str, RuntimeBinding] | None = None,
     ) -> None:
         dispatch = getattr(boundary, "dispatch", None)
         if not callable(dispatch):
@@ -260,11 +291,34 @@ class MutationGateway:
                     MutationGatewayCode.IDENTITY_INVALID,
                     "owner evidence source does not implement fetch",
                 )
+        bindings: dict[str, RuntimeBinding] | None = None
+        if owner_invocation_bindings is not None:
+            if not isinstance(owner_invocation_bindings, Mapping):
+                _fail(
+                    MutationGatewayCode.IDENTITY_INVALID,
+                    "owner invocation bindings must be a mapping",
+                )
+            bindings = {}
+            for capability_id, binding in owner_invocation_bindings.items():
+                if (
+                    not isinstance(capability_id, str)
+                    or not capability_id.strip()
+                    or type(binding) is not RuntimeBinding
+                    or binding.effect != ActionEffect.MUTATION
+                ):
+                    _fail(
+                        MutationGatewayCode.IDENTITY_INVALID,
+                        "owner invocation bindings must map Capability IDs to "
+                        "published MUTATION RuntimeBinding values",
+                        details={"capabilityId": str(capability_id)},
+                    )
+                bindings[capability_id] = binding
         self._boundary = boundary
         self._journal = journal
         self._ids = invocation_ids
         self._coordinator = coordinator or OwnerOutcomeCoordinator()
         self._owner_evidence = owner_evidence
+        self._owner_invocation_bindings = bindings
 
     def dispatch_mutation(
         self,
@@ -382,6 +436,55 @@ class MutationGateway:
                 details={"reason": type(exc).__name__},
             )
 
+        # The Host-private invocation is projected AFTER the original invocation is
+        # journaled (so its originalInvocationId is the journaled id) and BEFORE
+        # the ATTEMPTED phase advances (a projection refusal means nothing was
+        # sent). The projection is the only source of the typed-MAS hostInvocation.
+        owner_scope = _owner_invocation_scope(identity)
+        host_invocation: Mapping[str, Any] | None = None
+        if self._owner_invocation_bindings is not None:
+            binding = self._owner_invocation_bindings.get(identity.capability_id)
+            if binding is None:
+                _fail(
+                    MutationGatewayCode.OWNER_INVOCATION_BINDING_MISSING,
+                    "the installed Provider publishes no MUTATION binding for this "
+                    "Capability; nothing was dispatched",
+                    details={
+                        "capabilityId": identity.capability_id,
+                        "originalInvocationId": original_invocation_id,
+                    },
+                )
+            if binding.owner_callable_id != identity.callable_id:
+                _fail(
+                    MutationGatewayCode.OWNER_INVOCATION_CALLABLE_MISMATCH,
+                    "the published MUTATION binding is not the dispatched Callable",
+                    details={
+                        "capabilityId": identity.capability_id,
+                        "published": binding.owner_callable_id,
+                        "expected": identity.callable_id,
+                    },
+                )
+            try:
+                projected = project_owner_invocation(
+                    binding=binding,
+                    scope=owner_scope,
+                    original_invocation_id=original_invocation_id,
+                    arguments=arguments,
+                )
+            except OwnerInvocationError as exc:
+                # A missing/empty scope value or an unusable binding is a
+                # pre-dispatch refusal: no invoke frame is ever emitted.
+                _fail(
+                    exc.code,
+                    "the Owner invocation could not be projected from the Run "
+                    "context; nothing was dispatched",
+                    details={
+                        **dict(exc.details),
+                        "originalInvocationId": original_invocation_id,
+                    },
+                )
+            host_invocation = dict(projected.host_invocation)
+
         request = ActionRequest(
             run_id=identity.run_id,
             catalog_generation=identity.catalog_generation,
@@ -394,6 +497,10 @@ class MutationGateway:
             # what the Provider/Owner must see, so the Owner Receipt's
             # ``originalInvocationId`` can match this journal entry.
             invocation_id=original_invocation_id,
+            # The verified Run context travels with the request so the boundary
+            # can fail closed on a MUTATION that lacks it.
+            owner_scope=owner_scope,
+            host_invocation=host_invocation,
         )
         # Advance the phase BEFORE the boundary call: from this point the request
         # may reach the Owner, so recovery must reconcile rather than re-send.

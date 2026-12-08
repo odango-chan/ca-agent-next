@@ -25,9 +25,11 @@ from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from ca_agent_next.runtime import (  # noqa: E402
+    HOST_CONTEXT_FIELDS,
     RuntimeBindingCode,
     RuntimeBindingError,
     load_runtime_bindings,
+    required_host_context_fields,
     require_mutation_binding,
 )
 
@@ -121,7 +123,7 @@ class LifecycleBindingTests(unittest.TestCase):
             self.package,
             capability_id=capability_id,
             owner_callable_id=callable_id,
-            action_scope_fields=("supi", "psi", "sessionGeneration"),
+            action_scope_fields=HOST_CONTEXT_FIELDS,
         )
 
     def test_create_binding(self) -> None:
@@ -171,7 +173,7 @@ class RejectionTests(unittest.TestCase):
                 package,
                 capability_id="mas.not.published",
                 owner_callable_id="SC.CREATE_SM_CONTEXT",
-                action_scope_fields=("supi", "psi"),
+                action_scope_fields=HOST_CONTEXT_FIELDS,
             )
         self.assertEqual(RuntimeBindingCode.BINDING_MISSING, caught.exception.code)
 
@@ -182,7 +184,7 @@ class RejectionTests(unittest.TestCase):
                 package,
                 capability_id="mas.upn.up.qos.delta",
                 owner_callable_id="UPN.MODIFY_UP_SESSION",
-                action_scope_fields=("supi", "psi"),
+                action_scope_fields=HOST_CONTEXT_FIELDS,
             )
         self.assertEqual(RuntimeBindingCode.CALLABLE_MISMATCH, caught.exception.code)
 
@@ -193,8 +195,11 @@ class RejectionTests(unittest.TestCase):
                 package,
                 capability_id="mas.upn.up.qos.delta",
                 owner_callable_id="UPN.MODIFY_QOS_DELTA",
-                # The Host cannot supply psi, so the binding cannot be dispatched.
-                action_scope_fields=("supi",),
+                # The Host can supply every required field except psi, so the
+                # binding cannot be dispatched.
+                action_scope_fields=tuple(
+                    field for field in HOST_CONTEXT_FIELDS if field != "psi"
+                ),
             )
         self.assertEqual(
             RuntimeBindingCode.SCOPE_FIELD_UNUSABLE, caught.exception.code
@@ -207,7 +212,7 @@ class RejectionTests(unittest.TestCase):
                 package,
                 capability_id=package.read_bindings()[0].capability_id,
                 owner_callable_id="MAS.RECEIPT_QUERY",
-                action_scope_fields=("supi", "psi"),
+                action_scope_fields=HOST_CONTEXT_FIELDS,
             )
         self.assertEqual(RuntimeBindingCode.EFFECT_MISMATCH, caught.exception.code)
 
@@ -267,6 +272,115 @@ class RejectionTests(unittest.TestCase):
         self.assertEqual(
             RuntimeBindingCode.DUPLICATE_BINDING, caught.exception.code
         )
+
+
+class PerBindingScopeTests(unittest.TestCase):
+    """Required Host-context fields are derived from each published binding.
+
+    The Provider-generated formal sidecar maps ``mas.saa.secondary.auth``'s
+    ``ue_identity`` from supi only (no PSI), while the session/QoS mutations do
+    require PSI. A global ``("supi", "psi")`` demand rejected the SAA binding for
+    the wrong reason, so the preflight now derives the requirement per binding
+    from ``hostInvocation.fields``/``hostInvocation.arguments``.
+    """
+
+    @staticmethod
+    def _document() -> dict:
+        return _load_document()
+
+    @staticmethod
+    def _saa_without_psi() -> dict:
+        """The formal SAA binding shape: ue_identity→supi and no psi field."""
+        document = _load_document()
+        target = next(
+            item
+            for item in document["bindings"]
+            if item["ownerCallableId"] == "SAA.SECONDARY_AUTH"
+        )
+        invocation = target["hostInvocation"]
+        invocation["fields"] = [
+            field for field in invocation["fields"] if field["name"] != "psi"
+        ]
+        invocation["arguments"] = [
+            argument
+            for argument in invocation["arguments"]
+            if argument["argument"] != "psi"
+        ]
+        return document
+
+    def test_saa_binding_without_psi_is_accepted_without_psi_in_scope(self) -> None:
+        package = load_runtime_bindings(self._saa_without_psi())
+        binding = require_mutation_binding(
+            package,
+            capability_id="mas.saa.secondary.auth",
+            owner_callable_id="SAA.SECONDARY_AUTH",
+            # The Run context has supi/session/generation but no PSI for SAA.
+            action_scope_fields=(
+                "supi",
+                "sessionRef",
+                "sessionGeneration",
+                "deploymentId",
+                "ownerInstanceId",
+            ),
+        )
+        self.assertNotIn("psi", binding.host_fields)
+        self.assertNotIn("psi", binding.required_host_fields)
+        self.assertEqual(
+            ("deploymentId", "ownerInstanceId", "sessionRef", "supi"),
+            required_host_context_fields(binding),
+        )
+        # A field absent from the binding must not be demanded.
+        self.assertNotIn("psi", dict(binding.scope_arguments).values())
+
+    def test_psi_requiring_mutation_is_still_refused_without_psi(self) -> None:
+        package = load_runtime_bindings(self._document())
+        with self.assertRaises(RuntimeBindingError) as caught:
+            require_mutation_binding(
+                package,
+                capability_id="mas.upn.up.qos.delta",
+                owner_callable_id="UPN.MODIFY_QOS_DELTA",
+                action_scope_fields=tuple(
+                    field for field in HOST_CONTEXT_FIELDS if field != "psi"
+                ),
+            )
+        self.assertEqual(
+            RuntimeBindingCode.SCOPE_FIELD_UNUSABLE, caught.exception.code
+        )
+        self.assertEqual("psi", caught.exception.details.get("scopeField"))
+
+    def test_every_published_mutation_binding_accepts_the_full_scope(self) -> None:
+        package = load_runtime_bindings(self._document())
+        for binding in package.mutation_bindings():
+            resolved = require_mutation_binding(
+                package,
+                capability_id=binding.capability_id,
+                owner_callable_id=binding.owner_callable_id,
+                action_scope_fields=HOST_CONTEXT_FIELDS,
+            )
+            self.assertEqual(binding, resolved)
+
+    def test_unknown_required_host_context_field_is_refused(self) -> None:
+        document = self._document()
+        target = next(
+            item
+            for item in document["bindings"]
+            if item["ownerCallableId"] == "SC.CREATE_SM_CONTEXT"
+        )
+        target["hostInvocation"]["fields"].append(
+            {"name": "tenant", "source": "HOST_CONTEXT", "required": True}
+        )
+        package = load_runtime_bindings(document)
+        with self.assertRaises(RuntimeBindingError) as caught:
+            require_mutation_binding(
+                package,
+                capability_id="mas.sc.context.create",
+                owner_callable_id="SC.CREATE_SM_CONTEXT",
+                action_scope_fields=HOST_CONTEXT_FIELDS,
+            )
+        self.assertEqual(
+            RuntimeBindingCode.SCOPE_FIELD_UNUSABLE, caught.exception.code
+        )
+        self.assertEqual("tenant", caught.exception.details.get("scopeField"))
 
 
 if __name__ == "__main__":

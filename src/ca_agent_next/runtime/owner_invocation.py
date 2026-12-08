@@ -17,6 +17,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 __all__ = [
+    "HOST_CONTEXT_FIELDS",
     "OWNER_INVOCATION_CODES",
     "OwnerInvocation",
     "OwnerInvocationCode",
@@ -24,6 +25,19 @@ __all__ = [
     "OwnerInvocationScope",
     "project_owner_invocation",
 ]
+
+#: The Host-context field names a published binding may fill from the verified
+#: Run scope. Kept ordered for deterministic preflight/diagnostics; it is the
+#: single vocabulary shared by the binding preflight and the projection.
+HOST_CONTEXT_FIELDS: tuple[str, ...] = (
+    "supi",
+    "psi",
+    "sessionRef",
+    "sessionGeneration",
+    "deploymentId",
+    "ownerInstanceId",
+    "smContextRef",
+)
 
 OWNER_INVOCATION_CODES = frozenset(
     {
@@ -189,6 +203,11 @@ def project_owner_invocation(
     # A field the binding marks required:false may legitimately be absent; one the
     # binding marks required must be present or the dispatch is refused.
     host_invocation: dict[str, Any] = {}
+    # The Provider's typed-MAS frame requires the binding's declared private scope
+    # version; it is a binding contract value, never a Host constant.
+    version = getattr(binding, "host_invocation_version", "")
+    if isinstance(version, str) and version:
+        host_invocation["version"] = version
     required = set(getattr(binding, "required_host_fields", ()) or ())
     for field_name in getattr(binding, "host_fields", ()) or ():
         if field_name == "originalInvocationId":

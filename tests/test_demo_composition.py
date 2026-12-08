@@ -34,6 +34,7 @@ from ca_agent_next.runtime import (
     OwnerScope,
     ProcedureRunnerCode,
     RunnerStatus,
+    RuntimeBinding,
     assemble_demo_path,
 )
 
@@ -506,6 +507,122 @@ class AssemblyGuardTests(unittest.TestCase):
         self.assertEqual(
             DemoCompositionCode.IDENTITY_INVALID, caught.exception.code
         )
+
+
+class _CapturingMutationBoundary:
+    """Records each dispatched ActionRequest and reports a provider-shaped success."""
+
+    def __init__(self) -> None:
+        self.requests: list[object] = []
+
+    def dispatch(self, request: object, scope: object) -> ActionOutcome:
+        self.requests.append(request)
+        return ActionOutcome(
+            status=ActionStatus.OBSERVATION,
+            code="ACTION_OBSERVED",
+            capability_id=getattr(request, "capability_id", ""),
+            invocation_id=getattr(request, "invocation_id", None),
+            observation={"ok": True},
+        )
+
+
+def _published_create_binding() -> RuntimeBinding:
+    """A shape-compatible published MUTATION binding for ``urn:cap:sc.create``."""
+    return RuntimeBinding(
+        runtime_binding_id="sc-create-sm-context",
+        runtime_operation_id="SC.CREATE_SM_CONTEXT",
+        backend_operation_id="openamsm.smf.mas.sc.create_sm_context",
+        owner_callable_id="SC.CREATE_SM_CONTEXT",
+        effect="MUTATION",
+        capability_id="urn:cap:sc.create",
+        input_schema_ref="runtime/schemas/sc-create-sm-context.input.schema.json",
+        output_schema_ref="runtime/schemas/sc-create-sm-context.output.schema.json",
+        scope_arguments={"psi": "psi"},
+        host_fields=(
+            "deploymentId",
+            "ownerInstanceId",
+            "originalInvocationId",
+            "sessionRef",
+            "supi",
+            "psi",
+            "smContextRef",
+        ),
+        required_host_fields=(
+            "deploymentId",
+            "ownerInstanceId",
+            "originalInvocationId",
+            "sessionRef",
+            "supi",
+            "psi",
+        ),
+        host_invocation_version="openamsm.mas-host-invocation/v1",
+        commit_proof_mode="OWNER_RECEIPT",
+    )
+
+
+def _sm_context_test_context() -> DemoOwnerContext:
+    import dataclasses
+
+    return dataclasses.replace(
+        OWNER_CONTEXT,
+        scope=OwnerScope(
+            supi="imsi-001010000000001",
+            psi=1,
+            session_ref="smf-session-1",
+            session_generation="1",
+            sm_context_ref="smctx-1",
+        ),
+    )
+
+
+class OwnerInvocationWiringTests(unittest.TestCase):
+    """The assembled Demo path projects the typed-MAS hostInvocation."""
+
+    def test_gateway_projects_the_host_invocation_from_the_assembled_run(self) -> None:
+        boundary = _CapturingMutationBoundary()
+        composition = assemble_demo_path(
+            boundary=boundary,
+            scope=SCOPE,
+            procedure_document=LIFECYCLE_PROCEDURE,
+            owner_context=_sm_context_test_context(),
+            correlation_id="corr-pdu-1",
+            predicates=ScriptedPredicates(),
+            max_actions=10,
+            journal=InMemoryInvocationJournal(),
+            owner_invocation_bindings={
+                "urn:cap:sc.create": _published_create_binding()
+            },
+        )
+        cursor = composition.runner.initial_cursor()
+        # Walk the compiled stages until the first operation stage dispatches.
+        step = composition.runner.advance(cursor)
+        walked = 0
+        while step.status == RunnerStatus.ADVANCED and walked < 8:
+            walked += 1
+            step = composition.runner.advance(step.cursor)
+        self.assertEqual(1, len(boundary.requests))
+        request = boundary.requests[0]
+        host_invocation = request.host_invocation
+        # The Host-private identity is the journaled original invocation, and the
+        # wire object is exactly the Provider's 8-field typed-MAS scope.
+        self.assertEqual("demo-orig-1", request.invocation_id)
+        self.assertEqual(
+            {
+                "version": "openamsm.mas-host-invocation/v1",
+                "deploymentId": "deploy-1",
+                "ownerInstanceId": "mas-1",
+                "originalInvocationId": "demo-orig-1",
+                "sessionRef": "smf-session-1",
+                "supi": "imsi-001010000000001",
+                "psi": 1,
+                "smContextRef": "smctx-1",
+            },
+            host_invocation,
+        )
+        self.assertEqual("imsi-001010000000001", request.owner_scope.supi)
+        self.assertEqual("deploy-1", request.owner_scope.deployment_id)
+        # No Owner evidence was scripted, so the Run stops UNKNOWN (never COMMITTED).
+        self.assertEqual(ProcedureRunnerCode.MUTATION_UNKNOWN, step.code)
 
 
 if __name__ == "__main__":

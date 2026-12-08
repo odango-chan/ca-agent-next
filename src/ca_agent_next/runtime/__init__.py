@@ -33,6 +33,7 @@ from .demo_composition import (
     build_demo_runner,
 )
 from .owner_invocation import (
+    HOST_CONTEXT_FIELDS,
     OWNER_INVOCATION_CODES,
     OwnerInvocation,
     OwnerInvocationCode,
@@ -55,6 +56,7 @@ from .provider_bindings import (
     RuntimeBindingError,
     RuntimeBindingsPackage,
     load_runtime_bindings,
+    required_host_context_fields,
     require_mutation_binding,
 )
 from .procedure import (
@@ -149,6 +151,7 @@ __all__ = [
     "PROCEDURE_RUNNER_CODES",
     "RUNTIME_BINDINGS_CODES",
     "OWNER_INVOCATION_CODES",
+    "HOST_CONTEXT_FIELDS",
     "STAGE_EFFECTS",
     "OwnerEvidenceCode",
     "OwnerEvidenceError",
@@ -166,6 +169,7 @@ __all__ = [
     "RuntimeBindingError",
     "RuntimeBindingsPackage",
     "load_runtime_bindings",
+    "required_host_context_fields",
     "require_mutation_binding",
     "DEMO_COMPOSITION_CODES",
     "DemoComposition",

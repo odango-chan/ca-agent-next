@@ -38,6 +38,7 @@ from .invocation_journal import (
     TransactionIdentity,
 )
 from .mutation_gateway import MutationGateway, MutationIdentity
+from .owner_invocation import HOST_CONTEXT_FIELDS, OwnerInvocationScope
 from .provider_bindings import (
     RuntimeBinding,
     RuntimeBindingError,
@@ -232,11 +233,18 @@ def assemble_demo_path(
     journal: InvocationJournal | None = None,
     invocation_ids: OriginalInvocationIds | None = None,
     owner_evidence: object | None = None,
+    owner_invocation_bindings: Mapping[str, RuntimeBinding] | None = None,
 ) -> DemoComposition:
     """Assemble the single Demo execution path from existing components.
 
     Every argument is already validated by its owning module; this function only
     checks the assembly-level invariants and refuses a partial wiring.
+
+    ``owner_invocation_bindings`` is the Capability → published MUTATION
+    ``RuntimeBinding`` map (from ``verify_procedure_bindings``). When supplied,
+    the Mutation Gateway projects the Host-private ``hostInvocation`` for every
+    MUTATION dispatch; when omitted, only journaling/evidence wiring is assembled
+    (the counted-double Demo path).
     """
     # Structural check: the production implementation IS the existing
     # ActionBoundary (enforced by the Runner's own dispatch protocol); allowing a
@@ -267,6 +275,7 @@ def assemble_demo_path(
         journal=journal,
         invocation_ids=ids,
         owner_evidence=owner_evidence,
+        owner_invocation_bindings=owner_invocation_bindings,
     )
     runner = ProcedureRunner(
         procedure=procedure,
@@ -330,9 +339,23 @@ def verify_procedure_bindings(
     contract the Run will use.
     """
     procedure = parse_procedure(procedure_document)
-    # The Owner context carries the session scope the dispatch will actually use;
-    # the ActionScope is the separate authorization boundary.
-    scope_fields = ("supi", "psi", "sessionGeneration")
+    # The requirements are per binding; here we derive exactly which Host context
+    # fields the verified Run context can actually supply, instead of demanding a
+    # fixed set. A binding that does not declare PSI is not refused for it.
+    owner_scope = OwnerInvocationScope(
+        supi=owner_context.scope.supi,
+        psi=owner_context.scope.psi,
+        session_ref=owner_context.scope.session_ref,
+        session_generation=owner_context.scope.session_generation,
+        deployment_id=owner_context.owner.deployment_id,
+        owner_instance_id=owner_context.owner.instance_id,
+        sm_context_ref=owner_context.scope.sm_context_ref,
+    )
+    scope_fields = tuple(
+        field_name
+        for field_name in HOST_CONTEXT_FIELDS
+        if owner_scope.has(field_name)
+    )
     resolved: dict[str, RuntimeBinding] = {}
     for node in procedure.nodes.values():
         for stage in node.stages:
@@ -432,11 +455,13 @@ def assemble_demo_path_from_run(
     _verify_procedure_scope(
         procedure_document=procedure_document, scope=scope
     )
+    owner_invocation_bindings: Mapping[str, RuntimeBinding] | None = None
     if bindings is not None:
         # Refuse at assembly time if the installed Provider package does not
         # publish a usable mutation binding for every Capability this Procedure
-        # declares as an operation stage.
-        verify_procedure_bindings(
+        # declares as an operation stage, and hand the resolved bindings to the
+        # gateway so a MUTATION dispatch carries the projected hostInvocation.
+        owner_invocation_bindings = verify_procedure_bindings(
             procedure_document=procedure_document,
             package=bindings,
             owner_context=owner_context,
@@ -452,6 +477,7 @@ def assemble_demo_path_from_run(
         journal=journal,
         invocation_ids=invocation_ids,
         owner_evidence=owner_evidence,
+        owner_invocation_bindings=owner_invocation_bindings,
     )
 
 

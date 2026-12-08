@@ -23,6 +23,8 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
+from .owner_invocation import HOST_CONTEXT_FIELDS, HOST_CONTEXT
+
 __all__ = [
     "RUNTIME_BINDINGS_CODES",
     "RuntimeBinding",
@@ -30,6 +32,7 @@ __all__ = [
     "RuntimeBindingError",
     "RuntimeBindingsPackage",
     "load_runtime_bindings",
+    "required_host_context_fields",
     "require_mutation_binding",
 ]
 
@@ -61,8 +64,6 @@ RUNTIME_BINDINGS_CODES = frozenset(
     if name.isupper() and isinstance(value, str)
 )
 
-#: Host scope fields a mutation binding must be able to fill.
-REQUIRED_SCOPE_FIELDS = ("supi", "psi")
 #: Arguments whose value must come from the original Invocation, never the caller.
 REQUIRED_INVOCATION_FIELDS = ("originalInvocationId",)
 
@@ -102,6 +103,8 @@ class RuntimeBinding:
     scope_arguments: Mapping[str, str] = field(default_factory=dict)
     host_fields: tuple[str, ...] = ()
     required_host_fields: tuple[str, ...] = ()
+    host_field_sources: Mapping[str, str] = field(default_factory=dict)
+    host_invocation_version: str = ""
     commit_proof_mode: str = ""
     receipt_schema: Mapping[str, Any] = field(default_factory=dict)
 
@@ -258,9 +261,19 @@ def _parse_binding(
     scope_arguments: dict[str, str] = {}
     host_fields: tuple[str, ...] = ()
     required_host_fields: tuple[str, ...] = ()
+    field_sources: dict[str, str] = {}
+    host_invocation_version = ""
     raw_invocation = record.get("hostInvocation")
     if raw_invocation is not None:
         invocation = _require_mapping(raw_invocation, "hostInvocation")
+        # The Provider's typed-MAS invoke frame requires the exact private Host
+        # scope version on every ``hostInvocation``; carrying it from the published
+        # binding keeps the Host from inventing a contract constant of its own.
+        raw_version = invocation.get("version")
+        if effect == "MUTATION" or raw_version is not None:
+            host_invocation_version = _require_text(
+                raw_version, "hostInvocation.version"
+            )
         for argument in invocation.get("arguments") or ():
             item = _require_mapping(argument, "hostInvocation.arguments entry")
             name = _require_text(item.get("argument"), "arguments[].argument")
@@ -272,17 +285,36 @@ def _parse_binding(
             _require_mapping(item, "hostInvocation.fields entry")
             for item in (invocation.get("fields") or ())
         )
-        host_fields = tuple(
-            _require_text(item.get("name"), "fields[].name")
-            for item in field_entries
-        )
-        # required:false fields may legitimately be absent; treating every
-        # declared field as required would refuse a valid dispatch.
-        required_host_fields = tuple(
-            _require_text(item.get("name"), "fields[].name")
-            for item in field_entries
-            if item.get("required") is not False
-        )
+        field_names: list[str] = []
+        required_names: list[str] = []
+        field_sources: dict[str, str] = {}
+        for item in field_entries:
+            name = _require_text(item.get("name"), "fields[].name")
+            if name in field_sources:
+                _fail(
+                    RuntimeBindingCode.SIDECAR_INVALID,
+                    f"{callable_id}: duplicate hostInvocation field {name!r}",
+                    callableId=callable_id,
+                )
+            # The source decides where the value comes from: a HOST_CONTEXT field
+            # is filled from the verified Run scope, the original invocation id is
+            # derived. A field without a source cannot be projected.
+            source = _require_text(
+                item.get("source"), f"hostInvocation.fields[{name}].source"
+            )
+            if source not in (HOST_CONTEXT, "DERIVED_ORIGINAL_INVOCATION_ID"):
+                _fail(
+                    RuntimeBindingCode.SIDECAR_INVALID,
+                    f"{callable_id}: hostInvocation field {name!r} has an "
+                    f"unsupported source {source!r}",
+                    callableId=callable_id,
+                )
+            field_names.append(name)
+            field_sources[name] = source
+            if item.get("required") is not False:
+                required_names.append(name)
+        host_fields = tuple(field_names)
+        required_host_fields = tuple(required_names)
     elif effect == "MUTATION":
         _fail(
             RuntimeBindingCode.INVOCATION_IDENTITY_MISSING,
@@ -328,8 +360,26 @@ def _parse_binding(
         scope_arguments=scope_arguments,
         host_fields=host_fields,
         required_host_fields=required_host_fields,
+        host_field_sources=field_sources,
+        host_invocation_version=host_invocation_version,
         commit_proof_mode=commit_proof_mode,
         receipt_schema=receipt_schema,
+    )
+
+
+def required_host_context_fields(binding: RuntimeBinding) -> tuple[str, ...]:
+    """The HOST_CONTEXT scope fields this exact binding marks required.
+
+    The requirement is **per binding**, derived from its published
+    ``hostInvocation.fields``: SAA secondary auth takes ``ue_identity``/supi and
+    has no PSI, while the session/QoS mutations do require PSI. A global
+    ``("supi", "psi")`` demand would reject the former for the wrong reason.
+    """
+    sources = dict(binding.host_field_sources or {})
+    return tuple(
+        name
+        for name in binding.required_host_fields
+        if sources.get(name) == HOST_CONTEXT
     )
 
 
@@ -343,9 +393,14 @@ def require_mutation_binding(
     """Return the ONE published binding for a Capability, or fail closed.
 
     Checks, in order: the Capability has a binding; exactly one; its Effect is
-    MUTATION; its Owner Callable is the one the Owner published; its scope can be
-    filled from the Host ActionScope; it can carry an original Invocation
+    MUTATION; its Owner Callable is the one the Owner published; every Host
+    context field **this binding** requires (and every scope argument it maps)
+    can be filled from the Host ActionScope; it can carry an original Invocation
     identity; and it wires Owner Receipt + Commit Proof.
+
+    The required scope fields are derived from the published binding rather than
+    demanded globally: a binding that does not declare ``psi`` is not refused for
+    a missing PSI, and a binding that does declare it still fails closed.
     """
     candidates = [
         binding
@@ -382,18 +437,48 @@ def require_mutation_binding(
             effect=binding.effect,
         )
     available = set(action_scope_fields)
-    for scope_field in REQUIRED_SCOPE_FIELDS:
-        if scope_field not in available:
+    # Only the fields this binding actually declares are demanded. A declared
+    # HOST_CONTEXT field must be a known Host scope field; a required one must be
+    # supplyable by the verified Run context.
+    sources = dict(binding.host_field_sources or {})
+    for field_name in binding.host_fields:
+        if sources.get(field_name) != HOST_CONTEXT:
+            continue
+        if field_name not in HOST_CONTEXT_FIELDS:
             _fail(
                 RuntimeBindingCode.SCOPE_FIELD_UNUSABLE,
-                f"{capability_id}: the ActionScope cannot supply {scope_field!r}",
+                f"{capability_id}: the binding requires an unsupported Host "
+                f"context field {field_name!r}",
+                capabilityId=capability_id,
+                scopeField=field_name,
+            )
+        if (
+            field_name in binding.required_host_fields
+            and field_name not in available
+        ):
+            _fail(
+                RuntimeBindingCode.SCOPE_FIELD_UNUSABLE,
+                f"{capability_id}: the ActionScope cannot supply the required "
+                f"Host context field {field_name!r}",
+                capabilityId=capability_id,
+                scopeField=field_name,
+            )
+    # Arguments the binding fills from the scope must be supplyable too, even
+    # though they are not hostInvocation fields.
+    for argument_name, scope_field in binding.scope_arguments.items():
+        if scope_field not in HOST_CONTEXT_FIELDS:
+            _fail(
+                RuntimeBindingCode.SCOPE_FIELD_UNUSABLE,
+                f"{capability_id}: argument {argument_name!r} maps an unsupported "
+                f"Host context field {scope_field!r}",
                 capabilityId=capability_id,
                 scopeField=scope_field,
             )
-        if scope_field not in binding.scope_arguments.values():
+        if scope_field not in available:
             _fail(
                 RuntimeBindingCode.SCOPE_FIELD_UNUSABLE,
-                f"{capability_id}: the binding does not map {scope_field!r} from scope",
+                f"{capability_id}: the ActionScope cannot supply {scope_field!r} "
+                f"for argument {argument_name!r}",
                 capabilityId=capability_id,
                 scopeField=scope_field,
             )

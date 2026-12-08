@@ -42,6 +42,7 @@ from ..skills import (
     ResolverRun,
     SkillImportCandidate,
 )
+from .owner_invocation import OwnerInvocationScope
 
 __all__ = [
     "ACTION_EFFECTS",
@@ -116,6 +117,11 @@ class ActionRejectionCode:
     PROVIDER_NOT_READY = "ACTION_PROVIDER_NOT_READY"
     PROVIDER_UNAVAILABLE = "ACTION_PROVIDER_UNAVAILABLE"
     PROVIDER_FAILED = "ACTION_PROVIDER_FAILED"
+    OWNER_INVOCATION_SCOPE_MISSING = "OWNER_INVOCATION_SCOPE_MISSING"
+    OWNER_INVOCATION_BINDING_MISSING = "OWNER_INVOCATION_BINDING_MISSING"
+    OWNER_INVOCATION_ORIGINAL_ID_MISMATCH = (
+        "OWNER_INVOCATION_ORIGINAL_ID_MISMATCH"
+    )
     OBSERVED = "ACTION_OBSERVED"
 
 
@@ -145,6 +151,14 @@ class ActionRequest:
     入并原样传给唯一的 ``PluginManager.invoke_tool``，因此 Owner Receipt 的
     ``originalInvocationId`` 能对上 Journal 条目。READ 请求可以为 ``None``
     （没有 Mutation Journal 条目），此时 Plugin Manager 自行分配 IPC 身份。
+
+    ``owner_scope`` 是 Host 从**已校验的 Run 上下文**投影出的私有 Owner 会话
+    身份（``MutationGateway`` 从 Journal 的 Owner Scope + Owner Identity 构造）。
+    只有 MUTATION 派发需要它；缺失时 Boundary 在 Plugin IPC 之前拒绝。
+
+    ``host_invocation`` 是同一 Run 上下文经 ``project_owner_invocation`` 投影
+    出的 Host 私有 ``hostInvocation`` wire 对象，仅 MUTATION 携带。READ 请求
+    两项都必须为 ``None``，因此公开 READ 帧保持逐字节不变。
     """
 
     run_id: str
@@ -155,6 +169,8 @@ class ActionRequest:
     arguments: Mapping[str, JSONValue]
     correlation_id: str
     invocation_id: str | None = None
+    owner_scope: OwnerInvocationScope | None = None
+    host_invocation: Mapping[str, JSONValue] | None = None
 
 
 def _normalize_capability_effects(
@@ -467,6 +483,50 @@ class ActionBoundary:
                 ),
             )
 
+        # A MUTATION binding is a private typed-MAS runtime binding: it is only
+        # dispatchable with the Host-private invocation projected from the verified
+        # Run context. There is no public/plain tool fallback, and a missing scope
+        # is refused BEFORE any Plugin readiness check or IPC.
+        host_invocation: Mapping[str, JSONValue] | None = None
+        if binding_effect == ActionEffect.MUTATION:
+            if type(request.owner_scope) is not OwnerInvocationScope:
+                return _rejected(
+                    ActionRejectionCode.OWNER_INVOCATION_SCOPE_MISSING,
+                    capability_id=capability_id,
+                    detail=(
+                        "a MUTATION dispatch requires the verified Owner invocation "
+                        "scope from the Run context"
+                    ),
+                )
+            if not isinstance(request.host_invocation, Mapping):
+                return _rejected(
+                    ActionRejectionCode.OWNER_INVOCATION_BINDING_MISSING,
+                    capability_id=capability_id,
+                    detail=(
+                        "a MUTATION dispatch requires the projected typed-MAS "
+                        "hostInvocation"
+                    ),
+                )
+            if request.invocation_id is None:
+                return _rejected(
+                    ActionRejectionCode.REQUEST_INVALID,
+                    capability_id=capability_id,
+                    detail=(
+                        "a MUTATION dispatch requires the journaled original "
+                        "invocation id"
+                    ),
+                )
+            host_invocation = dict(request.host_invocation)
+            if host_invocation.get("originalInvocationId") != request.invocation_id:
+                return _rejected(
+                    ActionRejectionCode.OWNER_INVOCATION_ORIGINAL_ID_MISMATCH,
+                    capability_id=capability_id,
+                    detail=(
+                        "hostInvocation.originalInvocationId is not the journaled "
+                        "original invocation id"
+                    ),
+                )
+
         callable_id = self._capability_bindings.get(capability_id)
         if callable_id is None:
             return _rejected(
@@ -491,12 +551,23 @@ class ActionBoundary:
             )
 
         try:
-            outcome = self._plugin_manager.invoke_tool(
-                self._plugin_id,
-                callable_id,
-                request.arguments,
-                invocation_id=request.invocation_id,
-            )
+            if host_invocation is None:
+                # READ/observation: the invoke frame is unchanged (no private
+                # hostInvocation, no mutation journal involvement).
+                outcome = self._plugin_manager.invoke_tool(
+                    self._plugin_id,
+                    callable_id,
+                    request.arguments,
+                    invocation_id=request.invocation_id,
+                )
+            else:
+                outcome = self._plugin_manager.invoke_tool(
+                    self._plugin_id,
+                    callable_id,
+                    request.arguments,
+                    invocation_id=request.invocation_id,
+                    host_invocation=host_invocation,
+                )
         except PluginError as exc:
             return _rejected(
                 ActionRejectionCode.PROVIDER_UNAVAILABLE,
@@ -571,6 +642,22 @@ def _validate_request(request: object) -> ActionOutcome | None:
             ActionRejectionCode.REQUEST_INVALID,
             capability_id=request.capability_id,
             detail="invocation_id must be a non-empty string when provided",
+        )
+    if request.owner_scope is not None and (
+        type(request.owner_scope) is not OwnerInvocationScope
+    ):
+        return _rejected(
+            ActionRejectionCode.REQUEST_INVALID,
+            capability_id=request.capability_id,
+            detail="owner_scope must be an OwnerInvocationScope when provided",
+        )
+    if request.host_invocation is not None and not isinstance(
+        request.host_invocation, Mapping
+    ):
+        return _rejected(
+            ActionRejectionCode.REQUEST_INVALID,
+            capability_id=request.capability_id,
+            detail="host_invocation must be a mapping when provided",
         )
     if not isinstance(request.arguments, Mapping):
         return _rejected(
