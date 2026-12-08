@@ -23,7 +23,11 @@ The Event/Delivery staging boundary (F05 §7～§9) is implemented here: ingress
 artifact descriptors are verified by :class:`PluginProcess` and imported into
 the one Host :class:`ArtifactStore`, and Host-produced delivery bytes are
 staged into the Plugin's Host-owned outbound directory. No raw bytes ever enter
-the IPC frames and no Host ``artifactRef`` is ever sent to a Plugin.
+the IPC frames and no Host ``artifactRef`` is ever sent to a Plugin. Each
+ingress import publishes under a fresh invocation id and is sealed as soon as
+the Event has been handed to the Host (success or rejection), so inbound bytes
+are readable exactly for the synchronous hand-off and never retained until
+``store.close()``.
 
 进程状态机：CONFIGURED → STARTING → READY / NOT_READY → STOPPING → STOPPED。
 
@@ -953,10 +957,13 @@ class PluginProcess:
             if len(self._event_fingerprints) > _MAX_EVENT_FINGERPRINTS:
                 self._event_fingerprints.pop(next(iter(self._event_fingerprints)))
 
+        ingress_invocation: str | None = None
         if descriptors:
             try:
                 verified = self._verify_ingress_artifacts(descriptors)
-                event = self._import_ingress_artifacts(event, verified)
+                event, ingress_invocation = self._import_ingress_artifacts(
+                    event, verified
+                )
             except _IngressArtifactFailure as exc:
                 # Import never happened: unregister the fingerprint so a corrected
                 # retry of the same Event identity is re-validated, never silently
@@ -967,6 +974,8 @@ class PluginProcess:
                         "accepted",
                     ):
                         del self._event_fingerprints[event.event_id]
+                if ingress_invocation is not None:  # pragma: no cover - defensive
+                    self._release_ingress_invocation(ingress_invocation)
                 self._reject_ingress(frame, event_id, exc.code, exc.detail)
                 return
 
@@ -1000,6 +1009,14 @@ class PluginProcess:
                     "retryable": False,
                 },
             }
+        finally:
+            # The Host has now consumed the Event (or refused it). Nothing reads
+            # the staged inputs after this hand-off -- not even a continuation,
+            # whose waiting-Run snapshot carries only Resolver facts and whose
+            # own Event carries its own refs -- so the ingress Invocation is
+            # sealed on every path and its empty state reclaimed immediately.
+            if ingress_invocation is not None:
+                self._release_ingress_invocation(ingress_invocation)
 
         self._try_send_ack(ack, frame.message_id)
         with self._lock:
@@ -1049,7 +1066,7 @@ class PluginProcess:
         self,
         event: Event,
         artifacts: Sequence[_IngressArtifact],
-    ) -> Event:
+    ) -> tuple[Event, str]:
         """Import verified inbound bytes and return the Event with Host refs.
 
         The one Host :class:`ArtifactStore` is the only artifact authority: the
@@ -1057,6 +1074,11 @@ class PluginProcess:
         handed to the Host carries only opaque Host ``artifactRef`` values. Any
         publish failure releases the whole ingress invocation so no partial
         input set is readable.
+
+        The returned invocation id is the caller's handle for the bounded
+        lifecycle: :meth:`_release_ingress_invocation` seals it as soon as the
+        Event has been handed to the Host (success *or* rejection), so staged
+        inputs are never retained until ``store.close()``.
         """
         store = self._artifact_store
         if store is None:  # pragma: no cover - guarded during validation
@@ -1094,7 +1116,35 @@ class PluginProcess:
                 "the Host ArtifactStore failed: " + type(exc).__name__,
             ) from None
         self._cleanup_inbound(artifacts)
-        return replace(event, artifact_refs=tuple(refs))
+        return replace(event, artifact_refs=tuple(refs)), invocation_id
+
+    def _release_ingress_invocation(self, invocation_id: str) -> None:
+        """Seal one ingress invocation and reclaim its (now empty) state.
+
+        Called after every Host hand-off, including a rejected Event. The Host
+        validates and consumes the opaque refs synchronously inside
+        ``handle_event``; a declared continuation never needs the *original*
+        Event's refs because the waiting-Run snapshot keeps only the
+        Resolver-bound facts and the continuation Event carries its own refs.
+        Sealing drops the staged inputs and marks the invocation completed;
+        ``expire()`` then removes the empty state right away, so N accepted
+        Events cannot accumulate retained invocations while the bounded
+        completed-tombstone ring in the Store still prevents id reuse.
+
+        Cleanup is best effort: an unexpected Store defect must never turn an
+        already-decided ingress ack into a different outcome.
+        """
+        store = self._artifact_store
+        if store is None:  # pragma: no cover - only reachable when configured
+            return
+        try:
+            store.seal_invocation(invocation_id)
+        except Exception:  # noqa: BLE001 - cleanup is best effort
+            pass
+        try:
+            store.expire()
+        except Exception:  # noqa: BLE001
+            pass
 
     @staticmethod
     def _cleanup_inbound(artifacts: Sequence[_IngressArtifact]) -> None:

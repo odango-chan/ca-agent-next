@@ -88,7 +88,7 @@ from ca_agent_next.skills._compiler2_artifact import (  # noqa: E402
     LANGUAGE_TARGET,
     load_compiler2_layout,
 )
-from ca_agent_next.contracts import Event  # noqa: E402
+from ca_agent_next.contracts import Event, HostError  # noqa: E402
 
 from test_assurance import FIXTURE_SCHEMA  # noqa: E402
 from test_demo_composition import (  # noqa: E402
@@ -615,6 +615,69 @@ class _CaptureHost:
             run=Run(run_id="run-captured", event_id=event.event_id),
             proposal=ModelProposal(kind="test.captured", payload={"ok": True}),
         )
+
+
+class _StoreInspectingHost(_CaptureHost):
+    """Reads every Host ref through the Store *during* the hand-off.
+
+    The Manager seals the ingress invocation as soon as ``handle_event``
+    returns, so the synchronous hand-off is the only point at which the staged
+    bytes are readable; this host records both the bytes and the Event.
+    """
+
+    def __init__(self, store: ArtifactStore) -> None:
+        super().__init__()
+        self.store = store
+        self.observed: list[dict[str, bytes]] = []
+
+    def handle_event(self, event: Event):
+        observed: dict[str, bytes] = {}
+        for ref in event.artifact_refs:
+            binding = self.store.binding(ref)
+            assert binding is not None
+            observed[binding.slot] = self.store.read_input(
+                ref, invocation_id=binding.invocation_id, slot=binding.slot
+            )
+        self.observed.append(observed)
+        return super().handle_event(event)
+
+
+class _DelegatingCaptureHost:
+    """Records the Manager→Host hand-off while delegating to the real AgentHost.
+
+    ``observed_bindings`` is sampled *inside* the hand-off because the Manager
+    seals the ingress Invocation immediately after ``handle_event`` returns.
+    """
+
+    def __init__(self, host: object, store: ArtifactStore) -> None:
+        self.host = host
+        self.store = store
+        self.calls: list[Event] = []
+        self.results: list[object] = []
+        self.errors: list[BaseException] = []
+        self.observed_bindings: list[
+            tuple[str, tuple[tuple[str, str, str], ...]]
+        ] = []
+
+    def handle_event(self, event: Event):
+        self.calls.append(event)
+        bindings: list[tuple[str, str, str]] = []
+        for ref in event.artifact_refs:
+            binding = self.store.binding(ref)
+            if binding is None:
+                bindings.append(("", "", ""))
+            else:
+                bindings.append(
+                    (binding.slot, binding.media_type, binding.direction.value)
+                )
+        self.observed_bindings.append((event.event_type, tuple(bindings)))
+        try:
+            result = self.host.handle_event(event)  # type: ignore[attr-defined]
+        except BaseException as exc:  # noqa: BLE001 - re-raised for the Manager
+            self.errors.append(exc)
+            raise
+        self.results.append(result)
+        return result
 
 
 class _RecordingTransport:
@@ -1399,7 +1462,7 @@ class _InboundArtifactTests(_HostTests):
 
     def test_real_bytes_are_imported_and_only_host_refs_reach_the_event(self) -> None:
         store, staging, inbound = self._artifact_channel()
-        capture = _CaptureHost()
+        capture = _StoreInspectingHost(store)
         process = self._process(staging=staging, store=store, host=capture)
         descriptors = [
             self._stage_inbound(
@@ -1435,34 +1498,80 @@ class _InboundArtifactTests(_HostTests):
         self.assertEqual(2, len(event.artifact_refs))
         for ref in event.artifact_refs:
             self.assertRegex(ref, r"^art_[A-Za-z0-9_-]{43}$")
-        bindings = {store.binding(ref).slot: store.binding(ref) for ref in event.artifact_refs}  # type: ignore[union-attr]
-        self.assertEqual({"n1.request", "n2.request"}, set(bindings))
-        n1_binding = bindings["n1.request"]
-        self.assertIs(ArtifactDirection.INPUT, n1_binding.direction)
-        self.assertEqual(NAS_MEDIA, n1_binding.media_type)
-        self.assertEqual(len(NAS_BYTES), n1_binding.byte_length)
+        # The refs resolve only inside the synchronous Host hand-off.
         self.assertEqual(
-            NAS_BYTES,
-            store.read_input(
-                n1_binding.artifact_ref,
-                invocation_id=n1_binding.invocation_id,
-                slot="n1.request",
-            ),
+            {"n1.request": NAS_BYTES, "n2.request": NGAP_BYTES},
+            capture.observed[0],
         )
-        self.assertEqual(
-            NGAP_BYTES,
-            store.read_input(
-                bindings["n2.request"].artifact_ref,
-                invocation_id=bindings["n2.request"].invocation_id,
-                slot="n2.request",
-            ),
-        )
-        self.assertEqual(2, store.stats()["artifacts"])
+        # P2-5: the ingress invocation is sealed and its empty state reclaimed as
+        # soon as the Event has been handed to the Host, not at store.close().
+        self.assertEqual(0, store.stats()["artifacts"])
+        self.assertEqual(0, store.stats()["invocations"])
+        for ref in event.artifact_refs:
+            self.assertIsNone(store.binding(ref))
         # F05 §8: the Host imports, then cleans the inbound staging files.
         self.assertFalse((inbound / "event-evt-in-1").exists())
         # Neither raw bytes nor a staging path ever enters the Event.
         self.assertNotIn(b"7e", repr(event.artifact_refs).encode())
         self.assertNotIn("event-evt-in-1", repr(event.artifact_refs))
+
+    def test_accepted_events_do_not_grow_retained_ingress_invocations(self) -> None:
+        store, staging, inbound = self._artifact_channel()
+        capture = _StoreInspectingHost(store)
+        process = self._process(staging=staging, store=store, host=capture)
+        for index in range(25):
+            descriptor = self._stage_inbound(
+                inbound, f"evt-n-{index}", "n1.bin", NAS_BYTES
+            )
+            process._on_ingress(
+                self._frame(
+                    self._ingress_payload(
+                        event_id=f"evt-n-{index}",
+                        event_type=CREATE_EVENT,
+                        external_request_id=f"req-{index}",
+                        artifacts=[descriptor],
+                    ),
+                    message_id=f"m-{index}",
+                )
+            )
+            self.assertEqual(
+                "accepted", process.ingress_records[-1].disposition
+            )
+            # Every accepted Event releases exactly the invocation it imported:
+            # no artifacts, no invocation state, no growth over N Events.
+            stats = dict(store.stats())
+            self.assertEqual(0, stats["artifacts"])
+            self.assertEqual(0, stats["invocations"])
+        self.assertEqual(25, len(capture.calls))
+        self.assertEqual(25, len(capture.observed))
+        for observed in capture.observed:
+            self.assertEqual({"n1.request": NAS_BYTES}, observed)
+
+    def test_host_rejection_releases_the_imported_invocation(self) -> None:
+        store, staging, inbound = self._artifact_channel()
+        capture = _StoreInspectingHost(store)
+        capture.error = HostError("EVENT_INVALID", "event is invalid")
+        process = self._process(staging=staging, store=store, host=capture)
+        descriptor = self._stage_inbound(
+            inbound, "evt-rejected", "n1.bin", NAS_BYTES
+        )
+        process._on_ingress(
+            self._frame(
+                self._ingress_payload(
+                    event_id="evt-rejected",
+                    event_type=CREATE_EVENT,
+                    artifacts=[descriptor],
+                )
+            )
+        )
+        record = process.ingress_records[-1]
+        self.assertEqual("rejected", record.disposition)
+        self.assertTrue(record.host_called)
+        # The Host saw the real bytes, then the failed hand-off released them.
+        self.assertEqual({"n1.request": NAS_BYTES}, capture.observed[0])
+        self.assertEqual(0, store.stats()["artifacts"])
+        self.assertEqual(0, store.stats()["invocations"])
+        self.assertIsNone(store.binding(capture.calls[0].artifact_refs[0]))
 
     def test_duplicate_ingress_is_attached_without_reimporting_bytes(self) -> None:
         store, staging, inbound = self._artifact_channel()
@@ -1973,31 +2082,25 @@ class _OutboundArtifactTests(_HostTests):
 class _ContinuationTests(_HostTests):
     def _waiting_composition(
         self, *, policy: _Policy | None = None
-    ) -> tuple[_Composed, PluginProcess, _CaptureHost, Path, ArtifactStore]:
+    ) -> tuple[_Composed, PluginProcess, _DelegatingCaptureHost, Path, ArtifactStore]:
         store, staging, inbound = self._artifact_channel()
-        capture = _CaptureHost()
-        process = self._process(staging=staging, store=store, host=capture)
         composed = self._compose(
             continuation_event_types=(CONTINUATION_EVENT,),
             artifact_store=store,
             policy=policy,
         )
-        update_descriptor = self._stage_inbound(
-            inbound, "evt-update-1", "n1.bin", NAS_BYTES
+        # The real AgentHost is the Manager's Host, so every ingress Event runs
+        # the product path exactly once; the delegating capture only observes the
+        # hand-off (the ingress Invocation is sealed right after it returns).
+        capture = _DelegatingCaptureHost(composed.host, store)
+        process = self._process(staging=staging, store=store, host=capture)
+        self._send_waiting_update(
+            process=process,
+            inbound=inbound,
+            event_id="evt-update-1",
+            external_request_id="corr-1",
         )
-        process._on_ingress(
-            self._frame(
-                self._ingress_payload(
-                    event_id="evt-update-1",
-                    event_type=UPDATE_EVENT,
-                    external_request_id="corr-1",
-                    artifacts=[update_descriptor],
-                ),
-                message_id="m-update-1",
-            )
-        )
-        update_event = capture.calls[-1]
-        waiting_result = composed.host.handle_event(update_event)
+        waiting_result = capture.results[-1]
         self.assertEqual(
             AgentHostResultKind.WAITING, waiting_result.proposal.kind
         )
@@ -2006,37 +2109,55 @@ class _ContinuationTests(_HostTests):
         self.assertEqual(1, len(composed.host.waiting_run_ids))
         return composed, process, capture, inbound, store
 
+    def _send_waiting_update(
+        self,
+        *,
+        process: PluginProcess,
+        inbound: Path,
+        event_id: str,
+        external_request_id: str,
+    ) -> None:
+        descriptor = self._stage_inbound(
+            inbound, event_id, "n1.bin", NAS_BYTES
+        )
+        process._on_ingress(
+            self._frame(
+                self._ingress_payload(
+                    event_id=event_id,
+                    event_type=UPDATE_EVENT,
+                    external_request_id=external_request_id,
+                    artifacts=[descriptor],
+                ),
+                message_id="m-" + event_id,
+            )
+        )
+
     def _send_continuation(
         self,
         *,
-        composed: _Composed,
         process: PluginProcess,
-        capture: _CaptureHost,
         inbound: Path,
         event_id: str,
         external_request_id: str = "corr-1",
         payload: dict | None = None,
-        stage: bool = True,
-    ) -> Event:
-        artifacts = []
-        if stage:
-            artifacts = [
-                self._stage_inbound(
-                    inbound,
-                    event_id,
-                    "n1.bin",
-                    NAS_BYTES,
-                    slot="n1.confirmation",
-                ),
-                self._stage_inbound(
-                    inbound,
-                    event_id,
-                    "n2.bin",
-                    NGAP_BYTES,
-                    slot="n2.confirmation",
-                    media_type=NGAP_MEDIA,
-                ),
-            ]
+    ) -> None:
+        artifacts = [
+            self._stage_inbound(
+                inbound,
+                event_id,
+                "n1.bin",
+                NAS_BYTES,
+                slot="n1.confirmation",
+            ),
+            self._stage_inbound(
+                inbound,
+                event_id,
+                "n2.bin",
+                NGAP_BYTES,
+                slot="n2.confirmation",
+                media_type=NGAP_MEDIA,
+            ),
+        ]
         process._on_ingress(
             self._frame(
                 self._ingress_payload(
@@ -2050,20 +2171,20 @@ class _ContinuationTests(_HostTests):
                 message_id="m-" + event_id,
             )
         )
-        return capture.calls[-1]
 
     def test_continuation_resumes_the_same_run_with_its_artifact_refs(self) -> None:
         composed, process, capture, inbound, store = self._waiting_composition()
         waiting_run_id = composed.host.waiting_run_ids[0]
         selection_before = len(composed.selection.requests)
-        continuation_event = self._send_continuation(
-            composed=composed,
+        # P2-5: the original Event's inbound bytes are released at hand-off.
+        self.assertEqual(0, store.stats()["artifacts"])
+        self.assertEqual(0, store.stats()["invocations"])
+        self._send_continuation(
             process=process,
-            capture=capture,
             inbound=inbound,
             event_id="evt-cont-1",
         )
-        result = composed.host.handle_event(continuation_event)
+        result = capture.results[-1]
 
         # Same Run, same Skill: no second Run and no re-selection.
         self.assertEqual(AgentHostResultKind.SUCCEEDED, result.proposal.kind)
@@ -2086,53 +2207,55 @@ class _ContinuationTests(_HostTests):
         self.assertEqual(waiting_run_id, deliveries[0].run_id)
 
         # The continuation's verified N1/N2 refs (not bytes, not paths) reached
-        # the deployment plan and resolve to real input bindings in the Store.
+        # the deployment plan as real Host input bindings.
         planned_type, planned_refs = composed.policy.planned_artifacts[-1]
         self.assertEqual(CONTINUATION_EVENT, planned_type)
         self.assertEqual(2, len(planned_refs))
-        slots = {}
-        for ref in planned_refs:
-            self.assertTrue(ref.startswith("art_"))
-            binding = store.binding(ref)
-            self.assertIsNotNone(binding)
-            assert binding is not None
-            self.assertIs(ArtifactDirection.INPUT, binding.direction)
-            slots[binding.slot] = binding.media_type
+        observed_type, observed_bindings = capture.observed_bindings[-1]
+        self.assertEqual(CONTINUATION_EVENT, observed_type)
         self.assertEqual(
             {
                 "n1.confirmation": NAS_MEDIA,
                 "n2.confirmation": NGAP_MEDIA,
             },
-            slots,
+            {slot: media for slot, media, _direction in observed_bindings if slot},
         )
+        for slot, _media, direction in observed_bindings:
+            self.assertIsNotNone(slot)
+            self.assertEqual("input", direction)
+
+        # P2-5 continuation lifecycle: the refs were readable exactly during the
+        # hand-off, then released on the terminal Run.
+        self.assertEqual(0, store.stats()["artifacts"])
+        self.assertEqual(0, store.stats()["invocations"])
+        for ref in planned_refs:
+            self.assertIsNone(store.binding(ref))
 
     def test_continuation_after_a_terminal_run_is_rejected_as_ended(self) -> None:
-        composed, process, capture, inbound, store = self._waiting_composition()
+        composed, process, capture, inbound, _store = self._waiting_composition()
         self._send_continuation(
-            composed=composed,
             process=process,
-            capture=capture,
             inbound=inbound,
             event_id="evt-cont-1",
         )
-        composed.host.handle_event(capture.calls[-1])
+        self.assertEqual(
+            AgentHostResultKind.SUCCEEDED, capture.results[-1].proposal.kind
+        )
 
-        later = self._send_continuation(
-            composed=composed,
+        self._send_continuation(
             process=process,
-            capture=capture,
             inbound=inbound,
             event_id="evt-cont-2",
             payload={**CONTINUATION_PAYLOAD, "request": {"later": True}},
         )
-        with self.assertRaises(AgentHostError) as caught:
-            composed.host.handle_event(later)
+        caught = capture.errors[-1]
+        self.assertIsInstance(caught, AgentHostError)
         self.assertEqual(
             AgentHostCode.CONTINUATION_REJECTED,
-            caught.exception.diagnostic_code,
+            caught.diagnostic_code,
         )
         self.assertEqual(
-            "RESOLVER_CONTINUATION_RUN_ENDED", caught.exception.resolver_code
+            "RESOLVER_CONTINUATION_RUN_ENDED", caught.resolver_code
         )
         self.assertEqual(1, len(composed.host.executions))
 
@@ -2171,13 +2294,6 @@ class _ContinuationTests(_HostTests):
 
     def test_continuation_identity_mismatch_surfaces_the_resolver_code(self) -> None:
         composed, process, capture, inbound, _store = self._waiting_composition()
-        continuation = self._send_continuation(
-            composed=composed,
-            process=process,
-            capture=capture,
-            inbound=inbound,
-            event_id="evt-cont-forged",
-        )
         original = composed.host._continuation_request  # noqa: SLF001
 
         def forged(event, snapshot):  # noqa: ANN001
@@ -2188,53 +2304,72 @@ class _ContinuationTests(_HostTests):
         with mock.patch.object(
             composed.host, "_continuation_request", side_effect=forged
         ):
-            with self.assertRaises(AgentHostError) as caught:
-                composed.host.handle_event(continuation)
+            self._send_continuation(
+                process=process,
+                inbound=inbound,
+                event_id="evt-cont-forged",
+            )
+        caught = capture.errors[-1]
+        self.assertIsInstance(caught, AgentHostError)
         self.assertEqual(
             "RESOLVER_CONTINUATION_IDENTITY_MISMATCH",
-            caught.exception.resolver_code,
+            caught.resolver_code,
         )
         self.assertEqual((), composed.host.executions)
+        # A rejected continuation does not consume the Wait: the Run is still
+        # resumable by a correct message.
+        self.assertEqual(1, len(composed.host.waiting_run_ids))
 
-    def test_late_continuation_after_a_consumed_wait_is_stale(self) -> None:
+    def test_late_continuation_after_a_consumed_wait_fails_closed(self) -> None:
         composed, process, capture, inbound, _store = self._waiting_composition(
             policy=_FailingContinuationPolicy()
         )
-        first = self._send_continuation(
-            composed=composed,
+        self._send_continuation(
             process=process,
-            capture=capture,
             inbound=inbound,
             event_id="evt-cont-1",
         )
-        with self.assertRaises(AgentHostError) as first_error:
-            composed.host.handle_event(first)
+        first_error = capture.errors[-1]
+        self.assertIsInstance(first_error, AgentHostError)
         self.assertEqual(
-            AgentHostCode.RUN_PLAN_INVALID, first_error.exception.diagnostic_code
+            AgentHostCode.RUN_PLAN_INVALID, first_error.diagnostic_code
         )
-        # The Resolver has resumed (wait consumed) but the Run did not end, so a
-        # *new* late message must hit the Resolver's stale isolation.
-        late = self._send_continuation(
-            composed=composed,
+        # P2-4: the Resolver consumed the Wait but the Run did not end; the Host
+        # still releases the waiting entry on this post-resolver failure so it
+        # cannot be retained forever.
+        self.assertEqual((), composed.host.waiting_run_ids)
+        # A *new* late message still fails closed. The Host no longer holds the
+        # snapshot it would need to prove staleness, so the Resolver reports the
+        # identity mismatch instead of STALE; no Run is woken either way.
+        self._send_continuation(
             process=process,
-            capture=capture,
             inbound=inbound,
             event_id="evt-cont-late",
         )
-        with self.assertRaises(AgentHostError) as caught:
-            composed.host.handle_event(late)
+        caught = capture.errors[-1]
+        self.assertIsInstance(caught, AgentHostError)
         self.assertEqual(
-            "RESOLVER_CONTINUATION_STALE", caught.exception.resolver_code
+            "RESOLVER_CONTINUATION_IDENTITY_MISMATCH", caught.resolver_code
         )
 
     def test_duplicate_continuation_replays_and_conflict_is_rejected(self) -> None:
-        composed, process, capture, inbound, _store = self._waiting_composition()
-        continuation = self._send_continuation(
-            composed=composed,
-            process=process,
-            capture=capture,
-            inbound=inbound,
-            event_id="evt-cont-1",
+        composed, _process, _capture, _inbound, store = self._waiting_composition()
+        # Drive the Host directly here: the Manager would legitimately dedupe the
+        # replayed ingress.message before the Host could demonstrate replay.
+        refs = self._input_refs(
+            store,
+            {
+                "n1.confirmation": (NAS_MEDIA, NAS_BYTES),
+                "n2.confirmation": (NGAP_MEDIA, NGAP_BYTES),
+            },
+        )
+        continuation = self._event(
+            event_id="evt-cont-dup",
+            event_type=CONTINUATION_EVENT,
+            external_request_id="corr-1",
+            response_channel_id="ch-cont-1",
+            payload=CONTINUATION_PAYLOAD,
+            artifact_refs=refs,
         )
         first_result = composed.host.handle_event(continuation)
         driver_calls = len(composed.driver.calls)
