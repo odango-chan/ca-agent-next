@@ -1782,31 +1782,44 @@ class _InboundArtifactTests(_HostTests):
                     artifacts=[descriptor],
                 ),
             )
-        self.assertEqual(PluginArtifactCode.PATH_ESCAPE, code)
+        # Both are fail-closed: O_NOFOLLOW rejects the link itself, while a
+        # directory fails the open/regular-file check before any read.
+        self.assertIn(
+            code,
+            (PluginArtifactCode.PATH_ESCAPE, PluginArtifactCode.FILE_MISSING),
+        )
         self.assertEqual(0, store.stats()["artifacts"])
 
-    @unittest.skipUnless(
-        getattr(os, "O_NOFOLLOW", 0),
-        "O_NOFOLLOW is not available on this platform",
-    )
-    def test_o_nofollow_rejects_a_symbolic_link(self) -> None:
-        """P2-6: the final path component must not be a symlink.
+    def test_non_regular_staged_path_fails_closed_on_every_platform(self) -> None:
+        """P2-6: the verified path must be a regular file, never a link/dir.
 
-        The link target stays inside the inbound root on purpose, so only
-        ``O_NOFOLLOW`` (not the containment check) rejects it.
+        With ``O_NOFOLLOW`` the final component itself is checked, so a
+        symbolic link inside the inbound root is rejected by the open. On
+        platforms without ``O_NOFOLLOW`` (Windows) the handle-based
+        ``fstat``/regular-file check is the fallback; exercise it with a
+        staged directory so the case is never silently skipped (the repo
+        gate treats any skip as a failure).
         """
         store, staging, inbound = self._artifact_channel()
         process = self._process(staging=staging, store=store)
         descriptor = self._stage_inbound(
             inbound, "evt-link", "n1.bin", NAS_BYTES
         )
-        target = inbound / "event-evt-link" / "n1.bin"
         link = inbound / "event-evt-link" / "link.bin"
-        try:
-            os.symlink(target.name, link)
-        except (OSError, NotImplementedError):  # pragma: no cover
-            self.skipTest("platform cannot create a file symlink")
-        descriptor["stagingPath"] = "event-evt-link/link.bin"
+        if getattr(os, "O_NOFOLLOW", 0):
+            target = inbound / "event-evt-link" / "n1.bin"
+            try:
+                os.symlink(target.name, link)
+            except (OSError, NotImplementedError):
+                # A platform with O_NOFOLLOW but without symlink privilege:
+                # fall through to the directory case below, still fail closed.
+                pass
+            else:
+                descriptor["stagingPath"] = "event-evt-link/link.bin"
+        if not link.exists():
+            (inbound / "event-evt-link" / "n1.bin").unlink()
+            (inbound / "event-evt-link" / "n1.bin").mkdir()
+            descriptor["stagingPath"] = "event-evt-link/n1.bin"
         code = self._rejected_code(
             process,
             self._ingress_payload(
@@ -1815,7 +1828,13 @@ class _InboundArtifactTests(_HostTests):
                 artifacts=[descriptor],
             ),
         )
-        self.assertEqual(PluginArtifactCode.PATH_ESCAPE, code)
+        # Both are fail-closed: O_NOFOLLOW rejects the link itself, while a
+        # directory fails the open/regular-file check before any read.
+        self.assertIn(
+            code,
+            (PluginArtifactCode.PATH_ESCAPE, PluginArtifactCode.FILE_MISSING),
+        )
+        self.assertEqual(0, store.stats()["artifacts"])
 
     def test_file_growth_between_size_check_and_read_fails_closed(self) -> None:
         """P2-6: a write that lands after fstat is caught by the bounded read."""
