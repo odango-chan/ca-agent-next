@@ -178,6 +178,8 @@ def _handle_invoke(request_id: str, params: dict[str, Any]) -> None:
         backendOperationId=backend_id,
         invocationId=invocation_id,
         deadline=invocation.get("deadline"),
+        hasHostInvocation="hostInvocation" in params,
+        hostInvocation=params.get("hostInvocation"),
     )
     try:
         if mode == "exit_on_invoke":

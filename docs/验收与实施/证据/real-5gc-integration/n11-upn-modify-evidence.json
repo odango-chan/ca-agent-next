@@ -1,0 +1,21 @@
+{
+  "evidenceLevel": "driver-script-diagnostic (direct N11 + Owner orchestration; NOT Host E2E)",
+  "provenance": {
+    "archivedAtGitHead": "e013c0c9",
+    "archivedOn": "2026-12-08",
+    "reproducibleFromCommittedScript": true,
+    "script": "scripts/real5gc/n11_upn_modify.py"
+  },
+  "createUpSession": {
+    "body": "{\"title\":\"MasOrchestration failed\",\"status\":502,\"detail\":\"Catalog Invoke failed\",\"cause\":\"E_SOUTHBOUND\"}",
+    "http": "502"
+  },
+  "establish": "201",
+  "modify": {
+    "body": "{\"title\":\"MasOrchestration failed\",\"status\":400,\"detail\":\"Catalog Invoke failed\",\"cause\":\"E_VALIDATE\"}",
+    "http": "400"
+  },
+  "psi": 1,
+  "smContextRef": "1",
+  "supi": "imsi-999700000000001"
+}

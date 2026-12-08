@@ -1,0 +1,31 @@
+{
+  "evidenceLevel": "driver-script-diagnostic (direct N11; NOT Host E2E)",
+  "provenance": {
+    "archivedAtGitHead": "e013c0c9",
+    "archivedOn": "2026-12-08",
+    "reproducibleFromCommittedScript": false
+  },
+  "verdictsInterpretation": "verdicts.establish=true only means the N11 SM context was created (HTTP 201). The session was torn down (see upstream-defect-n1-iei.md); PDU Session Establishment is PARTIAL, not PASS. No committed script emits this file.",
+  "establish": {
+    "body": "{}",
+    "http": "201",
+    "location": "http://10.30.20.4:7777/nsmf-pdusession/v1/sm-contexts/2"
+  },
+  "modify": {
+    "body": "{\"title\":\"MasOrchestration failed\",\"status\":400,\"detail\":\"Catalog Invoke failed\",\"cause\":\"E_VALIDATE\"}",
+    "http": "400"
+  },
+  "owner": "10.30.20.4:7777",
+  "psi": 1,
+  "release": {
+    "body": "{\"title\":\"MasOrchestration failed\",\"status\":502,\"detail\":\"Catalog Invoke failed\",\"cause\":\"E_SOUTHBOUND\"}",
+    "http": "502"
+  },
+  "smContextRef": "2",
+  "supi": "imsi-999700000000001",
+  "verdicts": {
+    "establish": true,
+    "modify": false,
+    "release": false
+  }
+}
