@@ -21,11 +21,14 @@ metadata); the Plugin manifest is the real declaration shape (artifact slots,
 from __future__ import annotations
 
 import dataclasses
+import hashlib
 import json
 import sys
 import tempfile
 import unittest
+import uuid
 from pathlib import Path
+from unittest import mock
 
 TESTS_DIR = Path(__file__).resolve().parent
 REPO_ROOT = TESTS_DIR.parent
@@ -40,6 +43,7 @@ from ca_agent_next.runtime import (  # noqa: E402
     AgentHostResultKind,
     AgentHostRunStatus,
     PendingDelivery,
+    PluginDeliveryTransport,
     PluginEventContract,
     PluginManagerDeliveryTransport,
     ResponseArtifact,
@@ -47,11 +51,28 @@ from ca_agent_next.runtime import (  # noqa: E402
     RunResponse,
 )
 from ca_agent_next.plugins import (  # noqa: E402
+    PluginArtifactCode,
+    PluginArtifactStaging,
     PluginManager,
+    PluginProcess,
     PluginState,
+    PluginTimeouts,
     ToolsExtensionDriver,
+    load_manifest,
 )
-from ca_agent_next.plugins.manager import ToolOutcome, ToolStatus  # noqa: E402
+from ca_agent_next.plugins.ipc import Frame  # noqa: E402
+from ca_agent_next.plugins.manager import (  # noqa: E402
+    DeliveryArtifact,
+    DeliveryOutcome,
+    ToolOutcome,
+    ToolStatus,
+)
+from ca_agent_next.artifacts import (  # noqa: E402
+    ArtifactDirection,
+    ArtifactLimits,
+    ArtifactStore,
+)
+from ca_agent_next.plugins.manifest import IPC_API_VERSION  # noqa: E402
 from ca_agent_next.skills import (  # noqa: E402
     SelectionDecision,
     SelectionDecisionKind,
@@ -139,6 +160,9 @@ extensions:
             - slot: n1.confirmation
               mediaType: application/vnd.3gpp.5gnas
               required: false
+            - slot: n2.confirmation
+              mediaType: application/vnd.3gpp.ngap
+              required: false
   event.delivery:
     responses:
       - eventType: nsmf.create-sm-context
@@ -158,6 +182,8 @@ extensions:
             - slot: n1.response
               mediaType: application/vnd.3gpp.5gnas
               required: false
+      - eventType: nsmf.update-sm-context.continuation
+        responseSchema: schemas/sbi-response.json
 """
 
 
@@ -572,6 +598,25 @@ class _FakeTypedProviderResponses:
         return None
 
 
+class _CaptureHost:
+    """Records the Event the Manager hands to ``Host.handle_event``."""
+
+    def __init__(self) -> None:
+        self.calls: list[Event] = []
+        self.error: Exception | None = None
+
+    def handle_event(self, event: Event):
+        from ca_agent_next.contracts import HostResult, ModelProposal, Run
+
+        self.calls.append(event)
+        if self.error is not None:
+            raise self.error
+        return HostResult(
+            run=Run(run_id="run-captured", event_id=event.event_id),
+            proposal=ModelProposal(kind="test.captured", payload={"ok": True}),
+        )
+
+
 class _RecordingTransport:
     def __init__(self) -> None:
         self.pending: list[PendingDelivery] = []
@@ -594,13 +639,18 @@ class _Policy:
         self.predicates = ScriptedPredicates()
         self.evidence = _FakeTypedProviderResponses()
         self._response = response
+        self.planned_artifacts: list[tuple[str, tuple[str, ...]]] = []
 
     def provider_evidence(self):
         from ca_agent_next.runtime import ProviderOwnerEvidenceSource
 
         return ProviderOwnerEvidenceSource(self.evidence)
 
-    def plan(self, **_kwargs: object) -> RunPlan:
+    def plan(self, **kwargs: object) -> RunPlan:
+        event = kwargs["event"]
+        self.planned_artifacts.append(
+            (event.event_type, tuple(event.artifact_refs))
+        )
         return RunPlan(
             owner_context=OWNER_CONTEXT,
             predicates=self.predicates,
@@ -613,18 +663,31 @@ class _Policy:
         return self._response
 
 
+class _FailingContinuationPolicy(_Policy):
+    """Deployment policy that refuses the continuation Event's plan."""
+
+    def plan(self, **kwargs: object) -> RunPlan:
+        event = kwargs["event"]
+        if event.event_type == CONTINUATION_EVENT:
+            raise RuntimeError("continuation planning is unavailable")
+        return super().plan(**kwargs)
+
+
 # ---------------------------------------------------------------------------
 # Host composition helper
 # ---------------------------------------------------------------------------
 
 
 class _Composed:
-    def __init__(self, *, host, driver, manager, policy, procedures) -> None:
+    def __init__(
+        self, *, host, driver, manager, policy, procedures, selection
+    ) -> None:
         self.host = host
         self.driver = driver
         self.manager = manager
         self.policy = policy
         self.procedures = procedures
+        self.selection = selection
 
 
 class _HostTests(unittest.TestCase):
@@ -643,6 +706,7 @@ class _HostTests(unittest.TestCase):
         contract: PluginEventContract | None = None,
         policy: _Policy | None = None,
         continuation_event_types: tuple[str, ...] = (),
+        artifact_store: ArtifactStore | None = None,
     ) -> _Composed:
         document = procedure if procedure is not None else ESTABLISH_PROCEDURE
         catalog = SkillCatalog()
@@ -664,15 +728,17 @@ class _HostTests(unittest.TestCase):
             )
         )
         procedures = _StaticProcedures(document)
+        selection = _SelectFirst()
         host = AgentHost(
             catalog=catalog,
             contract=contract if contract is not None else self.contract,
             procedures=procedures,
-            selection_model=_SelectFirst(),
+            selection_model=selection,
             when_evaluator=_WhenAbsent(),
             policy=policy,
             boundary=boundary,
             continuation_event_types=continuation_event_types,
+            artifact_store=artifact_store,
         )
         return _Composed(
             host=host,
@@ -680,6 +746,7 @@ class _HostTests(unittest.TestCase):
             manager=manager,
             policy=policy,
             procedures=procedures,
+            selection=selection,
         )
 
     def _event(
@@ -702,6 +769,125 @@ class _HostTests(unittest.TestCase):
             response_channel_id=response_channel_id,
             artifact_refs=artifact_refs,
         )
+
+    # -- Artifact staging helpers ------------------------------------------
+
+    def _artifact_channel(
+        self,
+        *,
+        limits: ArtifactLimits | None = None,
+        store_limits: ArtifactLimits | None = None,
+    ) -> tuple[ArtifactStore, PluginArtifactStaging, Path]:
+        """Real Store + Host-owned inbound/outbound roots for one test."""
+        root = self._tmp / ("channel-" + uuid.uuid4().hex)
+        inbound = root / "inbound"
+        outbound = root / "outbound"
+        inbound.mkdir(parents=True)
+        outbound.mkdir()
+        store = ArtifactStore(root / "store", limits=store_limits)
+        self.addCleanup(store.close)
+        staging = PluginArtifactStaging(
+            inbound_directory=inbound,
+            outbound_directory=outbound,
+            limits=limits or ArtifactLimits(),
+        )
+        return store, staging, inbound
+
+    @staticmethod
+    def _stage_inbound(
+        inbound: Path,
+        event_id: str,
+        name: str,
+        data: bytes,
+        *,
+        slot: str = "n1.request",
+        media_type: str = "application/vnd.3gpp.5gnas",
+        byte_length: int | None = None,
+        digest: str | None = None,
+        staging_path: str | None = None,
+        extra: dict | None = None,
+    ) -> dict:
+        event_dir = inbound / f"event-{event_id}"
+        event_dir.mkdir(parents=True, exist_ok=True)
+        target = event_dir / name
+        target.write_bytes(data)
+        descriptor: dict = {
+            "slot": slot,
+            "mediaType": media_type,
+            "stagingPath": staging_path or f"event-{event_id}/{name}",
+            "byteLength": len(data) if byte_length is None else byte_length,
+        }
+        if digest is not None:
+            descriptor["digest"] = digest
+        if extra:
+            descriptor.update(extra)
+        return descriptor
+
+    @staticmethod
+    def _frame(payload: dict, message_id: str = "m-test-1") -> Frame:
+        return Frame(
+            api_version=IPC_API_VERSION,
+            message_id=message_id,
+            type="ingress.event",
+            payload=payload,
+        )
+
+    def _process(
+        self,
+        *,
+        staging: PluginArtifactStaging | None,
+        store: ArtifactStore | None,
+        host: object | None = None,
+        required_output: bool = False,
+    ) -> PluginProcess:
+        manifest = load_manifest(
+            _write_plugin_package(
+                self._tmp / ("process-" + uuid.uuid4().hex),
+                required_output=required_output,
+            )
+        )
+        process = PluginProcess(
+            manifest,
+            host if host is not None else _CaptureHost(),
+            PluginTimeouts(),
+            artifact_staging=staging,
+            artifact_store=store,
+        )
+        return process
+
+    @staticmethod
+    def _ingress_payload(
+        *,
+        event_id: str,
+        event_type: str,
+        artifacts: list[dict] | None = None,
+        payload: object | None = None,
+        external_request_id: str | None = "req-1",
+        response_channel_id: str | None = "ch-1",
+    ) -> dict:
+        return {
+            "eventId": event_id,
+            "ingressId": PLUGIN_ID,
+            "eventType": event_type,
+            "externalRequestId": external_request_id,
+            "responseChannelId": response_channel_id,
+            "source": {"protocol": "nsmf-pdusession", "peerId": "mock-amf"},
+            "payload": CREATE_PAYLOAD if payload is None else payload,
+            "artifacts": [] if artifacts is None else artifacts,
+        }
+
+    def _input_refs(
+        self,
+        store: ArtifactStore,
+        slots: dict[str, tuple[str, bytes]],
+    ) -> tuple[str, ...]:
+        """Publish real input bytes through the one Store and return Host refs."""
+        invocation = "test-ingress-" + uuid.uuid4().hex
+        refs: list[str] = []
+        for slot, (media_type, data) in slots.items():
+            binding = store.publish_input(invocation, slot, media_type, data)
+            refs.append(binding.artifact_ref)
+        return tuple(refs)
 
 
 # ---------------------------------------------------------------------------
@@ -1003,10 +1189,20 @@ class FailClosedIngressTests(_HostTests):
         with self.assertRaises(AgentHostError) as caught:
             composed.host.handle_event(event)
         self.assertEqual(
-            AgentHostCode.CONTINUATION_UNSUPPORTED,
+            AgentHostCode.CONTINUATION_REJECTED,
             caught.exception.diagnostic_code,
         )
+        # The Resolver's exact code is surfaced, not re-invented.
+        self.assertEqual(
+            "RESOLVER_CONTINUATION_NOT_FOUND", caught.exception.resolver_code
+        )
         self.assertEqual((), composed.host.executions)
+        self.assertEqual((), composed.host.waiting_run_ids)
+        self.assertEqual(
+            0,
+            len(composed.selection.requests),
+            "a continuation never re-selects a Skill",
+        )
 
     def test_delivery_response_requires_a_response_channel(self) -> None:
         composed = self._compose()
@@ -1172,6 +1368,896 @@ class ResponseArtifactTests(_HostTests):
         self.assertEqual(
             AgentHostCode.RESPONSE_ARTIFACT_NOT_TRANSPORTABLE,
             caught.exception.diagnostic_code,
+        )
+
+
+# ---------------------------------------------------------------------------
+# Inbound artifact import: real bytes -> Host ArtifactStore -> Event refs
+# ---------------------------------------------------------------------------
+
+NAS_MEDIA = "application/vnd.3gpp.5gnas"
+NGAP_MEDIA = "application/vnd.3gpp.ngap"
+NAS_BYTES = b"\x7e\x00\x41\x2b\x06\x00\x00\x00\x00"
+NGAP_BYTES = b"\x00\x15\x40\x01\x00\x00\x01"
+
+CONTINUATION_PAYLOAD = {
+    "operationId": "UpdateSmContext",
+    "smContextRef": "ref-1",
+    "request": {},
+    "discriminator": {"n1MessageType": "0xD4"},
+}
+
+
+class _InboundArtifactTests(_HostTests):
+    def _rejected_code(self, process: PluginProcess, payload: dict) -> str:
+        process._on_ingress(self._frame(payload))
+        record = process.ingress_records[-1]
+        self.assertEqual("rejected", record.disposition)
+        self.assertFalse(record.host_called)
+        self.assertIsNone(record.event)
+        return record.error_code  # type: ignore[return-value]
+
+    def test_real_bytes_are_imported_and_only_host_refs_reach_the_event(self) -> None:
+        store, staging, inbound = self._artifact_channel()
+        capture = _CaptureHost()
+        process = self._process(staging=staging, store=store, host=capture)
+        descriptors = [
+            self._stage_inbound(
+                inbound,
+                "evt-in-1",
+                "n1.bin",
+                NAS_BYTES,
+                digest=hashlib.sha256(NAS_BYTES).hexdigest(),
+            ),
+            self._stage_inbound(
+                inbound,
+                "evt-in-1",
+                "n2.bin",
+                NGAP_BYTES,
+                slot="n2.request",
+                media_type=NGAP_MEDIA,
+            ),
+        ]
+        process._on_ingress(
+            self._frame(
+                self._ingress_payload(
+                    event_id="evt-in-1",
+                    event_type=CREATE_EVENT,
+                    artifacts=descriptors,
+                )
+            )
+        )
+        record = process.ingress_records[-1]
+        self.assertEqual("accepted", record.disposition)
+        self.assertTrue(record.host_called)
+        self.assertEqual(1, len(capture.calls))
+        event = capture.calls[0]
+        self.assertEqual(2, len(event.artifact_refs))
+        for ref in event.artifact_refs:
+            self.assertRegex(ref, r"^art_[A-Za-z0-9_-]{43}$")
+        bindings = {store.binding(ref).slot: store.binding(ref) for ref in event.artifact_refs}  # type: ignore[union-attr]
+        self.assertEqual({"n1.request", "n2.request"}, set(bindings))
+        n1_binding = bindings["n1.request"]
+        self.assertIs(ArtifactDirection.INPUT, n1_binding.direction)
+        self.assertEqual(NAS_MEDIA, n1_binding.media_type)
+        self.assertEqual(len(NAS_BYTES), n1_binding.byte_length)
+        self.assertEqual(
+            NAS_BYTES,
+            store.read_input(
+                n1_binding.artifact_ref,
+                invocation_id=n1_binding.invocation_id,
+                slot="n1.request",
+            ),
+        )
+        self.assertEqual(
+            NGAP_BYTES,
+            store.read_input(
+                bindings["n2.request"].artifact_ref,
+                invocation_id=bindings["n2.request"].invocation_id,
+                slot="n2.request",
+            ),
+        )
+        self.assertEqual(2, store.stats()["artifacts"])
+        # F05 §8: the Host imports, then cleans the inbound staging files.
+        self.assertFalse((inbound / "event-evt-in-1").exists())
+        # Neither raw bytes nor a staging path ever enters the Event.
+        self.assertNotIn(b"7e", repr(event.artifact_refs).encode())
+        self.assertNotIn("event-evt-in-1", repr(event.artifact_refs))
+
+    def test_duplicate_ingress_is_attached_without_reimporting_bytes(self) -> None:
+        store, staging, inbound = self._artifact_channel()
+        capture = _CaptureHost()
+        process = self._process(staging=staging, store=store, host=capture)
+        descriptor = self._stage_inbound(
+            inbound, "evt-dup-1", "n1.bin", NAS_BYTES
+        )
+        payload = self._ingress_payload(
+            event_id="evt-dup-1",
+            event_type=CREATE_EVENT,
+            artifacts=[descriptor],
+        )
+        process._on_ingress(self._frame(payload, message_id="m-1"))
+        stats_after_first = dict(store.stats())
+        process._on_ingress(self._frame(payload, message_id="m-2"))
+        self.assertEqual("accepted", process.ingress_records[0].disposition)
+        self.assertEqual(
+            "duplicate_attached", process.ingress_records[1].disposition
+        )
+        self.assertFalse(process.ingress_records[1].host_called)
+        self.assertEqual(1, len(capture.calls))
+        self.assertEqual(stats_after_first, dict(store.stats()))
+
+    def test_undeclared_slot_fails_closed(self) -> None:
+        store, staging, inbound = self._artifact_channel()
+        process = self._process(staging=staging, store=store)
+        descriptor = self._stage_inbound(
+            inbound, "evt-bad", "x.bin", NAS_BYTES, slot="n9.request"
+        )
+        code = self._rejected_code(
+            process,
+            self._ingress_payload(
+                event_id="evt-bad", event_type=CREATE_EVENT, artifacts=[descriptor]
+            ),
+        )
+        self.assertEqual(PluginArtifactCode.SLOT_UNDECLARED, code)
+        self.assertEqual(0, store.stats()["artifacts"])
+
+    def test_direction_mismatch_fails_closed(self) -> None:
+        store, staging, inbound = self._artifact_channel()
+        process = self._process(staging=staging, store=store)
+        # ``n1.response`` is declared by the delivery binding (output), never by
+        # the ingress Event binding (input).
+        descriptor = self._stage_inbound(
+            inbound,
+            "evt-bad",
+            "x.bin",
+            NAS_BYTES,
+            slot="n1.response",
+        )
+        code = self._rejected_code(
+            process,
+            self._ingress_payload(
+                event_id="evt-bad", event_type=CREATE_EVENT, artifacts=[descriptor]
+            ),
+        )
+        self.assertEqual(PluginArtifactCode.DIRECTION_MISMATCH, code)
+
+    def test_media_type_mismatch_fails_closed(self) -> None:
+        store, staging, inbound = self._artifact_channel()
+        process = self._process(staging=staging, store=store)
+        descriptor = self._stage_inbound(
+            inbound, "evt-bad", "x.bin", NAS_BYTES, media_type=NGAP_MEDIA
+        )
+        code = self._rejected_code(
+            process,
+            self._ingress_payload(
+                event_id="evt-bad", event_type=CREATE_EVENT, artifacts=[descriptor]
+            ),
+        )
+        self.assertEqual(PluginArtifactCode.MEDIA_TYPE_MISMATCH, code)
+
+    def test_path_traversal_and_absolute_paths_fail_closed(self) -> None:
+        store, staging, inbound = self._artifact_channel()
+        process = self._process(staging=staging, store=store)
+        outside = self._tmp / "outside.bin"
+        outside.write_bytes(NAS_BYTES)
+        for staging_path in ("../outside.bin", str(outside.resolve())):
+            with self.subTest(staging_path=staging_path):
+                descriptor = self._stage_inbound(
+                    inbound,
+                    "evt-bad",
+                    "x.bin",
+                    NAS_BYTES,
+                    staging_path=staging_path,
+                )
+                code = self._rejected_code(
+                    process,
+                    self._ingress_payload(
+                        event_id="evt-bad",
+                        event_type=CREATE_EVENT,
+                        artifacts=[descriptor],
+                    ),
+                )
+                self.assertEqual(PluginArtifactCode.PATH_ESCAPE, code)
+
+    def test_symlink_escape_fails_closed(self) -> None:
+        from plugin_test_support import make_dir_link
+
+        store, staging, inbound = self._artifact_channel()
+        process = self._process(staging=staging, store=store)
+        outside_dir = self._tmp / "outside-dir"
+        outside_dir.mkdir()
+        (outside_dir / "n1.bin").write_bytes(NAS_BYTES)
+        try:
+            make_dir_link(inbound / "escape", outside_dir)
+        except RuntimeError:  # pragma: no cover - platform cannot link
+            self.skipTest("platform cannot create a directory link")
+        descriptor = self._stage_inbound(
+            inbound,
+            "evt-bad",
+            "ignored.bin",
+            NAS_BYTES,
+            staging_path="escape/n1.bin",
+        )
+        code = self._rejected_code(
+            process,
+            self._ingress_payload(
+                event_id="evt-bad", event_type=CREATE_EVENT, artifacts=[descriptor]
+            ),
+        )
+        self.assertEqual(PluginArtifactCode.PATH_ESCAPE, code)
+
+    def test_missing_file_fails_closed(self) -> None:
+        store, staging, inbound = self._artifact_channel()
+        process = self._process(staging=staging, store=store)
+        descriptor = {
+            "slot": "n1.request",
+            "mediaType": NAS_MEDIA,
+            "stagingPath": "event-evt-bad/absent.bin",
+            "byteLength": len(NAS_BYTES),
+        }
+        code = self._rejected_code(
+            process,
+            self._ingress_payload(
+                event_id="evt-bad", event_type=CREATE_EVENT, artifacts=[descriptor]
+            ),
+        )
+        self.assertEqual(PluginArtifactCode.FILE_MISSING, code)
+
+    def test_declared_byte_length_and_digest_mismatch_fail_closed(self) -> None:
+        store, staging, inbound = self._artifact_channel()
+        process = self._process(staging=staging, store=store)
+        wrong_length = self._stage_inbound(
+            inbound, "evt-bad", "a.bin", NAS_BYTES, byte_length=len(NAS_BYTES) + 1
+        )
+        code = self._rejected_code(
+            process,
+            self._ingress_payload(
+                event_id="evt-bad", event_type=CREATE_EVENT, artifacts=[wrong_length]
+            ),
+        )
+        self.assertEqual(PluginArtifactCode.BYTE_LENGTH_MISMATCH, code)
+
+        wrong_digest = self._stage_inbound(
+            inbound,
+            "evt-bad-2",
+            "a.bin",
+            NAS_BYTES,
+            digest=hashlib.sha256(NGAP_BYTES).hexdigest(),
+        )
+        code = self._rejected_code(
+            process,
+            self._ingress_payload(
+                event_id="evt-bad-2", event_type=CREATE_EVENT, artifacts=[wrong_digest]
+            ),
+        )
+        self.assertEqual(PluginArtifactCode.DIGEST_MISMATCH, code)
+
+    def test_duplicate_slot_fails_closed(self) -> None:
+        store, staging, inbound = self._artifact_channel()
+        process = self._process(staging=staging, store=store)
+        descriptors = [
+            self._stage_inbound(inbound, "evt-bad", "a.bin", NAS_BYTES),
+            self._stage_inbound(inbound, "evt-bad", "b.bin", NAS_BYTES),
+        ]
+        code = self._rejected_code(
+            process,
+            self._ingress_payload(
+                event_id="evt-bad", event_type=CREATE_EVENT, artifacts=descriptors
+            ),
+        )
+        self.assertEqual(PluginArtifactCode.DUPLICATE_SLOT, code)
+
+    def test_required_input_slot_missing_fails_closed(self) -> None:
+        store, staging, inbound = self._artifact_channel()
+        process = self._process(staging=staging, store=store)
+        # Update declares ``n1.request`` required; only ``n2.request`` is staged.
+        descriptor = self._stage_inbound(
+            inbound,
+            "evt-upd",
+            "n2.bin",
+            NGAP_BYTES,
+            slot="n2.request",
+            media_type=NGAP_MEDIA,
+        )
+        code = self._rejected_code(
+            process,
+            self._ingress_payload(
+                event_id="evt-upd",
+                event_type=UPDATE_EVENT,
+                artifacts=[descriptor],
+            ),
+        )
+        self.assertEqual(PluginArtifactCode.REQUIRED_MISSING, code)
+
+    def test_artifact_store_rejection_fails_closed(self) -> None:
+        store, staging, inbound = self._artifact_channel(
+            store_limits=ArtifactLimits(
+                max_artifact_bytes=4, max_aggregate_bytes=4
+            )
+        )
+        process = self._process(staging=staging, store=store)
+        descriptor = self._stage_inbound(
+            inbound, "evt-bad", "n1.bin", NAS_BYTES
+        )
+        code = self._rejected_code(
+            process,
+            self._ingress_payload(
+                event_id="evt-bad", event_type=CREATE_EVENT, artifacts=[descriptor]
+            ),
+        )
+        self.assertEqual(PluginArtifactCode.STORE_REJECTED, code)
+        self.assertEqual(0, store.stats()["artifacts"])
+
+    def test_artifact_staging_not_configured_fails_closed(self) -> None:
+        process = self._process(staging=None, store=None)
+        descriptor = {
+            "slot": "n1.request",
+            "mediaType": NAS_MEDIA,
+            "stagingPath": "event-evt-bad/n1.bin",
+            "byteLength": len(NAS_BYTES),
+        }
+        code = self._rejected_code(
+            process,
+            self._ingress_payload(
+                event_id="evt-bad", event_type=CREATE_EVENT, artifacts=[descriptor]
+            ),
+        )
+        self.assertEqual(PluginArtifactCode.CHANNEL_NOT_CONFIGURED, code)
+        record = process.ingress_records[-1]
+        self.assertIsNone(record.event)
+        self.assertFalse(record.host_called)
+
+    def test_unknown_descriptor_field_fails_closed(self) -> None:
+        store, staging, inbound = self._artifact_channel()
+        process = self._process(staging=staging, store=store)
+        descriptor = self._stage_inbound(
+            inbound, "evt-bad", "n1.bin", NAS_BYTES, extra={"rawBytes": "AA=="}
+        )
+        code = self._rejected_code(
+            process,
+            self._ingress_payload(
+                event_id="evt-bad", event_type=CREATE_EVENT, artifacts=[descriptor]
+            ),
+        )
+        self.assertEqual(PluginArtifactCode.DESCRIPTOR_INVALID, code)
+
+
+# ---------------------------------------------------------------------------
+# Outbound delivery staging: Host bytes -> plugin outboundDirectory descriptors
+# ---------------------------------------------------------------------------
+
+
+class _OutboundArtifactTests(_HostTests):
+    def test_host_bytes_are_staged_under_a_unique_name_and_described(self) -> None:
+        _store, staging, _inbound = self._artifact_channel()
+        process = self._process(staging=staging, store=None)
+        descriptors, paths = process.stage_outbound_artifacts(
+            CREATE_EVENT,
+            (
+                DeliveryArtifact("n1.response", NAS_MEDIA, NAS_BYTES),
+                DeliveryArtifact("n2.response", NGAP_MEDIA, NGAP_BYTES),
+            ),
+        )
+        self.addCleanup(process._discard_outbound, paths)
+        self.assertEqual(2, len(descriptors))
+        self.assertEqual(2, len(paths))
+        outbound_root = Path(staging.outbound_directory).resolve()
+        self.assertEqual(
+            ["n1.response", "n2.response"],
+            [descriptor["slot"] for descriptor in descriptors],
+        )
+        seen_names: set[str] = set()
+        for descriptor, path in zip(descriptors, paths):
+            self.assertNotIn("/", descriptor["stagingPath"])
+            self.assertNotIn("\\", descriptor["stagingPath"])
+            self.assertTrue(descriptor["stagingPath"].endswith(".bin"))
+            self.assertNotIn(descriptor["stagingPath"], seen_names)
+            seen_names.add(descriptor["stagingPath"])
+            self.assertEqual(path.parent, outbound_root)
+            self.assertEqual(str(path.name), descriptor["stagingPath"])
+            self.assertEqual(
+                int(descriptor["byteLength"]), len(path.read_bytes())
+            )
+        process._discard_outbound(paths)
+        self.assertEqual([], list(outbound_root.iterdir()))
+
+    def test_dispatch_payload_carries_descriptors_and_cleans_the_files(self) -> None:
+        _store, staging, _inbound = self._artifact_channel()
+        process = self._process(staging=staging, store=None)
+        captured: dict = {}
+
+        def fake_send(pending, message_type, payload):  # noqa: ANN001
+            captured["payload"] = payload
+            captured["files_at_send"] = list(
+                Path(staging.outbound_directory).iterdir()
+            )
+            pending.future.set_result(
+                DeliveryOutcome(
+                    delivery_id="d-1",
+                    response_obligation_id="o-1",
+                    status="delivered",
+                    status_code=201,
+                )
+            )
+
+        with mock.patch.object(process, "_send_request", side_effect=fake_send):
+            outcome = process.dispatch_delivery(
+                delivery_id="d-1",
+                response_obligation_id="o-1",
+                response_channel_id="ch-1",
+                event_type=CREATE_EVENT,
+                body={"statusCode": 201},
+                status_code=201,
+                headers={},
+                timeout=1.0,
+                artifacts=(DeliveryArtifact("n1.response", NAS_MEDIA, NAS_BYTES),),
+            )
+        self.assertEqual("delivered", outcome.status)
+        payload = captured["payload"]
+        self.assertEqual(1, len(payload["artifacts"]))
+        descriptor = payload["artifacts"][0]
+        self.assertEqual("n1.response", descriptor["slot"])
+        self.assertEqual(NAS_MEDIA, descriptor["mediaType"])
+        self.assertEqual(len(NAS_BYTES), descriptor["byteLength"])
+        self.assertEqual(1, len(captured["files_at_send"]))
+        # F05 §9.5: staged outbound files are removed after the terminal.
+        self.assertEqual([], list(Path(staging.outbound_directory).iterdir()))
+
+    def test_body_only_dispatch_keeps_the_empty_artifacts_frame(self) -> None:
+        _store, staging, _inbound = self._artifact_channel()
+        process = self._process(staging=staging, store=None)
+        captured: dict = {}
+
+        def fake_send(pending, message_type, payload):  # noqa: ANN001
+            captured["payload"] = payload
+            pending.future.set_result(
+                DeliveryOutcome(
+                    delivery_id="d-2",
+                    response_obligation_id="o-2",
+                    status="delivered",
+                    status_code=200,
+                )
+            )
+
+        with mock.patch.object(process, "_send_request", side_effect=fake_send):
+            process.dispatch_delivery(
+                delivery_id="d-2",
+                response_obligation_id="o-2",
+                response_channel_id="ch-2",
+                event_type=CREATE_EVENT,
+                body={"statusCode": 200},
+                status_code=200,
+                headers={},
+                timeout=1.0,
+            )
+        self.assertEqual([], captured["payload"]["artifacts"])
+        self.assertEqual([], list(Path(staging.outbound_directory).iterdir()))
+
+    def test_undeclared_and_mismatched_outbound_slots_fail_closed(self) -> None:
+        _store, staging, _inbound = self._artifact_channel()
+        process = self._process(staging=staging, store=None)
+        with self.assertRaises(Exception) as undeclared:
+            process.stage_outbound_artifacts(
+                CREATE_EVENT,
+                (DeliveryArtifact("n9.response", NAS_MEDIA, NAS_BYTES),),
+            )
+        self.assertEqual(
+            PluginArtifactCode.SLOT_UNDECLARED,
+            getattr(undeclared.exception, "code", None),
+        )
+        with self.assertRaises(Exception) as mismatch:
+            process.stage_outbound_artifacts(
+                CREATE_EVENT,
+                (DeliveryArtifact("n1.response", NGAP_MEDIA, NAS_BYTES),),
+            )
+        self.assertEqual(
+            PluginArtifactCode.MEDIA_TYPE_MISMATCH,
+            getattr(mismatch.exception, "code", None),
+        )
+        with self.assertRaises(Exception) as duplicate:
+            process.stage_outbound_artifacts(
+                CREATE_EVENT,
+                (
+                    DeliveryArtifact("n1.response", NAS_MEDIA, NAS_BYTES),
+                    DeliveryArtifact("n1.response", NAS_MEDIA, NAS_BYTES),
+                ),
+            )
+        self.assertEqual(
+            PluginArtifactCode.DUPLICATE_SLOT,
+            getattr(duplicate.exception, "code", None),
+        )
+
+    def test_outbound_size_quota_fails_closed(self) -> None:
+        _store, staging, _inbound = self._artifact_channel(
+            limits=ArtifactLimits(max_artifact_bytes=4, max_aggregate_bytes=8)
+        )
+        process = self._process(staging=staging, store=None)
+        with self.assertRaises(Exception) as quota:
+            process.stage_outbound_artifacts(
+                CREATE_EVENT,
+                (DeliveryArtifact("n1.response", NAS_MEDIA, NAS_BYTES),),
+            )
+        self.assertEqual(
+            PluginArtifactCode.QUOTA_EXCEEDED,
+            getattr(quota.exception, "code", None),
+        )
+
+    def test_required_output_slot_missing_fails_closed(self) -> None:
+        _store, staging, _inbound = self._artifact_channel()
+        process = self._process(
+            staging=staging, store=None, required_output=True
+        )
+        with self.assertRaises(Exception) as missing:
+            process.stage_outbound_artifacts(
+                CREATE_EVENT,
+                (DeliveryArtifact("n2.response", NGAP_MEDIA, NGAP_BYTES),),
+            )
+        self.assertEqual(
+            PluginArtifactCode.REQUIRED_MISSING,
+            getattr(missing.exception, "code", None),
+        )
+
+    def test_outbound_write_failure_fails_closed(self) -> None:
+        _store, staging, _inbound = self._artifact_channel()
+        process = self._process(staging=staging, store=None)
+        with mock.patch(
+            "ca_agent_next.plugins.manager.os.open", side_effect=OSError("denied")
+        ):
+            with self.assertRaises(Exception) as failed:
+                process.stage_outbound_artifacts(
+                    CREATE_EVENT,
+                    (DeliveryArtifact("n1.response", NAS_MEDIA, NAS_BYTES),),
+                )
+        self.assertEqual(
+            PluginArtifactCode.WRITE_FAILED,
+            getattr(failed.exception, "code", None),
+        )
+        self.assertEqual([], list(Path(staging.outbound_directory).iterdir()))
+
+    def test_delivery_transport_stages_artifacts_through_the_manager(self) -> None:
+        class _FakeManager:
+            supports_outbound_artifact_staging = True
+
+            def __init__(self) -> None:
+                self.calls: list[dict] = []
+
+            def dispatch_delivery(self, plugin_id, **kwargs):  # noqa: ANN001
+                self.calls.append({"plugin_id": plugin_id, **kwargs})
+                return DeliveryOutcome(
+                    delivery_id=kwargs.get("delivery_id") or "d",
+                    response_obligation_id=kwargs["response_obligation_id"],
+                    status="delivered",
+                    status_code=kwargs["status_code"],
+                )
+
+        manager = _FakeManager()
+        transport = PluginManagerDeliveryTransport(manager, PLUGIN_ID)
+        pending = PendingDelivery(
+            response_obligation_id="o-3",
+            response_channel_id="ch-3",
+            event_type=CREATE_EVENT,
+            run_id="run-3",
+            status_code=201,
+            body={"statusCode": 201},
+            artifacts=(ResponseArtifact("n1.response", NAS_MEDIA, NAS_BYTES),),
+            delivery_id="d-3",
+        )
+        result = transport.dispatch(pending)
+        self.assertEqual("delivered", result.status)
+        call = manager.calls[0]
+        artifacts = call["artifacts"]
+        self.assertEqual(1, len(artifacts))
+        self.assertIsInstance(artifacts[0], DeliveryArtifact)
+        self.assertEqual("n1.response", artifacts[0].slot)
+        self.assertEqual(NAS_BYTES, artifacts[0].data)
+        # Body-only obligations keep the old call shape (no artifact staging).
+        transport.dispatch(
+            PendingDelivery(
+                response_obligation_id="o-4",
+                response_channel_id="ch-4",
+                event_type=CREATE_EVENT,
+                run_id="run-4",
+                status_code=200,
+                body={"statusCode": 200},
+            )
+        )
+        self.assertEqual((), manager.calls[1]["artifacts"])
+
+
+# ---------------------------------------------------------------------------
+# Continuation correlation: the same Run is resumed, never re-selected
+# ---------------------------------------------------------------------------
+
+
+class _ContinuationTests(_HostTests):
+    def _waiting_composition(
+        self, *, policy: _Policy | None = None
+    ) -> tuple[_Composed, PluginProcess, _CaptureHost, Path, ArtifactStore]:
+        store, staging, inbound = self._artifact_channel()
+        capture = _CaptureHost()
+        process = self._process(staging=staging, store=store, host=capture)
+        composed = self._compose(
+            continuation_event_types=(CONTINUATION_EVENT,),
+            artifact_store=store,
+            policy=policy,
+        )
+        update_descriptor = self._stage_inbound(
+            inbound, "evt-update-1", "n1.bin", NAS_BYTES
+        )
+        process._on_ingress(
+            self._frame(
+                self._ingress_payload(
+                    event_id="evt-update-1",
+                    event_type=UPDATE_EVENT,
+                    external_request_id="corr-1",
+                    artifacts=[update_descriptor],
+                ),
+                message_id="m-update-1",
+            )
+        )
+        update_event = capture.calls[-1]
+        waiting_result = composed.host.handle_event(update_event)
+        self.assertEqual(
+            AgentHostResultKind.WAITING, waiting_result.proposal.kind
+        )
+        self.assertEqual((), composed.host.executions)
+        self.assertEqual([], composed.driver.calls)
+        self.assertEqual(1, len(composed.host.waiting_run_ids))
+        return composed, process, capture, inbound, store
+
+    def _send_continuation(
+        self,
+        *,
+        composed: _Composed,
+        process: PluginProcess,
+        capture: _CaptureHost,
+        inbound: Path,
+        event_id: str,
+        external_request_id: str = "corr-1",
+        payload: dict | None = None,
+        stage: bool = True,
+    ) -> Event:
+        artifacts = []
+        if stage:
+            artifacts = [
+                self._stage_inbound(
+                    inbound,
+                    event_id,
+                    "n1.bin",
+                    NAS_BYTES,
+                    slot="n1.confirmation",
+                ),
+                self._stage_inbound(
+                    inbound,
+                    event_id,
+                    "n2.bin",
+                    NGAP_BYTES,
+                    slot="n2.confirmation",
+                    media_type=NGAP_MEDIA,
+                ),
+            ]
+        process._on_ingress(
+            self._frame(
+                self._ingress_payload(
+                    event_id=event_id,
+                    event_type=CONTINUATION_EVENT,
+                    external_request_id=external_request_id,
+                    response_channel_id="ch-cont-1",
+                    payload=CONTINUATION_PAYLOAD if payload is None else payload,
+                    artifacts=artifacts,
+                ),
+                message_id="m-" + event_id,
+            )
+        )
+        return capture.calls[-1]
+
+    def test_continuation_resumes_the_same_run_with_its_artifact_refs(self) -> None:
+        composed, process, capture, inbound, store = self._waiting_composition()
+        waiting_run_id = composed.host.waiting_run_ids[0]
+        selection_before = len(composed.selection.requests)
+        continuation_event = self._send_continuation(
+            composed=composed,
+            process=process,
+            capture=capture,
+            inbound=inbound,
+            event_id="evt-cont-1",
+        )
+        result = composed.host.handle_event(continuation_event)
+
+        # Same Run, same Skill: no second Run and no re-selection.
+        self.assertEqual(AgentHostResultKind.SUCCEEDED, result.proposal.kind)
+        self.assertEqual(1, len(composed.host.executions))
+        execution = composed.host.executions[0]
+        self.assertEqual(waiting_run_id, execution.run.run_id)
+        self.assertEqual(SKILL_ID, execution.run.skill_id)
+        self.assertEqual(selection_before, len(composed.selection.requests))
+        self.assertEqual(
+            waiting_run_id, composed.host.last_execution.run.run_id
+        )
+        self.assertEqual((), composed.host.waiting_run_ids)
+
+        # Exactly one Procedure observation dispatch and one response obligation
+        # on the continuation's own channel.
+        self.assertEqual(1, len(composed.driver.calls))
+        deliveries = composed.host.pending_deliveries()
+        self.assertEqual(1, len(deliveries))
+        self.assertEqual("ch-cont-1", deliveries[0].response_channel_id)
+        self.assertEqual(waiting_run_id, deliveries[0].run_id)
+
+        # The continuation's verified N1/N2 refs (not bytes, not paths) reached
+        # the deployment plan and resolve to real input bindings in the Store.
+        planned_type, planned_refs = composed.policy.planned_artifacts[-1]
+        self.assertEqual(CONTINUATION_EVENT, planned_type)
+        self.assertEqual(2, len(planned_refs))
+        slots = {}
+        for ref in planned_refs:
+            self.assertTrue(ref.startswith("art_"))
+            binding = store.binding(ref)
+            self.assertIsNotNone(binding)
+            assert binding is not None
+            self.assertIs(ArtifactDirection.INPUT, binding.direction)
+            slots[binding.slot] = binding.media_type
+        self.assertEqual(
+            {
+                "n1.confirmation": NAS_MEDIA,
+                "n2.confirmation": NGAP_MEDIA,
+            },
+            slots,
+        )
+
+    def test_continuation_after_a_terminal_run_is_rejected_as_ended(self) -> None:
+        composed, process, capture, inbound, store = self._waiting_composition()
+        self._send_continuation(
+            composed=composed,
+            process=process,
+            capture=capture,
+            inbound=inbound,
+            event_id="evt-cont-1",
+        )
+        composed.host.handle_event(capture.calls[-1])
+
+        later = self._send_continuation(
+            composed=composed,
+            process=process,
+            capture=capture,
+            inbound=inbound,
+            event_id="evt-cont-2",
+            payload={**CONTINUATION_PAYLOAD, "request": {"later": True}},
+        )
+        with self.assertRaises(AgentHostError) as caught:
+            composed.host.handle_event(later)
+        self.assertEqual(
+            AgentHostCode.CONTINUATION_REJECTED,
+            caught.exception.diagnostic_code,
+        )
+        self.assertEqual(
+            "RESOLVER_CONTINUATION_RUN_ENDED", caught.exception.resolver_code
+        )
+        self.assertEqual(1, len(composed.host.executions))
+
+    def test_continuation_for_a_non_waiting_run_fails_closed(self) -> None:
+        class _RefusingPolicy(_Policy):
+            def plan(self, **kwargs: object) -> RunPlan:
+                raise RuntimeError("no deployment plan for this Event")
+
+        store, _staging, _inbound = self._artifact_channel()
+        composed = self._compose(
+            continuation_event_types=(CONTINUATION_EVENT,),
+            artifact_store=store,
+            policy=_RefusingPolicy(),
+        )
+        create_event = self._event(
+            event_id="evt-create-x",
+            event_type=CREATE_EVENT,
+            external_request_id="corr-x",
+            response_channel_id="ch-x",
+        )
+        with self.assertRaises(AgentHostError):
+            composed.host.handle_event(create_event)
+        continuation = self._event(
+            event_id="evt-cont-x",
+            event_type=CONTINUATION_EVENT,
+            external_request_id="corr-x",
+            response_channel_id="ch-x",
+            payload=CONTINUATION_PAYLOAD,
+        )
+        with self.assertRaises(AgentHostError) as caught:
+            composed.host.handle_event(continuation)
+        self.assertEqual(
+            "RESOLVER_CONTINUATION_NOT_WAITING",
+            caught.exception.resolver_code,
+        )
+
+    def test_continuation_identity_mismatch_surfaces_the_resolver_code(self) -> None:
+        composed, process, capture, inbound, _store = self._waiting_composition()
+        continuation = self._send_continuation(
+            composed=composed,
+            process=process,
+            capture=capture,
+            inbound=inbound,
+            event_id="evt-cont-forged",
+        )
+        original = composed.host._continuation_request  # noqa: SLF001
+
+        def forged(event, snapshot):  # noqa: ANN001
+            return dataclasses.replace(
+                original(event, snapshot), node_position="forged-node"
+            )
+
+        with mock.patch.object(
+            composed.host, "_continuation_request", side_effect=forged
+        ):
+            with self.assertRaises(AgentHostError) as caught:
+                composed.host.handle_event(continuation)
+        self.assertEqual(
+            "RESOLVER_CONTINUATION_IDENTITY_MISMATCH",
+            caught.exception.resolver_code,
+        )
+        self.assertEqual((), composed.host.executions)
+
+    def test_late_continuation_after_a_consumed_wait_is_stale(self) -> None:
+        composed, process, capture, inbound, _store = self._waiting_composition(
+            policy=_FailingContinuationPolicy()
+        )
+        first = self._send_continuation(
+            composed=composed,
+            process=process,
+            capture=capture,
+            inbound=inbound,
+            event_id="evt-cont-1",
+        )
+        with self.assertRaises(AgentHostError) as first_error:
+            composed.host.handle_event(first)
+        self.assertEqual(
+            AgentHostCode.RUN_PLAN_INVALID, first_error.exception.diagnostic_code
+        )
+        # The Resolver has resumed (wait consumed) but the Run did not end, so a
+        # *new* late message must hit the Resolver's stale isolation.
+        late = self._send_continuation(
+            composed=composed,
+            process=process,
+            capture=capture,
+            inbound=inbound,
+            event_id="evt-cont-late",
+        )
+        with self.assertRaises(AgentHostError) as caught:
+            composed.host.handle_event(late)
+        self.assertEqual(
+            "RESOLVER_CONTINUATION_STALE", caught.exception.resolver_code
+        )
+
+    def test_duplicate_continuation_replays_and_conflict_is_rejected(self) -> None:
+        composed, process, capture, inbound, _store = self._waiting_composition()
+        continuation = self._send_continuation(
+            composed=composed,
+            process=process,
+            capture=capture,
+            inbound=inbound,
+            event_id="evt-cont-1",
+        )
+        first_result = composed.host.handle_event(continuation)
+        driver_calls = len(composed.driver.calls)
+
+        replay_result = composed.host.handle_event(continuation)
+        self.assertEqual(first_result, replay_result)
+        self.assertEqual(1, len(composed.host.executions))
+        self.assertEqual(driver_calls, len(composed.driver.calls))
+
+        # Same message id, different normalized content: the Resolver already
+        # accepted that id, so it rejects the conflict with its own code.
+        conflicting = dataclasses.replace(
+            continuation,
+            payload={
+                **CONTINUATION_PAYLOAD,
+                "request": {"different": True},
+            },
+        )
+        with self.assertRaises(AgentHostError) as caught:
+            composed.host.handle_event(conflicting)
+        self.assertEqual(
+            "RESOLVER_CONTINUATION_MESSAGE_CONFLICT",
+            caught.exception.resolver_code,
         )
 
 

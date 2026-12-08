@@ -26,9 +26,18 @@ Boundaries this module deliberately keeps:
   payload's business fields.
 * **The Resolver stays the only Run owner.** New-Event dedupe, identity
   conflict and continuation lookup are the Resolver's, not re-implemented here.
-  Declared continuation event types are refused explicitly (continuation
-  correlation is not wired in this slice) instead of silently minting a second
-  Run for the same SM context.
+  A declared continuation event type is resumed only through
+  ``SkillResolver.resolve_continuation``: the original Run is looked up by
+  ``(protocol_identity, correlation_id)``, its Skill/generation/position facts
+  are read from the Host's waiting-Run snapshot (never from the Plugin), and a
+  rejection surfaces the Resolver's exact ``CONTINUATION_*`` code. No second Run
+  and no re-selection is ever produced.
+* **Artifact bytes stay in Host-owned staging.** Inbound descriptors are
+  verified and imported by the Plugin Manager into the one Host
+  ``ArtifactStore``; this root sees only opaque ``artifactRef`` values and
+  validates them against the manifest's declared input slots. Outbound response
+  bytes are staged by the Manager into the Plugin's Host-owned outbound
+  directory and only relative descriptors travel in ``delivery.dispatch``.
 * **The delivery phase is explicit.** ``handle_event`` runs on the Plugin
   Manager's stdout reader thread; waiting for ``delivery.result`` inside it
   would self-lock (the same reason ``examples/echo`` defers its response). The
@@ -41,8 +50,8 @@ Boundaries this module deliberately keeps:
 
 What is still required to drive a *real* Create through ``ca-openamsm-plugin``
 is listed in the PR body; this module intentionally fails closed at each of
-those gaps (required input artifact, continuation, unusable plan, unknown
-terminal, missing response contract).
+those remaining gaps (unusable plan, unknown terminal, missing response
+contract, deployment-owned continuation identity header).
 """
 
 from __future__ import annotations
@@ -50,10 +59,15 @@ from __future__ import annotations
 import threading
 import uuid
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from types import MappingProxyType
 from typing import Any, Protocol
 
+from ..artifacts import (
+    ArtifactDirection,
+    ArtifactLimits,
+    ArtifactStore,
+)
 from ..contracts import (
     Event,
     HostError,
@@ -72,6 +86,8 @@ from ..plugins.manifest import (
 )
 from ..skills import (
     CatalogError,
+    ContinuationOutcome,
+    ContinuationRequest,
     EventEnvelope,
     RequestSchemaQualifier,
     ResolutionOutcome,
@@ -154,10 +170,12 @@ class AgentHostCode:
     EVENT_INVALID = "AGENT_HOST_EVENT_INVALID"
     EVENT_PLUGIN_MISMATCH = "AGENT_HOST_EVENT_PLUGIN_MISMATCH"
     EVENT_TYPE_UNDECLARED = "AGENT_HOST_EVENT_TYPE_UNDECLARED"
-    CONTINUATION_UNSUPPORTED = "AGENT_HOST_CONTINUATION_UNSUPPORTED"
+    # Continuation (the Resolver stays the only Run owner)
+    CONTINUATION_REJECTED = "AGENT_HOST_CONTINUATION_REJECTED"
     # Artifact staging
     INPUT_ARTIFACT_MISSING = "AGENT_HOST_INPUT_ARTIFACT_MISSING"
     INPUT_ARTIFACT_UNSUPPORTED = "AGENT_HOST_INPUT_ARTIFACT_UNSUPPORTED"
+    INPUT_ARTIFACT_INVALID = "AGENT_HOST_INPUT_ARTIFACT_INVALID"
     RESPONSE_ARTIFACT_MISSING = "AGENT_HOST_RESPONSE_ARTIFACT_MISSING"
     RESPONSE_ARTIFACT_UNDECLARED = "AGENT_HOST_RESPONSE_ARTIFACT_UNDECLARED"
     RESPONSE_ARTIFACT_NOT_TRANSPORTABLE = (
@@ -315,9 +333,10 @@ class SkillProcedureSource(Protocol):
 class ResponseArtifact:
     """One Host-produced outbound N1/N2 artifact for a response obligation.
 
-    The bytes stay Host-owned; only the descriptor travels over IPC. In this
-    slice the merged Manager cannot stage outbound bytes yet, so a *required*
-    declared output slot fails closed and an optional one is never invented.
+    The bytes stay Host-owned and never enter the Plugin NDJSON frames: the
+    Manager stages them into the Plugin's Host-owned ``outboundDirectory`` and
+    sends only relative descriptors in ``delivery.dispatch`` (F05 §9). No
+    ``artifactRef`` is handed to a Delivery Plugin.
     """
 
     slot: str
@@ -463,13 +482,36 @@ class AssuranceRequestSchemaQualifier:
         )
 
 
+#: Generic Host-side wait marker for a Run opened by an Event type that declares
+#: a continuation. It is an opaque Runtime position (CA-SL 1.6.0 has no Skill
+#: author-level Wait); the Resolver only compares it against its own Run snapshot
+#: and never re-selects from it.
+_CONTINUATION_WAIT_POSITION = "host:continuation"
+
+#: A declared ``X.continuation`` Event type links (generically, without any
+#: business knowledge) to the manifest-declared ``X`` Event type whose Runs wait
+#: for it.
+_CONTINUATION_SUFFIX = ".continuation"
+
+
 class _AssuranceRunFacts(RunFactSource):
-    """Run initial position facts derived from the pinned procedure/assurance."""
+    """Run initial position facts derived from the pinned procedure/assurance.
 
-    __slots__ = ("_procedures")
+    When the ingress Event type declares a continuation, the Run opens at the
+    Procedure start with a Host-owned wait position so the Resolver can later
+    resume *this* Run. Resume does not call this provider: continuation lookup
+    reuses the original Run snapshot (no re-selection, no new Run).
+    """
 
-    def __init__(self, procedures: SkillProcedureSource) -> None:
+    __slots__ = ("_procedures", "_continuable_event_types")
+
+    def __init__(
+        self,
+        procedures: SkillProcedureSource,
+        continuable_event_types: Iterable[str] = (),
+    ) -> None:
         self._procedures = procedures
+        self._continuable_event_types = frozenset(continuable_event_types)
 
     def bind(
         self,
@@ -490,10 +532,15 @@ class _AssuranceRunFacts(RunFactSource):
                     "reason": type(exc).__name__,
                 },
             )
+        wait_position = (
+            _CONTINUATION_WAIT_POSITION
+            if event.event_type in self._continuable_event_types
+            else None
+        )
         return RunFacts(
             artifact_ref=f"event:{event.event_id}",
             node_position=procedure.start,
-            wait_position=None,
+            wait_position=wait_position,
         )
 
 
@@ -542,6 +589,9 @@ class AgentHostRunStatus:
     SUCCEEDED = "succeeded"
     FAILED = "failed"
     REJECTED = "rejected"
+    #: The Event opened its Run but the Run is waiting for a declared
+    #: continuation; no Procedure stage has run and no delivery exists yet.
+    WAITING = "waiting"
 
 
 class AgentHostResultKind:
@@ -556,6 +606,21 @@ class AgentHostResultKind:
     SUCCEEDED = "procedure.succeeded"
     FAILED = "procedure.failed"
     REJECTED = "procedure.rejected"
+    WAITING = "procedure.waiting"
+
+
+@dataclass(frozen=True)
+class _WaitingRun:
+    """A Run opened by an ingress Event and waiting for its continuation.
+
+    The Host keeps only the Resolver-bound Run snapshot; the Resolver remains the
+    only Run owner and the only continuation lookup authority. The Host's index
+    is keyed by the same ``(protocol_identity, correlation_id)`` pair so the
+    ContinuationRequest facts always come from the Host, never from the Plugin.
+    """
+
+    run: ResolverRun
+    host_result: HostResult
 
 
 @dataclass(frozen=True)
@@ -615,10 +680,12 @@ class PluginManagerDeliveryTransport:
     """Adapts the one merged ``PluginManager`` to the delivery phase.
 
     This adds no transport: it calls the Manager's existing
-    ``dispatch_delivery`` outside the ingress callback. The merged Manager's
-    ``dispatch_delivery`` cannot stage outbound artifact bytes yet (its frame
-    always sends an empty ``artifacts`` array), so an obligation carrying bytes
-    fails closed here instead of being silently delivered without them.
+    ``dispatch_delivery`` outside the ingress callback. When the obligation
+    carries Host-produced bytes the Manager stages them into the Plugin's
+    Host-owned ``outboundDirectory`` and sends relative descriptors (F05 §9);
+    when it carries none the frame stays byte-identical to the body-only path.
+    A Manager without artifact staging fails closed instead of silently
+    delivering an incomplete response.
     """
 
     __slots__ = ("_manager", "_plugin_id")
@@ -634,11 +701,28 @@ class PluginManagerDeliveryTransport:
 
     def dispatch(self, pending: PendingDelivery) -> object:
         if pending.artifacts:
-            _internal(
-                AgentHostCode.RESPONSE_ARTIFACT_NOT_TRANSPORTABLE,
-                "the merged PluginManager cannot stage outbound artifacts",
-                details={"slots": list(pending.artifact_slots())},
+            if not getattr(
+                self._manager, "supports_outbound_artifact_staging", False
+            ):
+                _internal(
+                    AgentHostCode.RESPONSE_ARTIFACT_NOT_TRANSPORTABLE,
+                    "the PluginManager cannot stage outbound artifacts",
+                    details={"slots": list(pending.artifact_slots())},
+                )
+            # Imported lazily so the runtime package does not pull the
+            # subprocess-owning Manager into every import of this module.
+            from ..plugins.manager import DeliveryArtifact
+
+            artifacts = tuple(
+                DeliveryArtifact(
+                    slot=artifact.slot,
+                    media_type=artifact.media_type,
+                    data=artifact.data,
+                )
+                for artifact in pending.artifacts
             )
+        else:
+            artifacts = ()
         return self._manager.dispatch_delivery(
             self._plugin_id,
             response_obligation_id=pending.response_obligation_id,
@@ -648,6 +732,7 @@ class PluginManagerDeliveryTransport:
             status_code=pending.status_code,
             headers=dict(pending.headers),
             delivery_id=pending.delivery_id or None,
+            artifacts=artifacts,
         )
 
 
@@ -656,6 +741,7 @@ class PluginManagerDeliveryTransport:
 # ---------------------------------------------------------------------------
 
 _MAX_TERMINAL_STEPS = 512
+_MAX_CONTINUATION_RECEIPTS = 4096
 
 
 def _validate_event(event: object) -> Event:
@@ -722,6 +808,7 @@ class AgentHost:
         run_id_prefix: str = "host-run",
         continuation_event_types: Iterable[str] = (),
         enable_schema_qualification: bool = True,
+        artifact_store: ArtifactStore | None = None,
     ) -> None:
         if type(catalog) is not SkillCatalog:
             raise ValueError("AgentHost requires the one SkillCatalog")
@@ -731,6 +818,8 @@ class AgentHost:
             # The Runner must dispatch through the one real ActionBoundary; a
             # scripted/counted boundary is a test double, not the product path.
             raise ValueError("AgentHost requires the one ActionBoundary")
+        if artifact_store is not None and type(artifact_store) is not ArtifactStore:
+            raise ValueError("AgentHost requires the one Host ArtifactStore")
         for name, provider, method in (
             ("selection_model", selection_model, "select"),
             ("when_evaluator", when_evaluator, "evaluate"),
@@ -757,12 +846,24 @@ class AgentHost:
                 raise ValueError(
                     "continuation event type is not declared by the manifest"
                 )
+        # A generic link, not business knowledge: a declared ``X.continuation``
+        # event type means an Event of the manifest-declared ``X`` type opens a
+        # Run that waits for that continuation. If ``X`` is not declared the
+        # mapping is empty and every continuation still fails closed through the
+        # Resolver's own codes.
+        continuable_event_types = frozenset(
+            event_type[: -len(_CONTINUATION_SUFFIX)]
+            for event_type in declared_continuations
+            if event_type.endswith(_CONTINUATION_SUFFIX)
+            and event_type[: -len(_CONTINUATION_SUFFIX)] in contract.events
+        )
 
         self._catalog = catalog
         self._contract = contract
         self._procedures = procedures
         self._policy = policy
         self._boundary = boundary
+        self._artifact_store = artifact_store
         self._generation = catalog.pin()
         self._journal = journal if journal is not None else InMemoryInvocationJournal()
         self._invocation_ids = (
@@ -771,10 +872,20 @@ class AgentHost:
             else AgentHostInvocationIds()
         )
         self._continuation_event_types = frozenset(declared_continuations)
+        self._continuable_event_types = continuable_event_types
         self._run_ids = _SequentialRunIds(run_id_prefix)
         self._lock = threading.RLock()
         self._executions: dict[str, HostExecution] = {}
         self._started: set[str] = set()
+        self._waiting: dict[str, _WaitingRun] = {}
+        self._waiting_by_correlation: dict[tuple[str, str], str] = {}
+        # Resolver receipt mirror: an accepted continuation message_id keeps the
+        # exact Host-owned identity facts it was accepted under, so a replay
+        # rebuilds a byte-identical ContinuationRequest (the Resolver then
+        # replays its stored outcome instead of reporting a message conflict).
+        self._continuation_requests: dict[
+            tuple[str, str, str], ContinuationRequest
+        ] = {}
         self._pending: list[PendingDelivery] = []
         self._last: HostExecution | None = None
 
@@ -790,7 +901,7 @@ class AgentHost:
             schema_qualifier=qualifier,
             when_evaluator=when_evaluator,
             selection_model=selection_model,
-            run_facts=_AssuranceRunFacts(procedures),
+            run_facts=_AssuranceRunFacts(procedures, continuable_event_types),
             run_ids=self._run_ids,
         )
 
@@ -813,6 +924,12 @@ class AgentHost:
     def executions(self) -> tuple[HostExecution, ...]:
         with self._lock:
             return tuple(self._executions.values())
+
+    @property
+    def waiting_run_ids(self) -> tuple[str, ...]:
+        """Run IDs opened at ingress and waiting for a declared continuation."""
+        with self._lock:
+            return tuple(self._waiting)
 
     def pending_deliveries(self) -> tuple[PendingDelivery, ...]:
         with self._lock:
@@ -842,25 +959,16 @@ class AgentHost:
                 details={"eventType": event_type},
             )
         if event_type in self._continuation_event_types:
-            _fail(
-                AgentHostCode.CONTINUATION_UNSUPPORTED,
-                "continuation correlation is not wired in this composition",
-                details={"eventType": event_type},
-            )
-        self._check_input_artifacts(event_type, validated)
-        self._check_response_channel(event_type, validated)
+            return self._handle_continuation(validated)
+        return self._handle_new_event(validated)
 
-        envelope = EventEnvelope(
-            protocol_identity=validated.ingress_id,
-            correlation_id=(
-                validated.external_request_id or validated.event_id
-            ),
-            event_id=validated.event_id,
-            event_type=event_type,
-            payload=dict(validated.payload),
-            business_metadata=dict(validated.source),
-            artifacts=(),
-        )
+    # -- new Events --------------------------------------------------------
+
+    def _handle_new_event(self, event: Event) -> HostResult:
+        event_type = event.event_type
+        self._check_input_artifacts(event_type, event)
+        self._check_response_channel(event_type, event)
+        envelope = self._envelope(event)
         try:
             resolution = self._resolver.resolve_new_event(envelope)
         except ResolverError as exc:
@@ -897,7 +1005,200 @@ class AgentHost:
                 AgentHostCode.RESOLVER_REJECTED,
                 "a bound resolution carried no Run or Skill",
             )
+        if event_type in self._continuable_event_types:
+            return self._open_waiting_run(event, run)
+        return self._run_bound_event(
+            event=event,
+            envelope=envelope,
+            resolution=resolution,
+            run=run,
+            skill=skill,
+        )
 
+    # -- continuation Events (the Resolver stays the only Run owner) -------
+
+    def _handle_continuation(self, event: Event) -> HostResult:
+        """Resume the original Run bound to this Event's correlation.
+
+        The lookup key is exactly ``(protocol_identity, correlation_id)``, the
+        same key the Resolver uses. The request's Skill/generation/position
+        facts come from the Host's own waiting-Run snapshot, never from the
+        Plugin payload, so the Resolver's identity checks stay meaningful. The
+        continuation Event's verified inbound ``artifactRef`` values are carried
+        on the Event handed to ``RunPolicy.plan`` (no raw bytes, no staging
+        paths, no second Run, no re-selection).
+        """
+        event_type = event.event_type
+        self._check_input_artifacts(event_type, event)
+        self._check_response_channel(event_type, event)
+        correlation_id = event.external_request_id or event.event_id
+        with self._lock:
+            waiting_run_id = self._waiting_by_correlation.get(
+                (event.ingress_id, correlation_id)
+            )
+            waiting = (
+                self._waiting.get(waiting_run_id)
+                if waiting_run_id is not None
+                else None
+            )
+            snapshot = None if waiting is None else waiting.run
+        request = self._continuation_request(event, snapshot)
+        receipt_key = (event.ingress_id, correlation_id, event.event_id)
+        with self._lock:
+            remembered = self._continuation_requests.get(receipt_key)
+        if remembered is not None:
+            # Keep the accepted identity facts; only the message payload varies
+            # (same id + different payload must still be a Resolver conflict).
+            request = replace(
+                request,
+                skill_id=remembered.skill_id,
+                catalog_generation=remembered.catalog_generation,
+                artifact_ref=remembered.artifact_ref,
+                node_position=remembered.node_position,
+                wait_position=remembered.wait_position,
+            )
+        try:
+            outcome: ContinuationOutcome = self._resolver.resolve_continuation(
+                request
+            )
+        except ResolverError as exc:
+            _fail(
+                AgentHostCode.CONTINUATION_REJECTED,
+                "the resolver refused the continuation request",
+                resolver_code=exc.code,
+                details={"reason": exc.code},
+            )
+        except AgentHostError:
+            raise
+        except Exception as exc:  # noqa: BLE001 - provider defect stays fail-closed
+            _internal(
+                AgentHostCode.RESOLVER_FAILED,
+                "the resolver failed unexpectedly during continuation",
+                details={"reason": type(exc).__name__},
+            )
+        if not outcome.accepted or outcome.run is None or outcome.skill is None:
+            _fail(
+                AgentHostCode.CONTINUATION_REJECTED,
+                "the resolver rejected the continuation",
+                resolver_code=outcome.code,
+                details={"code": outcome.code},
+            )
+        run = outcome.run
+        skill = outcome.skill
+        if snapshot is not None and run.run_id != snapshot.run_id:
+            _internal(
+                AgentHostCode.CONTINUATION_REJECTED,
+                "the continuation resolved to a different Run",
+                details={"runId": run.run_id},
+            )
+        with self._lock:
+            self._continuation_requests[receipt_key] = request
+            if len(self._continuation_requests) > _MAX_CONTINUATION_RECEIPTS:
+                self._continuation_requests.pop(
+                    next(iter(self._continuation_requests))
+                )
+        resolution = ResolutionOutcome(
+            status=ResolutionStatus.BOUND,
+            code=outcome.code,
+            catalog_generation=run.catalog_generation,
+            run=run,
+            skill=skill,
+        )
+        return self._run_bound_event(
+            event=event,
+            envelope=self._envelope(event),
+            resolution=resolution,
+            run=run,
+            skill=skill,
+        )
+
+    def _continuation_request(
+        self,
+        event: Event,
+        snapshot: ResolverRun | None,
+    ) -> ContinuationRequest:
+        """Build the continuation message from Host-owned facts only.
+
+        A missing snapshot still produces a well-formed request: the Resolver
+        then returns its own ``CONTINUATION_NOT_FOUND`` (unknown correlation) or
+        ``CONTINUATION_NOT_WAITING`` (bound Run without a wait position), so this
+        root surfaces the Resolver's codes instead of inventing new semantics.
+        """
+        correlation_id = event.external_request_id or event.event_id
+        unknown = "unknown"
+        if snapshot is not None:
+            skill_id = snapshot.skill_id
+            catalog_generation = snapshot.catalog_generation
+            artifact_ref = snapshot.artifact_ref
+            node_position = snapshot.node_position
+            wait_position = snapshot.wait_position or unknown
+        else:
+            skill_id = unknown
+            catalog_generation = self._generation.generation
+            artifact_ref = unknown
+            node_position = unknown
+            wait_position = unknown
+        return ContinuationRequest(
+            protocol_identity=event.ingress_id,
+            correlation_id=correlation_id,
+            message_id=event.event_id,
+            skill_id=skill_id,
+            catalog_generation=catalog_generation,
+            artifact_ref=artifact_ref,
+            node_position=node_position,
+            wait_position=wait_position,
+            payload=dict(event.payload),
+        )
+
+    # -- Run binding / execution ------------------------------------------
+
+    def _open_waiting_run(
+        self, event: Event, run: ResolverRun
+    ) -> HostResult:
+        """Record the Run as waiting for its declared continuation.
+
+        Neither the Procedure nor the Owner is invoked: the Run is opened at
+        ingress and completed by the continuation Event, which is why no second
+        Run is ever minted for the same SM context.
+        """
+        with self._lock:
+            previous = self._waiting.get(run.run_id)
+            if previous is not None:
+                return previous.host_result
+            if run.run_id in self._started or run.run_id in self._executions:
+                _fail(
+                    AgentHostCode.RUN_ALREADY_STARTED,
+                    "this Run has already started and cannot be re-opened",
+                    details={"runId": run.run_id, "eventId": event.event_id},
+                )
+            host_result = HostResult(
+                run=Run(run_id=run.run_id, event_id=event.event_id),
+                proposal=ModelProposal(
+                    kind=AgentHostResultKind.WAITING,
+                    payload={
+                        "runId": run.run_id,
+                        "status": AgentHostRunStatus.WAITING,
+                    },
+                ),
+            )
+            self._waiting[run.run_id] = _WaitingRun(
+                run=run, host_result=host_result
+            )
+            self._waiting_by_correlation[
+                (run.protocol_identity, run.correlation_id)
+            ] = run.run_id
+        return host_result
+
+    def _run_bound_event(
+        self,
+        *,
+        event: Event,
+        envelope: EventEnvelope,
+        resolution: ResolutionOutcome,
+        run: ResolverRun,
+        skill: SkillImportCandidate,
+    ) -> HostResult:
+        """Execute one bound Run, record it, and complete it in the Resolver."""
         # Duplicate Event id: the Resolver returns the identical Run snapshot.
         # Return the recorded Host Result instead of executing the Run again.
         with self._lock:
@@ -915,7 +1216,7 @@ class AgentHost:
 
         try:
             execution, response_error = self._execute(
-                event=validated,
+                event=event,
                 envelope=envelope,
                 resolution=resolution,
                 run=run,
@@ -940,11 +1241,35 @@ class AgentHost:
         with self._lock:
             self._executions[run.run_id] = execution
             self._last = execution
+            self._waiting.pop(run.run_id, None)
+            correlation_key = (run.protocol_identity, run.correlation_id)
+            if self._waiting_by_correlation.get(correlation_key) == run.run_id:
+                del self._waiting_by_correlation[correlation_key]
             if execution.response is not None:
                 self._pending.append(execution.response)
+        # The Resolver owns Run liveness: a terminal Run still replays its
+        # recorded Host result (duplicate id), but a *new* continuation message
+        # must fail with CONTINUATION_RUN_ENDED instead of resuming it.
+        try:
+            self._resolver.complete_run(run.run_id)
+        except ResolverError:  # pragma: no cover - Run was just bound
+            pass
         if response_error is not None:
             raise response_error
         return execution.host_result
+
+    def _envelope(self, event: Event) -> EventEnvelope:
+        return EventEnvelope(
+            protocol_identity=event.ingress_id,
+            correlation_id=(event.external_request_id or event.event_id),
+            event_id=event.event_id,
+            event_type=event.event_type,
+            payload=dict(event.payload),
+            business_metadata=dict(event.source),
+            # Raw bytes never enter the Resolver: verified inbound material is
+            # already a Host-owned opaque reference on ``event.artifact_refs``.
+            artifacts=(),
+        )
 
     # -- explicit delivery phase ------------------------------------------
 
@@ -992,29 +1317,87 @@ class AgentHost:
     # -- internals ---------------------------------------------------------
 
     def _check_input_artifacts(self, event_type: str, event: Event) -> None:
-        if event.artifact_refs:
-            # Ingress artifact import (staged descriptor verification and Host
-            # artifact-reference publication) is the remaining SR-010 slice. Opaque
-            # refs cannot be resolved by this root, so it refuses rather than
-            # guessing which bytes belong to a required slot.
+        """Validate Host artifact refs against the manifest's declared input slots.
+
+        The Manager already verified the staged bytes and imported them into the
+        one Host ``ArtifactStore``; this root never sees bytes or ``stagingPath``.
+        It only proves each opaque reference is an inbound binding for a slot the
+        Plugin manifest declares for this Event type, and that every required
+        slot is covered. Without a Store the references cannot be resolved, so
+        the composition fails closed instead of trusting an opaque string.
+        """
+        declared_input = {
+            slot.slot: slot for slot in self._contract.input_slots(event_type)
+        }
+        required = tuple(
+            slot.slot for slot in declared_input.values() if slot.required
+        )
+        refs = event.artifact_refs
+        if not refs:
+            if required:
+                _fail(
+                    AgentHostCode.INPUT_ARTIFACT_MISSING,
+                    "a required input artifact slot has no Host-staged artifact",
+                    details={"eventType": event_type, "slots": list(required)},
+                )
+            return
+        store = self._artifact_store
+        if store is None:
             _fail(
                 AgentHostCode.INPUT_ARTIFACT_UNSUPPORTED,
-                "ingress artifact references are not imported by this composition",
+                "this Host has no ArtifactStore to resolve ingress artifact references",
                 details={"eventType": event_type},
             )
-        required = tuple(
-            slot
-            for slot in self._contract.input_slots(event_type)
-            if slot.required
-        )
-        if required:
+        declared_output = {
+            slot.slot: slot for slot in self._contract.output_slots(event_type)
+        }
+        seen: set[str] = set()
+        for ref in refs:
+            binding = store.binding(ref)
+            if binding is None:
+                _fail(
+                    AgentHostCode.INPUT_ARTIFACT_INVALID,
+                    "an ingress artifact reference is unknown to the ArtifactStore",
+                    details={"eventType": event_type},
+                )
+            if binding.direction is not ArtifactDirection.INPUT:
+                _fail(
+                    AgentHostCode.INPUT_ARTIFACT_INVALID,
+                    "an ingress artifact reference is not an inbound artifact",
+                    details={"eventType": event_type, "slot": binding.slot},
+                )
+            slot = declared_input.get(binding.slot)
+            if slot is None:
+                if binding.slot in declared_output:
+                    _fail(
+                        AgentHostCode.INPUT_ARTIFACT_INVALID,
+                        "an ingress artifact reference has the wrong direction for this slot",
+                        details={"eventType": event_type, "slot": binding.slot},
+                    )
+                _fail(
+                    AgentHostCode.INPUT_ARTIFACT_INVALID,
+                    "an ingress artifact reference names a slot this Event does not declare",
+                    details={"eventType": event_type, "slot": binding.slot},
+                )
+            if binding.media_type != slot.media_type:
+                _fail(
+                    AgentHostCode.INPUT_ARTIFACT_INVALID,
+                    "an ingress artifact reference has the wrong media type",
+                    details={"eventType": event_type, "slot": binding.slot},
+                )
+            if binding.slot in seen:
+                _fail(
+                    AgentHostCode.INPUT_ARTIFACT_INVALID,
+                    "two ingress artifact references cover the same slot",
+                    details={"eventType": event_type, "slot": binding.slot},
+                )
+            seen.add(binding.slot)
+        missing = [slot for slot in required if slot not in seen]
+        if missing:
             _fail(
                 AgentHostCode.INPUT_ARTIFACT_MISSING,
                 "a required input artifact slot has no Host-staged artifact",
-                details={
-                    "eventType": event_type,
-                    "slots": [slot.slot for slot in required],
-                },
+                details={"eventType": event_type, "slots": missing},
             )
 
     def _check_response_channel(self, event_type: str, event: Event) -> None:
@@ -1435,8 +1818,20 @@ class AgentHost:
                 AgentHostCode.RESPONSE_INVALID,
                 "the response artifacts must be a tuple",
             )
+        limits = (
+            self._artifact_store.limits
+            if self._artifact_store is not None
+            else ArtifactLimits()
+        )
+        if len(response.artifacts) > limits.max_attachments:
+            _fail(
+                AgentHostCode.RESPONSE_INVALID,
+                "the response artifact count exceeds maxAttachments",
+                details={"eventType": event_type},
+            )
         declared = {slot.slot: slot for slot in binding.output_artifacts}
         produced: set[str] = set()
+        aggregate = 0
         for artifact in response.artifacts:
             if type(artifact) is not ResponseArtifact:
                 _fail(
@@ -1461,6 +1856,19 @@ class AgentHost:
                     AgentHostCode.RESPONSE_INVALID,
                     "the response artifact carries no bytes",
                     details={"eventType": event_type, "slot": artifact.slot},
+                )
+            if len(artifact.data) > limits.max_artifact_bytes:
+                _fail(
+                    AgentHostCode.RESPONSE_INVALID,
+                    "the response artifact exceeds maxArtifactBytes",
+                    details={"eventType": event_type, "slot": artifact.slot},
+                )
+            aggregate += len(artifact.data)
+            if aggregate > limits.max_aggregate_bytes:
+                _fail(
+                    AgentHostCode.RESPONSE_INVALID,
+                    "the response artifacts exceed maxAggregateBytes",
+                    details={"eventType": event_type},
                 )
             if artifact.slot in produced:
                 _fail(

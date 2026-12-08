@@ -8,13 +8,22 @@ Codec Manager，也不承担 Skill 选择、Callable Scope 授权或 Owner Outco
 
 公开门面：:
 
-    PluginManager(host, *, timeouts=None, config=None)
+    PluginManager(
+        host, *, timeouts=None, config=None,
+        artifact_staging=PluginArtifactStaging(...), artifact_store=ArtifactStore(),
+    )
     PluginManager.start(manifest_path) -> PluginProcess
     PluginManager.invoke_tool(plugin_id, callable_id, arguments, ...) -> ToolOutcome
     PluginManager.invoke_tool_async(...) -> ToolInvocation
-    PluginManager.dispatch_delivery(plugin_id, ...) -> DeliveryOutcome
+    PluginManager.dispatch_delivery(plugin_id, ..., artifacts=...) -> DeliveryOutcome
     PluginManager.cancel_operation(plugin_id, invocation_id, ...) -> CancelledOutcome
     PluginManager.stop(plugin_id) / PluginManager.shutdown_all()
+
+The Event/Delivery staging boundary (F05 §7～§9) is implemented here: ingress
+artifact descriptors are verified by :class:`PluginProcess` and imported into
+the one Host :class:`ArtifactStore`, and Host-produced delivery bytes are
+staged into the Plugin's Host-owned outbound directory. No raw bytes ever enter
+the IPC frames and no Host ``artifactRef`` is ever sent to a Plugin.
 
 进程状态机：CONFIGURED → STARTING → READY / NOT_READY → STOPPING → STOPPED。
 
@@ -23,21 +32,29 @@ Codec Manager，也不承担 Skill 选择、Callable Scope 授权或 Owner Outco
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import os
+import re
+import stat
 import subprocess
 import threading
 import time
 import uuid
 from collections import deque
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import Future, TimeoutError as FutureTimeoutError
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from enum import Enum
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any
 
+from ..artifacts import (
+    ArtifactError,
+    ArtifactLimits,
+    ArtifactStore,
+)
 from ..contracts import Event, HostError, is_json_value
 from .driver import ToolsExtensionDriver, ToolInvocationHandle
 from .errors import PluginError, PluginErrorCode
@@ -50,6 +67,8 @@ __all__ = [
     "PluginState",
     "PluginTimeouts",
     "PluginArtifactStaging",
+    "PluginArtifactCode",
+    "DeliveryArtifact",
     "ToolStatus",
     "ToolOutcome",
     "ToolInvocation",
@@ -94,6 +113,81 @@ _MAX_EVENT_FINGERPRINTS = 4096
 _MAX_TERMINAL_RECORDS = 4096
 
 
+class PluginArtifactCode:
+    """Stable diagnostics for the Event/Delivery Plugin staging boundary.
+
+    F05 §7～§9 is the single staging contract: relative ``stagingPath``
+    descriptors plus the exact bytes on the Host-owned inbound/outbound
+    directories. Every failure is fail-closed and keeps a stable code so an
+    ``ingress.ack`` / ``PluginError`` can be asserted without parsing text.
+    """
+
+    DESCRIPTOR_INVALID = "ARTIFACT_DESCRIPTOR_INVALID"
+    SLOT_UNDECLARED = "ARTIFACT_SLOT_UNDECLARED"
+    DIRECTION_MISMATCH = "ARTIFACT_DIRECTION_MISMATCH"
+    MEDIA_TYPE_MISMATCH = "ARTIFACT_MEDIA_TYPE_MISMATCH"
+    PATH_ESCAPE = "ARTIFACT_PATH_ESCAPE"
+    FILE_MISSING = "ARTIFACT_FILE_MISSING"
+    EMPTY_FILE = "ARTIFACT_EMPTY_FILE"
+    BYTE_LENGTH_MISMATCH = "ARTIFACT_BYTE_LENGTH_MISMATCH"
+    DIGEST_MISMATCH = "ARTIFACT_DIGEST_MISMATCH"
+    DUPLICATE_SLOT = "ARTIFACT_DUPLICATE_SLOT"
+    REQUIRED_MISSING = "ARTIFACT_REQUIRED_MISSING"
+    QUOTA_EXCEEDED = "ARTIFACT_QUOTA_EXCEEDED"
+    STORE_REJECTED = "ARTIFACT_STORE_REJECTED"
+    WRITE_FAILED = "ARTIFACT_WRITE_FAILED"
+    CHANNEL_NOT_CONFIGURED = "ARTIFACT_CHANNEL_NOT_CONFIGURED"
+
+
+#: Descriptor keys from F05 §7 plus the optional ``digest`` redundancy field.
+#: v2 does not compute or store a digest; a supplied digest is only verified
+#: against the staged bytes before import (never derived from / added to the
+#: Host artifact reference).
+_INGRESS_DESCRIPTOR_KEYS = frozenset(
+    {"slot", "mediaType", "contentId", "stagingPath", "byteLength", "digest", "direction"}
+)
+_CONTINUATION_SUFFIX = ".continuation"
+_SHA256_HEX_RE = re.compile(r"^[0-9a-fA-F]{64}$")
+
+
+class _IngressArtifactFailure(Exception):
+    """Internal fail-closed descriptor/import diagnostic (never escapes ack)."""
+
+    def __init__(self, code: str, detail: str) -> None:
+        self.code = code
+        self.detail = detail
+        super().__init__(f"{code}: {detail}")
+
+
+@dataclass(frozen=True)
+class DeliveryArtifact:
+    """Host-produced response bytes handed to the Manager for outbound staging.
+
+    The Host keeps ownership of the bytes and of every ``artifactRef``; the
+    Manager only writes them into the Plugin's Host-owned ``outboundDirectory``
+    and sends the relative descriptors. ``media_type`` must equal the declared
+    Response output slot.
+    """
+
+    slot: str
+    media_type: str
+    data: bytes
+
+
+@dataclass(frozen=True)
+class _IngressArtifact:
+    """One verified inbound staging file ready to import into the ArtifactStore."""
+
+    slot: str
+    media_type: str
+    content_id: str | None
+    staging_path: str
+    byte_length: int
+    digest: str | None
+    path: Path
+    data: bytes
+
+
 @dataclass(frozen=True)
 class PluginTimeouts:
     """集中配置的超时值；测试可注入较短的值。"""
@@ -108,24 +202,30 @@ class PluginTimeouts:
 
 @dataclass(frozen=True)
 class PluginArtifactStaging:
-    """Host-owned local staging roots for one Event/Delivery Plugin process.
+    """Host-owned local staging roots and bounds for one Event/Delivery Plugin.
 
     The Plugin Package/IPC protocol already carries these two directories in
     ``host.initialize.payload.artifactStaging``; only the Host-side value was
     missing. The Host creates and owns both roots (the Plugin validates and must
     not create them) and keeps the raw N1/N2/... bytes on the filesystem: no
-    bytes ever travel over IPC. Supplying this object is the minimal interface
-    extension needed to start an Event Plugin that declares artifact slots.
+    bytes ever travel over IPC.
 
-    Ingress artifact *import* (verifying descriptors and publishing them as Host
-    Artifact references) is deliberately not part of this slice: an ingress
-    Event that actually carries artifacts is still rejected before the Host is
-    called, and the Agent composition root fails closed on a declared required
-    input slot. That remaining path is recorded for the follow-up.
+    This object is also the deployment boundary for the staging size/count
+    limits: ingress import and outbound staging both enforce ``limits`` before
+    reading/writing bytes. ``limits`` defaults to the existing
+    :class:`~ca_agent_next.artifacts.ArtifactLimits` deployment baseline instead
+    of re-declaring a second numeric vocabulary.
+
+    Ingress artifact *import* is implemented by the ``ingress.event`` handling
+    path of :class:`PluginProcess`: descriptors are verified, the bytes are
+    published into the one Host :class:`ArtifactStore`, and the Event handed to
+    the Host carries only the opaque Host references. Outbound delivery bytes
+    are staged by :meth:`PluginProcess.stage_outbound_artifacts`.
     """
 
     inbound_directory: Path
     outbound_directory: Path
+    limits: ArtifactLimits = field(default_factory=ArtifactLimits)
 
     def validate(self) -> "PluginArtifactStaging":
         """Both roots must already exist as directories; the Host never guesses."""
@@ -152,6 +252,20 @@ class PluginArtifactStaging:
                 "artifact staging inbound and outbound directories must differ",
                 details={"field": "artifactStaging"},
             )
+        if type(self.limits) is not ArtifactLimits:
+            raise PluginError(
+                PluginErrorCode.INVALID_ARGUMENT,
+                "artifact staging limits must be an ArtifactLimits value",
+                details={"field": "artifactStaging"},
+            )
+        try:
+            self.limits.validate()
+        except ArtifactError:
+            raise PluginError(
+                PluginErrorCode.INVALID_ARGUMENT,
+                "artifact staging limits are invalid",
+                details={"field": "artifactStaging"},
+            ) from None
         return self
 
     def payload(self) -> dict[str, str]:
@@ -225,12 +339,19 @@ class PluginProcess:
         *,
         config: Mapping[str, Any] | None = None,
         artifact_staging: PluginArtifactStaging | None = None,
+        artifact_store: ArtifactStore | None = None,
     ) -> None:
         self._manifest = manifest
         self._host = host
         self._timeouts = timeouts
         self._config = dict(config or {})
         self._artifact_staging = artifact_staging
+        if artifact_store is not None and type(artifact_store) is not ArtifactStore:
+            raise PluginError(
+                PluginErrorCode.INVALID_ARGUMENT,
+                "artifact store must be the one Host ArtifactStore",
+            )
+        self._artifact_store = artifact_store
         self._lock = threading.RLock()
         self._write_lock = threading.Lock()
         self._state = PluginState.CONFIGURED
@@ -779,33 +900,18 @@ class PluginProcess:
         payload = frame.payload
         event_value = payload.get("eventId")
         event_id = event_value if isinstance(event_value, str) else ""
-        event, error_code, error_detail = self._validate_ingress(payload)
+        event, descriptors, error_code, error_detail = self._validate_ingress(payload)
 
         if event is None:
-            ack = {
-                "eventId": event_id,
-                "disposition": "rejected",
-                "error": {
-                    "code": error_code or "EVENT_REJECTED",
-                    "message": error_detail or "event is invalid",
-                    "retryable": False,
-                },
-            }
-            self._try_send_ack(ack, frame.message_id)
-            with self._lock:
-                self._ingress_records.append(
-                    IngressRecord(
-                        message_id=frame.message_id,
-                        disposition="rejected",
-                        event=None,
-                        ack_payload=ack,
-                        host_called=False,
-                        error_code=error_code,
-                    )
-                )
+            self._reject_ingress(
+                frame,
+                event_id,
+                error_code or "EVENT_REJECTED",
+                error_detail or "event is invalid",
+            )
             return
 
-        fingerprint = self._fingerprint(event)
+        fingerprint = self._fingerprint(event, descriptors)
         with self._lock:
             previous = self._event_fingerprints.get(event.event_id)
             if previous is not None:
@@ -846,6 +952,23 @@ class PluginProcess:
             self._event_fingerprints[event.event_id] = (fingerprint, "accepted")
             if len(self._event_fingerprints) > _MAX_EVENT_FINGERPRINTS:
                 self._event_fingerprints.pop(next(iter(self._event_fingerprints)))
+
+        if descriptors:
+            try:
+                verified = self._verify_ingress_artifacts(descriptors)
+                event = self._import_ingress_artifacts(event, verified)
+            except _IngressArtifactFailure as exc:
+                # Import never happened: unregister the fingerprint so a corrected
+                # retry of the same Event identity is re-validated, never silently
+                # attached to an Event the Host never received.
+                with self._lock:
+                    if self._event_fingerprints.get(event.event_id) == (
+                        fingerprint,
+                        "accepted",
+                    ):
+                        del self._event_fingerprints[event.event_id]
+                self._reject_ingress(frame, event_id, exc.code, exc.detail)
+                return
 
         host_called = False
         try:
@@ -891,16 +1014,112 @@ class PluginProcess:
                 )
             )
 
-    def _try_send_ack(self, ack: Mapping[str, Any], event_message_id: str) -> None:
+    def _reject_ingress(
+        self,
+        frame: Frame,
+        event_id: str,
+        code: str,
+        detail: str,
+    ) -> None:
+        ack = {
+            "eventId": event_id,
+            "disposition": "rejected",
+            "error": {
+                "code": code,
+                "message": detail,
+                "retryable": False,
+            },
+        }
+        self._try_send_ack(ack, frame.message_id)
+        with self._lock:
+            self._ingress_records.append(
+                IngressRecord(
+                    message_id=frame.message_id,
+                    disposition="rejected",
+                    event=None,
+                    ack_payload=ack,
+                    host_called=False,
+                    error_code=code,
+                )
+            )
+
+    # -- Inbound artifact import (F05 §7～§8) ------------------------------
+
+    def _import_ingress_artifacts(
+        self,
+        event: Event,
+        artifacts: Sequence[_IngressArtifact],
+    ) -> Event:
+        """Import verified inbound bytes and return the Event with Host refs.
+
+        The one Host :class:`ArtifactStore` is the only artifact authority: the
+        Plugin-supplied ``stagingPath`` never leaves this method, and the Event
+        handed to the Host carries only opaque Host ``artifactRef`` values. Any
+        publish failure releases the whole ingress invocation so no partial
+        input set is readable.
+        """
+        store = self._artifact_store
+        if store is None:  # pragma: no cover - guarded during validation
+            raise _IngressArtifactFailure(
+                PluginArtifactCode.CHANNEL_NOT_CONFIGURED,
+                "ingress artifact import requires the Host ArtifactStore",
+            )
+        invocation_id = f"ingress:{uuid.uuid4().hex}"
+        refs: list[str] = []
         try:
-            self._send("ingress.ack", ack, correlation_id=event_message_id)
-        except PluginError as exc:
-            with self._lock:
-                self._diagnostics.append(f"ACK_NOT_SENT {exc.code}")
+            for artifact in artifacts:
+                binding = store.publish_input(
+                    invocation_id,
+                    artifact.slot,
+                    artifact.media_type,
+                    artifact.data,
+                )
+                refs.append(binding.artifact_ref)
+        except ArtifactError as exc:
+            try:
+                store.release(invocation_id)
+            except Exception:  # noqa: BLE001 - cleanup is best effort
+                pass
+            raise _IngressArtifactFailure(
+                PluginArtifactCode.STORE_REJECTED,
+                "the Host ArtifactStore rejected the staged artifact: " + exc.code,
+            ) from None
+        except Exception as exc:  # noqa: BLE001 - store defect stays fail-closed
+            try:
+                store.release(invocation_id)
+            except Exception:  # noqa: BLE001
+                pass
+            raise _IngressArtifactFailure(
+                PluginArtifactCode.STORE_REJECTED,
+                "the Host ArtifactStore failed: " + type(exc).__name__,
+            ) from None
+        self._cleanup_inbound(artifacts)
+        return replace(event, artifact_refs=tuple(refs))
+
+    @staticmethod
+    def _cleanup_inbound(artifacts: Sequence[_IngressArtifact]) -> None:
+        """Best-effort removal of the imported inbound files (F05 §8)."""
+        parents: set[Path] = set()
+        for artifact in artifacts:
+            try:
+                artifact.path.unlink()
+            except OSError:
+                continue
+            parents.add(artifact.path.parent)
+        for parent in sorted(parents, key=lambda item: len(item.parts), reverse=True):
+            try:
+                parent.rmdir()
+            except OSError:
+                pass
 
     def _validate_ingress(
         self, payload: Mapping[str, Any]
-    ) -> tuple[Event | None, str | None, str | None]:
+    ) -> tuple[
+        Event | None,
+        tuple[_IngressArtifact, ...],
+        str | None,
+        str | None,
+    ]:
         allowed = {
             "eventId",
             "ingressId",
@@ -912,10 +1131,10 @@ class PluginProcess:
             "artifacts",
         }
         if _payload_keys(payload) - allowed:
-            return None, "UNKNOWN_FIELD", "ingress.event payload has an unknown field"
+            return None, (), "UNKNOWN_FIELD", "ingress.event payload has an unknown field"
         for required in ("eventId", "ingressId", "eventType", "source", "payload"):
             if required not in payload:
-                return None, "MISSING_FIELD", f"ingress.event is missing {required}"
+                return None, (), "MISSING_FIELD", f"ingress.event is missing {required}"
 
         event_id = payload["eventId"]
         ingress_id = payload["ingressId"]
@@ -926,42 +1145,66 @@ class PluginProcess:
             ("eventType", event_type),
         ):
             if not _non_blank_str(value):
-                return None, "FIELD_INVALID", f"ingress.event {name} is invalid"
+                return None, (), "FIELD_INVALID", f"ingress.event {name} is invalid"
 
         if ingress_id != self._manifest.plugin_id:
-            return None, "INGRESS_ID_MISMATCH", "ingressId does not match the manifest id"
+            return None, (), "INGRESS_ID_MISMATCH", "ingressId does not match the manifest id"
         binding = self._manifest.event_bindings.get(event_type)
         if binding is None:
-            return None, "EVENT_TYPE_UNDECLARED", "eventType is not declared by the manifest"
+            return (
+                None,
+                (),
+                "EVENT_TYPE_UNDECLARED",
+                "eventType is not declared by the manifest",
+            )
 
         source = payload["source"]
         if not isinstance(source, Mapping):
-            return None, "SOURCE_INVALID", "ingress.event source must be an object"
+            return None, (), "SOURCE_INVALID", "ingress.event source must be an object"
         if not is_json_value(source):
-            return None, "SOURCE_INVALID", "ingress.event source is not a JSON object"
-        for key in ("protocol", "peerId"):
-            if not _non_blank_str(source.get(key)):
-                return None, "SOURCE_INVALID", f"ingress.event source.{key} is invalid"
-
-        artifacts = payload.get("artifacts", [])
-        if not isinstance(artifacts, list):
-            return None, "ARTIFACTS_INVALID", "ingress.event artifacts must be an array"
-        if artifacts:
             return (
                 None,
-                "ARTIFACT_CHANNEL_NOT_CONFIGURED",
-                "artifact staging is not part of this SR-003 slice",
+                (),
+                "SOURCE_INVALID",
+                "ingress.event source is not a JSON object",
             )
+        for key in ("protocol", "peerId"):
+            if not _non_blank_str(source.get(key)):
+                return (
+                    None,
+                    (),
+                    "SOURCE_INVALID",
+                    f"ingress.event source.{key} is invalid",
+                )
+
+        artifacts_raw = payload.get("artifacts", [])
+        if not isinstance(artifacts_raw, list):
+            return (
+                None,
+                (),
+                "ARTIFACTS_INVALID",
+                "ingress.event artifacts must be an array",
+            )
+        try:
+            artifacts = self._validate_ingress_artifacts(event_type, artifacts_raw)
+        except _IngressArtifactFailure as exc:
+            return None, (), exc.code, exc.detail
 
         body = payload["payload"]
         if not isinstance(body, Mapping):
-            return None, "PAYLOAD_INVALID", "ingress.event payload must be an object"
+            return None, (), "PAYLOAD_INVALID", "ingress.event payload must be an object"
         if not is_json_value(body):
-            return None, "PAYLOAD_INVALID", "ingress.event payload is not valid JSON"
+            return (
+                None,
+                (),
+                "PAYLOAD_INVALID",
+                "ingress.event payload is not valid JSON",
+            )
         schema_errors = validate_instance(binding.request_schema, body)
         if schema_errors:
             return (
                 None,
+                (),
                 "PAYLOAD_SCHEMA_INVALID",
                 "ingress.event payload does not match requestSchema",
             )
@@ -973,7 +1216,7 @@ class PluginProcess:
             ("responseChannelId", response_channel_id),
         ):
             if value is not None and not _non_blank_str(value):
-                return None, "FIELD_INVALID", f"ingress.event {name} is invalid"
+                return None, (), "FIELD_INVALID", f"ingress.event {name} is invalid"
 
         event = Event(
             event_id=event_id,
@@ -985,10 +1228,326 @@ class PluginProcess:
             response_channel_id=response_channel_id,
             artifact_refs=(),
         )
-        return event, None, None
+        return event, artifacts, None, None
+
+    def _validate_ingress_artifacts(
+        self, event_type: str, raw: Sequence[object]
+    ) -> tuple[Mapping[str, Any], ...]:
+        """Validate the staged descriptor *declarations* (no filesystem reads).
+
+        This is the structural half of F05 §7～§8: channel configured, declared
+        slot/direction/media type, unique slot, size bounds, lexical relative-path
+        containment (absolute, traversal) and every required input slot. File
+        existence, symlink resolution, real byte length and the optional digest
+        are verified by :meth:`_verify_ingress_artifacts` only for a new Event,
+        so an idempotent duplicate does not need the bytes again.
+        """
+        if not raw:
+            return ()
+        staging = self._artifact_staging
+        if staging is None or self._artifact_store is None:
+            raise _IngressArtifactFailure(
+                PluginArtifactCode.CHANNEL_NOT_CONFIGURED,
+                "artifact staging is not configured for this Plugin",
+            )
+        limits = staging.limits
+        if len(raw) > limits.max_attachments:
+            raise _IngressArtifactFailure(
+                PluginArtifactCode.QUOTA_EXCEEDED,
+                "ingress artifact count exceeds maxAttachments",
+            )
+        binding = self._manifest.event_bindings.get(event_type)
+        if binding is None:  # pragma: no cover - checked before descriptors
+            raise _IngressArtifactFailure(
+                PluginArtifactCode.SLOT_UNDECLARED,
+                "event type is not declared by the manifest",
+            )
+        declared_input = {slot.slot: slot for slot in binding.input_artifacts}
+        response = self._manifest.response_bindings.get(event_type)
+        declared_output = (
+            {slot.slot: slot for slot in response.output_artifacts}
+            if response is not None
+            else {}
+        )
+        inbound_root = Path(staging.inbound_directory)
+
+        descriptors: list[Mapping[str, Any]] = []
+        seen: set[str] = set()
+        aggregate = 0
+        for index, item in enumerate(raw):
+            if not isinstance(item, Mapping):
+                raise _IngressArtifactFailure(
+                    PluginArtifactCode.DESCRIPTOR_INVALID,
+                    f"artifact descriptor {index} must be an object",
+                )
+            unknown = set(item) - _INGRESS_DESCRIPTOR_KEYS
+            if unknown:
+                raise _IngressArtifactFailure(
+                    PluginArtifactCode.DESCRIPTOR_INVALID,
+                    f"artifact descriptor {index} has an unknown field",
+                )
+            slot = item.get("slot")
+            if not _non_blank_str(slot):
+                raise _IngressArtifactFailure(
+                    PluginArtifactCode.DESCRIPTOR_INVALID,
+                    f"artifact descriptor {index} slot is invalid",
+                )
+            direction = item.get("direction")
+            if direction is not None and (
+                not isinstance(direction, str) or direction.lower() != "input"
+            ):
+                raise _IngressArtifactFailure(
+                    PluginArtifactCode.DIRECTION_MISMATCH,
+                    f"artifact descriptor {index} is not an inbound artifact",
+                )
+            media_type = item.get("mediaType")
+            if not _non_blank_str(media_type):
+                raise _IngressArtifactFailure(
+                    PluginArtifactCode.DESCRIPTOR_INVALID,
+                    f"artifact descriptor {index} mediaType is invalid",
+                )
+            content_id = item.get("contentId")
+            if content_id is not None and not _non_blank_str(content_id):
+                raise _IngressArtifactFailure(
+                    PluginArtifactCode.DESCRIPTOR_INVALID,
+                    f"artifact descriptor {index} contentId is invalid",
+                )
+            staging_path = item.get("stagingPath")
+            if not _non_blank_str(staging_path):
+                raise _IngressArtifactFailure(
+                    PluginArtifactCode.DESCRIPTOR_INVALID,
+                    f"artifact descriptor {index} stagingPath is invalid",
+                )
+            byte_length = item.get("byteLength")
+            if (
+                not isinstance(byte_length, int)
+                or isinstance(byte_length, bool)
+                or byte_length <= 0
+            ):
+                raise _IngressArtifactFailure(
+                    PluginArtifactCode.DESCRIPTOR_INVALID,
+                    f"artifact descriptor {index} byteLength is invalid",
+                )
+            digest_value = item.get("digest")
+            canonical_digest: str | None = None
+            if digest_value is not None:
+                if not isinstance(digest_value, str):
+                    raise _IngressArtifactFailure(
+                        PluginArtifactCode.DESCRIPTOR_INVALID,
+                        f"artifact descriptor {index} digest is invalid",
+                    )
+                raw_digest = digest_value.strip()
+                if raw_digest.lower().startswith("sha256:"):
+                    raw_digest = raw_digest[len("sha256:") :]
+                if _SHA256_HEX_RE.fullmatch(raw_digest) is None:
+                    raise _IngressArtifactFailure(
+                        PluginArtifactCode.DESCRIPTOR_INVALID,
+                        f"artifact descriptor {index} digest is not a SHA-256 hex value",
+                    )
+                canonical_digest = raw_digest.lower()
+
+            if slot not in declared_input:
+                if slot in declared_output:
+                    raise _IngressArtifactFailure(
+                        PluginArtifactCode.DIRECTION_MISMATCH,
+                        f"artifact slot {slot!r} is declared for outbound, not inbound",
+                    )
+                raise _IngressArtifactFailure(
+                    PluginArtifactCode.SLOT_UNDECLARED,
+                    f"artifact slot {slot!r} is not declared for this ingress Event",
+                )
+            if slot in seen:
+                raise _IngressArtifactFailure(
+                    PluginArtifactCode.DUPLICATE_SLOT,
+                    f"artifact slot {slot!r} appears more than once",
+                )
+            declared = declared_input[slot]
+            if media_type != declared.media_type:
+                raise _IngressArtifactFailure(
+                    PluginArtifactCode.MEDIA_TYPE_MISMATCH,
+                    f"artifact slot {slot!r} media type does not match the manifest",
+                )
+            if byte_length > limits.max_artifact_bytes:
+                raise _IngressArtifactFailure(
+                    PluginArtifactCode.QUOTA_EXCEEDED,
+                    f"artifact slot {slot!r} exceeds maxArtifactBytes",
+                )
+            aggregate += byte_length
+            if aggregate > limits.max_aggregate_bytes:
+                raise _IngressArtifactFailure(
+                    PluginArtifactCode.QUOTA_EXCEEDED,
+                    "ingress artifacts exceed maxAggregateBytes",
+                )
+            self._resolve_inbound_path(inbound_root, staging_path)
+            seen.add(slot)
+            descriptors.append(
+                {
+                    "slot": slot,
+                    "mediaType": media_type,
+                    "contentId": content_id,
+                    "stagingPath": staging_path.replace("\\", "/"),
+                    "byteLength": byte_length,
+                    "digest": canonical_digest,
+                }
+            )
+
+        missing = sorted(
+            slot.slot
+            for slot in binding.input_artifacts
+            if slot.required and slot.slot not in seen
+        )
+        if missing:
+            raise _IngressArtifactFailure(
+                PluginArtifactCode.REQUIRED_MISSING,
+                "a required input artifact slot has no staged file: "
+                + ", ".join(missing),
+            )
+        return tuple(descriptors)
+
+    def _verify_ingress_artifacts(
+        self, descriptors: Sequence[Mapping[str, Any]]
+    ) -> tuple[_IngressArtifact, ...]:
+        """Verify the staged files for a new Event and read the exact bytes."""
+        staging = self._artifact_staging
+        if staging is None:  # pragma: no cover - guarded by validation
+            raise _IngressArtifactFailure(
+                PluginArtifactCode.CHANNEL_NOT_CONFIGURED,
+                "artifact staging is not configured for this Plugin",
+            )
+        try:
+            real_root = Path(staging.inbound_directory).resolve(strict=True)
+        except OSError:
+            raise _IngressArtifactFailure(
+                PluginArtifactCode.CHANNEL_NOT_CONFIGURED,
+                "artifact inbound directory is not readable",
+            ) from None
+        verified: list[_IngressArtifact] = []
+        for descriptor in descriptors:
+            slot = descriptor["slot"]
+            byte_length = descriptor["byteLength"]
+            digest = descriptor["digest"]
+            path = self._resolve_inbound_path(
+                real_root, descriptor["stagingPath"]
+            )
+            try:
+                info = path.lstat()
+            except OSError:
+                raise _IngressArtifactFailure(
+                    PluginArtifactCode.FILE_MISSING,
+                    f"artifact slot {slot!r} staged file is missing",
+                ) from None
+            if stat.S_ISLNK(info.st_mode):
+                raise _IngressArtifactFailure(
+                    PluginArtifactCode.PATH_ESCAPE,
+                    f"artifact slot {slot!r} staging path is a symbolic link",
+                )
+            if not stat.S_ISREG(info.st_mode):
+                raise _IngressArtifactFailure(
+                    PluginArtifactCode.PATH_ESCAPE,
+                    f"artifact slot {slot!r} staging path is not a regular file",
+                )
+            try:
+                resolved = path.resolve(strict=True)
+                resolved.relative_to(real_root)
+            except (OSError, ValueError):
+                raise _IngressArtifactFailure(
+                    PluginArtifactCode.PATH_ESCAPE,
+                    f"artifact slot {slot!r} staging path escapes the inbound directory",
+                ) from None
+            final_info = resolved.stat()
+            if not stat.S_ISREG(final_info.st_mode):
+                raise _IngressArtifactFailure(
+                    PluginArtifactCode.PATH_ESCAPE,
+                    f"artifact slot {slot!r} resolved path is not a regular file",
+                )
+            if final_info.st_size != byte_length:
+                raise _IngressArtifactFailure(
+                    PluginArtifactCode.BYTE_LENGTH_MISMATCH,
+                    f"artifact slot {slot!r} declared byteLength does not match the file",
+                )
+            try:
+                data = resolved.read_bytes()
+            except OSError:
+                raise _IngressArtifactFailure(
+                    PluginArtifactCode.FILE_MISSING,
+                    f"artifact slot {slot!r} staged file is not readable",
+                ) from None
+            if not data:
+                raise _IngressArtifactFailure(
+                    PluginArtifactCode.EMPTY_FILE,
+                    f"artifact slot {slot!r} staged file is empty",
+                )
+            if len(data) != byte_length:
+                raise _IngressArtifactFailure(
+                    PluginArtifactCode.BYTE_LENGTH_MISMATCH,
+                    f"artifact slot {slot!r} actual byte count does not match byteLength",
+                )
+            if digest is not None and hashlib.sha256(data).hexdigest() != digest:
+                raise _IngressArtifactFailure(
+                    PluginArtifactCode.DIGEST_MISMATCH,
+                    f"artifact slot {slot!r} digest does not match the file",
+                )
+            verified.append(
+                _IngressArtifact(
+                    slot=slot,
+                    media_type=descriptor["mediaType"],
+                    content_id=descriptor["contentId"],
+                    staging_path=descriptor["stagingPath"],
+                    byte_length=byte_length,
+                    digest=digest,
+                    path=resolved,
+                    data=data,
+                )
+            )
+        return tuple(verified)
 
     @staticmethod
-    def _fingerprint(event: Event) -> str:
+    def _resolve_inbound_path(real_root: Path, relative: str) -> Path:
+        """Resolve a relative ``stagingPath`` inside the inbound real root.
+
+        Absolute paths, drive/alternate-stream colons, NUL, traversal and any
+        ``.``/``..`` component are rejected before touching the filesystem; the
+        caller additionally verifies the resolved real path stays inside the
+        (symlink-resolved) inbound root.
+        """
+        normalized = relative.replace("\\", "/")
+        if (
+            "\x00" in relative
+            or ":" in normalized
+            or normalized.startswith("/")
+            or normalized.startswith("//")
+        ):
+            raise _IngressArtifactFailure(
+                PluginArtifactCode.PATH_ESCAPE,
+                "ingress artifact stagingPath is absolute or invalid",
+            )
+        parts = PurePosixPath(normalized).parts
+        if not parts or any(part in ("..", ".") for part in parts):
+            raise _IngressArtifactFailure(
+                PluginArtifactCode.PATH_ESCAPE,
+                "ingress artifact stagingPath escapes the inbound directory",
+            )
+        candidate = real_root.joinpath(*parts)
+        try:
+            candidate.relative_to(real_root)
+        except ValueError:
+            raise _IngressArtifactFailure(
+                PluginArtifactCode.PATH_ESCAPE,
+                "ingress artifact stagingPath escapes the inbound directory",
+            ) from None
+        return candidate
+
+    def _try_send_ack(self, ack: Mapping[str, Any], event_message_id: str) -> None:
+        try:
+            self._send("ingress.ack", ack, correlation_id=event_message_id)
+        except PluginError as exc:
+            with self._lock:
+                self._diagnostics.append(f"ACK_NOT_SENT {exc.code}")
+
+    @staticmethod
+    def _fingerprint(
+        event: Event, descriptors: Sequence[Mapping[str, Any]] = ()
+    ) -> str:
         try:
             return json.dumps(
                 {
@@ -997,6 +1556,10 @@ class PluginProcess:
                     "responseChannelId": event.response_channel_id,
                     "source": event.source,
                     "payload": event.payload,
+                    # Descriptor identity (slot/media/path/length/digest) keeps a
+                    # duplicate Event with different staged bytes a conflict
+                    # without publishing either set before the decision.
+                    "artifacts": [dict(item) for item in descriptors],
                 },
                 sort_keys=True,
                 ensure_ascii=False,
@@ -1314,6 +1877,183 @@ class PluginProcess:
         self._tool_dispatches += 1
         return pending
 
+    def stage_outbound_artifacts(
+        self,
+        event_type: str,
+        artifacts: Sequence[DeliveryArtifact],
+    ) -> tuple[tuple[Mapping[str, Any], ...], tuple[Path, ...]]:
+        """Write Host-produced response bytes into the outbound staging root.
+
+        F05 §9: the Host verifies the current response obligation's declared
+        output slots, writes the exact bytes under a Host-chosen unique name in
+        the Host-owned ``outboundDirectory`` and sends only relative descriptors
+        in ``delivery.dispatch``. The Plugin reads those files during the
+        dispatch; the Host removes them after the terminal. No artifactRef,
+        inbound path or raw bytes are exposed to the Delivery Plugin.
+        """
+        artifacts = tuple(artifacts or ())
+        if not artifacts:
+            return (), ()
+        staging = self._artifact_staging
+        if staging is None:
+            raise PluginError(
+                PluginArtifactCode.CHANNEL_NOT_CONFIGURED,
+                "outbound artifact staging is not configured for this Plugin",
+            )
+        binding = self._manifest.response_bindings.get(event_type)
+        if binding is None:
+            raise PluginError(
+                PluginArtifactCode.SLOT_UNDECLARED,
+                "eventType is not declared by the event.delivery extension",
+                details={"eventType": event_type},
+            )
+        declared = {slot.slot: slot for slot in binding.output_artifacts}
+        limits = staging.limits
+        if len(artifacts) > limits.max_attachments:
+            raise PluginError(
+                PluginArtifactCode.QUOTA_EXCEEDED,
+                "delivery artifact count exceeds maxAttachments",
+            )
+        seen: set[str] = set()
+        aggregate = 0
+        for artifact in artifacts:
+            if type(artifact) is not DeliveryArtifact:
+                raise PluginError(
+                    PluginErrorCode.INVALID_ARGUMENT,
+                    "delivery artifacts must be DeliveryArtifact values",
+                )
+            slot = declared.get(artifact.slot)
+            if slot is None:
+                raise PluginError(
+                    PluginArtifactCode.SLOT_UNDECLARED,
+                    "delivery carries an undeclared output artifact slot",
+                    details={"slot": artifact.slot},
+                )
+            if artifact.media_type != slot.media_type:
+                raise PluginError(
+                    PluginArtifactCode.MEDIA_TYPE_MISMATCH,
+                    "delivery artifact media type disagrees with the manifest",
+                    details={"slot": artifact.slot},
+                )
+            if type(artifact.data) is not bytes:
+                raise PluginError(
+                    PluginErrorCode.INVALID_ARGUMENT,
+                    "delivery artifact data must be bytes",
+                )
+            if not artifact.data:
+                raise PluginError(
+                    PluginArtifactCode.EMPTY_FILE,
+                    "delivery artifact carries no bytes",
+                    details={"slot": artifact.slot},
+                )
+            if artifact.slot in seen:
+                raise PluginError(
+                    PluginArtifactCode.DUPLICATE_SLOT,
+                    "delivery carries a duplicate artifact slot",
+                    details={"slot": artifact.slot},
+                )
+            if len(artifact.data) > limits.max_artifact_bytes:
+                raise PluginError(
+                    PluginArtifactCode.QUOTA_EXCEEDED,
+                    "delivery artifact exceeds maxArtifactBytes",
+                    details={"slot": artifact.slot},
+                )
+            aggregate += len(artifact.data)
+            if aggregate > limits.max_aggregate_bytes:
+                raise PluginError(
+                    PluginArtifactCode.QUOTA_EXCEEDED,
+                    "delivery artifacts exceed maxAggregateBytes",
+                )
+            seen.add(artifact.slot)
+        missing = sorted(
+            slot.slot
+            for slot in binding.output_artifacts
+            if slot.required and slot.slot not in seen
+        )
+        if missing:
+            raise PluginError(
+                PluginArtifactCode.REQUIRED_MISSING,
+                "a required delivery artifact slot was not produced: "
+                + ", ".join(missing),
+            )
+
+        outbound_root = Path(staging.outbound_directory)
+        try:
+            real_root = outbound_root.resolve(strict=True)
+        except OSError:
+            raise PluginError(
+                PluginArtifactCode.CHANNEL_NOT_CONFIGURED,
+                "outbound artifact staging directory is not readable",
+            ) from None
+        descriptors: list[Mapping[str, Any]] = []
+        written: list[Path] = []
+        try:
+            for artifact in artifacts:
+                name = uuid.uuid4().hex + ".bin"
+                target = outbound_root / name
+                try:
+                    descriptor = os.open(
+                        target,
+                        os.O_WRONLY
+                        | os.O_CREAT
+                        | os.O_EXCL
+                        | getattr(os, "O_BINARY", 0),
+                        0o600,
+                    )
+                except OSError:
+                    raise PluginError(
+                        PluginArtifactCode.WRITE_FAILED,
+                        "outbound artifact staging file could not be created",
+                        details={"slot": artifact.slot},
+                    ) from None
+                written.append(target)
+                try:
+                    view = memoryview(artifact.data)
+                    while view:
+                        chunk = os.write(descriptor, view)
+                        if chunk <= 0:  # pragma: no cover - defensive
+                            raise OSError("short write")
+                        view = view[chunk:]
+                except OSError:
+                    raise PluginError(
+                        PluginArtifactCode.WRITE_FAILED,
+                        "outbound artifact staging file could not be written",
+                        details={"slot": artifact.slot},
+                    ) from None
+                finally:
+                    try:
+                        os.close(descriptor)
+                    except OSError:  # pragma: no cover - defensive
+                        pass
+                try:
+                    target.resolve(strict=True).relative_to(real_root)
+                except (OSError, ValueError):
+                    raise PluginError(
+                        PluginArtifactCode.PATH_ESCAPE,
+                        "outbound artifact staging file escaped the outbound directory",
+                        details={"slot": artifact.slot},
+                    ) from None
+                descriptors.append(
+                    {
+                        "slot": artifact.slot,
+                        "mediaType": artifact.media_type,
+                        "stagingPath": name,
+                        "byteLength": len(artifact.data),
+                    }
+                )
+        except BaseException:
+            self._discard_outbound(written)
+            raise
+        return tuple(descriptors), tuple(written)
+
+    @staticmethod
+    def _discard_outbound(paths: Sequence[Path]) -> None:
+        for path in paths:
+            try:
+                path.unlink()
+            except OSError:
+                pass
+
     def dispatch_delivery(
         self,
         *,
@@ -1325,56 +2065,64 @@ class PluginProcess:
         status_code: int,
         headers: Mapping[str, str],
         timeout: float,
+        artifacts: Sequence[DeliveryArtifact] = (),
     ) -> DeliveryOutcome:
-        pending = self._begin_request(
-            "delivery",
-            delivery_id,
-            {"responseObligationId": response_obligation_id},
+        descriptors, staged_paths = self.stage_outbound_artifacts(
+            event_type, artifacts
         )
-        payload = {
-            "deliveryId": delivery_id,
-            "responseObligationId": response_obligation_id,
-            "responseChannelId": response_channel_id,
-            "eventType": event_type,
-            "statusCode": status_code,
-            "headers": dict(headers),
-            "body": body,
-            "artifacts": [],
-        }
-        self._send_request(pending, "delivery.dispatch", payload)
-        self._delivery_dispatches += 1
-        outcome = self._await(pending, timeout)
-        if outcome is None:
-            popped = self._pending.pop_matching(pending.message_id, "delivery")
-            if popped is None:
-                if pending.future.done():
-                    return pending.future.result()
-                timeout_outcome = DeliveryOutcome(
-                    delivery_id=delivery_id,
-                    response_obligation_id=response_obligation_id,
-                    status="unknown",
-                )
-            else:
-                timeout_outcome = DeliveryOutcome(
-                    delivery_id=delivery_id,
-                    response_obligation_id=response_obligation_id,
-                    status="unknown",
-                )
-                if not popped.future.done():
-                    popped.future.set_result(timeout_outcome)
-            with self._lock:
-                self._delivery_terminals.setdefault(
-                    response_obligation_id, timeout_outcome
-                )
-                if len(self._delivery_terminals) > _MAX_TERMINAL_RECORDS:
-                    self._delivery_terminals.pop(
-                        next(iter(self._delivery_terminals))
+        try:
+            pending = self._begin_request(
+                "delivery",
+                delivery_id,
+                {"responseObligationId": response_obligation_id},
+            )
+            payload = {
+                "deliveryId": delivery_id,
+                "responseObligationId": response_obligation_id,
+                "responseChannelId": response_channel_id,
+                "eventType": event_type,
+                "statusCode": status_code,
+                "headers": dict(headers),
+                "body": body,
+                "artifacts": [dict(descriptor) for descriptor in descriptors],
+            }
+            self._send_request(pending, "delivery.dispatch", payload)
+            self._delivery_dispatches += 1
+            outcome = self._await(pending, timeout)
+            if outcome is None:
+                popped = self._pending.pop_matching(pending.message_id, "delivery")
+                if popped is None:
+                    if pending.future.done():
+                        return pending.future.result()
+                    timeout_outcome = DeliveryOutcome(
+                        delivery_id=delivery_id,
+                        response_obligation_id=response_obligation_id,
+                        status="unknown",
                     )
-            # 请求超时后进程不得继续 READY：终止进程、注销 Extension，并把
-            # 其他 pending 收敛到明确终态；不重试已派发操作。
-            self._timeout_process("delivery.dispatch")
-            return timeout_outcome
-        return outcome
+                else:
+                    timeout_outcome = DeliveryOutcome(
+                        delivery_id=delivery_id,
+                        response_obligation_id=response_obligation_id,
+                        status="unknown",
+                    )
+                    if not popped.future.done():
+                        popped.future.set_result(timeout_outcome)
+                with self._lock:
+                    self._delivery_terminals.setdefault(
+                        response_obligation_id, timeout_outcome
+                    )
+                    if len(self._delivery_terminals) > _MAX_TERMINAL_RECORDS:
+                        self._delivery_terminals.pop(
+                            next(iter(self._delivery_terminals))
+                        )
+                # 请求超时后进程不得继续 READY：终止进程、注销 Extension，并把
+                # 其他 pending 收敛到明确终态；不重试已派发操作。
+                self._timeout_process("delivery.dispatch")
+                return timeout_outcome
+            return outcome
+        finally:
+            # F05 §9.5: the outbound staging files live only for this dispatch.
+            self._discard_outbound(staged_paths)
 
     def cancel_operation(
         self, invocation_id: str, *, reason: str, timeout: float
@@ -1581,6 +2329,7 @@ class PluginManager:
         timeouts: PluginTimeouts | None = None,
         config: Mapping[str, Any] | None = None,
         artifact_staging: PluginArtifactStaging | None = None,
+        artifact_store: ArtifactStore | None = None,
         logger: logging.Logger | None = None,
     ) -> None:
         self._host = host
@@ -1594,7 +2343,13 @@ class PluginManager:
                 PluginErrorCode.INVALID_ARGUMENT,
                 "artifact staging must be a PluginArtifactStaging",
             )
+        if artifact_store is not None and type(artifact_store) is not ArtifactStore:
+            raise PluginError(
+                PluginErrorCode.INVALID_ARGUMENT,
+                "artifact store must be the one Host ArtifactStore",
+            )
         self._artifact_staging = artifact_staging
+        self._artifact_store = artifact_store
         self._logger = logger or _LOG
         self._processes: dict[str, PluginProcess] = {}
         self._drivers: dict[str, ToolsExtensionDriver] = {}
@@ -1603,6 +2358,19 @@ class PluginManager:
     @property
     def timeouts(self) -> PluginTimeouts:
         return self._timeouts
+
+    @property
+    def artifact_staging(self) -> PluginArtifactStaging | None:
+        return self._artifact_staging
+
+    @property
+    def artifact_store(self) -> ArtifactStore | None:
+        return self._artifact_store
+
+    @property
+    def supports_outbound_artifact_staging(self) -> bool:
+        """True when this Manager can stage Host bytes for ``delivery.dispatch``."""
+        return self._artifact_staging is not None
 
     def start(
         self,
@@ -1642,6 +2410,7 @@ class PluginManager:
                 self._timeouts,
                 config=normalized_config,
                 artifact_staging=self._artifact_staging,
+                artifact_store=self._artifact_store,
             )
             # 先占位再启动：启动期间并发的第二次 start 必须被拒绝，不能出现
             # 两个进程争用同一 pluginId。
@@ -1870,9 +2639,24 @@ class PluginManager:
         headers: Mapping[str, str] | None = None,
         delivery_id: str | None = None,
         timeout: float | None = None,
+        artifacts: Sequence[DeliveryArtifact] | None = None,
     ) -> DeliveryOutcome:
+        artifacts_value = tuple(artifacts or ())
+        if artifacts_value and any(
+            type(artifact) is not DeliveryArtifact for artifact in artifacts_value
+        ):
+            raise PluginError(
+                PluginErrorCode.INVALID_ARGUMENT,
+                "delivery artifacts must be DeliveryArtifact values",
+            )
         driver = self.driver(plugin_id)
         if driver is not None:
+            if artifacts_value:
+                raise PluginError(
+                    PluginArtifactCode.CHANNEL_NOT_CONFIGURED,
+                    "outbound artifact staging requires a native Event Plugin process",
+                    details={"pluginId": plugin_id},
+                )
             if driver.state != PluginState.READY.value:
                 raise PluginError(
                     PluginErrorCode.PLUGIN_NOT_READY,
@@ -1975,6 +2759,7 @@ class PluginManager:
             status_code=status_code,
             headers=headers_value,
             timeout=effective_timeout,
+            artifacts=artifacts_value,
         )
 
     def cancel_operation(
