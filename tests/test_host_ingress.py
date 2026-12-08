@@ -23,6 +23,7 @@ from __future__ import annotations
 import dataclasses
 import hashlib
 import json
+import os
 import sys
 import tempfile
 import unittest
@@ -1712,6 +1713,107 @@ class _InboundArtifactTests(_HostTests):
             ),
         )
         self.assertEqual(PluginArtifactCode.FILE_MISSING, code)
+
+    def test_symlink_swapped_after_resolution_fails_closed(self) -> None:
+        """P2-6: the file the handle opened is checked, not the old path facts.
+
+        The swap is injected at open time (the deterministic stand-in for the
+        ``lstat`` → ``resolve`` → open race): verification must reject the
+        opened object because it is outside the Host-owned inbound root or no
+        longer the same file the path names.
+        """
+        store, staging, inbound = self._artifact_channel()
+        process = self._process(staging=staging, store=store)
+        descriptor = self._stage_inbound(
+            inbound, "evt-swap", "n1.bin", NAS_BYTES
+        )
+        outside = self._tmp / "outside-swap.bin"
+        outside.write_bytes(NAS_BYTES)
+        original_open = PluginProcess._open_inbound_handle
+
+        def swapped(instance, path, slot):  # noqa: ANN001
+            return original_open(instance, outside, slot)
+
+        with mock.patch.object(
+            PluginProcess,
+            "_open_inbound_handle",
+            autospec=True,
+            side_effect=swapped,
+        ):
+            code = self._rejected_code(
+                process,
+                self._ingress_payload(
+                    event_id="evt-swap",
+                    event_type=CREATE_EVENT,
+                    artifacts=[descriptor],
+                ),
+            )
+        self.assertEqual(PluginArtifactCode.PATH_ESCAPE, code)
+        self.assertEqual(0, store.stats()["artifacts"])
+
+    @unittest.skipUnless(
+        getattr(os, "O_NOFOLLOW", 0),
+        "O_NOFOLLOW is not available on this platform",
+    )
+    def test_o_nofollow_rejects_a_symbolic_link(self) -> None:
+        """P2-6: the final path component must not be a symlink.
+
+        The link target stays inside the inbound root on purpose, so only
+        ``O_NOFOLLOW`` (not the containment check) rejects it.
+        """
+        store, staging, inbound = self._artifact_channel()
+        process = self._process(staging=staging, store=store)
+        descriptor = self._stage_inbound(
+            inbound, "evt-link", "n1.bin", NAS_BYTES
+        )
+        target = inbound / "event-evt-link" / "n1.bin"
+        link = inbound / "event-evt-link" / "link.bin"
+        try:
+            os.symlink(target.name, link)
+        except (OSError, NotImplementedError):  # pragma: no cover
+            self.skipTest("platform cannot create a file symlink")
+        descriptor["stagingPath"] = "event-evt-link/link.bin"
+        code = self._rejected_code(
+            process,
+            self._ingress_payload(
+                event_id="evt-link",
+                event_type=CREATE_EVENT,
+                artifacts=[descriptor],
+            ),
+        )
+        self.assertEqual(PluginArtifactCode.PATH_ESCAPE, code)
+
+    def test_file_growth_between_size_check_and_read_fails_closed(self) -> None:
+        """P2-6: a write that lands after fstat is caught by the bounded read."""
+        import ca_agent_next.plugins.manager as manager_module
+
+        store, staging, inbound = self._artifact_channel()
+        process = self._process(staging=staging, store=store)
+        descriptor = self._stage_inbound(
+            inbound, "evt-grow", "n1.bin", NAS_BYTES
+        )
+        target = inbound / "event-evt-grow" / "n1.bin"
+        real_read = manager_module.PluginProcess._read_inbound_bytes
+
+        def grow_then_read(fd: int, byte_length: int, slot: str) -> bytes:
+            with target.open("ab") as handle:
+                handle.write(b"X")
+            return real_read(fd, byte_length, slot)
+
+        with mock.patch.object(
+            PluginProcess,
+            "_read_inbound_bytes",
+            staticmethod(grow_then_read),
+        ):
+            code = self._rejected_code(
+                process,
+                self._ingress_payload(
+                    event_id="evt-grow",
+                    event_type=CREATE_EVENT,
+                    artifacts=[descriptor],
+                ),
+            )
+        self.assertEqual(PluginArtifactCode.BYTE_LENGTH_MISMATCH, code)
 
     def test_declared_byte_length_and_digest_mismatch_fail_closed(self) -> None:
         store, staging, inbound = self._artifact_channel()

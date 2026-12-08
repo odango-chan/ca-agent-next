@@ -36,6 +36,7 @@ are readable exactly for the synchronous hand-off and never retained until
 
 from __future__ import annotations
 
+import errno
 import hashlib
 import json
 import logging
@@ -152,6 +153,13 @@ _INGRESS_DESCRIPTOR_KEYS = frozenset(
 )
 _CONTINUATION_SUFFIX = ".continuation"
 _SHA256_HEX_RE = re.compile(r"^[0-9a-fA-F]{64}$")
+#: Inbound verification opens the staged file once (preferably with
+#: ``O_NOFOLLOW``) and checks the *opened handle*: regular-file type, real-path
+#: containment and a bounded read. This removes the ``lstat`` → ``resolve`` →
+#: ``read_bytes`` TOCTOU window on a Plugin-writable directory.
+_O_NOFOLLOW = getattr(os, "O_NOFOLLOW", 0)
+_O_BINARY = getattr(os, "O_BINARY", 0)
+_READ_CHUNK_BYTES = 65536
 
 
 class _IngressArtifactFailure(Exception):
@@ -1479,49 +1487,57 @@ class PluginProcess:
             path = self._resolve_inbound_path(
                 real_root, descriptor["stagingPath"]
             )
+            fd: int | None = None
             try:
-                info = path.lstat()
-            except OSError:
-                raise _IngressArtifactFailure(
-                    PluginArtifactCode.FILE_MISSING,
-                    f"artifact slot {slot!r} staged file is missing",
-                ) from None
-            if stat.S_ISLNK(info.st_mode):
-                raise _IngressArtifactFailure(
-                    PluginArtifactCode.PATH_ESCAPE,
-                    f"artifact slot {slot!r} staging path is a symbolic link",
-                )
-            if not stat.S_ISREG(info.st_mode):
-                raise _IngressArtifactFailure(
-                    PluginArtifactCode.PATH_ESCAPE,
-                    f"artifact slot {slot!r} staging path is not a regular file",
-                )
-            try:
-                resolved = path.resolve(strict=True)
-                resolved.relative_to(real_root)
-            except (OSError, ValueError):
-                raise _IngressArtifactFailure(
-                    PluginArtifactCode.PATH_ESCAPE,
-                    f"artifact slot {slot!r} staging path escapes the inbound directory",
-                ) from None
-            final_info = resolved.stat()
-            if not stat.S_ISREG(final_info.st_mode):
-                raise _IngressArtifactFailure(
-                    PluginArtifactCode.PATH_ESCAPE,
-                    f"artifact slot {slot!r} resolved path is not a regular file",
-                )
-            if final_info.st_size != byte_length:
+                # P2-6: one opened handle is the authority. ``lstat`` /
+                # ``resolve`` / ``read_bytes`` are not separate steps, so a
+                # Plugin-side swap cannot redirect the bytes that get verified.
+                fd = self._open_inbound_handle(path, slot)
+                info = os.fstat(fd)
+                if not stat.S_ISREG(info.st_mode):
+                    raise _IngressArtifactFailure(
+                        PluginArtifactCode.PATH_ESCAPE,
+                        f"artifact slot {slot!r} staging path is not a regular file",
+                    )
+                handle_path = self._fd_real_path(fd)
+                if handle_path is not None:
+                    # The fd path names the opened object itself; a swap after
+                    # ``open`` cannot make this point somewhere else.
+                    try:
+                        handle_path.relative_to(real_root)
+                    except ValueError:
+                        raise _IngressArtifactFailure(
+                            PluginArtifactCode.PATH_ESCAPE,
+                            f"artifact slot {slot!r} staging path escapes "
+                            "the inbound directory",
+                        ) from None
+                else:
+                    self._check_inbound_handle_fallback(
+                        path, real_root, info, slot
+                    )
+                if info.st_size != byte_length:
+                    raise _IngressArtifactFailure(
+                        PluginArtifactCode.BYTE_LENGTH_MISMATCH,
+                        f"artifact slot {slot!r} declared byteLength does not "
+                        "match the file",
+                    )
+                if info.st_size <= 0:
+                    raise _IngressArtifactFailure(
+                        PluginArtifactCode.EMPTY_FILE,
+                        f"artifact slot {slot!r} staged file is empty",
+                    )
+                # Read at most ``byteLength + 1``: one extra byte proves the
+                # file grew after the size check instead of buffering it all.
+                data = self._read_inbound_bytes(fd, byte_length, slot)
+            finally:
+                if fd is not None:
+                    os.close(fd)
+            if len(data) > byte_length:
                 raise _IngressArtifactFailure(
                     PluginArtifactCode.BYTE_LENGTH_MISMATCH,
-                    f"artifact slot {slot!r} declared byteLength does not match the file",
+                    f"artifact slot {slot!r} staged file grew after the "
+                    "declared length was verified",
                 )
-            try:
-                data = resolved.read_bytes()
-            except OSError:
-                raise _IngressArtifactFailure(
-                    PluginArtifactCode.FILE_MISSING,
-                    f"artifact slot {slot!r} staged file is not readable",
-                ) from None
             if not data:
                 raise _IngressArtifactFailure(
                     PluginArtifactCode.EMPTY_FILE,
@@ -1545,11 +1561,106 @@ class PluginProcess:
                     staging_path=descriptor["stagingPath"],
                     byte_length=byte_length,
                     digest=digest,
-                    path=resolved,
+                    path=path,
                     data=data,
                 )
             )
         return tuple(verified)
+
+    def _open_inbound_handle(self, path: Path, slot: str) -> int:
+        """Open one staged file read-only, refusing to follow a final symlink.
+
+        ``O_NOFOLLOW`` is the primary defence where the platform offers it. A
+        platform without it (Windows) still gets the opened-handle checks in
+        :meth:`_verify_ingress_artifacts`, which detect the escape from the
+        handle's real path or, for the fallback, from the file identity.
+        """
+        flags = os.O_RDONLY | _O_BINARY
+        if _O_NOFOLLOW:
+            flags |= _O_NOFOLLOW
+        try:
+            return os.open(path, flags)
+        except OSError as exc:
+            if _O_NOFOLLOW and exc.errno in (errno.ELOOP, errno.EMLINK):
+                raise _IngressArtifactFailure(
+                    PluginArtifactCode.PATH_ESCAPE,
+                    f"artifact slot {slot!r} staging path is a symbolic link",
+                ) from None
+            raise _IngressArtifactFailure(
+                PluginArtifactCode.FILE_MISSING,
+                f"artifact slot {slot!r} staged file is missing",
+            ) from None
+
+    @staticmethod
+    def _fd_real_path(fd: int) -> Path | None:
+        """Real path of an opened handle where the OS exposes it.
+
+        Linux exposes ``/proc/self/fd/N`` and the BSDs/macOS ``/dev/fd/N``; both
+        name the opened object, not the path that was opened. Windows has no
+        such handle-to-path link, so the caller falls back to an identity check.
+        """
+        for template in ("/proc/self/fd/{fd}", "/dev/fd/{fd}"):
+            try:
+                target = os.readlink(template.format(fd=fd))
+            except (OSError, NotImplementedError):
+                continue
+            if target.endswith(" (deleted)"):
+                target = target[: -len(" (deleted)")]
+            if os.path.isabs(target):
+                return Path(target)
+        return None
+
+    def _check_inbound_handle_fallback(
+        self,
+        path: Path,
+        real_root: Path,
+        opened: os.stat_result,
+        slot: str,
+    ) -> None:
+        """Containment check for platforms without an fd real path (Windows).
+
+        The handle is already pinned, so this only has to reject a path that no
+        longer resolves inside the Host-owned root or that changed identity
+        between the caller's path handling and ``open``.
+        """
+        try:
+            resolved = path.resolve(strict=True)
+            resolved.relative_to(real_root)
+            linked = resolved.stat()
+        except (OSError, ValueError):
+            raise _IngressArtifactFailure(
+                PluginArtifactCode.PATH_ESCAPE,
+                f"artifact slot {slot!r} staging path escapes the inbound directory",
+            ) from None
+        if not stat.S_ISREG(linked.st_mode):
+            raise _IngressArtifactFailure(
+                PluginArtifactCode.PATH_ESCAPE,
+                f"artifact slot {slot!r} staging path is not a regular file",
+            )
+        if (linked.st_dev, linked.st_ino) != (opened.st_dev, opened.st_ino):
+            raise _IngressArtifactFailure(
+                PluginArtifactCode.PATH_ESCAPE,
+                f"artifact slot {slot!r} staging path changed during verification",
+            )
+
+    @staticmethod
+    def _read_inbound_bytes(fd: int, byte_length: int, slot: str) -> bytes:
+        """Read at most ``byte_length + 1`` bytes from the opened handle."""
+        remaining = byte_length + 1
+        chunks: list[bytes] = []
+        while remaining > 0:
+            try:
+                chunk = os.read(fd, min(remaining, _READ_CHUNK_BYTES))
+            except OSError:
+                raise _IngressArtifactFailure(
+                    PluginArtifactCode.FILE_MISSING,
+                    f"artifact slot {slot!r} staged file is not readable",
+                ) from None
+            if not chunk:
+                break
+            chunks.append(chunk)
+            remaining -= len(chunk)
+        return b"".join(chunks)
 
     @staticmethod
     def _resolve_inbound_path(real_root: Path, relative: str) -> Path:
