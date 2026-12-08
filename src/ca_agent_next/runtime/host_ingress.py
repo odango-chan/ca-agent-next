@@ -56,6 +56,8 @@ contract, deployment-owned continuation identity header).
 
 from __future__ import annotations
 
+import hashlib
+import json
 import threading
 import time
 import uuid
@@ -80,10 +82,12 @@ from ..contracts import (
     is_json_value,
 )
 from ..plugins.manifest import (
+    ContextProjection,
     EventArtifactSlot,
     EventBinding,
     PluginManifest,
     ResponseBinding,
+    parse_context_projection,
     validate_instance,
 )
 from ..skills import (
@@ -140,6 +144,7 @@ __all__ = [
     "AgentHostResultKind",
     "AgentHostRunStatus",
     "AssuranceRequestSchemaQualifier",
+    "ContextProjectionError",
     "HostExecution",
     "PendingDelivery",
     "PendingDeliveryResult",
@@ -152,6 +157,7 @@ __all__ = [
     "RunPolicy",
     "RunResponse",
     "SkillProcedureSource",
+    "apply_context_projection",
 ]
 
 # ---------------------------------------------------------------------------
@@ -172,6 +178,7 @@ class AgentHostCode:
     EVENT_INVALID = "AGENT_HOST_EVENT_INVALID"
     EVENT_PLUGIN_MISMATCH = "AGENT_HOST_EVENT_PLUGIN_MISMATCH"
     EVENT_TYPE_UNDECLARED = "AGENT_HOST_EVENT_TYPE_UNDECLARED"
+    CONTEXT_PROJECTION_INVALID = "AGENT_HOST_CONTEXT_PROJECTION_INVALID"
     # Continuation (the Resolver stays the only Run owner)
     CONTINUATION_REJECTED = "AGENT_HOST_CONTINUATION_REJECTED"
     CONTINUATION_RECEIPT_EXPIRED = "AGENT_HOST_CONTINUATION_RECEIPT_EXPIRED"
@@ -277,6 +284,110 @@ def _internal(
 
 
 # ---------------------------------------------------------------------------
+# Declarative Plugin-Event payload → Skill context projection
+# ---------------------------------------------------------------------------
+#
+# The mapping itself never lives here: it is declared per Event type in the
+# Plugin manifest (``contextProjection``) or, when the frozen Plugin package
+# cannot carry that field, in the Host deployment configuration keyed by
+# ``(plugin id, event type)``. This module only owns the generic mechanics:
+# resolve RFC 6901 JSON Pointers into the Event payload, merge literal constants
+# and fail closed when a declared source is missing. No Create/Modify/Release or
+# 5GSM knowledge is encoded in this file.
+
+#: Host-owned metadata key that keeps the pre-projection payload in the
+#: Resolver's content digest, so a projection can never make two different raw
+#: Event payloads look like the same Event for identity-conflict purposes.
+_PROJECTION_SOURCE_DIGEST_KEY = "hostContextProjectionSourceDigest"
+
+
+class ContextProjectionError(Exception):
+    """A declared projection source did not resolve in the Event payload."""
+
+    def __init__(self, *, event_type: str, target: str, source: str) -> None:
+        self.event_type = event_type
+        self.target = target
+        self.source = source
+        super().__init__(
+            f"projection source {source!r} for {target!r} is missing "
+            f"from the {event_type!r} Event payload"
+        )
+
+    def as_details(self) -> dict[str, str]:
+        return {
+            "eventType": self.event_type,
+            "target": self.target,
+            "source": self.source,
+        }
+
+
+def _pointer_tokens(source: str) -> list[str]:
+    tokens: list[str] = []
+    for raw in source[1:].split("/"):
+        tokens.append(raw.replace("~1", "/").replace("~0", "~"))
+    return tokens
+
+
+def _resolve_context_pointer(payload: object, source: str) -> tuple[bool, Any]:
+    current: object = payload
+    for token in _pointer_tokens(source):
+        if isinstance(current, Mapping):
+            if token not in current:
+                return False, None
+            current = current[token]
+        elif isinstance(current, list):
+            if not token.isdigit():
+                return False, None
+            index = int(token)
+            if index >= len(current):
+                return False, None
+            current = current[index]
+        else:
+            return False, None
+    return True, current
+
+
+def apply_context_projection(
+    projection: ContextProjection,
+    payload: Mapping[str, Any],
+    *,
+    event_type: str = "<event>",
+) -> dict[str, Any]:
+    """Build the Skill context declared by one validated projection.
+
+    Every declared source must resolve; a missing one raises
+    :class:`ContextProjectionError` so the Host can fail closed with a stable
+    diagnostic instead of passing a partial context to Schema qualification.
+    """
+    if type(projection) is not ContextProjection:
+        raise ValueError("projection must be a validated ContextProjection")
+    if not isinstance(payload, Mapping):
+        raise ValueError("event payload must be a mapping")
+    context: dict[str, Any] = {}
+    for target, source in projection.fields.items():
+        found, value = _resolve_context_pointer(payload, source)
+        if not found:
+            raise ContextProjectionError(
+                event_type=event_type, target=target, source=source
+            )
+        context[target] = value
+    for target, constant in projection.constants.items():
+        context[target] = constant
+    return context
+
+
+def _projection_source_digest(payload: Mapping[str, Any]) -> str:
+    encoded = json.dumps(
+        payload,
+        ensure_ascii=False,
+        allow_nan=False,
+        sort_keys=True,
+        separators=(",", ":"),
+    ).encode("utf-8")
+    return "sha256:" + hashlib.sha256(encoded).hexdigest()
+
+
+# ---------------------------------------------------------------------------
 # Plugin contract taken from the already-validated manifest
 # ---------------------------------------------------------------------------
 
@@ -314,6 +425,59 @@ class PluginEventContract:
     def output_slots(self, event_type: str) -> tuple[EventArtifactSlot, ...]:
         binding = self.responses.get(event_type)
         return () if binding is None else binding.output_artifacts
+
+
+def _resolve_context_projections(
+    contract: PluginEventContract,
+    document: Mapping[str, Mapping[str, Any]] | None,
+) -> Mapping[str, ContextProjection]:
+    """Validate the Host deployment's declarative projection attachment.
+
+    The deployment document is keyed by ``plugin id`` → ``event type`` →
+    ``contextProjection``. A Host is composed for exactly one plugin contract, so
+    only its own plugin entry is consumed; entries for other Plugins are ignored
+    (the same deployment document may be shared). The declared projection must
+    not duplicate one already carried by the Plugin manifest, must name a
+    manifest-declared Event type and must be a closed, well-formed declaration.
+    """
+    if document is None:
+        return MappingProxyType({})
+    if not isinstance(document, Mapping):
+        raise ValueError("context projections must be a mapping by plugin id")
+    for plugin_key in document:
+        if not isinstance(plugin_key, str) or not plugin_key.strip():
+            raise ValueError("context projection plugin ids must be non-empty strings")
+    per_event = document.get(contract.plugin_id)
+    if per_event is None:
+        return MappingProxyType({})
+    if not isinstance(per_event, Mapping):
+        raise ValueError(
+            f"context projections for {contract.plugin_id!r} must be a mapping "
+            "by event type"
+        )
+    resolved: dict[str, ContextProjection] = {}
+    for event_type, raw_projection in per_event.items():
+        if not isinstance(event_type, str) or not event_type.strip():
+            raise ValueError("context projection event types must be non-empty strings")
+        binding = contract.events.get(event_type)
+        if binding is None:
+            raise ValueError(
+                f"context projection names event type {event_type!r}, which the "
+                "Plugin manifest does not declare"
+            )
+        if binding.context_projection is not None:
+            raise ValueError(
+                f"event type {event_type!r} declares a contextProjection both in "
+                "the Plugin manifest and in the Host deployment configuration"
+            )
+        try:
+            resolved[event_type] = parse_context_projection(
+                raw_projection,
+                where=f"contextProjections.{contract.plugin_id}.{event_type}",
+            )
+        except ValueError as exc:
+            raise ValueError(str(exc)) from None
+    return MappingProxyType(resolved)
 
 
 # ---------------------------------------------------------------------------
@@ -823,6 +987,7 @@ class AgentHost:
         continuation_event_types: Iterable[str] = (),
         enable_schema_qualification: bool = True,
         artifact_store: ArtifactStore | None = None,
+        context_projections: Mapping[str, Mapping[str, Any]] | None = None,
     ) -> None:
         if type(catalog) is not SkillCatalog:
             raise ValueError("AgentHost requires the one SkillCatalog")
@@ -874,6 +1039,20 @@ class AgentHost:
 
         self._catalog = catalog
         self._contract = contract
+        # The effective projection set: manifest-declared projections (the
+        # preferred home) plus the deployment attachment for Event types the
+        # frozen Plugin package cannot declare. Both are validated closed, and a
+        # duplicate declaration is refused by _resolve_context_projections.
+        deployment_projections = _resolve_context_projections(
+            contract, context_projections
+        )
+        effective_projections: dict[str, ContextProjection] = {
+            event_type: binding.context_projection
+            for event_type, binding in contract.events.items()
+            if binding.context_projection is not None
+        }
+        effective_projections.update(deployment_projections)
+        self._context_projections = MappingProxyType(effective_projections)
         self._procedures = procedures
         self._policy = policy
         self._boundary = boundary
@@ -931,6 +1110,11 @@ class AgentHost:
     @property
     def plugin_id(self) -> str:
         return self._contract.plugin_id
+
+    @property
+    def context_projection_event_types(self) -> tuple[str, ...]:
+        """Declared Event types the Host applies a Skill-context projection to."""
+        return tuple(sorted(self._context_projections))
 
     @property
     def catalog_generation(self) -> int:
@@ -994,6 +1178,7 @@ class AgentHost:
         self._check_input_artifacts(event_type, event)
         self._check_response_channel(event_type, event)
         envelope = self._envelope(event)
+        envelope = self._project_envelope(event, envelope)
         try:
             resolution = self._resolver.resolve_new_event(envelope)
         except ResolverError as exc:
@@ -1381,6 +1566,45 @@ class AgentHost:
             # Raw bytes never enter the Resolver: verified inbound material is
             # already a Host-owned opaque reference on ``event.artifact_refs``.
             artifacts=(),
+        )
+
+    def _project_envelope(
+        self, event: Event, envelope: EventEnvelope
+    ) -> EventEnvelope:
+        """Replace the plugin payload with the declared Skill context.
+
+        Applied only to new Events, before the Resolver's request-Schema
+        qualification, ``when`` evaluation and selection: those three stages must
+        see the Skill business context, not the plugin's SBI wrapper. A declared
+        but unresolvable source fails closed with
+        ``AGENT_HOST_CONTEXT_PROJECTION_INVALID`` before the Resolver is called.
+
+        The pre-projection payload digest travels in Host-owned business metadata
+        so the Resolver's same-Event-id content-conflict check still covers the
+        original plugin payload; the projection only decides *what the Skill
+        sees*, never *which Event identity the Host accepts*.
+        """
+        projection = self._context_projections.get(event.event_type)
+        if projection is None:
+            return envelope
+        try:
+            payload = apply_context_projection(
+                projection, event.payload, event_type=event.event_type
+            )
+        except ContextProjectionError as exc:
+            _fail(
+                AgentHostCode.CONTEXT_PROJECTION_INVALID,
+                "the declared Event context projection cannot be applied",
+                details=exc.as_details(),
+            )
+        metadata = dict(envelope.business_metadata)
+        metadata[_PROJECTION_SOURCE_DIGEST_KEY] = _projection_source_digest(
+            event.payload
+        )
+        return replace(
+            envelope,
+            payload=payload,
+            business_metadata=metadata,
         )
 
     # -- explicit delivery phase ------------------------------------------

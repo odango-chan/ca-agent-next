@@ -41,6 +41,7 @@ from .host_ingress import (
     AgentHostResultKind,
     AgentHostRunStatus,
     AssuranceRequestSchemaQualifier,
+    ContextProjectionError,
     HostExecution,
     PendingDelivery,
     PendingDeliveryResult,
@@ -53,6 +54,7 @@ from .host_ingress import (
     RunPolicy,
     RunResponse,
     SkillProcedureSource,
+    apply_context_projection,
 )
 from .owner_invocation import (
     HOST_CONTEXT_FIELDS,
@@ -175,6 +177,7 @@ __all__ = [
     "AgentHostResultKind",
     "AgentHostRunStatus",
     "AssuranceRequestSchemaQualifier",
+    "ContextProjectionError",
     "HostExecution",
     "PendingDelivery",
     "PendingDeliveryResult",
@@ -187,6 +190,7 @@ __all__ = [
     "RunPolicy",
     "RunResponse",
     "SkillProcedureSource",
+    "apply_context_projection",
     "INVOCATION_JOURNAL_CODES",
     "MUTATION_GATEWAY_CODES",
     "JOURNAL_RECORD_VERSION",

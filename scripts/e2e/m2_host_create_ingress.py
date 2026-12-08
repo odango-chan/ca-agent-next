@@ -1,4 +1,4 @@
-﻿#!/usr/bin/env python3
+#!/usr/bin/env python3
 """SR-010 / issue #94 Phase-1 evidence: create-SM-context through the Host.
 
 This harness drives the **merged product path** with the real plugin binary and
@@ -122,6 +122,46 @@ READ_CAPABILITY = "openamsm.smf.mas.context.read"
 MUTATION_CALLABLE = "SC.CREATE_SM_CONTEXT"
 READ_CALLABLE = "ca-client-tools.openamsm.smf.mas.context.read"
 
+#: Declarative Host-side Event payload → Skill context projection attachment.
+#: The projection is *declaration data* keyed by plugin id + event type; the Host
+#: implementation contains no Create/Modify/Release or 5GSM knowledge. It lives
+#: in this deployment configuration because the frozen ca-openamsm-plugin
+#: manifest schema/package is read-only here (the plugin has no manifest field for
+#: it); the Host loader supports the same declaration in the Plugin manifest for
+#: packages that can carry it. Every source must resolve or the Host fails closed
+#: with ``AGENT_HOST_CONTEXT_PROJECTION_INVALID``.
+M2_CREATE_CONTEXT_PROJECTION = {
+    PLUGIN_ID: {
+        CREATE_EVENT: {
+            "fields": {
+                "supi": "/request/supi",
+                "pduSessionId": "/request/pduSessionId",
+                "dnn": "/request/dnn",
+                "sNssai": "/request/sNssai",
+            },
+        }
+    }
+}
+
+
+def _m2_projection_declaration():
+    """Parse the harness's declarative deployment projection through the Host."""
+    from ca_agent_next.plugins import parse_context_projection
+
+    return parse_context_projection(
+        M2_CREATE_CONTEXT_PROJECTION[PLUGIN_ID][CREATE_EVENT],
+        where="m2HostDeployment.contextProjections.openamsm.nsmf.create-sm-context",
+    )
+
+
+def _project_m2_create_payload(payload: dict) -> dict:
+    """Apply the same declarative projection the AgentHost applies (diagnostic)."""
+    from ca_agent_next.runtime import apply_context_projection
+
+    return apply_context_projection(
+        _m2_projection_declaration(), payload, event_type=CREATE_EVENT
+    )
+
 
 class HarnessError(RuntimeError):
     """A Phase-1 acceptance assertion failed."""
@@ -207,18 +247,25 @@ class AbsentWhenEvaluator:
         return WhenEvaluation(state=WhenState.ABSENT)
 
 
-class TrueWhenEvaluator:
-    """TEST DOUBLE that reports ``when`` TRUE (never used for acceptance).
+class TestDoubleWhenEvaluator:
+    """TEST_DOUBLE_WHEN_RUNTIME for the deployment When/CEL evaluator port.
 
-    Used only by the real-artifact probe to show the *next* refusal once the
-    when gate is bypassed; it executes no CEL.
+    The real establish artifact declares a compiled ``when`` program, and no
+    official CheckedExpr/CEL runtime is installed in this repository. This
+    narrow double returns a fixed three-valued state and executes **no CEL**; it
+    is labelled ``TEST_DOUBLE_WHEN_RUNTIME`` everywhere it appears. It is used
+    only by the real-artifact probe to isolate the projection gap from the
+    missing official CEL runtime, never for a product/business decision.
     """
+
+    def __init__(self, *, state: str = "true") -> None:
+        self._state = state
 
     def evaluate(self, candidate, event):  # noqa: ANN001
         from ca_agent_next.skills import WhenEvaluation, WhenState
 
         del candidate, event
-        return WhenEvaluation(state=WhenState.TRUE)
+        return WhenEvaluation(state=getattr(WhenState, self._state.upper()))
 
 
 class ScriptedPredicates:
@@ -461,6 +508,8 @@ class FakeProviderRunPolicy:
         self._evidence = ProviderOwnerEvidenceSource(self.evidence_transport)
         self.bindings = bindings
         self.planned_events: list[dict] = []
+        self.planned_payloads: list[dict] = []
+        self.planned_resolutions: list[dict] = []
         self.response: "RunResponse | None" = None
         #: A diagnostic probe may override the Run Context projection.
         self.run_context = {"psi": CREATE_REQUEST_JSON["pduSessionId"]}
@@ -469,12 +518,30 @@ class FakeProviderRunPolicy:
         from ca_agent_next.runtime import RunPlan
 
         event = kwargs["event"]
+        envelope = kwargs["envelope"]
+        resolution = kwargs["resolution"]
         self.planned_events.append(
             {
                 "eventType": event.event_type,
                 "artifactRefs": list(event.artifact_refs),
                 "responseChannelId": event.response_channel_id,
                 "externalRequestId": event.external_request_id,
+            }
+        )
+        # The envelope carries the Host-built Skill context: when a declarative
+        # projection is attached this is the projected context, not the plugin
+        # SBI wrapper.
+        self.planned_payloads.append(dict(envelope.payload))
+        self.planned_resolutions.append(
+            {
+                "status": getattr(resolution, "status", None),
+                "code": getattr(resolution, "code", None),
+                "skillId": getattr(
+                    getattr(resolution, "run", None), "skill_id", None
+                ),
+                "catalogGeneration": getattr(
+                    resolution, "catalog_generation", None
+                ),
             }
         )
         return RunPlan(
@@ -1019,6 +1086,10 @@ def prepare_plugin_package(
 class IngressRunResult:
     trace: dict = field(default_factory=dict)
     checks: list[dict] = field(default_factory=list)
+    #: The live Event the real plugin published into the real PluginManager.
+    #: Carried out of band (not serialized) so the real-artifact probe can reuse
+    #: the exact Event instead of a synthetic one.
+    ingress_event: object | None = None
 
     def passed(self) -> bool:
         return all(item["ok"] for item in self.checks)
@@ -1619,7 +1690,9 @@ def run_create_ingress(
         checks.check("host dispatched delivery", "delivery.dispatch" in types, str(types))
         checks.check("plugin returned a delivery result", "delivery.result" in types, str(types))
         checks.equal("manager delivery dispatch count", process.delivery_dispatches, 1)
-        return IngressRunResult(trace=trace, checks=checks.results)
+        return IngressRunResult(
+            trace=trace, checks=checks.results, ingress_event=event
+        )
     finally:
         try:
             manager.shutdown_all()
@@ -1695,12 +1768,16 @@ def _resolve_real_artifact_create(
     assurance,
     plugin_package_root: Path | None,
     provider_bindings=None,
+    real_event=None,
 ) -> dict:
     """Resolve one plugin-shaped Create against the real establish Assurance.
 
-    Records the exact fail-closed code with schema qualification ON (the product
-    configuration) and then, as a diagnostic only, with qualification OFF to
-    show the next blocker. Nothing here is a pass/fail acceptance claim.
+    Records the exact fail-closed code *without* the declarative projection (the
+    Phase-1 gap) and then *with* it, to show that the real plugin Event now passes
+    the Skill-owned request-schema qualification and reaches a Resolver-bound Run.
+    The When port is ``TEST_DOUBLE_WHEN_RUNTIME`` because no official CEL runtime
+    is installed; that remaining blocker is recorded separately. Nothing here is
+    a pass/fail acceptance claim and nothing is a real-lab result.
     """
     from ca_agent_next.contracts import Event
     from ca_agent_next.plugins import PluginManager, load_manifest
@@ -1759,28 +1836,57 @@ def _resolve_real_artifact_create(
         },
     )
     # The real establish Procedure declares ``context.request.*`` inputs, so the
-    # deployment Run Context must be the business request projection (this is the
-    # layer the product path is missing: the plugin Event payload is the
-    # ``{operationId, request}`` wrapper, not a Skill business context).
-    policy.run_context = {
-        "request.dnn": CREATE_REQUEST_JSON["dnn"],
-        "request.pduSessionId": CREATE_REQUEST_JSON["pduSessionId"],
-        "request.supi": CREATE_REQUEST_JSON["supi"],
-        "request.sNssai": CREATE_REQUEST_JSON["sNssai"],
-    }
-    event = Event(
-        event_id="real-artifact-probe-1",
-        ingress_id=manifest.plugin_id,
-        event_type=CREATE_EVENT,
-        payload={"operationId": "PostSmContexts", "request": CREATE_REQUEST_JSON},
-        source={"protocol": "nsmf-pdusession", "peerId": "mock-amf"},
-        external_request_id="m2-real-artifact-probe",
-        response_channel_id="ch-real-artifact-probe",
-        artifact_refs=(),
+    # deployment Run Context must be the projected business request. This remains
+    # deployment policy data (the Host does not map business names); the context
+    # itself is built by AgentHost from the declarative projection.
+    projected_request = _project_m2_create_payload(
+        dict(real_event.payload)
+        if real_event is not None
+        else {"operationId": "PostSmContexts", "request": CREATE_REQUEST_JSON}
     )
-    # Show exactly why the real Skill is not a schema candidate for the plugin
-    # payload: apply the same Skill-owned request-schema qualifier the Resolver
-    # uses, without executing anything.
+    policy.run_context = {
+        "request.dnn": projected_request["dnn"],
+        "request.pduSessionId": projected_request["pduSessionId"],
+        "request.supi": projected_request["supi"],
+        "request.sNssai": projected_request["sNssai"],
+    }
+    if real_event is not None:
+        # The live Event the real plugin published: reuse its routing/protocol
+        # facts and its verbatim SBI payload. Only the Host-owned inbound
+        # artifactRefs are dropped (this probe composes no ArtifactStore; the
+        # Phase-1 store's lifetime ended); the payload/Event identity is the real
+        # one, not a synthetic reconstruction.
+        from dataclasses import replace as dataclass_replace_event
+
+        event = dataclass_replace_event(real_event, artifact_refs=())
+        result["realEventSource"] = {
+            "fromLivePluginIngress": True,
+            "eventId": event.event_id,
+            "ingressId": event.ingress_id,
+            "eventType": event.event_type,
+            "externalRequestId": event.external_request_id,
+            "source": dict(event.source),
+            "payload": dict(event.payload),
+            "artifactRefsDropped": len(real_event.artifact_refs),
+            "note": (
+                "the live Event the real ca-openamsm-plugin published in the "
+                "Phase-1 run; inbound artifactRefs are Host-owned opaque "
+                "identities whose Phase-1 ArtifactStore lifetime ended"
+            ),
+        }
+    else:
+        event = Event(
+            event_id="real-artifact-probe-1",
+            ingress_id=manifest.plugin_id,
+            event_type=CREATE_EVENT,
+            payload={"operationId": "PostSmContexts", "request": CREATE_REQUEST_JSON},
+            source={"protocol": "nsmf-pdusession", "peerId": "mock-amf"},
+            external_request_id="m2-real-artifact-probe",
+            response_channel_id="ch-real-artifact-probe",
+            artifact_refs=(),
+        )
+    # Show exactly what the Skill-owned request-schema qualifier sees, with and
+    # without the declarative projection, without executing anything.
     try:
         from ca_agent_next.runtime import AssuranceRequestSchemaQualifier
         from ca_agent_next.skills import EventEnvelope
@@ -1788,45 +1894,88 @@ def _resolve_real_artifact_create(
         generation = catalog.pin()
         candidate = generation.get(assurance.skill_id)
         qualifier = AssuranceRequestSchemaQualifier(catalog, generation=generation)
-        qualification = qualifier.qualify(
-            candidate,
-            EventEnvelope(
-                protocol_identity=manifest.plugin_id,
-                correlation_id="m2-real-artifact-probe",
-                event_id="real-artifact-probe-1",
-                event_type=CREATE_EVENT,
-                payload=event.payload,
-                business_metadata=dict(event.source),
-                artifacts=(),
-            ),
-        )
+
+        def _qualify(payload: dict) -> dict:
+            qualification = qualifier.qualify(
+                candidate,
+                EventEnvelope(
+                    protocol_identity=manifest.plugin_id,
+                    correlation_id=event.external_request_id or event.event_id,
+                    event_id=event.event_id,
+                    event_type=CREATE_EVENT,
+                    payload=dict(payload),
+                    business_metadata=dict(event.source),
+                    artifacts=(),
+                ),
+            )
+            return {
+                "kind": getattr(qualification, "kind", None),
+                "diagnostic": getattr(qualification, "diagnostic", None),
+            }
+
+        projected_payload = _project_m2_create_payload(dict(event.payload))
         result["skillRequestSchemaQualification"] = {
-            "kind": getattr(qualification, "kind", None),
-            "diagnostic": getattr(qualification, "diagnostic", None),
-            "note": (
-                "the Host validates the plugin wrapper against the Skill-owned "
-                "request schema; the real establish Skill expects the business "
-                "context {supi,pduSessionId,dnn,sNssai}, not {operationId, request}"
-            ),
+            "withoutProjection": {
+                **_qualify(event.payload),
+                "note": (
+                    "Phase-1 gap: the plugin {operationId, request} wrapper is "
+                    "not the Skill business context"
+                ),
+            },
+            "withProjection": {
+                **_qualify(projected_payload),
+                "projectedContext": projected_payload,
+                "note": (
+                    "the declarative Event→Skill context projection makes the "
+                    "real plugin Event qualify against the Skill-owned schema"
+                ),
+            },
         }
     except Exception as exc:  # noqa: BLE001 - diagnostic best effort
         result["skillRequestSchemaQualification"] = {
             "errorType": type(exc).__name__,
             "message": str(exc)[:300],
         }
+    result["projectionDeclaration"] = {
+        "home": "host deployment configuration keyed by plugin id + event type",
+        "reason": (
+            "the frozen ca-openamsm-plugin package at "
+            "c821f4e027a1ac0dff599367e0b694a577d8f25b has no manifest field for "
+            "a context projection and the plugin repo is read-only here; the Host "
+            "manifest loader supports the same closed declaration for packages "
+            "that can carry it"
+        ),
+        "document": M2_CREATE_CONTEXT_PROJECTION,
+    }
     try:
-        for label, qualification, when_evaluator in (
-            ("productConfiguration", True, AbsentWhenEvaluator()),
+        attempts = (
             (
-                "diagnosticWhenDoubleTrue",
-                True,
-                TrueWhenEvaluator(),
+                "productConfigurationWithoutProjection",
+                {
+                    "schemaQualification": True,
+                    "when_evaluator": AbsentWhenEvaluator(),
+                    "whenLabel": "AbsentWhenEvaluator (test double)",
+                    "context_projections": None,
+                },
             ),
-            ("diagnosticSchemaQualificationOff", False, AbsentWhenEvaluator()),
-        ):
+            (
+                "withProjectionWhenTestDoubleRuntime",
+                {
+                    "schemaQualification": True,
+                    "when_evaluator": TestDoubleWhenEvaluator(state="true"),
+                    "whenLabel": "TEST_DOUBLE_WHEN_RUNTIME (no CEL executed)",
+                    "context_projections": M2_CREATE_CONTEXT_PROJECTION,
+                },
+            ),
+        )
+        for label, settings in attempts:
+            resolution_count = len(policy.planned_resolutions)
+            payload_count = len(policy.planned_payloads)
+            calls_before = len(driver.calls)
             attempt: dict = {
-                "schemaQualification": qualification,
-                "whenEvaluator": type(when_evaluator).__name__,
+                "schemaQualification": settings["schemaQualification"],
+                "whenEvaluator": settings["whenLabel"],
+                "contextProjection": settings["context_projections"] is not None,
             }
             try:
                 host = AgentHost(
@@ -1834,11 +1983,12 @@ def _resolve_real_artifact_create(
                     contract=contract,
                     procedures=_RealProcedureSource(procedure_document),
                     selection_model=DeterministicSelectionModel(),
-                    when_evaluator=when_evaluator,
+                    when_evaluator=settings["when_evaluator"],
                     policy=policy,
                     boundary=boundary,
-                    enable_schema_qualification=qualification,
+                    enable_schema_qualification=settings["schemaQualification"],
                     run_id_prefix="real-probe",
+                    context_projections=settings["context_projections"],
                 )
                 host.handle_event(event)
                 execution = host.last_execution
@@ -1855,7 +2005,6 @@ def _resolve_real_artifact_create(
                             "nodeId": execution.terminal.cursor.node_id,
                         },
                         "skillId": None if execution is None else execution.run.skill_id,
-                        "driverCalls": [call["callableId"] for call in driver.calls],
                     }
                 )
             except AgentHostError as exc:
@@ -1876,6 +2025,22 @@ def _resolve_real_artifact_create(
                         "message": str(exc)[:500],
                     }
                 )
+            # Resolution evidence recorded by the policy *before* any execution:
+            # a planned Run proves the Resolver bound the real establish Skill
+            # after the projected payload passed Schema qualification.
+            attempt["resolverBinding"] = (
+                policy.planned_resolutions[resolution_count]
+                if len(policy.planned_resolutions) > resolution_count
+                else None
+            )
+            attempt["plannedSkillContext"] = (
+                policy.planned_payloads[payload_count]
+                if len(policy.planned_payloads) > payload_count
+                else None
+            )
+            attempt["driverCalls"] = [
+                call["callableId"] for call in driver.calls[calls_before:]
+            ]
             result[label] = attempt
     finally:
         manager.shutdown_all()
@@ -1887,11 +2052,14 @@ def probe_real_establish_artifact(
     *,
     plugin_package_root: Path | None = None,
     provider_bindings=None,
+    real_event=None,
 ) -> dict:
     """Try to admit the real establish artifact and resolve a Create Event.
 
-    Returns a dict with the admission result and, if admission succeeded, the
-    exact AgentHost/Resolver refusal code for a plugin-shaped Create payload.
+    Returns a dict with the admission result; if admission succeeded, records
+    both the Phase-1 refusal (no projection) and the projected resolution. When
+    ``real_event`` is supplied, the exact Event the real plugin published is
+    used instead of a synthetic reconstruction.
     """
     from ca_agent_next.plugins import load_manifest
     from ca_agent_next.runtime import PluginEventContract
@@ -1984,26 +2152,7 @@ def probe_real_establish_artifact(
                 assurance=assurance,
                 plugin_package_root=plugin_package_root,
                 provider_bindings=provider_bindings,
-            )
-            # Second admission with the when program forced TRUE: this isolates
-            # the *next* product gap (the plugin payload vs the Skill-owned
-            # request schema) from "no CEL runtime / when ABSENT".
-            true_runtime = TestDoubleWhenRuntime(state="true")
-            assurance_true = validate_assurance(
-                candidate,
-                layout,
-                manifest_bytes=manifest_bytes,
-                installed_packages=installed,
-                when_runtime=true_runtime,
-            )
-            result["resolutionWithTrueWhenProgram"] = (
-                _resolve_real_artifact_create(
-                    artifact_dir=artifact_dir,
-                    artifact_manifest=artifact_manifest,
-                    assurance=assurance_true,
-                    plugin_package_root=plugin_package_root,
-                    provider_bindings=provider_bindings,
-                )
+                real_event=real_event,
             )
         except Exception as exc:  # noqa: BLE001 - record the exact refusal
             result["admission"] = {
@@ -2094,7 +2243,11 @@ def _summary_markdown(result: IngressRunResult, provenance: dict) -> str:
         for label, attempt in (
             probe.get("resolutionWithPluginPayload", {}).items()
         ):
-            if label == "skillRequestSchemaQualification":
+            if label in (
+                "skillRequestSchemaQualification",
+                "projectionDeclaration",
+                "realEventSource",
+            ):
                 continue
             lines.append(f"- {label}: `{attempt}`")
         lines.append("")
@@ -2105,6 +2258,70 @@ def _summary_markdown(result: IngressRunResult, provenance: dict) -> str:
     lines.append(result.trace.get("studyBoundary", ""))
     lines.append("")
     return "\n".join(lines)
+
+
+def _projection_probe_checks(probe: dict) -> list[dict]:
+    """Acceptance checks for the real establish /2 artifact projection proof."""
+    checks = Checks()
+    resolution = probe.get("resolutionWithPluginPayload") or {}
+    admission = probe.get("admission") or {}
+    qualification = resolution.get("skillRequestSchemaQualification") or {}
+    without_projection = resolution.get("productConfigurationWithoutProjection") or {}
+    with_projection = resolution.get("withProjectionWhenTestDoubleRuntime") or {}
+    binding = with_projection.get("resolverBinding") or {}
+    real_event_source = resolution.get("realEventSource") or {}
+    checks.equal(
+        "real establish /2 artifact is admitted by the real Assurance path",
+        admission.get("ok"),
+        True,
+    )
+    checks.equal(
+        "real plugin Event passes the Skill request schema with the projection",
+        (qualification.get("withProjection") or {}).get("kind"),
+        "passed",
+    )
+    checks.equal(
+        "without the projection the Phase-1 schema gap is reproduced",
+        (qualification.get("withoutProjection") or {}).get("kind"),
+        "rejected",
+    )
+    checks.equal(
+        "without the projection the Resolver still reports no semantic candidate",
+        without_projection.get("resolverCode"),
+        "RESOLVER_NO_SEMANTIC_CANDIDATE",
+    )
+    checks.check(
+        "the projection probe reused the live Event the real plugin published",
+        real_event_source.get("fromLivePluginIngress") is True,
+        repr(real_event_source.get("eventId")),
+    )
+    checks.equal(
+        "the real Event reaches a Resolver-bound Run with the projection",
+        binding.get("status"),
+        "bound",
+    )
+    checks.equal(
+        "the Resolver binds the real establish-pdu-session-mas Skill",
+        binding.get("skillId"),
+        "establish-pdu-session-mas",
+    )
+    checks.check(
+        "the Resolver no longer reports RESOLVER_NO_SEMANTIC_CANDIDATE",
+        with_projection.get("resolverCode") != "RESOLVER_NO_SEMANTIC_CANDIDATE",
+        repr(with_projection.get("resolverCode")),
+    )
+    checks.check(
+        "the projected Skill context is the Skill business context",
+        (with_projection.get("plannedSkillContext") or {}).get("supi")
+        == CREATE_REQUEST_JSON["supi"],
+        repr(with_projection.get("plannedSkillContext")),
+    )
+    checks.check(
+        "the When port is a labelled TEST_DOUBLE_WHEN_RUNTIME (no CEL executed)",
+        with_projection.get("whenEvaluator", "").startswith("TEST_DOUBLE_WHEN_RUNTIME"),
+        repr(with_projection.get("whenEvaluator")),
+    )
+    return checks.results
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -2163,14 +2380,17 @@ def main(argv: list[str] | None = None) -> int:
         )
         trace = dict(result.trace)
         trace["pluginArtifact"] = provenance
-        trace["assertions"] = result.checks
-        trace["passed"] = result.passed()
         if args.real_artifact is not None:
-            trace["realEstablishArtifactProbe"] = probe_real_establish_artifact(
+            probe = probe_real_establish_artifact(
                 args.real_artifact.resolve(),
                 plugin_package_root=Path(provenance["packageRoot"]),
                 provider_bindings=provider_bindings,
+                real_event=result.ingress_event,
             )
+            trace["realEstablishArtifactProbe"] = probe
+            result.checks.extend(_projection_probe_checks(probe))
+        trace["assertions"] = result.checks
+        trace["passed"] = result.passed()
         _write_json(out_dir / "trace.json", trace)
         (out_dir / "summary.md").write_text(
             _summary_markdown(result, provenance), encoding="utf-8"

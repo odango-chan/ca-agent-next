@@ -274,6 +274,56 @@ G4_RESOURCE_DOCUMENT = {
     "properties": {"qfi": {"type": "integer"}},
 }
 
+#: The Skill-owned request schema *after* a declared Event → Skill context
+#: projection: it expects the business context, never the plugin SBI wrapper.
+PROJECTED_ROOT_DOCUMENT = {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": False,
+    "required": ["supi", "pduSessionId", "dnn"],
+    "properties": {
+        "supi": {"type": "string"},
+        "pduSessionId": {"type": "integer"},
+        "dnn": {"type": "string"},
+        "requestType": {"const": "INITIAL_REQUEST"},
+    },
+}
+
+#: The same declarative projection the Host consumes: JSON-Pointer sources into
+#: the plugin Event payload plus optional literal constants. No business keyword
+#: appears in the Host code — this is data.
+CREATE_CONTEXT_PROJECTION = {
+    "fields": {
+        "supi": "/request/supi",
+        "pduSessionId": "/request/pduSessionId",
+        "dnn": "/request/dnn",
+    },
+    "constants": {"requestType": "INITIAL_REQUEST"},
+}
+
+
+def _write_projected_plugin_package(
+    root: Path,
+    projection: dict | None = None,
+    *,
+    required_output: bool = False,
+) -> Path:
+    """Write the plugin package with a manifest-declared ``contextProjection``."""
+    package = _write_plugin_package(root, required_output=required_output)
+    manifest = (package / "plugin.yaml").read_text(encoding="utf-8")
+    rendered = json.dumps(
+        CREATE_CONTEXT_PROJECTION if projection is None else projection
+    )
+    # Inject as YAML flow mapping under the first (create) Event declaration.
+    needle = "        requestSchema: schemas/create.request.json\n"
+    replacement = needle + f"        contextProjection: {rendered}\n"
+    if needle not in manifest:  # pragma: no cover - guards the fixture itself
+        raise AssertionError("plugin manifest fixture changed shape")
+    (package / "plugin.yaml").write_text(
+        manifest.replace(needle, replacement, 1), encoding="utf-8"
+    )
+    return package
+
 #: precondition (binds Run inputs) -> observation (real ActionBoundary READ).
 ESTABLISH_PROCEDURE = {
     "start": "establish",
@@ -334,12 +384,18 @@ CREATE_PAYLOAD = {
 class _CaseFixture:
     """Temp Skill package + validated /2 layout for the establish Skill."""
 
-    def __init__(self, test: unittest.TestCase) -> None:
+    def __init__(
+        self,
+        test: unittest.TestCase,
+        *,
+        request_document: dict | None = None,
+    ) -> None:
         self._tmp = tempfile.TemporaryDirectory()
         test.addCleanup(self._tmp.cleanup)
         self.root = Path(self._tmp.name) / SKILL_ID
         self.root.mkdir()
         (self.root / "SKILL.md").write_text(SKILL_MD, encoding="utf-8")
+        self.request_document = request_document or CREATE_ROOT_DOCUMENT
         self.manifest = self._manifest()
         self.files = self._files()
 
@@ -438,7 +494,7 @@ class _CaseFixture:
             PROCEDURE: json.dumps(ESTABLISH_PROCEDURE).encode("utf-8"),
             INGRESS: b'{"operations":[]}',
             DESCRIPTOR: b'{"dialect":"g4"}',
-            G4_ROOT: json.dumps(CREATE_ROOT_DOCUMENT).encode("utf-8"),
+            G4_ROOT: json.dumps(self.request_document).encode("utf-8"),
             G4_RESOURCE: json.dumps(G4_RESOURCE_DOCUMENT).encode("utf-8"),
         }
 
@@ -705,6 +761,8 @@ class _Policy:
         self.evidence = _FakeTypedProviderResponses()
         self._response = response
         self.planned_artifacts: list[tuple[str, tuple[str, ...]]] = []
+        self.planned_payloads: list[dict] = []
+        self.planned_resolutions: list[dict] = []
 
     def provider_evidence(self):
         from ca_agent_next.runtime import ProviderOwnerEvidenceSource
@@ -715,6 +773,16 @@ class _Policy:
         event = kwargs["event"]
         self.planned_artifacts.append(
             (event.event_type, tuple(event.artifact_refs))
+        )
+        envelope = kwargs["envelope"]
+        resolution = kwargs["resolution"]
+        self.planned_payloads.append(dict(envelope.payload))
+        self.planned_resolutions.append(
+            {
+                "status": getattr(resolution, "status", None),
+                "code": getattr(resolution, "code", None),
+                "skillId": getattr(getattr(resolution, "run", None), "skill_id", None),
+            }
         )
         return RunPlan(
             owner_context=OWNER_CONTEXT,
@@ -772,10 +840,13 @@ class _HostTests(unittest.TestCase):
         policy: _Policy | None = None,
         continuation_event_types: tuple[str, ...] = (),
         artifact_store: ArtifactStore | None = None,
+        assurance: object | None = None,
+        context_projections: dict | None = None,
+        when_evaluator: object | None = None,
     ) -> _Composed:
         document = procedure if procedure is not None else ESTABLISH_PROCEDURE
         catalog = SkillCatalog()
-        catalog.activate_assured((self.assurance,))
+        catalog.activate_assured((self.assurance if assurance is None else assurance,))
         driver = _RecordingProviderDriver()
         manager = PluginManager(host=object())
         manager.register_driver(driver)
@@ -799,11 +870,14 @@ class _HostTests(unittest.TestCase):
             contract=contract if contract is not None else self.contract,
             procedures=procedures,
             selection_model=selection,
-            when_evaluator=_WhenAbsent(),
+            when_evaluator=_WhenAbsent()
+            if when_evaluator is None
+            else when_evaluator,
             policy=policy,
             boundary=boundary,
             continuation_event_types=continuation_event_types,
             artifact_store=artifact_store,
+            context_projections=context_projections,
         )
         return _Composed(
             host=host,
@@ -1148,6 +1222,269 @@ class ValidCreateRunTests(_HostTests):
         manager = PluginManager(composed.host)
         self.assertIs(manager._host, composed.host)  # noqa: SLF001 - wiring proof
         self.assertEqual(PLUGIN_ID, composed.host.plugin_id)
+
+
+# ---------------------------------------------------------------------------
+# Declarative Event payload -> Skill context projection
+# ---------------------------------------------------------------------------
+
+
+class ContextProjectionManifestTests(_HostTests):
+    """The projection is declared data, validated closed at manifest load."""
+
+    def _load_projected(self, projection: dict | None = None, *, name: str = "ok"):
+        from ca_agent_next.plugins import load_manifest
+
+        package = _write_projected_plugin_package(
+            self._tmp / ("projected-" + name), projection
+        )
+        return load_manifest(package)
+
+    def test_manifest_declares_a_closed_projection(self) -> None:
+        manifest = self._load_projected()
+        binding = manifest.event_bindings[CREATE_EVENT]
+        self.assertIsNotNone(binding.context_projection)
+        assert binding.context_projection is not None
+        self.assertEqual(
+            CREATE_CONTEXT_PROJECTION["fields"],
+            dict(binding.context_projection.fields),
+        )
+        self.assertEqual(
+            {"requestType": "INITIAL_REQUEST"},
+            dict(binding.context_projection.constants),
+        )
+        # Only the Event type that declared it carries a projection.
+        self.assertIsNone(manifest.event_bindings[UPDATE_EVENT].context_projection)
+
+    def test_malformed_projection_fails_manifest_load(self) -> None:
+        from ca_agent_next.plugins import PluginError, PluginErrorCode
+
+        cases = {
+            "unknownKey": {"fields": {"supi": "/request/supi"}, "bogus": 1},
+            "badPointer": {"fields": {"supi": "request/supi"}},
+            "emptyPointerSegment": {"fields": {"supi": "/request//supi"}},
+            "hostOwnedTarget": {"fields": {"payload": "/request/supi"}},
+            "fieldConstantCollision": {
+                "fields": {"supi": "/request/supi"},
+                "constants": {"supi": "x"},
+            },
+            "nonScalarConstant": {
+                "fields": {"supi": "/request/supi"},
+                "constants": {"requestType": ["INITIAL_REQUEST"]},
+            },
+            "emptyFields": {"fields": {}},
+            "notAMapping": ["/request/supi"],
+        }
+        for name, projection in cases.items():
+            with self.subTest(name=name):
+                with self.assertRaises(PluginError) as caught:
+                    self._load_projected(projection, name="bad-" + name)
+                self.assertEqual(
+                    PluginErrorCode.MANIFEST_FIELD_INVALID, caught.exception.code
+                )
+
+
+class ContextProjectionHostTests(_HostTests):
+    """The Host applies the projection before Schema qualification / when / Resolver."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.projected_fixture = _CaseFixture(
+            self, request_document=PROJECTED_ROOT_DOCUMENT
+        )
+        self.projected_assurance = self.projected_fixture.validate()
+
+    def _deployment(self, projection: dict | None = None) -> dict:
+        return {
+            PLUGIN_ID: {
+                CREATE_EVENT: (
+                    CREATE_CONTEXT_PROJECTION if projection is None else projection
+                )
+            }
+        }
+
+    def _compose_projected(self, **kwargs: object) -> _Composed:
+        return self._compose(
+            assurance=self.projected_assurance,
+            context_projections=kwargs.pop("context_projections", self._deployment()),
+            **kwargs,
+        )
+
+    def test_projection_builds_the_skill_context_before_qualification(self) -> None:
+        composed = self._compose_projected()
+        self.assertEqual((CREATE_EVENT,), composed.host.context_projection_event_types)
+        result = composed.host.handle_event(self._event())
+        self.assertEqual(AgentHostResultKind.SUCCEEDED, result.proposal.kind)
+        self.assertEqual(SKILL_ID, composed.host.last_execution.run.skill_id)
+        self.assertEqual(
+            [
+                {
+                    "supi": CREATE_PAYLOAD["request"]["supi"],
+                    "pduSessionId": CREATE_PAYLOAD["request"]["pduSessionId"],
+                    "dnn": CREATE_PAYLOAD["request"]["dnn"],
+                    "requestType": "INITIAL_REQUEST",
+                }
+            ],
+            composed.policy.planned_payloads,
+        )
+        self.assertEqual(SKILL_ID, composed.policy.planned_resolutions[0]["skillId"])
+
+    def test_without_projection_the_business_schema_still_rejects(self) -> None:
+        composed = self._compose(assurance=self.projected_assurance)
+        with self.assertRaises(AgentHostError) as caught:
+            composed.host.handle_event(self._event())
+        self.assertEqual(
+            AgentHostCode.RESOLVER_REJECTED, caught.exception.diagnostic_code
+        )
+        self.assertEqual(
+            "RESOLVER_NO_SEMANTIC_CANDIDATE", caught.exception.resolver_code
+        )
+        self.assertEqual((), composed.host.executions)
+
+    def test_projection_can_be_declared_in_the_plugin_manifest(self) -> None:
+        from ca_agent_next.plugins import load_manifest
+
+        manifest = load_manifest(
+            _write_projected_plugin_package(self._tmp / "from-manifest")
+        )
+        contract = PluginEventContract.from_manifest(manifest)
+        composed = self._compose(
+            contract=contract, assurance=self.projected_assurance
+        )
+        self.assertEqual((CREATE_EVENT,), composed.host.context_projection_event_types)
+        composed.host.handle_event(self._event())
+        self.assertEqual(SKILL_ID, composed.host.last_execution.run.skill_id)
+
+    def test_missing_projection_source_fails_closed(self) -> None:
+        composed = self._compose_projected()
+        broken = {
+            "operationId": "PostSmContexts",
+            "request": {"supi": "imsi-001010000000001", "pduSessionId": 6},
+        }
+        with self.assertRaises(AgentHostError) as caught:
+            composed.host.handle_event(self._event(payload=broken))
+        error = caught.exception
+        self.assertEqual(
+            AgentHostCode.CONTEXT_PROJECTION_INVALID, error.diagnostic_code
+        )
+        self.assertEqual("dnn", error.details["target"])
+        self.assertEqual("/request/dnn", error.details["source"])
+        self.assertEqual((), composed.host.executions)
+        self.assertEqual([], composed.driver.calls)
+        self.assertEqual([], composed.policy.planned_artifacts)
+
+    def test_projection_keeps_event_identity_conflict_detection(self) -> None:
+        composed = self._compose_projected()
+        composed.host.handle_event(self._event())
+        changed_raw = json.loads(json.dumps(CREATE_PAYLOAD))
+        changed_raw["request"]["servingNfId"] = "different-but-unprojected"
+        with self.assertRaises(AgentHostError) as caught:
+            composed.host.handle_event(self._event(payload=changed_raw))
+        self.assertEqual(
+            AgentHostCode.RESOLVER_REJECTED, caught.exception.diagnostic_code
+        )
+        self.assertEqual(
+            "RESOLVER_EVENT_IDENTITY_CONFLICT", caught.exception.resolver_code
+        )
+        self.assertEqual(1, len(composed.host.executions))
+
+    def test_deployment_projection_attachment_is_validated_closed(self) -> None:
+        from ca_agent_next.plugins import load_manifest
+
+        manifest = load_manifest(
+            _write_projected_plugin_package(self._tmp / "dup-declaration")
+        )
+        manifest_contract = PluginEventContract.from_manifest(manifest)
+        cases = {
+            "undeclaredEventType": {
+                PLUGIN_ID: {"nsmf.undeclared": CREATE_CONTEXT_PROJECTION}
+            },
+            "malformedProjection": {
+                PLUGIN_ID: {CREATE_EVENT: {"fields": {"supi": "request/supi"}}}
+            },
+            "hostOwnedTarget": {
+                PLUGIN_ID: {CREATE_EVENT: {"fields": {"eventType": "/request/supi"}}}
+            },
+            "wrongPluginShape": {PLUGIN_ID: ["not", "a", "mapping"]},
+            "wrongDocument": ["not", "a", "mapping"],
+        }
+        for name, document in cases.items():
+            with self.subTest(name=name):
+                with self.assertRaises(ValueError):
+                    AgentHost(
+                        catalog=self._catalog(),
+                        contract=self.contract,
+                        procedures=_StaticProcedures(ESTABLISH_PROCEDURE),
+                        selection_model=_SelectFirst(),
+                        when_evaluator=_WhenAbsent(),
+                        policy=_Policy(),
+                        boundary=self._boundary(),
+                        context_projections=document,
+                    )
+        # A projection declared by the manifest and again by the deployment is
+        # ambiguous and refuses composition instead of silently overriding.
+        with self.assertRaises(ValueError):
+            AgentHost(
+                catalog=self._catalog(),
+                contract=manifest_contract,
+                procedures=_StaticProcedures(ESTABLISH_PROCEDURE),
+                selection_model=_SelectFirst(),
+                when_evaluator=_WhenAbsent(),
+                policy=_Policy(),
+                boundary=self._boundary(),
+                context_projections=self._deployment(),
+            )
+
+    def _catalog(self):
+        catalog = SkillCatalog()
+        catalog.activate_assured((self.assurance,))
+        return catalog
+
+    def _boundary(self):
+        driver = _RecordingProviderDriver()
+        manager = PluginManager(host=object())
+        manager.register_driver(driver)
+        self.addCleanup(manager.shutdown_all)
+        return ActionBoundary(
+            manager,
+            plugin_id=driver.plugin_id,
+            capability_bindings={"urn:example:observe": "EXAMPLE.OBSERVE"},
+        )
+
+    def test_apply_context_projection_helper_resolves_pointers_and_arrays(self) -> None:
+        from ca_agent_next.plugins import parse_context_projection
+        from ca_agent_next.runtime import (
+            ContextProjectionError,
+            apply_context_projection,
+        )
+
+        projection = parse_context_projection(
+            {
+                "fields": {
+                    "sst": "/request/sNssai/sst",
+                    "firstPdu": "/pduSessions/0",
+                },
+                "constants": {"requestType": "INITIAL_REQUEST"},
+            },
+            where="test",
+        )
+        context = apply_context_projection(
+            projection,
+            {
+                "request": {"sNssai": {"sst": 1}},
+                "pduSessions": [6],
+            },
+            event_type="test.event",
+        )
+        self.assertEqual(
+            {"sst": 1, "firstPdu": 6, "requestType": "INITIAL_REQUEST"}, context
+        )
+        with self.assertRaises(ContextProjectionError) as caught:
+            apply_context_projection(
+                projection, {"request": {}}, event_type="test.event"
+            )
+        self.assertEqual("sst", caught.exception.target)
+        self.assertEqual("/request/sNssai/sst", caught.exception.source)
 
 
 # ---------------------------------------------------------------------------

@@ -23,13 +23,16 @@ from .driver import (
 from .errors import PluginError, PluginErrorCode
 from .manifest import (
     EXTENSION_KEYS,
+    HOST_OWNED_CONTEXT_FIELDS,
     IPC_API_VERSION,
     PACKAGE_API_VERSION,
+    ContextProjection,
     EventArtifactSlot,
     EventBinding,
     PluginManifest,
     ResponseBinding,
     load_manifest,
+    parse_context_projection,
 )
 
 _LAZY_ATTRIBUTES: dict[str, str] = {
@@ -85,6 +88,9 @@ __all__ = [
     "IngressRecord",
     "FrameRecord",
     "PluginManifest",
+    "ContextProjection",
+    "HOST_OWNED_CONTEXT_FIELDS",
+    "parse_context_projection",
     "EventArtifactSlot",
     "EventBinding",
     "ResponseBinding",
