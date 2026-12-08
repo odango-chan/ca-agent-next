@@ -1,4 +1,11 @@
 {
+  "evidenceLevel": "driver-script-diagnostic (direct N11; NOT Host E2E)",
+  "provenance": {
+    "archivedAtGitHead": "e013c0c9",
+    "archivedOn": "2026-12-08",
+    "reproducibleFromCommittedScript": false
+  },
+  "verdictsInterpretation": "verdicts.establish=true only means the N11 SM context was created (HTTP 201). The session was torn down (see upstream-defect-n1-iei.md); PDU Session Establishment is PARTIAL, not PASS. No committed script emits this file.",
   "establish": {
     "body": "{}",
     "http": "201",

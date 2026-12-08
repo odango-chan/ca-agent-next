@@ -1,20 +1,27 @@
 #!/usr/bin/env python3
-"""Drive the real OES establish plan step by step via the orchestration invoke API.
+"""DIAGNOSTIC driver — direct Owner orchestration; NOT Host E2E evidence.
+
+Drive the real OES establish plan step by step via the orchestration invoke API.
 
 The OES plan (establish/pdu-internet-v3.json) is a fixed 14-step catalogue
 sequence. The orchestration endpoint invokes ONE catalogue op at a time, which is
-exactly how an NW-Agent drives the plan. Doing it here avoids needing the AMF's
-N1N2 leg for the UPN/QoS parts.
+how an NW-Agent drives the plan. No CA Agent Next Host/Runtime is involved.
 
-Goal: get CREATE_UP_SESSION to establish the PFCP user plane so that a subsequent
-MODIFY_UP_SESSION (QoS GBR/MBR delta) has a legal target.
+This still depends on the SMF's async PFCP completion path: per phase-report.md
+§5, UPN.CREATE_UP_SESSION parks the frame, the UPF reply must run the
+smf_mas_on_southbound completion hook, and if the parked frame is never completed
+(early returns / no N4 timer) the PFCP response cannot advance the session. So
+driving the plan here cannot by itself make a QoS Modify succeed.
+
+Lab-only hardcoded parameters; never product configuration.
 """
 
 from __future__ import annotations
 
+import argparse
 import json
 import socket
-import sys
+import time
 import uuid
 
 import h2.config
@@ -110,6 +117,10 @@ STEPS = [
 
 
 def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--out", default="oes-plan-drive-evidence.json")
+    arguments = parser.parse_args()
+
     print("=" * 78)
     print("Drive OES establish plan via orchestration invoke")
     print(f"  owner: {SMF}:{PORT}   session: {SESSION_REF}")
@@ -136,7 +147,13 @@ def main() -> int:
             print(f"        smContextRef={sm_context_ref}")
 
         if op == "CREATE_UP_SESSION" and ok:
-            print(f"        n4Seid={outs.get('n4_seid')}  UP PLANE ESTABLISHED")
+            if outs.get("n4_seid"):
+                print(f"        n4Seid={outs.get('n4_seid')}  PFCP session up")
+            else:
+                print(
+                    "        PFCP request accepted; completion not confirmed "
+                    "(see phase-report.md §5)"
+                )
             break
         if op == "CREATE_UP_SESSION" and not ok:
             print("        CREATE_UP_SESSION did not succeed; stopping.")
@@ -144,20 +161,25 @@ def main() -> int:
     print()
     print("=" * 78)
     reached_upn = any(
-        op == "CREATE_UP_SESSION" and st == "200" and (bd or {}).get("status") == "OK"
-        for _s, _l, st, bd in [(r[0], r[1], r[2], r[3]) for r in results]
-    ) or any("UP PLANE" in "" for _ in [])
-    # Recompute cleanly:
-    reached_upn = any(
         lbl == "UPN.CREATE_UP_SESSION" and st == "200" and (bd or {}).get("status") == "OK"
         for _step, lbl, st, bd in results
     )
-    print(f"  user plane established: {reached_upn}")
+    print(f"  CREATE_UP_SESSION owner-http ok: {reached_upn}")
     print(f"  smContextRef: {sm_context_ref}")
 
-    with open("oes-plan-drive-evidence.json", "w", encoding="utf-8") as handle:
+    with open(arguments.out, "w", encoding="utf-8") as handle:
         json.dump(
             {
+                "evidenceLevel": (
+                    "driver-script-diagnostic (direct Owner orchestration; "
+                    "NOT Host E2E)"
+                ),
+                "provenance": {
+                    "capturedAtUtc": time.strftime(
+                        "%Y-%m-%dT%H:%M:%SZ", time.gmtime()
+                    ),
+                    "script": "scripts/real5gc/oes_plan_drive.py",
+                },
                 "sessionRef": SESSION_REF,
                 "smContextRef": sm_context_ref,
                 "userPlaneEstablished": reached_upn,
@@ -171,7 +193,7 @@ def main() -> int:
             sort_keys=True,
         )
         handle.write("\n")
-    print("\nwrote oes-plan-drive-evidence.json")
+    print(f"\nwrote {arguments.out}")
     return 0 if reached_upn else 1
 
 

@@ -1,4 +1,4 @@
-﻿# 候选补丁 0025：orchestration 投影 pdu_session_type
+# 候选补丁 0025：orchestration 投影 pdu_session_type
 
 > 文档版本：1.0.0
 > 全局评审范围：继承根目录 Agent.md 的 review_scope
@@ -60,7 +60,8 @@ hunk 冲突），改为内联字符串比较，避免依赖声明。
 | s9 `IAM.CONFIRM_ADDRESS` | — | 200 |
 | s10 `SSM.SIGNAL_UE_AN` | — | 502 |
 
-断言命中 0 次，进程不再退出，OES establish plan 的 10 个步骤全部可达。
+断言命中 0 次，进程不再退出；OES establish plan 的 10 个步骤均可被调用，其中
+s6/s8/s10 仍返回 502。
 
 ## 约束遵守
 
@@ -80,10 +81,33 @@ after : 7dfe5a3db4d4bc920bfaa7b844b80336698f90f6c7086b060b93afa4c8556c8d
 
 ## 未解决的问题
 
-应用本补丁后，OES 10 步可达，但 **PCF / UDM / UPF 都没有收到任何业务请求**，
-因此 s6/s8/s10 仍失败。根因是 `smf_mas_park_invoke()`
-（`mas/common/mas-frame.c:136`）只登记 Frame 并返回 `E_PENDING`，**不发送南向请求**；
-而 orchestration 的逐步 invoke 路径不承担「发起南向交互」的职责。
+应用本补丁后 OES 10 步均可被调用（s6/s8/s10 仍返回 502），且**不能**解决真实
+Modify。第 39 轮最小路径实测与后续源码复核推翻了本文早期"南向不发请求"的表述：
+UPF 确实收到并处理了 PFCP Session Establishment Request
+（`[upf] INFO: [Added] Number of UPF-Sessions is now 1`）。真正的缺口是
+**EST 的完成通路不 total**：
 
-补齐它需要改动 UDM/PCF/PFCP 三条链路，远超本补丁范围，且会实质改变上游行为，
-因此本补丁**只解决 session_type 这一个缺口**，不宣称能打通真实 E2E。
+- completion hook 存在：`mas/n4-handler.c:260-272` `smf_mas_on_southbound`，由
+  `mas/gsm-sm.c:703-736` 的 `SMF_EVT_N4_MESSAGE` 分支可达，Frame 的完成/超时处理在
+  `mas/common/mas-frame.c:146-159` 与 `:217-220`
+- 但它**不是 total**：`n4-handler.c:191-192`（UPF cause != accepted）、
+  `:245-248`（created-PDR 失败）、`:250-253`（"No UP F-TEID"）都会提前 return，
+  跳过 completion hook
+- 没有 `SMF_EVT_N4_TIMER` 分支（`mas/pfcp/pfcp-path.c:266-313` →
+  `mas/pfcp/pfcp-sm.c:455-462` → `mas/gsm-sm.c:855-857`），唯一的
+  `smf_mas_frame_expire` 调用点是 PCF SBI 超时（`smf-sm.c:1506-1513`），
+  PFCP 方向没有超时兜底
+- `handle_update_sync` **不是** completion 机制：它是 I-ACT 同步契约端点
+  （`mas-orchestration-sbi.c:631-683`，空壳实现位于 `:674-681`），按设计不得
+  park/complete Invoke 帧；正确的 I-ACT 应校验 ACTIVATING payload 并可能返回 4xx，
+  而不是回收丢失的 PFCP 响应
+
+Round 39 最小路径跳过了 s6（policy/PCF），建立请求没有 PDR/FAR/QER → UPF 回包
+没有 UP F-TEID → `n4-handler.c:250-253` 提前 return → parked frame 永不完成。这与
+`[Added] Number of UPF-Sessions is now 1` + 无 completion 吻合。
+
+因此补齐它需要修改 `upstream/openamsm` 的 SMF：让 EST 完成变为 total（在早退出处
+和成功尾部统一调用受 frame 保护的 `mas_create_up_session_complete()`）、增加
+`SMF_EVT_N4_TIMER` 超时兜底、可选在 `upnode.c:439` 对空 `sess->pfcp.pdr_list`
+fail-fast。这远超本补丁范围，且会实质改变上游行为；本补丁**只解决 session_type
+这一个缺口**，不宣称能打通真实 E2E。详见 `phase-report.md` §5、§5.1。

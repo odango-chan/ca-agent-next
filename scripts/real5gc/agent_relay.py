@@ -1,16 +1,29 @@
 #!/usr/bin/env python3
-"""Minimal Agent Relay: receive the SMF's Namf N1N2MessageTransfer and answer it.
+"""DIAGNOSTIC ONLY — NOT ACCEPTED EVIDENCE — DO NOT USE TO CLOSE THE P0.
 
-This is the counterpart the `plan_provider=agent_step` mode expects
-(src/smf/sbi-path.c "Scheme C: namf_peer=agent_relay ... Direct to Agent; do not
-go via SCP"). It plays the AMF's role on the SBI:
+Temporary AMF-side SBI relay. It answers the SMF's
+Namf_Communication_N1N2MessageTransfer with a canned 200 response and then posts
+a synthetic Nsmf_PDUSession_UpdateSMContext carrying a fabricated RAN N3 F-TEID
+(10.30.20.7 / TEID 1). Because it fabricates the N1N2 round trip and the RAN
+tunnel identity, ANY lifecycle result produced while it is running is a
+diagnostic observation only:
+
+  - it must NOT be recorded as real 5GC Create/Modify/Release evidence;
+  - it must NOT be used to claim that the async-completion P0 is fixed;
+  - it does NOT count as Host E2E (no CA Agent Next Host/Runtime is exercised);
+  - the SR-007 Goal explicitly forbids bypassing the async-completion defect
+    with a temporary relay.
+
+Purpose: observe where the SMF's park/completion path stalls (diagnostics only).
+It plays the AMF's role on the SBI only as a probe:
 
   1. accept POST /namf-comm/v1/ue-contexts/<supi>/n1-n2-messages
-  2. answer 200 with the N1N2TransferRsp shape the SMF needs
-  3. then deliver the RAN F-TEID back via Nsmf_PDUSession_UpdateSMContext
-     (that is what lets OES s11 MODIFY_UP_SESSION run and the user plane survive)
+  2. answer 200 with the N1N2TransferRsp shape the SMF expects
+  3. post a synthetic Nsmf_PDUSession_UpdateSMContext to observe how the SMF
+     handles the fabricated RAN F-TEID
 
-Only standard 3GPP SBI. No second runtime, no upstream edits.
+No second runtime, no upstream edits. Lab-only, hardcoded lab addresses; never
+product code or product configuration.
 """
 
 from __future__ import annotations
@@ -31,7 +44,7 @@ LISTEN_HOST, LISTEN_PORT = "10.30.20.50", 7777
 RAN_N3_IP = "10.30.20.7"
 RAN_N3_TEID = 1
 
-# What the relay has seen, for the acceptance report.
+# Diagnostics only: relay-observed events. Never acceptance evidence.
 EVENTS: list[dict] = []
 LOCK = threading.Lock()
 

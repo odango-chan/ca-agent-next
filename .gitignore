@@ -11,3 +11,10 @@ examples/echo/plugin/bin/
 
 # 测试门禁生成产物
 /artifacts/
+
+# 实验室/本地诊断产物（不得提交）
+.gomtmp/
+/n11-upn-modify-evidence.json
+/oes-plan-drive-evidence.json
+/skip-s10-evidence.json
+/real-lifecycle-evidence.json

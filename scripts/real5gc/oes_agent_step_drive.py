@@ -1,5 +1,11 @@
 #!/usr/bin/env python3
-"""Drive the OES establish workflow via orchestration in agent_step mode.
+"""DIAGNOSTIC driver — direct Owner orchestration; NOT Host E2E evidence.
+
+Drive the OES establish workflow via orchestration in agent_step mode.
+
+No CA Agent Next Host/Runtime is involved: it posts directly to the Owner
+orchestration endpoint. The Agent Relay mentioned below is DIAGNOSTIC ONLY
+(see agent_relay.py); its output must never be treated as acceptance evidence.
 
 Round 34 established that in plan_provider=agent_step the SMF rejects N11 Create
 (AGENT_STEP_NSMF_REJECTED) and expects the Agent to drive OES. The OES establish

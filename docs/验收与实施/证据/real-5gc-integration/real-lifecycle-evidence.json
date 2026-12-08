@@ -1,4 +1,12 @@
 {
+  "evidenceLevel": "owner-direct-http (NOT Host E2E; createPASS/releasePASS are SC.CREATE_SM_CONTEXT / SC.RELEASE_SM_CONTEXT HTTP 200, not PDU Session Establishment)",
+  "provenance": {
+    "archivedAtGitHead": "e013c0c9",
+    "archivedOn": "2026-12-08",
+    "legacySchema": true,
+    "reproducibleFromCommittedScript": false
+  },
+  "verdictsInterpretation": "createPASS/releasePASS are Owner-level HTTP 200 only; modify returned 400 E_VALIDATE. This is NOT Host E2E and NOT a PDU Session lifecycle PASS.",
   "createPASS": true,
   "modifyPASS": false,
   "phases": [

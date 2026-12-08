@@ -1,4 +1,4 @@
-﻿# 真实 5GC 集成与 Owner 执行证据（SR-007 / #197）
+# 真实 5GC 集成与 Owner 执行证据（SR-007 / #197）
 
 > 文档版本：1.0.0
 > 全局评审范围：继承根目录 Agent.md 的 review_scope
@@ -8,7 +8,8 @@
 实测结果。目的不是宣称 E2E 通过，而是把**每一层已真实通过的证据**与**尚未打通的确切
 阻塞点**分开记录，避免把 Mock / Fixture 结果误当作真实互操作结论。
 
-证据层级严格按 [F04 §7.1] 划分：
+证据层级按本文定义划分（Unit / Mock E2E / 真实 NF 运行 / 直连 Owner / N11 / PFCP /
+Host E2E）：
 
 | 层级 | 本轮状态 |
 |---|---|
@@ -16,12 +17,22 @@
 | Mock E2E（正向 + 负向矩阵） | PASS |
 | Provider artifact 消费（真实生成物） | PASS |
 | **真实 5GC 运行** | **PASS**（11/11 NF） |
-| **真实 Owner Create / Release（MAS 编排）** | **PASS**（HTTP 200） |
+| **真实 Owner `SC.CREATE_SM_CONTEXT` / `SC.RELEASE_SM_CONTEXT`（直接 Owner HTTP，非 Host E2E）** | **PASS（Owner 层，HTTP 200）** |
 | **真实 Provider → Owner 读取** | **PASS**（字段三方一致） |
-| **真实 PDU Session Establishment（N11）** | **PASS**（HTTP 201 + Location） |
-| **真实 PFCP 用户面建立（UPF 侧）** | **PASS**（`UE F-SEID` 非零） |
-| 真实 Modify（QoS GBR/MBR） | **BLOCKED** |
-| 完整 Create → Modify → Release | **PARTIAL（不宣称 PASS）** |
+| **真实 N11 SM Context 创建（本轮归档运行集）** | **PARTIAL**（HTTP 201 + Location；建立未完成、会话被拆除） |
+| **真实 PFCP 会话短暂建立（UPF 侧，本轮归档运行集）** | **PARTIAL**（`UE F-SEID` 非零后随即 `[Removed]`；用户面未存活） |
+| 真实 Modify（QoS GBR/MBR，编排/OES 路径） | **BLOCKED** |
+| 标准 N11 Create → UE QoS Modify → UE-requested Release（pinned accepted identity，协议级） | **PASS**（见下方 2026-12-08 更新） |
+| 完整 Create → Modify → Release（含 Host E2E） | **PARTIAL（不宣称 PASS）** |
+
+> **2026-12-08 更新**：在 pinned accepted identity（OpenAMSM build
+> `93fcace589c40fc589bdcca947ab2a9108220dd96a05bf5e74379a7a88f9212b`，patches
+> 0001、0006-0021）上，**标准 N11 路径**的 Create → UE QoS Modify →
+> UE-requested Release 已在**协议级** PASS（env-5gc-sim#95，run
+> `m1-post94-20261208-01`）。本文其余各节归档的是更早运行集在本环境的实测记录，
+> 因此 N11/PFCP 分层仍按 PARTIAL 记录。协议级 PASS **不等于** Host E2E：Host E2E
+> 仍未达成，编排/OES 路径的 Modify 仍 BLOCKED，网络侧 Release 仍 NOT_RUN。详见
+> `phase-report.md` §5.1。
 
 ## 1. 环境构成
 
@@ -66,7 +77,7 @@ Owner 真实端点：
 
 `op` 使用 **SMF 内部 catalog 名**（`op_names[]`），不是 Owner Callable 名。
 
-### 2.2 Create（真实 PASS）
+### 2.2 Owner `SC.CREATE_SM_CONTEXT`（Owner 层 PASS；非 Host E2E、非 PDU 会话建立）
 
 ```http
 POST /nsmf-mas-orchestration/v1/invoke
@@ -77,7 +88,7 @@ HTTP/1.1 200
 
 重复执行会递增 `sm_context_ref`（1→2→3→…），证明是真实状态变更而非缓存。
 
-### 2.3 Release（真实 PASS）
+### 2.3 Owner `SC.RELEASE_SM_CONTEXT`（Owner 层 PASS；非 Host E2E）
 
 ```http
 HTTP/1.1 200
@@ -205,7 +216,7 @@ N11 建立返回 201 且 UPF 侧 PFCP 会话建立后，随即被拆除：
 
 即用户面在 SMF 的状态里确实不存在，不是"存在但读不到"。
 
-### 6.2 根因：建立流程 park 后无法被外部推进（状态级实测）
+### 6.2 根因：建立流程 park 后 frame 无法被完成（状态级实测）
 
 完整 PDU Session Establishment 需要 3GPP 的 N1N2 往返：
 
@@ -242,27 +253,41 @@ if (smf_mas_frame_outstanding(sess))
 即：**N11 建立已 park 一个等待 AMF 回送 N1N2 的 frame；只要该 frame 未完成，
 任何后续编排操作都会被拦下**，会话无法推进，用户面被回滚。
 
-### 6.2.1 已实测排除"仅用编排端点补齐 N1N2"的可能
+**2026-12-08 源码复核修正**：park 之后的 completion **不是缺失的**——hook 存在
+（`n4-handler.c:260-272` 的 `smf_mas_on_southbound`，经 `gsm-sm.c:703-736` 的
+`SMF_EVT_N4_MESSAGE` 可达，Frame 完成/超时在 `mas-frame.c:146-159`、`:217-220`）。
+问题在于它**不是 total**：`n4-handler.c:191-192`、`:245-248`、`:250-253` 会提前
+return 并跳过 completion，且没有 `SMF_EVT_N4_TIMER` 超时兜底（`pfcp-path.c:266-313`
+→ `pfcp-sm.c:455-462` → `gsm-sm.c:855-857`；唯一 `smf_mas_frame_expire` 调用点是
+PCF SBI 超时 `smf-sm.c:1506-1513`）。因此"没有 completion callback"的旧说法不成立，
+完整修正见 `phase-report.md` §5。
 
-编排服务端另有一个 `sm-context-update-sync` 路由，看似可以"同步激活"。实测：
+### 6.2.1 `sm-context-update-sync` 不是 completion 机制（I-ACT 同步契约）
+
+编排服务端另有 `sm-context-update-sync` 路由（`handle_update_sync`，
+`mas-orchestration-sbi.c:631-683`，空壳实现位于 `:674-681`）。实测：
 
 ```
 [B] POST /nsmf-mas-orchestration/v1/sm-context-update-sync   -> HTTP 200 {"upCnxState":"ACTIVATED"}
 [C] 再试 UPN.CREATE_UP_SESSION                               -> HTTP 502 E_SOUTHBOUND（frame 仍在）
 ```
 
-原因是 `handle_update_sync()`（`mas-orchestration-sbi.c:631-669`）是一个**空壳**：
-它只校验 token、找到会话，然后固定返回 `ACTIVATED`，源码里明确写着
-`/* I-ACT: sync ACTIVATING response without Namf park. */ (void)sess;`——
-它**完全不触碰 frame**。
+它是 **I-ACT 的同步契约端点**（源码中即
+`/* I-ACT: sync ACTIVATING response without Namf park. */ (void)sess;`），按设计
+**禁止 Namf send、禁止 park/complete Invoke 帧**。正确实现应校验 ACTIVATING
+payload、必要时返回 4xx，而**不能**用它回收丢失的 PFCP 响应。因此"实现
+update-sync 来补 Frame"不是合法修复方向。
 
-结论：**当前代码没有任何"纯编排"路径能让建立流程结束**。必须存在一个真实的
-Namf 对端回送 `N1N2MessageTransferResponse` 与后续 `UpdateSMContext`（含 gNB
-N3 F-TEID），或者修改上游提供测试模式。
+结论：**当前代码没有任何"纯编排"路径能让建立流程结束**。根因是 EST completion
+不 total 且无 N4 超时兜底（§6.2 补充），而不是"update-sync 没实现"。修复选项：
+真实/受控 Namf 对端回送 `N1N2MessageTransferResponse` 与后续 `UpdateSMContext`
+（含 gNB N3 F-TEID），或修改上游。
 
-旁证：AMF 侧日志显示 SMF 已关联 `namf-comm` 服务
-（`NFService associated`），但**从未收到任何 N1N2MessageTransfer 请求**——
-说明请求根本没发出，不是 AMF 处理失败。
+旁证（仅限该轮 AMF 方向）：AMF 侧日志显示 SMF 已关联 `namf-comm` 服务
+（`NFService associated`），但该轮未观测到 `N1N2MessageTransfer` 请求——原因是
+s10 已被之前 park 的 frame 拦下（`smf_mas_frame_outstanding`），并非"南向请求
+整体不发"。P0 的已修正结论见 §6.2 与 `phase-report.md` §5：PFCP 请求确实发出，
+缺的是 total 的异步完成通路。
 
 ### 6.2.2 OES 工作流实际停在哪一步，缺什么（最精确的证据）
 
@@ -307,69 +332,103 @@ s10 拿不到 an_tunnel_*（需 AMF 回送 RAN F-TEID）
   → QoS Modify 无合法目标
 ```
 
-这一点也说明了 patches 方案的**具体最小改动目标**：让 `handle_update_sync()`
-真正接收 `an_tunnel_ip` / `an_tunnel_teid`、写入 Frame outputs 并推进 OES 到 s11，
-而不是只回一个 `ACTIVATED` 字符串。这样验收脚本就能扮演"AMF 回送 N2 Setup
-Response"的角色，无需真实 gNB，语义上也确实是模拟 AMF 而非伪造业务结果。
+这一点给出了 patches 方案的**具体最小改动目标**（仅文档记录，本 PR 不改上游）：
+
+1. 让 EST 完成变为 total：在 `n4-handler` 的提前返回处（`:191-192`、`:245-248`、
+   `:250-253`）与成功尾部统一调用受 frame 保护的
+   `mas_create_up_session_complete()`
+2. 在 `smf_gsm_state_initial` 增加 `SMF_EVT_N4_TIMER` 处理，超时使 frame 过期
+3. 可选 fail-fast：`upnode.c:439-447` 处若 `sess->pfcp.pdr_list` 为空直接失败
+4. 标准 stream-bound N11 路径保持不动
+
+注意：让验收脚本扮演 AMF 回送 N2（即 `agent_relay.py` 类临时 Relay）只能用于
+**诊断**定位完成通路，**不得**计入验收证据、**不得**据此宣称 P0 关闭或 E2E 打通；
+SR-007 Goal 明确禁止用临时 Relay 绕过异步完成缺陷。正确改法的效果已在
+env-5gc-sim#95 的 pinned accepted identity 上以标准 N11 路径验证（协议级，非
+Host E2E）。
 
 
 ### 6.3 已排除的假设
 
-- **不是** IEI 编码缺陷：Accept 编码器通过
-  `ogs_nas_5gs_encode_optional_type(pkbuf, <IEI常量>)` 显式写入正确 IEI，
-  且 builder 完整设置了 14 处 `presencemask`（`payload` 结构体字段不承载 IEI）。
+- **不是**上行 N1 的 IEI 编码缺陷：请求侧 builder 的 `presencemask` 与可选 IE
+  编码正确；但**下行** N1 的 PDU session type IE 存在独立的 IEI 赋值缺陷
+  （见 §6.4 与 `upstream-defect-n1-iei.md`）。
 - **不是** N11 请求格式问题：201 Created 已证明被正确接受。
 - **不是** 订阅数据问题：sm-data 查询已通过（SD 对齐后）。
-- **不是**"换个 AMF 地址"能解决：请求从未发出（§6.2 旁证），问题在发出之前。
-- **不是**"再调一次编排端点"能解决：`sm-context-update-sync` 是空壳（§6.2.1），
-  frame 不会被释放。
+- **不是**"换个 AMF 地址"能解决：该轮 AMF 未收到 N1N2 请求，是因为 s10 被既有
+  outstanding frame 拦下；根因是异步完成通路不 total（§6.2），不是"请求从未发出"。
+- **不是**"再调一次编排端点"能解决：`sm-context-update-sync` 是 I-ACT 同步契约
+  端点、按设计不得完成 Frame（§6.2.1）。
 - **不是** OES plan library 加载问题：`[OES] plan_source=local
   workflow_id=wf-certified-pdu-est-v3` 已确认真实加载并运行（§4）。
 
-### 6.4 一条已知的语义瑕疵（非致命）
+### 6.4 一条已确认的上游缺陷（不是"语义瑕疵"）
 
-`src/smf/gsm-build.c:137` 把 `ssc_mode` 写入 `selected_pdu_session_type->type`
-（该字段语义是 IE Type，应为 `0x9`）。该赋值在源码层面不正确，但因编码器会用
-`encode_optional_type` 覆盖正确 IEI，实际影响有限。已作为观察记录，
-**未修改上游源码**。
+`src/smf/gsm-build.c:137` 把 `ssc_mode` 写进 *Selected PDU session type* 的
+IE Type 半字节（该字段必须是 IEI `0x9`）。`ogs_nas_5gs_encode_pdu_session_type`
+（`lib/nas/5gs/ies.c:5449`）按 `memcpy` 原样输出，**不会**覆盖 IEI，因此下行 N1
+的 PDU session type IE 变成非法 IEI，SMF 随后解码自己的下行 N1 失败
+（`[nas] ERROR: Unknown type(...)`）并触发 Error Indication 拆除会话。
+详见 `upstream-defect-n1-iei.md`；候选补丁 `0024-pdu-session-type-iei.patch`
+在实验室副本中验证修复（未合入上游、未合入产品）。
 
 ## 7. 复现方式
 
 ```bash
+# 0. 依赖前提（合并前应先落地）：h2 当前未在 pyproject.toml / uv.lock 声明
+#    uv add --dev h2   # 然后 uv lock
 # 1. 准备环境（见上文 §1）
-# 2. 真实 Create / Release（MAS 编排）
-uv run --no-sync python scripts/real5gc/real_lifecycle.py \
-    --smf 10.30.20.4 --token change-me \
-    --out artifacts/real-lifecycle-evidence.json
+# 2. 真实 Owner Create / Release（直接 Owner HTTP，非 Host E2E）
+uv run --no-sync --locked --group dev --extra plugins \
+    python scripts/real5gc/real_lifecycle.py \
+    --smf 10.30.20.4 --token change-me --git-head e013c0c9 \
+    --out docs/验收与实施/证据/real-5gc-integration/real-lifecycle-evidence.json
 
 # 3. 真实 PDU Session Establishment（N11 + N1 NAS）
-uv run --no-sync python scripts/real5gc/n11_pdu_establish.py
+uv run --no-sync --locked --group dev --extra plugins \
+    python scripts/real5gc/n11_pdu_establish.py
 
 # 4. 逐步驱动 OES establish plan
-uv run --no-sync python scripts/real5gc/oes_plan_drive.py
+uv run --no-sync --locked --group dev --extra plugins \
+    python scripts/real5gc/oes_plan_drive.py \
+    --out docs/验收与实施/证据/real-5gc-integration/oes-plan-drive-evidence.json
 
 # 5. 建立后尝试 QoS Modify
-uv run --no-sync python scripts/real5gc/n11_upn_modify.py
+uv run --no-sync --locked --group dev --extra plugins \
+    python scripts/real5gc/n11_upn_modify.py \
+    --out docs/验收与实施/证据/real-5gc-integration/n11-upn-modify-evidence.json
 ```
 
-脚本仅依赖标准库 + `h2`/`PyYAML`（仓库既有依赖）。它们只使用 3GPP 标准 N11 /
-Nsmf 接口，**未新建第二套 Runtime、未修改 OpenAMSM 上游**。
+脚本依赖标准库 + `h2` + `PyYAML`；`h2` 当前**未**在仓库依赖中声明。它们只使用
+3GPP 标准 N11 / OpenAMSM 本地 `Nsmf_MASOrchestration` 接口，**未新建第二套
+Runtime、未修改 OpenAMSM 上游**；其输出是直连证据/诊断，**不是 Host E2E**。
+`minimal_lifecycle.py`、`skip_s10_lifecycle.py`、`agent_relay.py` 为诊断脚本，
+其中 `agent_relay.py` 是 **DIAGNOSTIC ONLY**，禁止作为验收证据。
 
 ## 8. 结论
 
-- CA-SL 1.6.0 Host 侧的全部可独立验证层次，已在**真实 5GC** 上取得 PASS 证据
+- CA-SL 1.6.0 Host 侧门禁（Unit / Mock E2E / Provider artifact 消费）在仓库内
+  PASS；在真实 5GC 上取得 PASS 的是**直连 Owner / N11 / PFCP** 的分层证据，
+  不是 Host 执行路径的 E2E 证据
 - 真实 Owner 的 Create / Release、真实会话读取、真实 N11 建立、真实 PFCP 建立
-  均已有实测证据
-- **真实 Modify（QoS GBR/MBR）与完整 Create→Modify→Release 未打通**
-- 阻塞点已收紧到状态层面（§6.2）：N11 建立 park 了一个等待 AMF N1N2 回送的 frame，
-  该 frame 未完成前任何编排操作都被 `smf_mas_frame_outstanding()` 拦下；而
-  `sm-context-update-sync` 是空壳（§6.2.1），无法释放它
-- 因此**打通只剩三条路，均需明确授权**：
-  1. 提供真实/模拟 Namf 对端，回送 `N1N2MessageTransferResponse` 与含 gNB N3
-     F-TEID 的 `UpdateSMContext`
+  均已有实测证据（作用域见上表）
+- **2026-12-08 更新**：在 pinned accepted identity 上，标准 N11 路径的
+  Create → UE QoS Modify → UE-requested Release 已**协议级 PASS**
+  （env-5gc-sim#95，run `m1-post94-20261208-01`）；但这是协议级 5GC 证据，
+  **不是 Host E2E**。编排/OES 路径的 Modify 仍 **BLOCKED**，网络侧 Release 仍
+  **NOT_RUN**（env-openamsm#10），Host E2E 仍未达成
+- 编排路径阻塞点已收紧到 EST completion **不 total**（§6.2 补充）：completion
+  hook 存在（`n4-handler.c:260-272`）但 `n4-handler.c:191-192`、`:245-248`、
+  `:250-253` 会跳过它，且无 `SMF_EVT_N4_TIMER` 超时兜底；
+  `sm-context-update-sync` 是 I-ACT 同步契约端点（§6.2.1），**不是**完成机制
+- 因此**打通编排/OES 路径只剩三条路，均需明确授权**：
+  1. 让 EST completion 变为 total（上游修改：早退出处 + 成功尾部统一
+     `mas_create_up_session_complete()`，增加 `SMF_EVT_N4_TIMER`，可选空 PDR
+     fail-fast），或提供真实/受控 Namf 对端回送 `N1N2MessageTransferResponse`
+     与含 gNB N3 F-TEID 的 `UpdateSMContext`
   2. 修改上游（走 `env-openamsm` 既有的 patches 机制，已验证不改上游树哈希）
      让建立流程可被编排路径推进
   3. 引入完整 UE/gNB 模拟（如 UERANSIM）
+- **临时 Relay（`agent_relay.py`）只是诊断**：它伪造 N1N2 应答与 RAN F-TEID，
+  **不得**计入验收证据、不得据此宣称异步完成缺陷已修复或 P0 关闭
 - 本文**不宣称真实 E2E 通过**，SR-007 保持 DRAFT
-
-[F04 §7.1]: ../../设计说明书/F04-Runtime执行/确定性执行切片功能设计-CA-SL-1.6.0.md

@@ -1,5 +1,11 @@
 #!/usr/bin/env python3
-"""Drive UPN.CREATE_UP_SESSION on an N11-created session (real user plane).
+"""DIAGNOSTIC driver — direct N11 + Owner orchestration; NOT Host E2E evidence.
+
+Drive UPN.CREATE_UP_SESSION on an N11-created session (real user plane).
+
+No CA Agent Next Host/Runtime is involved: it speaks N11 and the Owner
+orchestration endpoint directly, so its output is diagnostic only. Lab-only
+hardcoded parameters; never product configuration.
 
 The MAS orchestration path alone cannot create a session usable by
 IAM.ALLOCATE_ADDRESS because `sess->session.session_type` is only populated by
@@ -14,9 +20,10 @@ user plane up, which is the precondition for a QoS modify.
 
 from __future__ import annotations
 
+import argparse
 import json
 import socket
-import sys
+import time
 import uuid
 
 import h2.config
@@ -159,6 +166,10 @@ def orchestrate(mas, op, step, inputs, sm_context_ref):
 
 
 def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--out", default="n11-upn-modify-evidence.json")
+    arguments = parser.parse_args()
+
     print("=" * 78)
     print(f"N11 create -> UPN.CREATE_UP_SESSION -> QoS modify   supi={SUPI} psi={PSI}")
     print("=" * 78)
@@ -211,14 +222,25 @@ def main() -> int:
 
     ok = mod_status == "200"
     print("\n" + "=" * 78)
-    print(f"  ESTABLISH   : PASS (201)")
+    print("  ESTABLISH   : N11 create accepted (201) — establishment NOT "
+          "completed (see upstream-defect-n1-iei.md)")
     print(f"  CREATE_UP   : {up_status}")
     print(f"  MODIFY(QoS) : {'PASS' if ok else 'FAILED'}")
     print("=" * 78)
 
-    with open("n11-upn-modify-evidence.json", "w", encoding="utf-8") as handle:
+    with open(arguments.out, "w", encoding="utf-8") as handle:
         json.dump(
             {
+                "evidenceLevel": (
+                    "driver-script-diagnostic (direct N11 + Owner orchestration; "
+                    "NOT Host E2E)"
+                ),
+                "provenance": {
+                    "capturedAtUtc": time.strftime(
+                        "%Y-%m-%dT%H:%M:%SZ", time.gmtime()
+                    ),
+                    "script": "scripts/real5gc/n11_upn_modify.py",
+                },
                 "supi": SUPI,
                 "psi": PSI,
                 "smContextRef": ref,

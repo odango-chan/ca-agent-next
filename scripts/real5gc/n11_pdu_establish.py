@@ -12,8 +12,15 @@ message byte-for-byte so the UE/gNB side is not required:
     - requested DNN
     - requested S-NSSAI
 
-Sending it makes the SMF run its OES.Start path, which establishes the PFCP user
-plane. That is the precondition for a QoS modify.
+Sending it makes the SMF run its OES.Start path and create a PFCP session on the
+UPF. In the archived environment (no candidate patch 0024) the session is then
+torn down because the SMF cannot decode its own downlink N1 (see
+upstream-defect-n1-iei.md), so this is NOT currently a precondition that holds for
+a QoS modify. On the pinned accepted identity (OpenAMSM patches 0001, 0006-0021)
+the standard N11 path does complete; see phase-report.md §5.1.
+
+DIAGNOSTIC driver — direct N11 peer; NOT Host E2E evidence. Lab-only hardcoded
+parameters; never product configuration.
 
 Nothing here is a second runtime: it speaks the standard 3GPP N11 interface that
 the real SMF already serves.
@@ -68,8 +75,10 @@ def build_n1_sm() -> bytes:
         labels.append(len(encoded))
         labels += encoded
     iels += bytes([IE_DNN, len(labels)]) + bytes(labels)
-    # S-NSSAI: SST only
-    iels += bytes([IE_S_NSSAI, 0x01, SST])
+    # S-NSSAI: SST + SD. SD is mandatory here: with SST only the SMF queries
+    # UDR with SD=0xffffff and the subscription lookup fails (defect #10).
+    sd = bytes.fromhex("000001")
+    iels += bytes([IE_S_NSSAI, 0x01 + len(sd), SST]) + sd
 
     return header + bytes(iels)
 
@@ -82,7 +91,7 @@ def multipart_body(n1_bytes: bytes, content_id: str = "n1") -> tuple[bytes, str]
             "supi": SUPI,
             "pduSessionId": PSI,
             "dnn": DNN,
-            "sNssai": {"sst": SST},
+            "sNssai": {"sst": SST, "sd": "000001"},
             "servingNetwork": {"mcc": "999", "mnc": "70"},
             "guami": {"plmnId": {"mcc": "999", "mnc": "70"}, "amfId": "0101"},
             "ratType": "NR",

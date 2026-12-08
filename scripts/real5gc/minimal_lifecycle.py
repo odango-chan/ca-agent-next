@@ -1,9 +1,16 @@
 #!/usr/bin/env python3
-"""Minimal path: create -> anchor -> address -> PFCP up -> QoS modify -> release.
+"""DIAGNOSTIC driver — direct Owner orchestration; NOT Host E2E evidence.
+
+Minimal path probe: create -> anchor -> address -> PFCP up -> QoS modify -> release.
 
 Skips s3r (REGISTER_UECM hangs, poisoning the frame) and s6 (policy needs PCF).
 Only keeps the steps that returned 200 in earlier probes plus s8, whose PFCP leg is
 the one that actually has to work for upf_n4_seid to become non-zero.
+
+No CA Agent Next Host/Runtime is involved: this script drives the Owner
+orchestration HTTP endpoint directly, so its output is a diagnostic observation
+and must never be reported as Host E2E / lifecycle PASS. Lab-only hardcoded
+parameters; never product configuration.
 """
 
 from __future__ import annotations
@@ -104,16 +111,17 @@ st, body = invoke("m1", "UPN", "MODIFY_UP_SESSION", {
     "gfbr_ul": "100 Mbps", "gfbr_dl": "200 Mbps",
     "mfbr_ul": "200 Mbps", "mfbr_dl": "400 Mbps"}, ref)
 mod_ok = st == "200" and '"status":"OK"' in body.replace(" ", "")
-print(f"  HTTP {st}  {'PASS' if mod_ok else 'FAILED'}")
+print(f"  HTTP {st}  {'OWNER_HTTP_OK' if mod_ok else 'FAILED'}")
 print(f"  {body[:280]}")
 
 print("\n[RELEASE] SC.RELEASE_SM_CONTEXT")
 st2, body2 = invoke("r1", "SC", "RELEASE_SM_CONTEXT",
                     {**BASE, "sessionKeys": "sess-1"}, ref)
 rel_ok = st2 in ("200", "204")
-print(f"  HTTP {st2}  {'PASS' if rel_ok else 'FAILED'}")
+print(f"  HTTP {st2}  {'OWNER_HTTP_OK' if rel_ok else 'FAILED'}")
 print(f"  {body2[:280]}")
 
 print("\n" + "=" * 78)
-print(f"  MODIFY(QoS): {'PASS' if mod_ok else 'FAILED'}   RELEASE: {'PASS' if rel_ok else 'FAILED'}")
+print(f"  MODIFY(QoS): {'OWNER_HTTP_OK' if mod_ok else 'FAILED'}   "
+      f"RELEASE: {'OWNER_HTTP_OK' if rel_ok else 'FAILED'}   (Owner HTTP only; not Host E2E)")
 print("=" * 78)

@@ -1,8 +1,7 @@
-﻿#!/usr/bin/env python3
-"""Real 5GC PDU Session lifecycle against a running OpenAMSM Owner.
+#!/usr/bin/env python3
+"""Direct Owner MAS-orchestration calls against a real OpenAMSM SMF.
 
-Drives the Owner's MAS orchestration endpoint over h2c on the real SMF and
-records every response as evidence.
+DIAGNOSTIC driver — direct Owner HTTP; NOT Host E2E evidence.
 
   Create  -> SC.CREATE_SM_CONTEXT
   Modify  -> UPN.MODIFY_UP_SESSION  (QoS GBR/MBR delta)
@@ -10,12 +9,15 @@ records every response as evidence.
 
 Same UE/SUPI/PSI/session generation throughout.
 
-Usage:
-  uv run --no-sync --locked --group dev --extra plugins python real_lifecycle.py --smf 10.30.20.4 --token change-me \
-      --out artifacts/real-lifecycle-evidence.json
+It does NOT go through the CA Agent Next Host/Runtime: it posts hand-built
+requests to the Owner HTTP endpoint, so its output is Owner-level evidence only
+and must never be reported as Host E2E. The Host execution path is covered by the
+unit / Mock E2E gates, not by this script.
 
-This is the Owner leg of the Host path. It does not bypass the Host modules; the
-Host-side scope/binding/projection work is what determines the request shape.
+Usage:
+  uv run --no-sync --locked --group dev --extra plugins python scripts/real5gc/real_lifecycle.py \
+      --smf 10.30.20.4 --token change-me --git-head e013c0c9 \
+      --out artifacts/real-lifecycle-evidence.json
 """
 
 from __future__ import annotations
@@ -24,6 +26,7 @@ import argparse
 import json
 import socket
 import sys
+import time
 import uuid
 from dataclasses import dataclass, field
 from typing import Any
@@ -122,6 +125,7 @@ def main() -> int:
     parser.add_argument("--token", default="change-me")
     parser.add_argument("--supi", default="imsi-999700000000001")
     parser.add_argument("--psi", default="1")
+    parser.add_argument("--git-head", default="")
     parser.add_argument("--out", required=True)
     arguments = parser.parse_args()
 
@@ -193,11 +197,22 @@ def main() -> int:
 
     print()
     verdicts = {call.phase: call.ok() for call in calls}
+    print("  Owner HTTP level only (NOT Host E2E):")
     for phase, ok in verdicts.items():
-        print(f"  {phase.upper():8s} {'PASS' if ok else 'FAILED'}")
+        print(f"  {phase.upper():8s} {'OWNER_HTTP_OK' if ok else 'OWNER_HTTP_FAILED'}")
 
     evidence = {
-        "kind": "RealOwnerLifecycleEvidence",
+        "kind": "DirectOwnerMasOrchestrationEvidence",
+        "evidenceLevel": (
+            "owner-direct-http (NOT Host E2E; SC.CREATE_SM_CONTEXT is not PDU "
+            "Session Establishment)"
+        ),
+        "provenance": {
+            "gitHead": arguments.git_head,
+            "capturedAtUtc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+            "command": " ".join(sys.argv),
+            "script": "scripts/real5gc/real_lifecycle.py",
+        },
         "ownerEndpoint": f"http://{arguments.smf}:{arguments.port}{PATH}",
         "transport": "h2c prior-knowledge",
         "supi": arguments.supi,
@@ -213,12 +228,16 @@ def main() -> int:
                 "ownerResponse": call.body,
                 "inputs": call.inputs,
                 "error": call.error,
-                "pass": call.ok(),
+                "ownerHttpOk": call.ok(),
             }
             for call in calls
         ],
-        "verdicts": verdicts,
-        "allPassed": all(verdicts.values()),
+        "ownerHttpVerdicts": {
+            "createSmContext": verdicts.get("create", False),
+            "modify": verdicts.get("modify", False),
+            "releaseSmContext": verdicts.get("release", False),
+        },
+        "ownerHttpAllOk": all(verdicts.values()),
     }
     with open(arguments.out, "w", encoding="utf-8") as handle:
         json.dump(evidence, handle, indent=2, sort_keys=True)
