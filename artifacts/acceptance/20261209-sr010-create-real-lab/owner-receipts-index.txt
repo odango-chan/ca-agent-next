@@ -1,0 +1,189 @@
+[
+ {
+  "file": "1c8c69b74aa654b940b087b03c1f461d6a344b8c1e7bbf93a7123dc75a2631e7.json",
+  "receiptId": "sha256:1c8c69b74aa654b940b087b03c1f461d6a344b8c1e7bbf93a7123dc75a2631e7",
+  "originalInvocationId": "cl-final-orig-5",
+  "phase": "TERMINAL",
+  "state": "COMMITTED",
+  "commitState": "COMMITTED",
+  "ownerBuildIdentity": "sha256:5837a9a097a7bf0b5116199f2f9f5e2ddca0e2c2ae7fc19f2fc1ee87b55fe35b",
+  "transactionCorrelation": "80c00092e2a5837abc174d9bd2ae58d328dc9b878af852a5d2e7aca2cf40767",
+  "operation": {
+   "callable": "PA.CREATE_SM_POLICY",
+   "mas": "PA",
+   "op": "CREATE_SM_POLICY",
+   "stepId": "s3p",
+   "effect": "MUTATION"
+  }
+ },
+ {
+  "file": "26aea1b8ad53962c5e11e52bdc40c6e3598bb555372311e4d6948ffc0d36066a.json",
+  "receiptId": "sha256:26aea1b8ad53962c5e11e52bdc40c6e3598bb555372311e4d6948ffc0d36066a",
+  "originalInvocationId": "cl-final-orig-6",
+  "phase": "TERMINAL",
+  "state": "COMMITTED",
+  "commitState": "COMMITTED",
+  "ownerBuildIdentity": "sha256:5837a9a097a7bf0b5116199f2f9f5e2ddca0e2c2ae7fc19f2fc1ee87b55fe35b",
+  "transactionCorrelation": "848f70ecdee907771da891c6122917ccdc4b60e144a9d44eb7822ceac2b5963",
+  "operation": {
+   "callable": "UPS.DECIDE_ANCHOR",
+   "mas": "UPS",
+   "op": "DECIDE_ANCHOR",
+   "stepId": "s4",
+   "effect": "MUTATION"
+  }
+ },
+ {
+  "file": "55f5aa860ca74097b8c4c6e5bba6a894d1df876733034ac959e16531c3d02997.json",
+  "receiptId": "sha256:55f5aa860ca74097b8c4c6e5bba6a894d1df876733034ac959e16531c3d02997",
+  "originalInvocationId": "cl-final-orig-2",
+  "phase": "TERMINAL",
+  "state": "COMMITTED",
+  "commitState": "COMMITTED",
+  "ownerBuildIdentity": "sha256:5837a9a097a7bf0b5116199f2f9f5e2ddca0e2c2ae7fc19f2fc1ee87b55fe35b",
+  "transactionCorrelation": "f22f679fdc8d5ac671fd3e0fc8f0cf0bb4121aefbb3160926c26aae38e7ed75",
+  "operation": {
+   "callable": "SAA.SECONDARY_AUTH",
+   "mas": "SAA",
+   "op": "SECONDARY_AUTH",
+   "stepId": "s2",
+   "effect": "MUTATION"
+  }
+ },
+ {
+  "file": "7ec35d13d56bb7f0bd821ae237f32b600d52a8ebd95182c39017a2a65e918da0.json",
+  "receiptId": "sha256:7ec35d13d56bb7f0bd821ae237f32b600d52a8ebd95182c39017a2a65e918da0",
+  "originalInvocationId": "cl-final-orig-9",
+  "phase": "TERMINAL",
+  "state": "COMMITTED",
+  "commitState": "COMMITTED",
+  "ownerBuildIdentity": "sha256:5837a9a097a7bf0b5116199f2f9f5e2ddca0e2c2ae7fc19f2fc1ee87b55fe35b",
+  "transactionCorrelation": "fac1465532d83871a5a0ebc619699a8d34397ef533de87754ddc3f30a17060b",
+  "operation": {
+   "callable": "CA.CREATE_CHARGING",
+   "mas": "CA",
+   "op": "CREATE_CHARGING",
+   "stepId": "s7",
+   "effect": "MUTATION"
+  }
+ },
+ {
+  "file": "ae9f4a89ea9ec425a7b61912ba86d78d24122f0645e2106e6fc942b93ced39a8.json",
+  "receiptId": "sha256:ae9f4a89ea9ec425a7b61912ba86d78d24122f0645e2106e6fc942b93ced39a8",
+  "originalInvocationId": "cl-final-orig-11",
+  "phase": "PREPARED",
+  "state": "UNKNOWN",
+  "commitState": null,
+  "ownerBuildIdentity": "sha256:5837a9a097a7bf0b5116199f2f9f5e2ddca0e2c2ae7fc19f2fc1ee87b55fe35b",
+  "transactionCorrelation": "3d02da3e472ab802f5354e6e40e8bfeab9e7ce25c969a609aaaee3fbeebd2f9",
+  "operation": {
+   "callable": "SSM.SIGNAL_UE_AN",
+   "mas": "SSM",
+   "op": "SIGNAL_UE_AN",
+   "stepId": "s10",
+   "effect": "MUTATION"
+  }
+ },
+ {
+  "file": "bc833a6160898cd1ae555a9c91505629412ea69c3ebe4c79135bb55ffc173aa0.json",
+  "receiptId": "sha256:bc833a6160898cd1ae555a9c91505629412ea69c3ebe4c79135bb55ffc173aa0",
+  "originalInvocationId": "cl-final-orig-3",
+  "phase": "TERMINAL",
+  "state": "COMMITTED",
+  "commitState": "COMMITTED",
+  "ownerBuildIdentity": "sha256:5837a9a097a7bf0b5116199f2f9f5e2ddca0e2c2ae7fc19f2fc1ee87b55fe35b",
+  "transactionCorrelation": "c49000acdcd912186b475fe21526c0e4997728ec00a0e3edd5bc1c7b3e8346c",
+  "operation": {
+   "callable": "SC.CREATE_SM_CONTEXT",
+   "mas": "SC",
+   "op": "CREATE_SM_CONTEXT",
+   "stepId": "s3",
+   "effect": "MUTATION"
+  }
+ },
+ {
+  "file": "c2644eda3d3a14d4ebfe7a4d550b08d43a14cbe12d8dc1ac8b89aec21351ec90.json",
+  "receiptId": "sha256:c2644eda3d3a14d4ebfe7a4d550b08d43a14cbe12d8dc1ac8b89aec21351ec90",
+  "originalInvocationId": "cl-final-orig-10",
+  "phase": "TERMINAL",
+  "state": "COMMITTED",
+  "commitState": "COMMITTED",
+  "ownerBuildIdentity": "sha256:5837a9a097a7bf0b5116199f2f9f5e2ddca0e2c2ae7fc19f2fc1ee87b55fe35b",
+  "transactionCorrelation": "b5cd3fcdea1bacacd4793521a34a6c5ad2e2af033b57e9a432101cb80882cf2",
+  "operation": {
+   "callable": "UPN.CREATE_UP_SESSION",
+   "mas": "UPN",
+   "op": "CREATE_UP_SESSION",
+   "stepId": "s8",
+   "effect": "MUTATION"
+  }
+ },
+ {
+  "file": "e36b1c5b63a370ba5c361381935099698035a81ffde46c5b530deb115b684e94.json",
+  "receiptId": "sha256:e36b1c5b63a370ba5c361381935099698035a81ffde46c5b530deb115b684e94",
+  "originalInvocationId": "cl-final-orig-7",
+  "phase": "TERMINAL",
+  "state": "COMMITTED",
+  "commitState": "COMMITTED",
+  "ownerBuildIdentity": "sha256:5837a9a097a7bf0b5116199f2f9f5e2ddca0e2c2ae7fc19f2fc1ee87b55fe35b",
+  "transactionCorrelation": "8fb2bdbda0e78b7531ffa59adf3460730e7f62cd87000df4c9d77f177d5f41b",
+  "operation": {
+   "callable": "IAM.ALLOCATE_ADDRESS",
+   "mas": "IAM",
+   "op": "ALLOCATE_ADDRESS",
+   "stepId": "s5",
+   "effect": "MUTATION"
+  }
+ },
+ {
+  "file": "e65ab7eec5b1132124fb0e525ee8fb55bdf9501afb2ebfe8a40f8234435b21da.json",
+  "receiptId": "sha256:e65ab7eec5b1132124fb0e525ee8fb55bdf9501afb2ebfe8a40f8234435b21da",
+  "originalInvocationId": "cl-final-orig-1",
+  "phase": "TERMINAL",
+  "state": "COMMITTED",
+  "commitState": "COMMITTED",
+  "ownerBuildIdentity": "sha256:5837a9a097a7bf0b5116199f2f9f5e2ddca0e2c2ae7fc19f2fc1ee87b55fe35b",
+  "transactionCorrelation": "937cae7863ae83cbcd9c61601267cf16524f5423f9d00677c5c3723734490a9",
+  "operation": {
+   "callable": "SC.VALIDATE_SUBSCRIPTION",
+   "mas": "SC",
+   "op": "VALIDATE_SUBSCRIPTION",
+   "stepId": "s1",
+   "effect": "MUTATION"
+  }
+ },
+ {
+  "file": "ea959bfba4be5e88dcfb50d44a3f43b4223db93d4807743e464254e2beb3cf93.json",
+  "receiptId": "sha256:ea959bfba4be5e88dcfb50d44a3f43b4223db93d4807743e464254e2beb3cf93",
+  "originalInvocationId": "cl-final-orig-8",
+  "phase": "TERMINAL",
+  "state": "COMMITTED",
+  "commitState": "COMMITTED",
+  "ownerBuildIdentity": "sha256:5837a9a097a7bf0b5116199f2f9f5e2ddca0e2c2ae7fc19f2fc1ee87b55fe35b",
+  "transactionCorrelation": "c83e9405dbe9c2d134639e0b281cc0c42533220dadb8e54785f890c761aec3a",
+  "operation": {
+   "callable": "PA.UPDATE_SM_POLICY",
+   "mas": "PA",
+   "op": "UPDATE_SM_POLICY",
+   "stepId": "s6u",
+   "effect": "MUTATION"
+  }
+ },
+ {
+  "file": "f9ee6e9e7ac84627277c448ddc53cc0b54521ecb4777a55447a01674617e8a57.json",
+  "receiptId": "sha256:f9ee6e9e7ac84627277c448ddc53cc0b54521ecb4777a55447a01674617e8a57",
+  "originalInvocationId": "cl-final-orig-4",
+  "phase": "TERMINAL",
+  "state": "COMMITTED",
+  "commitState": "COMMITTED",
+  "ownerBuildIdentity": "sha256:5837a9a097a7bf0b5116199f2f9f5e2ddca0e2c2ae7fc19f2fc1ee87b55fe35b",
+  "transactionCorrelation": "da6c8c62d03afe85aa895f12ccf3a2a07ba825bf9cb97a0db0c728c46b57ff1",
+  "operation": {
+   "callable": "SC.REGISTER_UECM",
+   "mas": "SC",
+   "op": "REGISTER_UECM",
+   "stepId": "s3r",
+   "effect": "MUTATION"
+  }
+ }
+]

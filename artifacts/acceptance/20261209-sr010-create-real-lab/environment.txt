@@ -1,0 +1,9 @@
+run_utc=2026-12-08T16:09:47Z
+host_python=Python 3.14.4
+repo=/mnt/c/Users/z00587616/Documents/ConnectionAgent/_wt-create-ingress
+host_head=fatal: not a git repository: /mnt/c/Users/z00587616/Documents/ConnectionAgent/_wt-create-ingress/C:/Users/z00587616/Documents/ConnectionAgent/ca-agent-next/.git/worktrees/_wt-create-ingress
+envroot=/tmp/env-main
+provider_bin=/tmp/provider-live/ca-client-tools
+session_ref=host-create-final-20261209 invocation_prefix=cl-final-orig external_request_id=create-final-req-1
+uname=Linux DESKTOP-NGCBG0M 6.18.58.1-microsoft-standard-WSL2 #1 SMP PREEMPT_DYNAMIC Tue Oct 27 00:24:11 UTC 2026 x86_64 GNU/Linux
+go=go version go1.26.8 linux/amd64

@@ -234,6 +234,7 @@ def assemble_demo_path(
     invocation_ids: OriginalInvocationIds | None = None,
     owner_evidence: object | None = None,
     owner_invocation_bindings: Mapping[str, RuntimeBinding] | None = None,
+    mutation_identity: object | None = None,
 ) -> DemoComposition:
     """Assemble the single Demo execution path from existing components.
 
@@ -284,7 +285,11 @@ def assemble_demo_path(
         predicates=predicates,
         correlation_id=correlation_id,
         mutation_gateway=gateway,
-        mutation_identity=DemoIdentitySource(owner_context),
+        mutation_identity=(
+            mutation_identity
+            if mutation_identity is not None
+            else DemoIdentitySource(owner_context)
+        ),
         max_actions=max_actions,
     )
     return DemoComposition(
@@ -410,6 +415,7 @@ def assemble_demo_path_from_run(
     invocation_ids: OriginalInvocationIds | None = None,
     owner_evidence: object | None = None,
     bindings: RuntimeBindingsPackage | None = None,
+    mutation_identity: object | None = None,
 ) -> DemoComposition:
     """Assemble the Demo path FROM a Resolver-bound Run.
 
@@ -478,6 +484,7 @@ def assemble_demo_path_from_run(
         invocation_ids=invocation_ids,
         owner_evidence=owner_evidence,
         owner_invocation_bindings=owner_invocation_bindings,
+        mutation_identity=mutation_identity,
     )
 
 

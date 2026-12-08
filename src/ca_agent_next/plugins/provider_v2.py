@@ -1003,25 +1003,66 @@ class StdioProviderV2Driver(ProviderV2ToolsExtensionDriver):
             )
         descriptors: dict[str, Mapping[str, Any]] = {}
         supported_ids: list[str] = []
-        for item in supported:
-            if not isinstance(item, Mapping):
+        raw_bindings = result.get("bindings")
+        if all(isinstance(item, str) for item in supported):
+            # Real Provider v2 envelope (provider-protocol-v2.md §3): the
+            # ``supported`` array carries backend operation ids and the private
+            # descriptors travel in ``bindings``. The earlier descriptor-object
+            # shape is still accepted below for historical fixtures.
+            if not isinstance(raw_bindings, list):
                 raise PluginError(
                     PluginErrorCode.PROVIDER_BINDING_CATALOG_INVALID,
-                    "catalog descriptor must be an object",
+                    "catalog supported ids require a bindings descriptor array",
                 )
-            backend_id = item.get("backendOperationId")
-            if (
-                not isinstance(backend_id, str)
-                or backend_id not in backend_ids
-                or backend_id in descriptors
-                or backend_id in supported_ids
-            ):
-                raise PluginError(
-                    PluginErrorCode.PROVIDER_BINDING_CATALOG_INVALID,
-                    "catalog returned an unexpected or duplicate backend id",
-                )
-            supported_ids.append(backend_id)
-            descriptors[backend_id] = item
+            for item in raw_bindings:
+                if not isinstance(item, Mapping):
+                    raise PluginError(
+                        PluginErrorCode.PROVIDER_BINDING_CATALOG_INVALID,
+                        "catalog bindings descriptor must be an object",
+                    )
+                binding_backend_id = item.get("backendOperationId")
+                if (
+                    not isinstance(binding_backend_id, str)
+                    or binding_backend_id not in backend_ids
+                    or binding_backend_id in descriptors
+                ):
+                    raise PluginError(
+                        PluginErrorCode.PROVIDER_BINDING_CATALOG_INVALID,
+                        "catalog bindings returned an unexpected or duplicate backend id",
+                    )
+                descriptors[binding_backend_id] = item
+            for item in supported:
+                if item not in backend_ids or item in supported_ids:
+                    raise PluginError(
+                        PluginErrorCode.PROVIDER_BINDING_CATALOG_INVALID,
+                        "catalog returned an unexpected or duplicate backend id",
+                    )
+                if item not in descriptors:
+                    raise PluginError(
+                        PluginErrorCode.PROVIDER_BINDING_CATALOG_INVALID,
+                        "catalog supported id has no descriptor in bindings",
+                    )
+                supported_ids.append(item)
+        else:
+            for item in supported:
+                if not isinstance(item, Mapping):
+                    raise PluginError(
+                        PluginErrorCode.PROVIDER_BINDING_CATALOG_INVALID,
+                        "catalog descriptor must be an object",
+                    )
+                backend_id = item.get("backendOperationId")
+                if (
+                    not isinstance(backend_id, str)
+                    or backend_id not in backend_ids
+                    or backend_id in descriptors
+                    or backend_id in supported_ids
+                ):
+                    raise PluginError(
+                        PluginErrorCode.PROVIDER_BINDING_CATALOG_INVALID,
+                        "catalog returned an unexpected or duplicate backend id",
+                    )
+                supported_ids.append(backend_id)
+                descriptors[backend_id] = item
         unsupported_ids: list[str] = []
         for item in unsupported:
             if not isinstance(item, Mapping):

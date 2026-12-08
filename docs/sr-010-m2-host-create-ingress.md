@@ -335,6 +335,65 @@ on the rebased #221 head:
   hostile/defective deployment policy cannot smuggle an extra header line
   through the Plugin. Test covers CRLF injection, bare CR, bare LF and NUL.
 
+## Real-lab create run (2026-12-09): 10/13 mutations COMMITTED, stopped at `signal_access`
+
+Evidence: `artifacts/acceptance/20261209-sr010-create-real-lab/` (README, `host-create-run.json`,
+receipts, PFCP capture, MAS/SMF/AMF windows, pins, `SHA256SUMS`).
+
+The real Host runtime (`ActionBoundary → MutationGateway → InvocationJournal →
+ProviderOwnerEvidenceSource`) drove the real Compiler `/2` establish Procedure against the real
+`ca-client-tools` Provider process and the real OpenAMSM 2.8.0 lab. Ten MUTATION nodes produced
+real Owner receipts (`phase=TERMINAL`, `state=COMMITTED`, `owner.buildIdentity=sha256:5837a9a0…`,
+`transaction.correlationId` equal to the journal correlation):
+
+| # | node | Owner callable | receipt |
+| --- | --- | --- | --- |
+| 1 | `validate_subscription` | `SC.VALIDATE_SUBSCRIPTION` | COMMITTED `e65ab7ee…` |
+| 2 | `secondary_auth` | `SAA.SECONDARY_AUTH` | COMMITTED `55f5aa86…` |
+| 3 | `create_context` | `SC.CREATE_SM_CONTEXT` | COMMITTED `bc833a61…` |
+| 4 | `register_uecm` | `SC.REGISTER_UECM` | COMMITTED `f9ee6e9e…` |
+| 5 | `create_policy` | `PA.CREATE_SM_POLICY` | COMMITTED `1c8c69b7…` |
+| 6 | `decide_anchor` | `UPS.DECIDE_ANCHOR` | COMMITTED `26aea1b8…` |
+| 7 | `allocate_address` | `IAM.ALLOCATE_ADDRESS` | COMMITTED `e36b1c5b…` |
+| 8 | `update_policy` | `PA.UPDATE_SM_POLICY` | COMMITTED `ea959bfb…` |
+| 9 | `create_charging` | `CA.CREATE_CHARGING` | COMMITTED `7ec35d13…` |
+| 10 | `create_user_plane` | `UPN.CREATE_UP_SESSION` | COMMITTED `c2644eda…` |
+| 11 | `signal_access` | `SSM.SIGNAL_UE_AN` | **PREPARED / UNKNOWN**, never terminalised |
+
+### Exact stop diagnosis
+
+* Host journal `cl-final-orig-11` (`mas.ssm.ue.an.signal`) is at phase `attempted`.
+* Provider invoke returned `{"code":"TIMEOUT","httpStatus":0,"outputs":{}}`; the SMF log at the
+  same second shows `RST_STREAM received: stream_id=21` — the Provider cancelled at its 30 s
+  hard deadline.
+* The Owner durable store nevertheless holds a real receipt for that exact invocation with
+  `phase=PREPARED`, `state=UNKNOWN`, `commit=null` — the Owner **parked** the frame awaiting the
+  N1N2 `UpdateSMContext` continuation (lab source `src/smf/sbi-path.c` `namf_peer` N1N2 branch +
+  `mas/common/mas-orchestration-sbi.c` `arm_waiter`/`try_complete`).
+* The Host has no MUTATION wait/continuation model: `runtime/procedure.py::_run_mutation_stage`
+  makes any non-COMMITTED outcome terminal, and `runtime/host_ingress.py` only arms waits for
+  declared `*.continuation` **Event** types (`nsmf.update-sm-context.continuation` resumes an
+  update Run, not the create Run; `waiting_run_ids` stays empty). The create Run therefore cannot
+  be resumed by the `UpdateSMContext` that would complete the Owner's parked frame.
+
+### Remaining product gaps for a fully real Host-driven Create
+
+1. **Host-owned READ material.** `host_ingress._execute` and
+   `demo_composition.assemble_demo_path_from_run` have no observation-material /
+   `artifact_inputs` parameter, so `decode_n1` (which needs the Host-private `n1_sm`) cannot be
+   executed against a real Provider. This run therefore started at the first MUTATION node; the
+   real plugin ingress + real Mock-AMF `PostSmContexts` leg was **not** exercised and no N1
+   sha256 is claimed. The unified-Codec `0xC1` bytes were not used rather than faked.
+2. **MUTATION wait/continuation model.** A create Run must be able to park at a MUTATION whose
+   Owner frame awaits an external SBI continuation and be resumed by that continuation in the
+   same Run (with the Owner's parked receipt then terminalising to COMMITTED). Today the Runner
+   has no such state and the ingress only resumes declared continuation Events.
+
+Until both exist, `SSM.SIGNAL_UE_AN` cannot complete and `activate_forwarding` / `emit_events`
+are unreachable, so no PFCP N4 Session Establishment (50/51) or `/pdu-info` change is produced by
+this path. That is why this run claims real Owner receipts for 10 mutations and **not** a
+lifecycle PASS.
+
 ## Known limitations / follow-ups
 
 These items from the independent review of PR #221 remain **tracked, not fixed**
