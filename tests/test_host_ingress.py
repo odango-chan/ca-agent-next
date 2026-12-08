@@ -1754,7 +1754,7 @@ class _OutboundArtifactTests(_HostTests):
             self.assertTrue(descriptor["stagingPath"].endswith(".bin"))
             self.assertNotIn(descriptor["stagingPath"], seen_names)
             seen_names.add(descriptor["stagingPath"])
-            self.assertEqual(path.parent, outbound_root)
+            # Compare resolved parents: Windows may hand back an 8.3 short\n            # name (e.g. RUNNER~1) for the temp root while the staging root was\n            # built from the unexpanded path.\n            self.assertEqual(path.parent.resolve(), outbound_root.resolve())
             self.assertEqual(str(path.name), descriptor["stagingPath"])
             self.assertEqual(
                 int(descriptor["byteLength"]), len(path.read_bytes())
