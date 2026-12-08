@@ -1907,6 +1907,16 @@ class AgentHost:
                     AgentHostCode.RESPONSE_INVALID,
                     "the response headers must map strings to strings",
                 )
+            # P2-12: the headers are forwarded to the Plugin, which writes them
+            # onto the wire. CR/LF/NUL in a value would let the deployment policy
+            # double smuggle extra header lines (or truncate the value) through
+            # what the Host validated as one header.
+            if "\r" in value or "\n" in value or "\x00" in value:
+                _fail(
+                    AgentHostCode.RESPONSE_INVALID,
+                    "a response header value contains a CR, LF or NUL character",
+                    details={"eventType": event_type, "header": key},
+                )
         try:
             valid_body = is_json_value(response.body)
         except Exception:  # noqa: BLE001

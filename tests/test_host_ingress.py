@@ -1408,6 +1408,33 @@ class ResponseArtifactTests(_HostTests):
             caught.exception.diagnostic_code,
         )
 
+    def test_response_header_values_with_control_characters_fail_closed(self) -> None:
+        for value in (
+            "/sm-contexts/1\r\nX-Injected: 1",
+            "/sm-contexts/1\r",
+            "/sm-contexts/1\n",
+            "/sm-contexts\x00/1",
+        ):
+            with self.subTest(value=value):
+                composed = self._compose(
+                    policy=_Policy(
+                        response=RunResponse(
+                            status_code=201,
+                            body={"statusCode": 201, "runId": "bound"},
+                            headers={"Location": value},
+                        )
+                    )
+                )
+                with self.assertRaises(AgentHostError) as caught:
+                    composed.host.handle_event(self._event())
+                self.assertEqual(
+                    AgentHostCode.RESPONSE_INVALID,
+                    caught.exception.diagnostic_code,
+                )
+                # No obligation with an unsafe header is ever handed to the
+                # delivery phase.
+                self.assertEqual((), composed.host.pending_deliveries())
+
     def test_manager_delivery_transport_refuses_unstaged_artifact_bytes(self) -> None:
         manifest, _contract = _load_contract(self._tmp / "transport")
         manager = PluginManager(host=object())
