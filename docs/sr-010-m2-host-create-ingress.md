@@ -172,7 +172,8 @@ events:
   optional); target names are plain field names and must not collide with
   Host-owned Event/envelope fields; sources are RFC 6901 JSON Pointers
   (`/request/supi`, array indexes supported, no empty segments, no unknown `~`
-  escapes, no control characters); constants are JSON scalar literals only;
+  escapes, no control characters, no leading-zero array indexes and no `-` append
+  marker — both fail at manifest load); constants are JSON scalar literals only;
   manifest violations fail `load_manifest` as `MANIFEST_FIELD_INVALID`.
 - **Fail closed.** Every declared source must resolve. A missing source stops
   the ingress with `AGENT_HOST_CONTEXT_PROJECTION_INVALID` before the Resolver
