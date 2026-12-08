@@ -32,13 +32,15 @@ and a real Owner receipt remain outside this slice.
 | Host `ArtifactStore`, `AgentHost`, `SkillResolver`, `ProcedureRunner`, `ActionBoundary`, `MutationGateway`, `InvocationJournal` (in-memory), `ProviderOwnerEvidenceSource` | **real merged implementations** |
 | Provider v1 Runtime Bindings sidecar (`runtime-bindings.yaml`, sidecar160) | **real**; verified, and the real `MutationGateway` projects the typed `hostInvocation` |
 | Provider tools dispatch transport | **TEST DOUBLE** (`FakeProviderToolsDriver`; no Provider process, no PFCP) |
+| Deployment `RunPolicy` (`FakeProviderRunPolicy`) | **TEST DOUBLE**: fabricates the `201` response body, `Location` header, `n1.response` bytes, the Owner scope (`supi`/`psi`/`sessionRef`) and the Run context the real Host/Runner consume; the SBI and delivery checks therefore prove the real plumbing, not real Owner business data |
 | Owner mutation receipt / commit proof | **TEST DOUBLE** (`FakeTypedProviderResponses` fabricates a COMMITTED receipt + proof for the journaled invocation) |
 | Predicate evaluator | **TEST DOUBLE** (`ScriptedPredicates`, always PASS) |
 | Model/selection port + When evaluator | **TEST DOUBLE** (`DeterministicSelectionModel`, labelled `TEST_DOUBLE_WHEN_RUNTIME` in the real-artifact probe) |
 | Executed Skill package | **TEST FIXTURE** (`fixture-establish-pdu-session`): compiler-/2-shaped, plugin-wrapper request schema, two nodes: one MUTATION operation + one READ observation |
 | Event payload → Skill context projection | **real Host feature**; the declaration is harness deployment data (plugin id + event type) because the frozen plugin manifest cannot carry it |
-| Response `Content-ID` | **real Host/PluginManager/plugin path**: `ResponseArtifact.contentId` → outbound descriptor `contentId` → plugin `Content-ID` header + `n1SmMsg.contentId` reference |
-| Real `establish-pdu-session-mas` artifact | **admitted and resolved** in the projection probe; not executed (see below) |
+| Response `Content-ID` | **real Host/PluginManager/plugin path**: `ResponseArtifact.contentId` → outbound descriptor `contentId` → plugin `Content-ID` header + `n1SmMsg.contentId` reference (the body itself is the RunPolicy double's) |
+| Real `establish-pdu-session-mas` artifact (projection probe only) | **admitted in an isolated probe only**, and **partially executed** there: two nodes dispatched, then stopped at `RUNNER_MUTATION_UNKNOWN` on the fake Owner receipt. Admission uses a fixture-permissive manifest schema and installed packages synthesized from the artifact's own `dependencyClosure`; it is **not** the official admission path (see below) |
+| Synthetic admission inputs of that probe | `manifestSchemaSource`: **fixture-permissive** (a 7-required-key, `additionalProperties: true` stand-in; the official Compiler/2 manifest schema is not applied); `installedPackagesSource`: **synthesized from the artifact's own `dependencyClosure`** (so the "dependency identity matches an installed package" check is self-consistent by construction); `packaging`: **synthetic `SKILL.md`** (the compiled artifact has no source package) |
 
 ## Reproduce
 
@@ -73,12 +75,14 @@ The harness exits 0 only when every acceptance check passes. It writes
   - `go1.26.6 windows/amd64`, `-trimpath=true`, deps `ca-client-tools v1.3.0`,
     `golang.org/x/net v0.62.0`
 - `plugin.yaml` sha256: `c2563b56ac8b385547782ae37d6a55f8d7e7c480983415e57fd459235378398e`
-- Phase-1: 50 acceptance checks, 0 failed.
-- Phase-2 (same plugin/binary/manifest, `--real-artifact` probe included): **64
-  acceptance checks, 0 failed.** The 50 fixture-path checks are unchanged; the
-  new checks are 1 Host response `Content-ID` propagation check, 3 real-plugin
-  multipart `Content-ID`/JSON-reference checks and 10 real establish `/2`
-  projection checks.
+- Phase-1 canonical run (recorded at PR #220): 50 acceptance checks, 0 failed.
+  That number is superseded by the unconditional Content-ID checks below.
+- Current head, base harness **without** `--real-artifact`: **54 acceptance
+  checks, 0 failed** = the 50 Phase-1 checks + 1 deployment-policy response
+  `contentId` check + 3 real-plugin multipart `Content-ID`/JSON-reference checks
+  (all four are unconditional).
+- Current head **with** `--real-artifact` (probe): **64 acceptance checks, 0
+  failed** = 54 base + the 10 probe-gated real establish `/2` projection checks.
 
 Stage-by-stage:
 
@@ -111,15 +115,16 @@ Stage-by-stage:
    - the fake typed Provider evidence port returns a COMMITTED receipt + commit
      proof for `host-orig-1`, so the real coordinator classifies COMMITTED;
    - `observe_context` observation dispatches the bound READ callable.
-7. Real response obligation: status `201`, `Location` header, Host body, one
-   `n1.response` artifact (7 test-double NAS bytes) carrying
-   `contentId = "5gnas-sm"`. `PluginManager` stages the bytes in the Host-owned
-   outbound root, sends relative descriptors in `delivery.dispatch` (including
-   `contentId`), and deletes them after the terminal.
+7. Response obligation fed by the deployment-policy test double: status `201`,
+   `Location` header, fabricated body, one `n1.response` artifact (7
+   test-double NAS bytes) carrying `contentId = "5gnas-sm"`. `PluginManager`
+   stages the bytes in the Host-owned outbound root, sends relative descriptors
+   in `delivery.dispatch` (including `contentId`), and deletes them after the
+   terminal.
 8. Plugin returns the live SBI response: `201` + `multipart/related` JSON data
-   part equal to the Host body + one `application/vnd.3gpp.5gnas` binary part
-   whose bytes equal the staged `n1.response` artifact exactly, **with
-   `Content-ID: <5gnas-sm>` on that part and the JSON part's
+   part equal to the deployment-policy body + one `application/vnd.3gpp.5gnas`
+   binary part whose bytes equal the staged `n1.response` artifact exactly,
+   **with `Content-ID: <5gnas-sm>` on that part and the JSON part's
    `n1SmMsg.contentId` referencing the same token**. `delivery.result` is
    `delivered` / 201.
 
@@ -177,7 +182,12 @@ events:
   payload into Host-owned business metadata, so two different raw plugin payloads
   that project to the same Skill context are still an
   `RESOLVER_EVENT_IDENTITY_CONFLICT`.
-- **Real artifact proof (same canonical run).** The probe replays the **live
+- **Real artifact proof (isolated probe, same canonical run).** The probe is a
+  diagnostic, **not** the official admission path: it records
+  `admission.manifestSchemaSource = fixture-permissive (official Compiler/2
+  manifest schema not applied)`, `admission.installedPackagesSource =
+  synthesized from dependencyClosure (self-consistent by construction)` and
+  `admission.packaging = synthetic SKILL.md`. The probe replays the **live
   Event the real plugin published** (event `evt2-bcc3dffb`, external request id
   `m2-create-req-1`; only its Host-owned inbound `artifactRef`s are dropped
   because the phase-1 `ArtifactStore` lifetime ended). Results in `trace.json`:
@@ -189,9 +199,11 @@ events:
   - `withProjectionWhenTestDoubleRuntime`: Resolver
     `RESOLVER_SKILL_BOUND`, `status = bound`,
     `skillId = establish-pdu-session-mas`; the policy recorded the projected
-    Skill context and execution proceeded to its first mutation, which stopped
-    as `RUNNER_MUTATION_UNKNOWN` because the fake Owner receipt is not keyed by
-    the real Callable — expected for the double, not a product result.
+    Skill context and the Run **partially executed in the isolated probe**: two
+    nodes were dispatched (`ca-client-tools.codec.nas.5gsm.decode`,
+    `SC.VALIDATE_SUBSCRIPTION`) before it stopped at
+    `RUNNER_MUTATION_UNKNOWN` on the fake Owner receipt (the receipt is not
+    keyed by the real Callable) — expected for the double, not a product result.
   - The `when` port in this proof is the labelled
     `TEST_DOUBLE_WHEN_RUNTIME` (no CEL executed). No official
     CheckedExpr/CEL runtime is installed in this repo, so the real compiled
@@ -207,9 +219,11 @@ requires it to be unique per delivery (`AGENT_HOST_RESPONSE_ARTIFACT_CONTENT_ID_
 `DeliveryArtifact.content_id`; `PluginManager` re-validates it, writes it in the
 outbound delivery descriptor (the outbound key set mirrors the inbound one and
 adds no new key) and the real plugin emits the multipart `Content-ID` header
-unchanged. In this run the Host body also references the same token from
-`n1SmMsg.contentId`; the SBI response schema is an open object, which is where
-the schema allows that reference.
+unchanged. In this run the deployment-policy (test double) response body also
+references the same token from `n1SmMsg.contentId`; the SBI response schema is an
+open object, which is where the schema allows that reference. The Host does not
+correlate that JSON reference with the artifact `Content-ID` (see known
+limitations), so this is a plumbing check, not an Owner-projection check.
 
 ## Findings / gaps
 
@@ -230,9 +244,19 @@ the schema allows that reference.
      CheckedExpr/CEL runtime is installed**; the probe uses the clearly-labelled
      `TEST_DOUBLE_WHEN_RUNTIME` port, so the real `when` program is not
      evaluated;
-   - the probe's execution then stops at the first real mutation
-     (`RUNNER_MUTATION_UNKNOWN`) because the fake Owner receipt is not keyed by
-     the real Callable — expected for the double, not a product result.
+   - the probe's execution is only **partial**: two nodes are dispatched
+     (`ca-client-tools.codec.nas.5gsm.decode`, `SC.VALIDATE_SUBSCRIPTION`) and
+     it then stops at `RUNNER_MUTATION_UNKNOWN` because the fake Owner receipt
+     is not keyed by the real Callable — expected for the double, not a product
+     result;
+   - admission is **not** the official path: the manifest was validated against
+     a fixture-permissive schema (`additionalProperties: true`, seven required
+     keys), not the official Compiler/2 manifest schema, and the installed
+     package catalog was synthesized from the artifact's own
+     `dependencyClosure`, so the dependency-identity check is self-consistent by
+     construction. A `SKILL.md` was synthesized for packaging. These synthetic
+     inputs are recorded in `admission.*` and must not be read as official
+     admission evidence.
 4. **~~Missing Host context-binding projection~~ (CLOSED in Phase 2).** The
    projection now lives in manifest/deployment data and `AgentHost` applies it
    before schema/`when`/Resolver.
@@ -252,12 +276,45 @@ the schema allows that reference.
   projection declaration, fake Owner evidence, fixture admission).
   The full-subprocess E2E is the harness itself (not a unittest), because it
   needs a built Go plugin binary and external Provider bindings.
-- `tests/test_host_ingress.py`: 71 tests pass (55 pre-existing + 16 new:
+- `tests/test_host_ingress.py`: 76 tests pass (55 pre-existing + 21 new:
   projection declared/validated/applied/missing-source/malformed/collision/
-  identity-conflict, Content-ID valid/invalid/duplicate/descriptor propagation).
+  identity-conflict, Content-ID valid/invalid/duplicate/descriptor propagation,
+  duplicate/conflict byte re-verification and staging cleanup, Host-rejected
+  retry reprocessing, RFC 6901 array-index/append-marker rejection).
 - Full repo suite: see the commit/PR message; the only failures are the
   pre-existing Windows environment errors (symlink privilege, `TEMP`-path Go
   build), not product failures.
+
+## Known limitations / follow-ups
+
+The independent review of PR #221 recorded these P2 items; they are **tracked,
+not fixed** in this slice (no behaviour below is claimed as closed):
+
+- **Content-ID JSON body reference is not Host-correlated.** The
+  `n1SmMsg.contentId` in the `201` body is authored by the deployment
+  `RunPolicy` double; the Host neither derives nor validates the reference
+  against `ResponseArtifact.contentId` — the check only string-compares the two.
+- **Inbound staging/ingest hardening.** The `_waiting` continuation map has no
+  bound or expiry; a waiting entry is not cleaned up when the Run fails after
+  resolution; and a resumed Run sees only the continuation payload (not the
+  original Event payload). The inbound `ArtifactStore` lifecycle is never
+  sealed/expired on the Host side. Inbound verification has a TOCTOU window
+  (`lstat` → `resolve` → `read`) and an unbounded `read_bytes()` of the staged
+  file.
+- **Response headers are forwarded without CR/LF validation** (the `Location`
+  and other headers come from the deployment policy double).
+- **`--expected-plugin-commit` is inert for the `git archive` wrapper**: it is
+  neither checked against the extracted tree nor recorded as a digest. Record a
+  tree digest (or verify the extracted `plugin.yaml`/binary provenance) instead.
+- **Two probe checks are self-referential**: "the Resolver no longer reports
+  `RESOLVER_NO_SEMANTIC_CANDIDATE`" and "the projected Skill context is the
+  Skill business context" restate values the probe itself computed, so they add
+  little independent signal.
+- **Harness robustness:** `_free_port()` has a bind/close race and the
+  post-thread `join(30)` is a fixed timeout.
+- **Inbound descriptor `contentId` is accepted without validation and silently
+  dropped** (only response artifacts carry `Content-ID` today), and the
+  Content-ID token regex is duplicated between the Host and Manager.
 
 ## Phase 2 (real lab): NOT RUN
 

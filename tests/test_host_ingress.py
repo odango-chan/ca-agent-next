@@ -1263,6 +1263,10 @@ class ContextProjectionManifestTests(_HostTests):
             "unknownKey": {"fields": {"supi": "/request/supi"}, "bogus": 1},
             "badPointer": {"fields": {"supi": "request/supi"}},
             "emptyPointerSegment": {"fields": {"supi": "/request//supi"}},
+            "leadingZeroArrayIndex": {
+                "fields": {"supi": "/request/pduSessions/01"}
+            },
+            "arrayAppendMarker": {"fields": {"supi": "/request/pduSessions/-"}},
             "hostOwnedTarget": {"fields": {"payload": "/request/supi"}},
             "fieldConstantCollision": {
                 "fields": {"supi": "/request/supi"},
@@ -2157,6 +2161,141 @@ class _InboundArtifactTests(_HostTests):
         self.assertFalse(process.ingress_records[1].host_called)
         self.assertEqual(1, len(capture.calls))
         self.assertEqual(stats_after_first, dict(store.stats()))
+
+    def test_duplicate_ingress_with_changed_bytes_is_a_conflict_and_cleans_staging(
+        self,
+    ) -> None:
+        """The v2 descriptor carries no digest, so the retried bytes are compared."""
+        store, staging, inbound = self._artifact_channel()
+        capture = _CaptureHost()
+        process = self._process(staging=staging, store=store, host=capture)
+        descriptor = self._stage_inbound(
+            inbound, "evt-conf-1", "n1.bin", NAS_BYTES
+        )
+        payload = self._ingress_payload(
+            event_id="evt-conf-1",
+            event_type=CREATE_EVENT,
+            artifacts=[descriptor],
+        )
+        process._on_ingress(self._frame(payload, message_id="m-1"))
+        self.assertEqual("accepted", process.ingress_records[0].disposition)
+        stats_after_first = dict(store.stats())
+        # Same Event identity and descriptor, but the retry re-stages DIFFERENT
+        # bytes at the same staging path (same length, no descriptor digest).
+        changed = bytes(byte ^ 0xFF for byte in NAS_BYTES)
+        self._stage_inbound(inbound, "evt-conf-1", "n1.bin", changed)
+        process._on_ingress(self._frame(payload, message_id="m-2"))
+        second = process.ingress_records[1]
+        self.assertEqual("conflict", second.disposition)
+        self.assertEqual("EVENT_CONFLICT", second.error_code)
+        self.assertFalse(second.host_called)
+        self.assertEqual(1, len(capture.calls))
+        self.assertEqual(stats_after_first, dict(store.stats()))
+        # The changed bytes were never imported and the retried file is removed.
+        self.assertEqual(
+            [], [path for path in inbound.rglob("*") if path.is_file()]
+        )
+
+    def test_duplicate_ingress_with_same_bytes_cleans_the_retried_file(self) -> None:
+        store, staging, inbound = self._artifact_channel()
+        capture = _CaptureHost()
+        process = self._process(staging=staging, store=store, host=capture)
+        descriptor = self._stage_inbound(
+            inbound, "evt-dup-2", "n1.bin", NAS_BYTES
+        )
+        payload = self._ingress_payload(
+            event_id="evt-dup-2",
+            event_type=CREATE_EVENT,
+            artifacts=[descriptor],
+        )
+        process._on_ingress(self._frame(payload, message_id="m-1"))
+        stats_after_first = dict(store.stats())
+        # A genuine idempotent retry re-stages the recorded bytes.
+        self._stage_inbound(inbound, "evt-dup-2", "n1.bin", NAS_BYTES)
+        process._on_ingress(self._frame(payload, message_id="m-2"))
+        second = process.ingress_records[1]
+        self.assertEqual("duplicate_attached", second.disposition)
+        self.assertFalse(second.host_called)
+        self.assertEqual(1, len(capture.calls))
+        self.assertEqual(stats_after_first, dict(store.stats()))
+        self.assertEqual(
+            [], [path for path in inbound.rglob("*") if path.is_file()]
+        )
+
+    def test_host_rejected_ingress_is_reprocessed_on_retry(self) -> None:
+        from ca_agent_next.contracts import HostError
+
+        store, staging, inbound = self._artifact_channel()
+        host = _CaptureHost()
+        host.error = HostError("EVENT_INVALID", "event is invalid")
+        process = self._process(staging=staging, store=store, host=host)
+        descriptor = self._stage_inbound(
+            inbound, "evt-rej-1", "n1.bin", NAS_BYTES
+        )
+        payload = self._ingress_payload(
+            event_id="evt-rej-1",
+            event_type=CREATE_EVENT,
+            artifacts=[descriptor],
+        )
+        process._on_ingress(self._frame(payload, message_id="m-1"))
+        first = process.ingress_records[0]
+        self.assertEqual("rejected", first.disposition)
+        self.assertTrue(first.host_called)
+        self.assertEqual("EVENT_INVALID", first.error_code)
+        # A Host-rejected Event was never attached, so a retry of the same
+        # identity must be processed again instead of acked duplicate_attached.
+        self._stage_inbound(inbound, "evt-rej-1", "n1.bin", NAS_BYTES)
+        process._on_ingress(self._frame(payload, message_id="m-2"))
+        second = process.ingress_records[1]
+        self.assertEqual("rejected", second.disposition)
+        self.assertTrue(second.host_called)
+        self.assertEqual("EVENT_INVALID", second.error_code)
+        self.assertEqual(2, len(host.calls))
+        self.assertEqual(
+            [], [path for path in inbound.rglob("*") if path.is_file()]
+        )
+
+    def test_artifact_failure_path_cleans_the_staged_bytes(self) -> None:
+        store, staging, inbound = self._artifact_channel()
+        process = self._process(staging=staging, store=store)
+        descriptor = self._stage_inbound(
+            inbound,
+            "evt-bad",
+            "n1.bin",
+            NAS_BYTES,
+            digest=hashlib.sha256(NGAP_BYTES).hexdigest(),
+        )
+        code = self._rejected_code(
+            process,
+            self._ingress_payload(
+                event_id="evt-bad",
+                event_type=CREATE_EVENT,
+                artifacts=[descriptor],
+            ),
+        )
+        self.assertEqual(PluginArtifactCode.DIGEST_MISMATCH, code)
+        self.assertEqual(
+            [], [path for path in inbound.rglob("*") if path.is_file()]
+        )
+
+    def test_rejected_payload_cleans_lexically_contained_staged_files(self) -> None:
+        store, staging, inbound = self._artifact_channel()
+        process = self._process(staging=staging, store=store)
+        descriptor = self._stage_inbound(inbound, "evt-bad", "n1.bin", NAS_BYTES)
+        # An undeclared event type is rejected before any descriptor validation;
+        # the staged file inside the Host-owned inbound root is still removed.
+        code = self._rejected_code(
+            process,
+            self._ingress_payload(
+                event_id="evt-bad",
+                event_type="nsmf.undeclared",
+                artifacts=[descriptor],
+            ),
+        )
+        self.assertEqual("EVENT_TYPE_UNDECLARED", code)
+        self.assertEqual(
+            [], [path for path in inbound.rglob("*") if path.is_file()]
+        )
 
     def test_undeclared_slot_fails_closed(self) -> None:
         store, staging, inbound = self._artifact_channel()

@@ -215,6 +215,38 @@ class _IngressArtifact:
 
 
 @dataclass(frozen=True)
+class _IngressArtifactDigest:
+    """Exact imported inbound bytes recorded under one Event identity.
+
+    The descriptor fingerprint alone cannot tell a genuine idempotent retry from
+    a retry that re-stages *different* bytes at the same path (the v2 descriptor
+    carries no required digest), so the accepted bytes are remembered here as
+    their SHA-256 and length and re-checked when a duplicate arrives. Only the
+    digest is kept, never the bytes themselves.
+    """
+
+    slot: str
+    staging_path: str
+    byte_length: int
+    sha256: str
+
+
+@dataclass(frozen=True)
+class _IngressFingerprint:
+    """Recorded identity of one ingress Event for idempotent duplicate handling.
+
+    It is registered *before* verification so concurrent duplicates do not call
+    the Host twice; ``artifacts`` is filled once the exact bytes have been
+    imported. A Host-rejected Event unregisters its record so a retry is
+    processed again instead of being silently attached.
+    """
+
+    fingerprint: str
+    state: str
+    artifacts: tuple[_IngressArtifactDigest, ...] = ()
+
+
+@dataclass(frozen=True)
 class PluginTimeouts:
     """集中配置的超时值；测试可注入较短的值。"""
 
@@ -406,7 +438,7 @@ class PluginProcess:
             maxlen=_MAX_FRAME_RECORDS
         )
         self._inbound_message_ids: dict[str, None] = {}
-        self._event_fingerprints: dict[str, tuple[str, str]] = {}
+        self._event_fingerprints: dict[str, _IngressFingerprint] = {}
         self._tool_terminals: dict[str, ToolOutcome] = {}
         self._delivery_terminals: dict[str, DeliveryOutcome] = {}
         self._tool_dispatches = 0
@@ -929,6 +961,10 @@ class PluginProcess:
         event, descriptors, error_code, error_detail = self._validate_ingress(payload)
 
         if event is None:
+            # A rejected Event never consumes the bytes the Plugin staged for it,
+            # so remove the lexically-contained staged files best effort instead
+            # of leaking Host-owned inbound files on every validation rejection.
+            self._cleanup_raw_staged_artifacts(payload)
             self._reject_ingress(
                 frame,
                 event_id,
@@ -940,13 +976,17 @@ class PluginProcess:
         fingerprint = self._fingerprint(event, descriptors)
         with self._lock:
             previous = self._event_fingerprints.get(event.event_id)
-            if previous is not None:
-                disposition = (
-                    "duplicate_attached"
-                    if previous[0] == fingerprint
-                    else "conflict"
-                )
         if previous is not None:
+            disposition = (
+                "duplicate_attached"
+                if previous.fingerprint == fingerprint
+                and self._duplicate_bytes_match(previous.artifacts, descriptors)
+                else "conflict"
+            )
+            # The retried bytes are never imported on either disposition, so the
+            # files the retry re-staged must not be left behind in the Host-owned
+            # inbound root.
+            self._cleanup_staged_artifacts(descriptors)
             if disposition == "duplicate_attached":
                 ack = {"eventId": event.event_id, "disposition": disposition}
             else:
@@ -975,7 +1015,9 @@ class PluginProcess:
 
         # 先登记指纹，保证并发重复 ingress 不会重复调用 Host。
         with self._lock:
-            self._event_fingerprints[event.event_id] = (fingerprint, "accepted")
+            self._event_fingerprints[event.event_id] = _IngressFingerprint(
+                fingerprint=fingerprint, state="accepted"
+            )
             if len(self._event_fingerprints) > _MAX_EVENT_FINGERPRINTS:
                 self._event_fingerprints.pop(next(iter(self._event_fingerprints)))
 
@@ -986,16 +1028,13 @@ class PluginProcess:
                 event, ingress_invocation = self._import_ingress_artifacts(
                     event, verified
                 )
+                self._record_ingress_artifacts(event.event_id, fingerprint, verified)
             except _IngressArtifactFailure as exc:
                 # Import never happened: unregister the fingerprint so a corrected
                 # retry of the same Event identity is re-validated, never silently
                 # attached to an Event the Host never received.
-                with self._lock:
-                    if self._event_fingerprints.get(event.event_id) == (
-                        fingerprint,
-                        "accepted",
-                    ):
-                        del self._event_fingerprints[event.event_id]
+                self._cleanup_staged_artifacts(descriptors)
+                self._unregister_ingress_fingerprint(event.event_id, fingerprint)
                 if ingress_invocation is not None:  # pragma: no cover - defensive
                     self._release_ingress_invocation(ingress_invocation)
                 self._reject_ingress(frame, event_id, exc.code, exc.detail)
@@ -1010,6 +1049,9 @@ class PluginProcess:
         except HostError as exc:
             host_called = True
             error_code = exc.code
+            # The Host never accepted the Event, so its identity must not turn a
+            # corrected retry into a duplicate_attached ack.
+            self._unregister_ingress_fingerprint(event.event_id, fingerprint)
             ack = {
                 "eventId": event.event_id,
                 "disposition": "rejected",
@@ -1022,6 +1064,7 @@ class PluginProcess:
         except Exception:
             host_called = True
             error_code = "HOST_ERROR"
+            self._unregister_ingress_fingerprint(event.event_id, fingerprint)
             ack = {
                 "eventId": event.event_id,
                 "disposition": "rejected",
@@ -1168,16 +1211,157 @@ class PluginProcess:
         except Exception:  # noqa: BLE001
             pass
 
-    @staticmethod
-    def _cleanup_inbound(artifacts: Sequence[_IngressArtifact]) -> None:
+    @classmethod
+    def _cleanup_inbound(cls, artifacts: Sequence[_IngressArtifact]) -> None:
         """Best-effort removal of the imported inbound files (F05 §8)."""
-        parents: set[Path] = set()
-        for artifact in artifacts:
+        cls._cleanup_staged_paths([artifact.path for artifact in artifacts])
+
+    def _duplicate_bytes_match(
+        self,
+        recorded: Sequence[_IngressArtifactDigest],
+        descriptors: Sequence[Mapping[str, Any]],
+    ) -> bool:
+        """True when a duplicate's re-staged bytes equal the imported bytes.
+
+        A v2 descriptor carries no required ``digest``, so the descriptor
+        fingerprint alone cannot distinguish a genuine idempotent retry from a
+        retry that re-staged *different* bytes at the same staging path. The
+        recorded SHA-256/length of the bytes imported by the first attempt is
+        re-checked here (bounded read, never imported again). A duplicate that
+        does not re-stage its files is still a duplicate — the first attempt
+        already imported the exact bytes — but any re-staged bytes that differ
+        make the Event a conflict.
+        """
+        if not recorded:
+            return True
+        if len(recorded) != len(descriptors):
+            return False
+        for expected, descriptor in zip(recorded, descriptors):
+            if (
+                descriptor.get("slot") != expected.slot
+                or descriptor.get("stagingPath") != expected.staging_path
+            ):
+                return False
+            path = self._staged_path(descriptor.get("stagingPath"))
+            if path is None:
+                return False
             try:
-                artifact.path.unlink()
+                info = path.lstat()
+            except OSError:
+                continue  # not re-staged: nothing contradicts the recorded bytes
+            if stat.S_ISLNK(info.st_mode) or not stat.S_ISREG(info.st_mode):
+                return False
+            if info.st_size != expected.byte_length:
+                return False
+            try:
+                with path.open("rb") as handle:
+                    data = handle.read(expected.byte_length + 1)
+            except OSError:
+                return False
+            if len(data) != expected.byte_length:
+                return False
+            if hashlib.sha256(data).hexdigest() != expected.sha256:
+                return False
+        return True
+
+    def _record_ingress_artifacts(
+        self,
+        event_id: str,
+        fingerprint: str,
+        artifacts: Sequence[_IngressArtifact],
+    ) -> None:
+        """Attach the exact bytes the first attempt imported to its fingerprint."""
+        digests = tuple(
+            _IngressArtifactDigest(
+                slot=artifact.slot,
+                staging_path=artifact.staging_path,
+                byte_length=artifact.byte_length,
+                sha256=hashlib.sha256(artifact.data).hexdigest(),
+            )
+            for artifact in artifacts
+        )
+        with self._lock:
+            current = self._event_fingerprints.get(event_id)
+            if current is not None and current.fingerprint == fingerprint:
+                self._event_fingerprints[event_id] = _IngressFingerprint(
+                    fingerprint=fingerprint,
+                    state="accepted",
+                    artifacts=digests,
+                )
+
+    def _unregister_ingress_fingerprint(self, event_id: str, fingerprint: str) -> None:
+        """Forget an Event identity the Host never accepted (fail-closed retry)."""
+        with self._lock:
+            current = self._event_fingerprints.get(event_id)
+            if current is not None and current.fingerprint == fingerprint:
+                del self._event_fingerprints[event_id]
+
+    def _staged_path(self, staging_path: object) -> Path | None:
+        """Lexically-contained staged file path, or ``None`` when unusable.
+
+        Used only by duplicate-byte verification and best-effort cleanup; it
+        applies the same lexical containment rules as the import path and never
+        resolves a symbolic link.
+        """
+        if not isinstance(staging_path, str):
+            return None
+        staging = self._artifact_staging
+        if staging is None:
+            return None
+        try:
+            return self._resolve_inbound_path(
+                Path(staging.inbound_directory), staging_path
+            )
+        except _IngressArtifactFailure:
+            return None
+
+    def _cleanup_staged_artifacts(
+        self, descriptors: Sequence[Mapping[str, Any]]
+    ) -> None:
+        """Best-effort removal of files a non-importing attempt staged."""
+        paths: list[Path] = []
+        for descriptor in descriptors:
+            if not isinstance(descriptor, Mapping):
+                continue
+            path = self._staged_path(descriptor.get("stagingPath"))
+            if path is not None:
+                paths.append(path)
+        self._cleanup_staged_paths(paths)
+
+    def _cleanup_raw_staged_artifacts(self, payload: Mapping[str, Any]) -> None:
+        """Best-effort cleanup for a rejected payload with unvalidated descriptors.
+
+        Only lexically-contained relative ``stagingPath`` values are considered;
+        absolute, traversal and malformed paths are ignored exactly like the
+        import path does.
+        """
+        raw = payload.get("artifacts")
+        if not isinstance(raw, list):
+            return
+        paths: list[Path] = []
+        for item in raw:
+            if not isinstance(item, Mapping):
+                continue
+            path = self._staged_path(item.get("stagingPath"))
+            if path is not None:
+                paths.append(path)
+        self._cleanup_staged_paths(paths)
+
+    @staticmethod
+    def _cleanup_staged_paths(paths: Sequence[Path]) -> None:
+        """Unlink staged files and prune their now-empty parent directories.
+
+        Every path is lexically inside the Host-owned inbound root (checked by
+        :meth:`_staged_path`); cleanup is best effort, so a missing file or an
+        unremovable directory never changes the ack.
+        """
+        parents: set[Path] = set()
+        for path in paths:
+            try:
+                path.unlink()
             except OSError:
                 continue
-            parents.add(artifact.path.parent)
+            parents.add(path.parent)
         for parent in sorted(parents, key=lambda item: len(item.parts), reverse=True):
             try:
                 parent.rmdir()
@@ -1311,8 +1495,9 @@ class PluginProcess:
         slot/direction/media type, unique slot, size bounds, lexical relative-path
         containment (absolute, traversal) and every required input slot. File
         existence, symlink resolution, real byte length and the optional digest
-        are verified by :meth:`_verify_ingress_artifacts` only for a new Event,
-        so an idempotent duplicate does not need the bytes again.
+        are verified by :meth:`_verify_ingress_artifacts` only for a new Event, so
+        an idempotent duplicate does not need the bytes again; a duplicate that
+        *does* re-stage bytes has them compared against the imported digest.
         """
         if not raw:
             return ()
@@ -1731,9 +1916,10 @@ class PluginProcess:
                     "responseChannelId": event.response_channel_id,
                     "source": event.source,
                     "payload": event.payload,
-                    # Descriptor identity (slot/media/path/length/digest) keeps a
-                    # duplicate Event with different staged bytes a conflict
-                    # without publishing either set before the decision.
+                    # Full descriptor identity (slot/media/contentId/path/length/
+                    # digest) is the cheap duplicate identity; the exact imported
+                    # bytes are recorded separately and re-checked on a duplicate
+                    # so a retry that re-stages different bytes is a conflict.
                     "artifacts": [dict(item) for item in descriptors],
                 },
                 sort_keys=True,

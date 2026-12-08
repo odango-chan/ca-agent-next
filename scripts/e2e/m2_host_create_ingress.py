@@ -787,11 +787,15 @@ def build_fixture_assurance(package_root: Path):
 
 
 def _fixture_manifest_schema() -> dict:
-    """The official compiler-/2 manifest schema used by the repo's own tests.
+    """Permissive *fixture* stand-in for the official compiler-/2 manifest schema.
 
     ``tests/test_assurance.FIXTURE_SCHEMA`` is a repo fixture (not imported at
-    runtime); this is the same schema shape and is the only fixture-schema
-    input to ``load_compiler2_layout``.
+    runtime); this is the same shape and is the only schema input to
+    ``load_compiler2_layout`` in this harness. It requires just the seven
+    top-level keys and allows any additional property, so it is **not** the
+    official Compiler/2 manifest schema and does not prove official admission.
+    The real establish artifact probe records this as
+    ``admission.manifestSchemaSource = fixture-permissive``.
     """
     return {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -1164,8 +1168,9 @@ def run_create_ingress(
     trace: dict = {"kind": "phase1-lab-free-create-ingress", "labFree": True}
     trace["explicitlyNotARealOwnerE2E"] = (
         "Provider tools driver, typed Owner evidence, predicates, selection "
-        "model, when evaluator and the Skill package are deterministic test "
-        "doubles/fixtures; no real OpenAMSM/Provider/Owner/5GC process is used."
+        "model, when evaluator, deployment RunPolicy and the Skill package are "
+        "deterministic test doubles/fixtures; no real OpenAMSM/Provider/Owner/5GC "
+        "process is used."
     )
 
     inbound = work_root / "host-inbound"
@@ -1245,10 +1250,10 @@ def run_create_ingress(
     policy = FakeProviderRunPolicy(identity=identity, bindings=provider_bindings)
     policy.response = RunResponse(
         status_code=201,
-        # The Host-owned SBI response body references the N1 part by the same
-        # Content-ID token carried on the ResponseArtifact below. The plugin
-        # serializes this body verbatim and the SBI response schema is open, so
-        # this is where a real Nsmf 201 `n1SmMsg.contentId` reference lives.
+        # The deployment policy (test double) response body references the N1 part
+        # by the same Content-ID token carried on the ResponseArtifact below. The
+        # plugin serializes this body verbatim and the SBI response schema is open,
+        # so this is where a real Nsmf 201 `n1SmMsg.contentId` reference lives.
         body={
             "statusCode": 201,
             "testDouble": "host-projected SmContextCreatedData (not Owner evidence)",
@@ -1287,6 +1292,14 @@ def run_create_ingress(
         "predicates": "ScriptedPredicates (test double, always PASS)",
         "providerToolsDriver": "FakeProviderToolsDriver (no Provider process)",
         "ownerEvidence": "FakeTypedProviderResponses COMMITTED receipt (fabricated)",
+        # The deployment RunPolicy is *not* product code: it fabricates the 201
+        # response body/headers/artifacts, the Owner scope (supi/psi/sessionRef)
+        # and the Run context consumed by the real Host/Runner.
+        "runPolicy": (
+            "FakeProviderRunPolicy (test double deployment policy: fabricated "
+            "201 response body/headers/n1.response bytes, Owner scope "
+            "supi/psi/sessionRef and run context)"
+        ),
         "skillPackage": "TEST-FIXTURE establish Skill (not real artifact)",
         "hostHolder": "TestDoubleCaptureProxyHost (composition shim only)",
     }
@@ -1569,14 +1582,21 @@ def run_create_ingress(
         deliveries = agent_host.pending_deliveries()
         checks.equal("exactly one response obligation was recorded", len(deliveries), 1)
         pending = deliveries[0]
-        checks.equal("SBI response status is 201", pending.status_code, 201)
         checks.equal(
-            "SBI response body is the Host projection",
+            "deployment policy response status is 201", pending.status_code, 201
+        )
+        checks.equal(
+            "SBI response body is the deployment policy response body (RunPolicy double)",
             pending.body,
             policy.response.body,
         )
-        checks.equal("pending artifacts", pending.artifact_slots(), ("n1.response",))
+        checks.equal(
+            "deployment policy response artifacts are pending",
+            pending.artifact_slots(),
+            ("n1.response",),
+        )
         trace["pendingDelivery"] = {
+            "source": "FakeProviderRunPolicy.response (test double deployment policy)",
             "responseObligationId": pending.response_obligation_id,
             "responseChannelId": pending.response_channel_id,
             "eventType": pending.event_type,
@@ -1595,7 +1615,7 @@ def run_create_ingress(
             ],
         }
         checks.equal(
-            "Host response artifact carries the SBI Content-ID",
+            "deployment policy response artifact carries the SBI Content-ID",
             pending.artifacts[0].content_id,
             RESPONSE_N1_CONTENT_ID,
         )
@@ -1622,12 +1642,12 @@ def run_create_ingress(
         checks.equal("SBI HTTP status is 201", response.status, 201)
         content_type = response.headers.get("content-type", "")
         checks.check(
-            "SBI response is multipart/related (Host body + staged N1 artifact)",
+            "SBI response is multipart/related (deployment policy body + staged N1 artifact)",
             content_type.startswith("multipart/related"),
             content_type,
         )
         checks.equal(
-            "Host Location header reached the SBI response",
+            "deployment policy Location header reached the SBI response",
             response.headers.get("location"),
             "/nsmf-pdusession/v1/sm-contexts/6",
         )
@@ -1635,7 +1655,7 @@ def run_create_ingress(
         checks.check("SBI response has a JSON data part", decoded["jsonPart"] is not None)
         json_body = json.loads(decoded["jsonPart"]["payload"].decode("utf-8")) if decoded["jsonPart"] else None
         checks.equal(
-            "SBI JSON part is the Host-projected body (not rewritten by the plugin)",
+            "SBI JSON part is the deployment policy body (not rewritten by the plugin)",
             json_body,
             policy.response.body,
         )
@@ -1653,6 +1673,7 @@ def run_create_ingress(
         )
         trace["sbiResponse"] = {
             "status": response.status,
+            "bodySource": "FakeProviderRunPolicy.response (test double deployment policy)",
             "headers": dict(response.headers),
             "bodyBytes": len(response.body),
             "bodySha256": hashlib.sha256(response.body).hexdigest(),
@@ -1719,7 +1740,8 @@ def run_create_ingress(
                     "ResponseArtifact.contentId is validated by the Host, carried "
                     "through the Manager's outbound delivery descriptor and emitted "
                     "by the real plugin as the multipart N1 part Content-ID; the "
-                    "Host body references the same token where the schema allows."
+                    "deployment policy-authored response body references the same "
+                    "token where the schema allows."
                 ),
                 "evidence": trace["contentId"],
             }
@@ -2197,6 +2219,20 @@ def probe_real_establish_artifact(
                 ).assurance_digest(assurance),
                 "whenRuntime": "TestDoubleWhenRuntime (no CEL executed)",
                 "whenProgramsLoaded": when_runtime.loaded,
+                # Two synthetic inputs make this an *isolated probe*, not the
+                # official admission path; they are recorded so no check claims it.
+                "manifestSchemaSource": (
+                    "fixture-permissive (official Compiler/2 manifest schema "
+                    "not applied)"
+                ),
+                "installedPackagesSource": (
+                    "synthesized from dependencyClosure (self-consistent by "
+                    "construction)"
+                ),
+                "packaging": (
+                    "synthetic SKILL.md (the compiled artifact has no source "
+                    "SKILL.md)"
+                ),
             }
             result["resolutionWithPluginPayload"] = _resolve_real_artifact_create(
                 artifact_dir=artifact_dir,
@@ -2236,8 +2272,8 @@ def _summary_markdown(result: IngressRunResult, provenance: dict) -> str:
         "**This is NOT a real Owner/5GC E2E.** The plugin binary, manifest, "
         "schemas, PluginManager, AgentHost, Resolver, Runner and "
         "MutationGateway are real; the Provider tools driver, typed Owner "
-        "evidence, predicates, selection/When ports and the Skill package are "
-        "clearly-labelled test doubles/fixtures."
+        "evidence, predicates, selection/When ports, deployment RunPolicy and "
+        "the Skill package are clearly-labelled test doubles/fixtures."
     )
     lines.append("")
     lines.append("## Plugin artifact")
@@ -2245,6 +2281,11 @@ def _summary_markdown(result: IngressRunResult, provenance: dict) -> str:
     lines.append(f"- binary sha256: `{provenance['binarySha256']}`")
     lines.append(f"- manifest sha256: `{provenance['manifestSha256']}`")
     lines.append(f"- build: `{provenance.get('buildCommand', provenance['mode'])}`")
+    lines.append("")
+    lines.append("## Test doubles (labelled)")
+    lines.append("")
+    for name, label in result.trace.get("testDoubles", {}).items():
+        lines.append(f"- `{name}`: {label}")
     lines.append("")
     lines.append("## Assertions")
     lines.append("")
@@ -2325,7 +2366,8 @@ def _projection_probe_checks(probe: dict) -> list[dict]:
     binding = with_projection.get("resolverBinding") or {}
     real_event_source = resolution.get("realEventSource") or {}
     checks.equal(
-        "real establish /2 artifact is admitted by the real Assurance path",
+        "real establish /2 artifact is admitted by the Assurance validator "
+        "(synthetic admission inputs recorded)",
         admission.get("ok"),
         True,
     )

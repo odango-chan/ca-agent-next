@@ -158,7 +158,12 @@ def _context_pointer(value: object, where: str) -> str:
     Only the ``/a/b/0`` form is accepted (the empty pointer would address the
     whole payload and is therefore refused). Escapes are limited to ``~0`` /
     ``~1``; an empty segment, a control character or an unknown ``~`` escape
-    fails closed.
+    fails closed. Every segment must also address an existing element shape, so
+    the RFC 6901 array append marker ``-`` and leading-zero array indexes
+    (``/a/01``) are rejected here at manifest load instead of only failing when
+    the projection is applied. A pointer cannot know the payload type at load
+    time, so this is the deliberately conservative reading of the array-index
+    grammar; an object member literally named ``-`` or ``01`` is not addressable.
     """
     if not isinstance(value, str):
         raise ValueError(f"{where} must be a string")
@@ -174,6 +179,18 @@ def _context_pointer(value: object, where: str) -> str:
         decoder = raw.replace("~1", "/")
         if "~" in decoder.replace("~0", "~"):
             raise ValueError(f"{where} contains an unknown '~' escape")
+        token = decoder.replace("~0", "~")
+        if token == "-":
+            raise ValueError(
+                f"{where} uses the RFC 6901 append marker '-' which addresses "
+                "no existing array element"
+            )
+        if len(token) > 1 and token[0] == "0" and token.isdigit():
+            raise ValueError(
+                f"{where} contains a leading-zero array index {token!r}; "
+                "RFC 6901 array indexes are '0' or a non-zero digit followed "
+                "by digits"
+            )
     return value
 
 
