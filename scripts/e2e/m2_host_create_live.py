@@ -36,7 +36,8 @@ Documented harness-side adaptations (not Owner/Provider facts)
   labelled ``HARNESS_VALUE_BASED`` and never counts as CEL evaluation.
 
 Usage (see ``run-create-live.sh``):
-    python m2_host_create_live.py --out <dir> [--start-node validate_subscription]
+    uv run --no-sync --locked python scripts/e2e/m2_host_create_live.py \
+        --out <dir> [--start-node validate_subscription]
 """
 from __future__ import annotations
 
