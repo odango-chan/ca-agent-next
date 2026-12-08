@@ -871,7 +871,7 @@ class CompiledPredicateArgumentsTests(unittest.TestCase):
                             ],
                         }
                     ],
-                    "routes": {"FAIL": "FAILED", "PASS": "DONE", "UNKNOWN": "FAILED"},
+                    "routes": {"FAIL": "FAILED", "PASS": "SUCCEEDED", "UNKNOWN": "FAILED"},
                 },
             }
         },
