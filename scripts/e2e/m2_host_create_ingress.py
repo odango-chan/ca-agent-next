@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+﻿#!/usr/bin/env python3
 """SR-010 / issue #94 Phase-1 evidence: create-SM-context through the Host.
 
 This harness drives the **merged product path** with the real plugin binary and
@@ -35,7 +35,7 @@ Usage (PowerShell wrapper builds the plugin from a commit):
     scripts/e2e/m2_host_create_ingress.ps1 -OutDir .agent-tmp/m2-ingress
 
 Direct:
-    uv run --with h2 python scripts/e2e/m2_host_create_ingress.py \
+    uv run --no-sync --locked --with h2 python scripts/e2e/m2_host_create_ingress.py \
         --plugin-source ../ca-openamsm-plugin --out .agent-tmp/m2-ingress
 """
 
@@ -752,7 +752,7 @@ def _require_h2():
     except ImportError as exc:  # pragma: no cover - runner wrapper supplies h2
         raise HarnessError(
             "the plugin SBI listener is HTTP/2 h2c only; run this harness with "
-            "`uv run --with h2 python scripts/e2e/m2_host_create_ingress.py ...`"
+            "`uv run --no-sync --locked --with h2 python scripts/e2e/m2_host_create_ingress.py ...`"
         ) from exc
 
 
@@ -2199,6 +2199,7 @@ if __name__ == "__main__":
     except HarnessError as exc:
         print(f"HARNESS FAILED: {exc}", file=sys.stderr)
         raise SystemExit(1)
+
 
 
 

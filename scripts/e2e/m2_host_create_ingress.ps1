@@ -43,7 +43,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "tar extract failed" }
 
     $arguments = @(
-        "run", "--with", "h2", "python",
+        "run", "--no-sync", "--locked", "--with", "h2", "python",
         (Join-Path $repoRoot "scripts\e2e\m2_host_create_ingress.py"),
         "--plugin-source", $work,
         "--expected-plugin-commit", $PluginCommit,
@@ -76,3 +76,4 @@ finally {
         Write-Host "kept plugin source at $work"
     }
 }
+

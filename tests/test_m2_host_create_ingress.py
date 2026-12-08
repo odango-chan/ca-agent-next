@@ -1,22 +1,16 @@
-"""SR-010 / issue #94: M2 Host create-ingress harness tests.
+﻿"""SR-010 / issue #94: M2 Host create-ingress harness tests.
 
-The full lab-free E2E (real plugin binary subprocess + real PluginManager +
-AgentHost) is exercised by ``scripts/e2e/m2_host_create_ingress.py`` and is
-opt-in here because it needs a built Go binary:
-
-    CA_M2_PLUGIN_SOURCE=/path/to/ca-openamsm-plugin@c821f4e0 \
-    CA_M2_PROVIDER_BINDINGS=/path/to/runtime-bindings.yaml \
-    uv run --with h2 python -m unittest tests.test_m2_host_create_ingress
-
-The default tests cover the harness's wire construction, the labelled test
-doubles' contract, and the fixture Skill admission path. They do not start a
-process and are not an Owner/5GC E2E.
+These tests cover the harness's wire construction, the labelled test doubles'
+contract, and the fixture Skill admission path. The full lab-free E2E (real
+plugin binary subprocess + real PluginManager + AgentHost) is driven by
+``scripts/e2e/m2_host_create_ingress.py`` itself, not by unittest: it needs a
+built Go binary and external Provider bindings, so it is evidence tooling rather
+than a module test. None of these tests is an Owner/5GC E2E.
 """
 
 from __future__ import annotations
 
 import importlib.util
-import os
 import sys
 import tempfile
 import unittest
@@ -139,35 +133,3 @@ class FakeOwnerEvidenceTests(unittest.TestCase):
         )
 
 
-@unittest.skipUnless(
-    os.environ.get("CA_M2_E2E") == "1"
-    and os.environ.get("CA_M2_PLUGIN_SOURCE")
-    and os.environ.get("CA_M2_PROVIDER_BINDINGS"),
-    "set CA_M2_E2E=1, CA_M2_PLUGIN_SOURCE and CA_M2_PROVIDER_BINDINGS to run "
-    "the real-plugin subprocess E2E",
-)
-class RealPluginIngressE2ETests(unittest.TestCase):
-    def test_create_ingress_reaches_a_201_sbi_response(self) -> None:
-        with tempfile.TemporaryDirectory(prefix="m2-e2e-") as tmp:
-            work_root = Path(tmp) / "work"
-            work_root.mkdir()
-            provenance = HARNESS.prepare_plugin_package(
-                plugin_source=Path(os.environ["CA_M2_PLUGIN_SOURCE"]),
-                plugin_package=None,
-                work_root=work_root,
-            )
-            bindings = HARNESS.load_provider_bindings(
-                Path(os.environ["CA_M2_PROVIDER_BINDINGS"])
-            )
-            result = HARNESS.run_create_ingress(
-                package_root=Path(provenance["packageRoot"]),
-                out_dir=Path(tmp) / "out",
-                keep_work=True,
-                work_root=work_root,
-                provider_bindings=bindings,
-            )
-        self.assertTrue(result.passed(), [c for c in result.checks if not c["ok"]])
-
-
-if __name__ == "__main__":
-    unittest.main()

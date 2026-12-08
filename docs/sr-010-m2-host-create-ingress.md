@@ -1,4 +1,4 @@
-﻿# SR-010 / issue #94: M2 Host create-ingress evidence (lab-free)
+# SR-010 / issue #94: M2 Host create-ingress evidence (lab-free)
 
 **Status: Phase-1 lab-free evidence GREEN. This is NOT a real Owner/5GC E2E.**
 
@@ -16,23 +16,23 @@ Because this slice uses a fake Provider/Owner, its evidence layer is
 
 | Piece | Status |
 | --- | --- |
-| `ca-openamsm-plugin` binary, `plugin.yml`/`plugin.yaml`, `schemas/` | **real**, built from `ca-openamsm-plugin@c821f4e027a1ac0dff599367e0b694a577d8f25b` with `go build -trimpath` |
+| `ca-openamsm-plugin` binary, `plugin.yaml`, `schemas/` | **real**, built from `ca-openamsm-plugin@c821f4e027a1ac0dff599367e0b694a577d8f25b` with `go build -trimpath` |
 | SBI h2c listener + Nsmf PostSmContexts multipart ingress | **real plugin process**, real request over HTTP/2 prior knowledge |
 | `PluginManager` (manifest validation, inbound artifact import, IPC, outbound staging, delivery) | **real** |
 | Host `ArtifactStore`, `AgentHost`, `SkillResolver`, `ProcedureRunner`, `ActionBoundary`, `MutationGateway`, `InvocationJournal` (in-memory), `ProviderOwnerEvidenceSource` | **real merged implementations** |
-| Provider v1 Runtime Bindings sidecar (`runtime-bindings.yaml`, sidecar160) | **real** 鈥?verified; the real `MutationGateway` projects the typed `hostInvocation` |
+| Provider v1 Runtime Bindings sidecar (`runtime-bindings.yaml`, sidecar160) | **real**; verified, and the real `MutationGateway` projects the typed `hostInvocation` |
 | Provider tools dispatch transport | **TEST DOUBLE** (`FakeProviderToolsDriver`; no Provider process, no PFCP) |
 | Owner mutation receipt / commit proof | **TEST DOUBLE** (`FakeTypedProviderResponses` fabricates a COMMITTED receipt + proof for the journaled invocation) |
 | Predicate evaluator | **TEST DOUBLE** (`ScriptedPredicates`, always PASS) |
 | Model/selection port + When evaluator | **TEST DOUBLE** (`DeterministicSelectionModel`, `AbsentWhenEvaluator`) |
-| Executed Skill package | **TEST FIXTURE** (`fixture-establish-pdu-session`): compiler-/2-shaped, plugin-wrapper request schema, two nodes 鈥?one MUTATION operation + one READ observation |
+| Executed Skill package | **TEST FIXTURE** (`fixture-establish-pdu-session`): compiler-/2-shaped, plugin-wrapper request schema, two nodes: one MUTATION operation + one READ observation |
 | Real `establish-pdu-session-mas` artifact | **admitted and probed separately**; not executed (see below) |
 
 ## Reproduce
 
 ```powershell
 # Wrapper extracts the plugin commit with `git archive` (plugin checkout is not
-# modified), builds the binary, then runs the harness with `uv run --with h2`.
+# modified), builds the binary, then runs the harness.
 scripts/e2e/m2_host_create_ingress.ps1 `
   -PluginRepo ../ca-openamsm-plugin `
   -ProviderBindings ../_wt-provider59/artifacts/issue58/sidecar160/runtime-bindings.yaml `
@@ -43,7 +43,7 @@ scripts/e2e/m2_host_create_ingress.ps1 `
 Direct invocation:
 
 ```bash
-uv run --with h2 python scripts/e2e/m2_host_create_ingress.py \
+uv run --no-sync --locked --with h2 python scripts/e2e/m2_host_create_ingress.py \
   --plugin-source <clean ca-openamsm-plugin@c821f4e0 tree> \
   --provider-bindings <runtime-bindings.yaml> \
   --real-artifact <establish artifact dir> \
@@ -85,7 +85,7 @@ Stage-by-stage:
 6. Real `ProcedureRunner` + `MutationGateway`:
    - `create_context` operation dispatches `SC.CREATE_SM_CONTEXT`
      (`mas.sc.context.create`, MUTATION) with original invocation `host-orig-1`;
-   - the gateway journals PREPARED 鈫?ATTEMPTED **before** the boundary call;
+   - the gateway journals PREPARED -> ATTEMPTED **before** the boundary call;
    - the real `ActionBoundary` + `PluginManager` forwards the Provider-v1
      `hostInvocation` projected from the real sidecar: `deploymentId`,
      `ownerInstanceId`, `originalInvocationId`, `sessionRef`, `supi`, `psi`;
@@ -101,7 +101,9 @@ Stage-by-stage:
    whose bytes equal the staged `n1.response` artifact exactly. `delivery.result`
    is `delivered` / 201.
 
-IPC frames observed: `host.initialize` 鈫?`plugin.ready` 鈫?`ingress.event` 鈫?`ingress.ack` (accepted, host called) 鈫?`delivery.dispatch` 鈫?`delivery.result` 鈫?`host.shutdown`/`plugin.stopped`.
+IPC frames observed: `host.initialize` -> `plugin.ready` -> `ingress.event` ->
+`ingress.ack` (accepted, host called) -> `delivery.dispatch` ->
+`delivery.result` -> `host.shutdown`/`plugin.stopped`.
 
 ## Findings / gaps
 
@@ -110,38 +112,49 @@ IPC frames observed: `host.initialize` 鈫?`plugin.ready` 鈫?`ingress.event` �
    serializes the N1 response part **without** a `Content-ID`, although a real
    Nsmf `201` multipart response references its N1 part by content-id. The
    Host-side bytes/status/body are correct; this is a response-contract gap.
-2. **Real establish artifact is not resolvable from the plugin Event payload.**
+2. **A published Provider binding is required for any MUTATION dispatch.**
+   With `RunPlan.bindings=None`, the real `ActionBoundary` refuses a MUTATION
+   (`OWNER_INVOCATION_BINDING_MISSING`) because it requires the projected typed
+   `hostInvocation`. The harness therefore passes the real Provider v1 sidecar;
+   this is a deployment-wiring requirement discovered by the slice, not a bug.
+3. **Real establish artifact is not resolvable from the plugin Event payload.**
    The artifact admits into the real Assurance projection (with an injected
    *test-double* CheckedExpr runtime; the official CEL runtime is not installed),
    but the product configuration fails closed at the Resolver:
    - Skill-owned request-schema qualification of the plugin payload is
      `rejected`: `Event payload does not match the Skill request schema at
-     <root>` 鈥?the real establish Skill expects the business context
+     <root>`; the real establish Skill expects the business context
      `{supi, pduSessionId, dnn, sNssai}`, while the plugin Event payload is the
      normalized SBI wrapper `{operationId, request}`;
    - the Resolver therefore returns `RESOLVER_NO_SEMANTIC_CANDIDATE`
-     (`AGENT_HOST_RESOLVER_REJECTED`). The artifact declares a compiled `when`
-     program, and no official CEL runtime exists in this repo; a true artifact
-     `when` evaluation is separate from the schema gap.
-   - Diagnostic-only check with schema qualification off: the Run binds and
-     proceeds through the real 14-stage procedure until the first mutation
-     (`SC.VALIDATE_SUBSCRIPTION`-class) stops with `RUNNER_MUTATION_UNKNOWN`,
-     because the fake Owner receipt is not keyed by the real Callable; this is
-     expected for the double and is not a product result.
-3. **Missing Host context-binding projection.** The artifact manifest declares
+     (`AGENT_HOST_RESOLVER_REJECTED`). The artifact also declares a compiled
+     `when` program, and no official CEL runtime exists in this repo.
+   - Diagnostic only, with schema qualification off: the Run binds and proceeds
+     through the real 14-stage procedure until the first mutation stops with
+     `RUNNER_MUTATION_UNKNOWN`, because the fake Owner receipt is not keyed by
+     the real Callable; this is expected for the double, not a product result.
+4. **Missing Host context-binding projection.** The artifact manifest declares
    `contextBindings` and the plugin Event carries the business request inside
    `{operationId, request}`, but `AgentHost` has no deployment-provided
    projection from the plugin wrapper to the Skill business context before
    schema/when qualification. `RunPolicy.plan` runs *after* resolution, so it
    cannot bridge this today.
-4. **What remains for a fully real Host-driven Create** (beyond this harness):
-   the Host context-binding projection (gap 3); the official CheckedExpr/CEL
+5. **What remains for a fully real Host-driven Create** (beyond this harness):
+   the Host context-binding projection (gap 4); the official CheckedExpr/CEL
    runtime for artifact `when`; a real Model selection port and a real compiled
    predicate evaluator; a real Provider client transport + authoritative Owner
-   receipt/commit proof (replacing both test doubles); and a real N1/N2
-   round trip (Create -> UpdateSMContext continuation -> UpdateSMContext) with
-   the Owner's `SSM.SIGNAL_UE_AN`/N1N2 transfer and the plugin's
+   receipt/commit proof (replacing both test doubles); and a real N1/N2 round
+   trip (Create -> UpdateSMContext continuation -> UpdateSMContext) with the
+   Owner's `SSM.SIGNAL_UE_AN`/N1N2 transfer and the plugin's
    `nsmf.update-sm-context.continuation` re-entry into the same Run.
+
+## Tests
+
+- `uv run --no-sync --locked python -m unittest tests.test_m2_host_create_ingress`:
+  6 tests pass.
+  The full-subprocess E2E is the harness itself (not a unittest), because it
+  needs a built Go plugin binary and external Provider bindings.
+- existing `tests/test_host_ingress.py`: 55 tests pass.
 
 ## Phase 2 (real lab): NOT RUN
 
@@ -152,7 +165,6 @@ reviewable. Lab readiness was sampled only: WSL `/tmp/env-main` is present,
 (7777/18091/18092/8091/18080) or OpenAMSM/Provider processes were running.
 
 No real-lab result, Owner response, or terminal is claimed. The expected
-stopping point from the task brief 鈥?inside `s10 SSM.SIGNAL_UE_AN`, with the
-Owner parked and the N1N2 round trip needing `UpdateSMContext` to return as a
-continuation into the same Run 鈥?remains an **expectation**, not an observation.
-
+stopping point from the task brief (inside `s10 SSM.SIGNAL_UE_AN`, Owner parked,
+the N1N2 round trip needing `UpdateSMContext` to return as a continuation into
+the same Run) remains an **expectation**, not an observation.
