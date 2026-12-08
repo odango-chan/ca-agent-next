@@ -51,6 +51,7 @@ from ca_agent_next.runtime import (  # noqa: E402
     RunPlan,
     RunResponse,
 )
+from ca_agent_next.runtime import host_ingress as host_ingress_module  # noqa: E402
 from ca_agent_next.plugins import (  # noqa: E402
     PluginArtifactCode,
     PluginArtifactStaging,
@@ -2453,6 +2454,113 @@ class _ContinuationTests(_HostTests):
         self.assertEqual(
             "RESOLVER_CONTINUATION_IDENTITY_MISMATCH", caught.resolver_code
         )
+
+    def test_waiting_run_cap_bounds_the_host_index(self) -> None:
+        composed, process, capture, inbound, store = self._waiting_composition()
+        with mock.patch.object(host_ingress_module, "_MAX_WAITING_RUNS", 2):
+            self._send_waiting_update(
+                process=process,
+                inbound=inbound,
+                event_id="evt-update-2",
+                external_request_id="corr-2",
+            )
+            self.assertEqual(
+                AgentHostResultKind.WAITING, capture.results[-1].proposal.kind
+            )
+            self.assertEqual(2, len(composed.host.waiting_run_ids))
+            self._send_waiting_update(
+                process=process,
+                inbound=inbound,
+                event_id="evt-update-3",
+                external_request_id="corr-3",
+            )
+        error = capture.errors[-1]
+        self.assertIsInstance(error, AgentHostError)
+        self.assertEqual(
+            AgentHostCode.WAITING_RUNS_EXHAUSTED, error.diagnostic_code
+        )
+        self.assertEqual("rejected", process.ingress_records[-1].disposition)
+        self.assertEqual(2, len(composed.host.waiting_run_ids))
+        # The refused Event's imported bytes were released as well (P2-5).
+        self.assertEqual(0, store.stats()["artifacts"])
+        self.assertEqual(0, store.stats()["invocations"])
+
+    def test_expired_waiting_run_is_dropped_and_late_continuation_ends(self) -> None:
+        composed, process, capture, inbound, _store = self._waiting_composition()
+        with mock.patch.object(
+            host_ingress_module, "_WAITING_RUN_TTL_SECONDS", -1.0
+        ):
+            self._send_continuation(
+                process=process,
+                inbound=inbound,
+                event_id="evt-cont-expired",
+            )
+        error = capture.errors[-1]
+        self.assertIsInstance(error, AgentHostError)
+        # The Resolver Run is ended when its waiting entry expires, so the late
+        # continuation gets the stable ended code instead of waking the Run.
+        self.assertEqual("RESOLVER_CONTINUATION_RUN_ENDED", error.resolver_code)
+        self.assertEqual((), composed.host.waiting_run_ids)
+        self.assertEqual((), composed.host.executions)
+
+    def test_evicted_continuation_receipt_fails_closed_instead_of_a_wrong_replay(
+        self,
+    ) -> None:
+        composed, process, capture, inbound, _store = self._waiting_composition()
+        with mock.patch.object(
+            host_ingress_module, "_MAX_CONTINUATION_RECEIPTS", 1
+        ):
+            self._send_continuation(
+                process=process,
+                inbound=inbound,
+                event_id="evt-cont-1",
+            )
+            self.assertEqual(
+                AgentHostResultKind.SUCCEEDED, capture.results[-1].proposal.kind
+            )
+            self._send_waiting_update(
+                process=process,
+                inbound=inbound,
+                event_id="evt-update-2",
+                external_request_id="corr-2",
+            )
+            self.assertEqual(
+                AgentHostResultKind.WAITING, capture.results[-1].proposal.kind
+            )
+            self._send_continuation(
+                process=process,
+                inbound=inbound,
+                event_id="evt-cont-2",
+                external_request_id="corr-2",
+            )
+            self.assertEqual(
+                AgentHostResultKind.SUCCEEDED, capture.results[-1].proposal.kind
+            )
+            # The second accepted receipt evicted the first from the bounded
+            # cache; both windows stay bounded.
+            self.assertEqual(1, len(composed.host._continuation_requests))
+            self.assertEqual(
+                1, len(composed.host._evicted_continuation_receipts)
+            )
+        executions = len(composed.host.executions)
+        # A replay of the evicted message must fail closed: after eviction the
+        # Host cannot rebuild the exact accepted facts, and a rebuilt request
+        # would make the Resolver report a misleading conflict.
+        replay = self._event(
+            event_id="evt-cont-1",
+            event_type=CONTINUATION_EVENT,
+            external_request_id="corr-1",
+            response_channel_id="ch-cont-1",
+            payload=CONTINUATION_PAYLOAD,
+            artifact_refs=(),
+        )
+        with self.assertRaises(AgentHostError) as caught:
+            composed.host.handle_event(replay)
+        self.assertEqual(
+            AgentHostCode.CONTINUATION_RECEIPT_EXPIRED,
+            caught.exception.diagnostic_code,
+        )
+        self.assertEqual(executions, len(composed.host.executions))
 
     def test_duplicate_continuation_replays_and_conflict_is_rejected(self) -> None:
         composed, _process, _capture, _inbound, store = self._waiting_composition()

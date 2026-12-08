@@ -57,7 +57,9 @@ contract, deployment-owned continuation identity header).
 from __future__ import annotations
 
 import threading
+import time
 import uuid
+from collections import OrderedDict
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from types import MappingProxyType
@@ -172,6 +174,8 @@ class AgentHostCode:
     EVENT_TYPE_UNDECLARED = "AGENT_HOST_EVENT_TYPE_UNDECLARED"
     # Continuation (the Resolver stays the only Run owner)
     CONTINUATION_REJECTED = "AGENT_HOST_CONTINUATION_REJECTED"
+    CONTINUATION_RECEIPT_EXPIRED = "AGENT_HOST_CONTINUATION_RECEIPT_EXPIRED"
+    WAITING_RUNS_EXHAUSTED = "AGENT_HOST_WAITING_RUNS_EXHAUSTED"
     # Artifact staging
     INPUT_ARTIFACT_MISSING = "AGENT_HOST_INPUT_ARTIFACT_MISSING"
     INPUT_ARTIFACT_UNSUPPORTED = "AGENT_HOST_INPUT_ARTIFACT_UNSUPPORTED"
@@ -621,6 +625,7 @@ class _WaitingRun:
 
     run: ResolverRun
     host_result: HostResult
+    created_at: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -742,6 +747,15 @@ class PluginManagerDeliveryTransport:
 
 _MAX_TERMINAL_STEPS = 512
 _MAX_CONTINUATION_RECEIPTS = 4096
+#: Host-process lifecycle bounds, not protocol constants. A Run opened at
+#: ingress and waiting for a continuation is Host memory; without a bound a
+#: Plugin that never sends the continuation (or sends it after a crash/restart)
+#: would retain one waiting entry per Event forever. When the cap is reached a
+#: *new* waiting Event fails closed with ``AGENT_HOST_WAITING_RUNS_EXHAUSTED``;
+#: entries older than the TTL are dropped and their Resolver Run ended so a
+#: late continuation gets the Resolver's stable ``CONTINUATION_RUN_ENDED``.
+_MAX_WAITING_RUNS = 1024
+_WAITING_RUN_TTL_SECONDS = 900.0
 
 
 def _validate_event(event: object) -> Event:
@@ -883,9 +897,16 @@ class AgentHost:
         # exact Host-owned identity facts it was accepted under, so a replay
         # rebuilds a byte-identical ContinuationRequest (the Resolver then
         # replays its stored outcome instead of reporting a message conflict).
-        self._continuation_requests: dict[
+        # The cache is a bounded LRU; evicted keys are remembered in a second
+        # bounded window so a replay that can no longer be rebuilt exactly fails
+        # closed *before* the Resolver can report a misleading conflict/ended
+        # code. See :meth:`_remember_continuation_request_locked`.
+        self._continuation_requests: OrderedDict[
             tuple[str, str, str], ContinuationRequest
-        ] = {}
+        ] = OrderedDict()
+        self._evicted_continuation_receipts: OrderedDict[
+            tuple[str, str, str], None
+        ] = OrderedDict()
         self._pending: list[PendingDelivery] = []
         self._last: HostExecution | None = None
 
@@ -958,6 +979,10 @@ class AgentHost:
                 "event type is not declared by the plugin manifest",
                 details={"eventType": event_type},
             )
+        # Every ingress pass is an opportunity to reclaim waiting Runs that can
+        # no longer be resumed; the wait index is bounded this way even when no
+        # continuation ever arrives.
+        self._expire_waiting_runs()
         if event_type in self._continuation_event_types:
             return self._handle_continuation(validated)
         return self._handle_new_event(validated)
@@ -1046,6 +1071,24 @@ class AgentHost:
         receipt_key = (event.ingress_id, correlation_id, event.event_id)
         with self._lock:
             remembered = self._continuation_requests.get(receipt_key)
+            evicted = (
+                remembered is None
+                and receipt_key in self._evicted_continuation_receipts
+            )
+        if evicted:
+            # Failing closed is the only safe answer once the exact accepted
+            # identity facts have been evicted: rebuilding the request from a
+            # missing/stale snapshot could make the Resolver report a misleading
+            # conflict or "run ended" for a perfectly legitimate replay.
+            _fail(
+                AgentHostCode.CONTINUATION_RECEIPT_EXPIRED,
+                "the Host continuation receipt for this message was evicted; "
+                "the accepted replay can no longer be rebuilt exactly",
+                details={
+                    "eventId": event.event_id,
+                    "maxReceipts": _MAX_CONTINUATION_RECEIPTS,
+                },
+            )
         if remembered is not None:
             # Keep the accepted identity facts; only the message payload varies
             # (same id + different payload must still be a Resolver conflict).
@@ -1092,11 +1135,7 @@ class AgentHost:
                 details={"runId": run.run_id},
             )
         with self._lock:
-            self._continuation_requests[receipt_key] = request
-            if len(self._continuation_requests) > _MAX_CONTINUATION_RECEIPTS:
-                self._continuation_requests.pop(
-                    next(iter(self._continuation_requests))
-                )
+            self._remember_continuation_request_locked(receipt_key, request)
         resolution = ResolutionOutcome(
             status=ResolutionStatus.BOUND,
             code=outcome.code,
@@ -1171,6 +1210,16 @@ class AgentHost:
                     "this Run has already started and cannot be re-opened",
                     details={"runId": run.run_id, "eventId": event.event_id},
                 )
+            if len(self._waiting) >= _MAX_WAITING_RUNS:
+                _fail(
+                    AgentHostCode.WAITING_RUNS_EXHAUSTED,
+                    "the Host is already holding the maximum number of "
+                    "continuation waits",
+                    details={
+                        "maxWaitingRuns": _MAX_WAITING_RUNS,
+                        "eventId": event.event_id,
+                    },
+                )
             host_result = HostResult(
                 run=Run(run_id=run.run_id, event_id=event.event_id),
                 proposal=ModelProposal(
@@ -1182,12 +1231,73 @@ class AgentHost:
                 ),
             )
             self._waiting[run.run_id] = _WaitingRun(
-                run=run, host_result=host_result
+                run=run,
+                host_result=host_result,
+                created_at=time.monotonic(),
             )
             self._waiting_by_correlation[
                 (run.protocol_identity, run.correlation_id)
             ] = run.run_id
         return host_result
+
+    def _expire_waiting_runs(self) -> None:
+        """Drop waiting Runs older than the Host-process TTL and end them.
+
+        The waiting index is Host memory for a Run the Resolver still owns. A
+        dropped entry must not leave a Resolver Run that a later continuation
+        can wake with unknown facts, so the Run is completed at the Resolver:
+        any late continuation then fails closed with the Resolver's stable
+        ``CONTINUATION_RUN_ENDED`` instead of an identity-mismatch guess.
+        """
+        cutoff = time.monotonic() - _WAITING_RUN_TTL_SECONDS
+        expired: list[ResolverRun] = []
+        with self._lock:
+            for waiting in list(self._waiting.values()):
+                if waiting.created_at <= cutoff:
+                    self._discard_waiting_locked(waiting.run)
+                    expired.append(waiting.run)
+        for run in expired:
+            try:
+                self._resolver.complete_run(run.run_id)
+            except ResolverError:  # pragma: no cover - the Run was just bound
+                pass
+
+    def _discard_waiting_locked(self, run: ResolverRun) -> None:
+        """Remove one waiting Run from both indexes (caller holds the lock)."""
+        self._waiting.pop(run.run_id, None)
+        correlation_key = (run.protocol_identity, run.correlation_id)
+        if self._waiting_by_correlation.get(correlation_key) == run.run_id:
+            del self._waiting_by_correlation[correlation_key]
+
+    def _remember_continuation_request_locked(
+        self,
+        key: tuple[str, str, str],
+        request: ContinuationRequest,
+    ) -> None:
+        """Remember one accepted continuation in the bounded replay cache.
+
+        Eviction policy: the cache is an LRU capped at
+        ``_MAX_CONTINUATION_RECEIPTS``; the oldest evicted key is recorded in a
+        second bounded window of the same size. A replay whose receipt is still
+        in the cache is rebuilt byte-identically (the Resolver replays its
+        outcome); a replay whose receipt was evicted *but is still remembered as
+        evicted* fails closed with ``AGENT_HOST_CONTINUATION_RECEIPT_EXPIRED``
+        rather than being mistaken for a message conflict/ended Run. Once both
+        bounded windows have rolled over the Host can no longer prove the replay
+        was accepted, so it degrades to the Resolver's own fail-closed
+        conflict/identity codes -- never to a false success.
+        """
+        receipts = self._continuation_requests
+        receipts[key] = request
+        receipts.move_to_end(key)
+        evicted = self._evicted_continuation_receipts
+        evicted.pop(key, None)
+        while len(receipts) > _MAX_CONTINUATION_RECEIPTS:
+            old_key, _ = receipts.popitem(last=False)
+            evicted[old_key] = None
+            evicted.move_to_end(old_key)
+            while len(evicted) > _MAX_CONTINUATION_RECEIPTS:
+                evicted.popitem(last=False)
 
     def _run_bound_event(
         self,
@@ -1225,10 +1335,15 @@ class AgentHost:
         except AgentHostError:
             with self._lock:
                 self._started.discard(run.run_id)
+                # The Resolver already consumed the Wait (if this was a
+                # continuation), so the waiting entry must not survive a
+                # post-resolver failure either.
+                self._discard_waiting_locked(run)
             raise
         except Exception as exc:  # noqa: BLE001 - no unknown failure becomes success
             with self._lock:
                 self._started.discard(run.run_id)
+                self._discard_waiting_locked(run)
             _internal(
                 AgentHostCode.INTERNAL_ERROR,
                 "the Run failed unexpectedly",
@@ -1241,10 +1356,7 @@ class AgentHost:
         with self._lock:
             self._executions[run.run_id] = execution
             self._last = execution
-            self._waiting.pop(run.run_id, None)
-            correlation_key = (run.protocol_identity, run.correlation_id)
-            if self._waiting_by_correlation.get(correlation_key) == run.run_id:
-                del self._waiting_by_correlation[correlation_key]
+            self._discard_waiting_locked(run)
             if execution.response is not None:
                 self._pending.append(execution.response)
         # The Resolver owns Run liveness: a terminal Run still replays its
