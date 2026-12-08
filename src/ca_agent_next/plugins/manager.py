@@ -35,6 +35,7 @@ from collections.abc import Callable, Mapping
 from concurrent.futures import Future, TimeoutError as FutureTimeoutError
 from dataclasses import dataclass
 from enum import Enum
+from pathlib import Path
 from typing import Any
 
 from ..contracts import Event, HostError, is_json_value
@@ -48,6 +49,7 @@ __all__ = [
     "PluginProcess",
     "PluginState",
     "PluginTimeouts",
+    "PluginArtifactStaging",
     "ToolStatus",
     "ToolOutcome",
     "ToolInvocation",
@@ -102,6 +104,61 @@ class PluginTimeouts:
     shutdown: float = 5.0
     terminate: float = 3.0
     grace_ms: int = 1000
+
+
+@dataclass(frozen=True)
+class PluginArtifactStaging:
+    """Host-owned local staging roots for one Event/Delivery Plugin process.
+
+    The Plugin Package/IPC protocol already carries these two directories in
+    ``host.initialize.payload.artifactStaging``; only the Host-side value was
+    missing. The Host creates and owns both roots (the Plugin validates and must
+    not create them) and keeps the raw N1/N2/... bytes on the filesystem: no
+    bytes ever travel over IPC. Supplying this object is the minimal interface
+    extension needed to start an Event Plugin that declares artifact slots.
+
+    Ingress artifact *import* (verifying descriptors and publishing them as Host
+    Artifact references) is deliberately not part of this slice: an ingress
+    Event that actually carries artifacts is still rejected before the Host is
+    called, and the Agent composition root fails closed on a declared required
+    input slot. That remaining path is recorded for the follow-up.
+    """
+
+    inbound_directory: Path
+    outbound_directory: Path
+
+    def validate(self) -> "PluginArtifactStaging":
+        """Both roots must already exist as directories; the Host never guesses."""
+        for field_name, directory in (
+            ("inboundDirectory", self.inbound_directory),
+            ("outboundDirectory", self.outbound_directory),
+        ):
+            path = Path(directory)
+            if not path.is_absolute():
+                raise PluginError(
+                    PluginErrorCode.INVALID_ARGUMENT,
+                    "artifact staging directory must be absolute",
+                    details={"field": field_name},
+                )
+            if not path.is_dir():
+                raise PluginError(
+                    PluginErrorCode.INVALID_ARGUMENT,
+                    "artifact staging directory does not exist",
+                    details={"field": field_name},
+                )
+        if Path(self.inbound_directory) == Path(self.outbound_directory):
+            raise PluginError(
+                PluginErrorCode.INVALID_ARGUMENT,
+                "artifact staging inbound and outbound directories must differ",
+                details={"field": "artifactStaging"},
+            )
+        return self
+
+    def payload(self) -> dict[str, str]:
+        return {
+            "inboundDirectory": str(self.inbound_directory),
+            "outboundDirectory": str(self.outbound_directory),
+        }
 
 
 @dataclass(frozen=True)
@@ -167,11 +224,13 @@ class PluginProcess:
         timeouts: PluginTimeouts,
         *,
         config: Mapping[str, Any] | None = None,
+        artifact_staging: PluginArtifactStaging | None = None,
     ) -> None:
         self._manifest = manifest
         self._host = host
         self._timeouts = timeouts
         self._config = dict(config or {})
+        self._artifact_staging = artifact_staging
         self._lock = threading.RLock()
         self._write_lock = threading.Lock()
         self._state = PluginState.CONFIGURED
@@ -325,6 +384,12 @@ class PluginProcess:
                 )
             self._state = PluginState.STARTING
 
+        if self._artifact_staging is not None:
+            # Fail before spawning a process if the Host-owned roots are unusable:
+            # the Plugin would reject the handshake and exit anyway, but the Host
+            # must not start a doomed peer.
+            self._artifact_staging.validate()
+
         # 在任何进程启动前完成 initialize 帧的构造与 JSON 编码；非法 config
         # 或不可序列化的对象必须在这里失败，不能留下仍运行的 Plugin 进程。
         initialize_message_id = self._next_message_id()
@@ -334,6 +399,12 @@ class PluginProcess:
             "ipcVersion": IPC_API_VERSION,
             "config": dict(self._config),
         }
+        if self._artifact_staging is not None:
+            # The protocol field already exists; the Host now supplies the two
+            # Host-owned directories instead of omitting the whole object.
+            initialize_payload["artifactStaging"] = (
+                self._artifact_staging.payload()
+            )
         try:
             initialize_data = encode_frame(
                 initialize_message_id, "host.initialize", initialize_payload
@@ -1509,11 +1580,21 @@ class PluginManager:
         *,
         timeouts: PluginTimeouts | None = None,
         config: Mapping[str, Any] | None = None,
+        artifact_staging: PluginArtifactStaging | None = None,
         logger: logging.Logger | None = None,
     ) -> None:
         self._host = host
         self._timeouts = timeouts or PluginTimeouts()
         self._config = dict(config or {})
+        if (
+            artifact_staging is not None
+            and type(artifact_staging) is not PluginArtifactStaging
+        ):
+            raise PluginError(
+                PluginErrorCode.INVALID_ARGUMENT,
+                "artifact staging must be a PluginArtifactStaging",
+            )
+        self._artifact_staging = artifact_staging
         self._logger = logger or _LOG
         self._processes: dict[str, PluginProcess] = {}
         self._drivers: dict[str, ToolsExtensionDriver] = {}
@@ -1560,6 +1641,7 @@ class PluginManager:
                 self._host,
                 self._timeouts,
                 config=normalized_config,
+                artifact_staging=self._artifact_staging,
             )
             # 先占位再启动：启动期间并发的第二次 start 必须被拒绝，不能出现
             # 两个进程争用同一 pluginId。

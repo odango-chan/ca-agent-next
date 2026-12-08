@@ -31,6 +31,7 @@ __all__ = [
     "IPC_API_VERSION",
     "PLUGIN_KIND",
     "EXTENSION_KEYS",
+    "EventArtifactSlot",
     "EventBinding",
     "ResponseBinding",
     "PluginManifest",
@@ -51,12 +52,31 @@ _ANCHOR_NAME_RE = re.compile(r"^[A-Za-z_][-A-Za-z0-9._]*$")
 
 
 @dataclass(frozen=True)
+class EventArtifactSlot:
+    """One declared local-staging Artifact slot of an Event or Response.
+
+    The Plugin Package declares the SBI-side slot vocabulary (N1/N2/N2 Ext1),
+    its exact media type and whether the slot is required. This dataclass is a
+    *declaration* only: it carries no bytes and issues no artifact reference.
+    The Plugin remains the owner of the SBI-specific slot vocabulary; this Host
+    loader validates the generic declaration shape (non-blank, unique, explicit
+    ``required``) and never re-derives the plugin's media-type table.
+    """
+
+    slot: str
+    media_type: str
+    required: bool
+
+
+@dataclass(frozen=True)
 class EventBinding:
     """``extensions.event.ingress.events`` 中的一条 Event 声明。"""
 
     event_type: str
     request_schema_path: str
     request_schema: Mapping[str, Any]
+    description: str | None = None
+    input_artifacts: tuple[EventArtifactSlot, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -66,6 +86,8 @@ class ResponseBinding:
     event_type: str
     response_schema_path: str
     response_schema: Mapping[str, Any]
+    description: str | None = None
+    output_artifacts: tuple[EventArtifactSlot, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -218,6 +240,71 @@ def _sequence(value: object, where: str, *, non_empty: bool) -> list[Any]:
     return value
 
 
+def _optional_description(value: object, where: str) -> str | None:
+    """已声明事件的自由文本描述；不是 Schema 权威，只作诊断。"""
+    if value is None:
+        return None
+    if not isinstance(value, str) or value.strip() == "":
+        _fail_invalid(where, "expected non-empty string")
+    return value
+
+
+def _artifact_slots(
+    value: object,
+    where: str,
+    *,
+    direction: str,
+) -> tuple[EventArtifactSlot, ...]:
+    """Parse one ``artifacts`` block's ``input``/``output`` slot declarations.
+
+    The block is closed to exactly the declared direction (an ingress Event
+    declares ``input`` slots only, a delivery Response declares ``output`` slots
+    only), so a manifest cannot smuggle a provider-side slot into the wrong
+    direction. Every slot requires an explicit ``required`` boolean; a missing
+    one is refused instead of defaulting (the Plugin itself rejects it).
+    """
+    if value is None:
+        return ()
+    allowed = frozenset({direction})
+    block = _mapping(value, where, allowed=allowed, required=frozenset())
+    raw_slots = block.get(direction)
+    if raw_slots is None:
+        return ()
+    slots = _sequence(raw_slots, f"{where}.{direction}", non_empty=False)
+    declared: list[EventArtifactSlot] = []
+    seen: set[str] = set()
+    for index, item in enumerate(slots):
+        slot_where = f"{where}.{direction}[{index}]"
+        entry = _mapping(
+            item,
+            slot_where,
+            allowed=frozenset({"slot", "mediaType", "required"}),
+            required=frozenset({"slot", "mediaType", "required"}),
+        )
+        slot_name = _non_blank_str(entry["slot"], f"{slot_where}.slot")
+        media_type = _non_blank_str(
+            entry["mediaType"], f"{slot_where}.mediaType"
+        )
+        required = entry["required"]
+        if not isinstance(required, bool):
+            _fail_invalid(f"{slot_where}.required", "expected boolean")
+        if slot_name in seen:
+            raise PluginError(
+                PluginErrorCode.MANIFEST_FIELD_INVALID,
+                "duplicate artifact slot declaration",
+                details={"location": slot_where, "slot": slot_name},
+            )
+        seen.add(slot_name)
+        declared.append(
+            EventArtifactSlot(
+                slot=slot_name,
+                media_type=media_type,
+                required=required,
+            )
+        )
+    return tuple(declared)
+
+
 def _check_document_shape(document: Mapping[str, Any]) -> None:
     top = _mapping(
         document,
@@ -316,7 +403,9 @@ def _build_manifest(
             entry = _mapping(
                 item,
                 where,
-                allowed=frozenset({"type", "requestSchema"}),
+                allowed=frozenset(
+                    {"type", "requestSchema", "description", "artifacts"}
+                ),
                 required=frozenset({"type", "requestSchema"}),
             )
             event_type = _non_blank_str(entry["type"], f"{where}.type")
@@ -336,7 +425,14 @@ def _build_manifest(
                 event_type=event_type,
                 request_schema_path=schema_rel,
                 request_schema=schema,
+                description=_optional_description(
+                    entry.get("description"), f"{where}.description"
+                ),
+                input_artifacts=_artifact_slots(
+                    entry.get("artifacts"), f"{where}.artifacts", direction="input"
+                ),
             )
+            del schema_path
 
     response_bindings: dict[str, ResponseBinding] = {}
     if "event.delivery" in extensions:
@@ -356,7 +452,9 @@ def _build_manifest(
             entry = _mapping(
                 item,
                 where,
-                allowed=frozenset({"eventType", "responseSchema"}),
+                allowed=frozenset(
+                    {"eventType", "responseSchema", "description", "artifacts"}
+                ),
                 required=frozenset({"eventType", "responseSchema"}),
             )
             event_type = _non_blank_str(entry["eventType"], f"{where}.eventType")
@@ -377,6 +475,14 @@ def _build_manifest(
                 event_type=event_type,
                 response_schema_path=schema_rel,
                 response_schema=schema,
+                description=_optional_description(
+                    entry.get("description"), f"{where}.description"
+                ),
+                output_artifacts=_artifact_slots(
+                    entry.get("artifacts"),
+                    f"{where}.artifacts",
+                    direction="output",
+                ),
             )
 
     tools_interface_package: str | None = None

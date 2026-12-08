@@ -1,0 +1,1503 @@
+"""SR-010 / issue #94: the product Event-ingress → Resolver → Runner composition.
+
+This module is the **product composition root** that was missing between the
+merged Event Plugin and the merged Runtime. It adds no second execution
+mechanism and no second schema authority: every component it drives already
+exists and is independently tested.
+
+The single product path assembled here is::
+
+    PluginManager ingress.event
+      -> AgentHost.handle_event(Event)          (this module)
+      -> EventEnvelope + SkillResolver.resolve_new_event
+      -> Resolver-bound Run (pinned Catalog generation / Assurance)
+      -> assemble_demo_path_from_run (existing ActionBoundary + MutationGateway
+         + InvocationJournal + Owner evidence port)
+      -> ProcedureRunner to a terminal
+      -> HostResult + a Host-owned response obligation (delivery phase)
+
+Boundaries this module deliberately keeps:
+
+* **The schema authority is not duplicated.** The Manager has already validated
+  the Event body against the *Plugin manifest* ``requestSchema``. The Resolver's
+  ``RequestSchemaQualifier`` validates it again against the *Skill-owned*
+  Assurance ``requestSchema`` (see :class:`AssuranceRequestSchemaQualifier`).
+  ``AgentHost`` never invents a third payload schema and never interprets the
+  payload's business fields.
+* **The Resolver stays the only Run owner.** New-Event dedupe, identity
+  conflict and continuation lookup are the Resolver's, not re-implemented here.
+  Declared continuation event types are refused explicitly (continuation
+  correlation is not wired in this slice) instead of silently minting a second
+  Run for the same SM context.
+* **The delivery phase is explicit.** ``handle_event`` runs on the Plugin
+  Manager's stdout reader thread; waiting for ``delivery.result`` inside it
+  would self-lock (the same reason ``examples/echo`` defers its response). The
+  obligation is recorded and drained *after* ingress returns, through
+  :meth:`AgentHost.deliver_pending`.
+* **No scripted Owner evidence in the product path.** A :class:`RunPlan` whose
+  ``owner_evidence`` is the Demo-only ``DemoOwnerEvidenceSource`` is refused.
+  The real port (``ProviderOwnerEvidenceSource`` over a typed Provider response)
+  is injected by the deployment.
+
+What is still required to drive a *real* Create through ``ca-openamsm-plugin``
+is listed in the PR body; this module intentionally fails closed at each of
+those gaps (required input artifact, continuation, unusable plan, unknown
+terminal, missing response contract).
+"""
+
+from __future__ import annotations
+
+import threading
+import uuid
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass, field
+from types import MappingProxyType
+from typing import Any, Protocol
+
+from ..contracts import (
+    Event,
+    HostError,
+    HostResult,
+    JSONValue,
+    ModelProposal,
+    Run,
+    is_json_value,
+)
+from ..plugins.manifest import (
+    EventArtifactSlot,
+    EventBinding,
+    PluginManifest,
+    ResponseBinding,
+    validate_instance,
+)
+from ..skills import (
+    CatalogError,
+    EventEnvelope,
+    RequestSchemaQualifier,
+    ResolutionOutcome,
+    ResolutionStatus,
+    ResolverError,
+    ResolverRun,
+    RunFactSource,
+    RunFacts,
+    RunIdSource,
+    SchemaQualification,
+    SchemaQualificationKind,
+    SkillCatalog,
+    SkillImportCandidate,
+    SkillResolver,
+    SkillSelectionModel,
+    ValidatedAssurance,
+    WhenEvaluator,
+    assurance_digest,
+)
+from .action import ActionBoundary
+from .demo_composition import (
+    DemoCompositionError,
+    DemoOwnerContext,
+    DemoOwnerEvidenceSource,
+    assemble_demo_path_from_run,
+)
+from .invocation_journal import (
+    InMemoryInvocationJournal,
+    InvocationJournal,
+)
+from .mutation_gateway import OriginalInvocationIds
+from .procedure import (
+    ProcedureRunner,
+    ProcedureRunnerError,
+    RunnerCursor,
+    RunnerOutcome,
+    RunnerStatus,
+    parse_procedure,
+)
+from .provider_bindings import RuntimeBindingsPackage
+
+__all__ = [
+    "AGENT_HOST_CODES",
+    "AgentHost",
+    "AgentHostCode",
+    "AgentHostError",
+    "AgentHostInvocationIds",
+    "AgentHostResultKind",
+    "AgentHostRunStatus",
+    "AssuranceRequestSchemaQualifier",
+    "HostExecution",
+    "PendingDelivery",
+    "PendingDeliveryResult",
+    "PluginDeliveryTransport",
+    "PluginEventContract",
+    "PluginManagerDeliveryTransport",
+    "ResponseArtifact",
+    "RunExecution",
+    "RunPlan",
+    "RunPolicy",
+    "RunResponse",
+    "SkillProcedureSource",
+]
+
+# ---------------------------------------------------------------------------
+# Stable diagnostics
+# ---------------------------------------------------------------------------
+
+
+class AgentHostCode:
+    """Stable, closed diagnostic vocabulary of the product composition root.
+
+    ``AgentHostError`` always raises a protocol-level :class:`HostError` whose
+    ``code`` stays inside the frozen ``HostError`` set (so the Plugin Manager's
+    ``ingress.ack`` keeps working unchanged); this class carries the richer Host
+    diagnostic for evidence, tests and logs.
+    """
+
+    # Contract / Event shape
+    EVENT_INVALID = "AGENT_HOST_EVENT_INVALID"
+    EVENT_PLUGIN_MISMATCH = "AGENT_HOST_EVENT_PLUGIN_MISMATCH"
+    EVENT_TYPE_UNDECLARED = "AGENT_HOST_EVENT_TYPE_UNDECLARED"
+    CONTINUATION_UNSUPPORTED = "AGENT_HOST_CONTINUATION_UNSUPPORTED"
+    # Artifact staging
+    INPUT_ARTIFACT_MISSING = "AGENT_HOST_INPUT_ARTIFACT_MISSING"
+    INPUT_ARTIFACT_UNSUPPORTED = "AGENT_HOST_INPUT_ARTIFACT_UNSUPPORTED"
+    RESPONSE_ARTIFACT_MISSING = "AGENT_HOST_RESPONSE_ARTIFACT_MISSING"
+    RESPONSE_ARTIFACT_UNDECLARED = "AGENT_HOST_RESPONSE_ARTIFACT_UNDECLARED"
+    RESPONSE_ARTIFACT_NOT_TRANSPORTABLE = (
+        "AGENT_HOST_RESPONSE_ARTIFACT_NOT_TRANSPORTABLE"
+    )
+    # Resolver
+    RESOLVER_REJECTED = "AGENT_HOST_RESOLVER_REJECTED"
+    RESOLVER_FAILED = "AGENT_HOST_RESOLVER_FAILED"
+    CATALOG_GENERATION_CHANGED = "AGENT_HOST_CATALOG_GENERATION_CHANGED"
+    ASSURANCE_UNAVAILABLE = "AGENT_HOST_ASSURANCE_UNAVAILABLE"
+    ASSURANCE_MISMATCH = "AGENT_HOST_ASSURANCE_MISMATCH"
+    # Run assembly / execution
+    PROCEDURE_UNAVAILABLE = "AGENT_HOST_PROCEDURE_UNAVAILABLE"
+    RUN_PLAN_INVALID = "AGENT_HOST_RUN_PLAN_INVALID"
+    OWNER_EVIDENCE_SCRIPTED = "AGENT_HOST_OWNER_EVIDENCE_SCRIPTED"
+    RUN_ASSEMBLY_REJECTED = "AGENT_HOST_RUN_ASSEMBLY_REJECTED"
+    RUN_INPUT_UNBOUND = "AGENT_HOST_RUN_INPUT_UNBOUND"
+    RUN_ALREADY_STARTED = "AGENT_HOST_RUN_ALREADY_STARTED"
+    RUN_EXECUTION_FAILED = "AGENT_HOST_RUN_EXECUTION_FAILED"
+    RUN_NOT_TERMINAL = "AGENT_HOST_RUN_NOT_TERMINAL"
+    RUN_OUTCOME_UNKNOWN = "AGENT_HOST_RUN_OUTCOME_UNKNOWN"
+    RUN_TERMINAL_INVALID = "AGENT_HOST_RUN_TERMINAL_INVALID"
+    # Delivery / response obligation
+    RESPONSE_CHANNEL_MISSING = "AGENT_HOST_RESPONSE_CHANNEL_MISSING"
+    RESPONSE_UNAVAILABLE = "AGENT_HOST_RESPONSE_UNAVAILABLE"
+    RESPONSE_INVALID = "AGENT_HOST_RESPONSE_INVALID"
+    RESPONSE_BODY_INVALID = "AGENT_HOST_RESPONSE_BODY_INVALID"
+    RESPONSE_DISPATCH_FAILED = "AGENT_HOST_RESPONSE_DISPATCH_FAILED"
+    INTERNAL_ERROR = "AGENT_HOST_INTERNAL_ERROR"
+
+
+AGENT_HOST_CODES = frozenset(
+    value
+    for name, value in vars(AgentHostCode).items()
+    if name.isupper() and isinstance(value, str)
+)
+
+
+class AgentHostError(HostError):
+    """Fail-closed product-Host rejection.
+
+    The public exception type stays :class:`HostError` because that is the only
+    error type the merged Plugin Manager understands (it becomes a rejected
+    ``ingress.ack``). ``diagnostic_code`` is the finer, stable Host-side reason
+    and ``resolver_code`` carries the Resolver outcome code when applicable.
+    """
+
+    def __init__(
+        self,
+        diagnostic_code: str,
+        message: str,
+        *,
+        host_code: str = "EVENT_INVALID",
+        details: Mapping[str, Any] | None = None,
+        resolver_code: str | None = None,
+    ) -> None:
+        if diagnostic_code not in AGENT_HOST_CODES:
+            raise ValueError(f"unknown AgentHost diagnostic code: {diagnostic_code!r}")
+        safe_message = (
+            "event is invalid" if host_code == "EVENT_INVALID" else "host internal error"
+        )
+        super().__init__(host_code, safe_message)
+        self.diagnostic_code = diagnostic_code
+        self.details = MappingProxyType(dict(details or {}))
+        self.resolver_code = resolver_code
+        # HostError already set the public message; attach the safe diagnostic.
+        self.args = (f"{diagnostic_code}: {message}",)
+
+    @property
+    def reason(self) -> str:
+        return self.args[0]
+
+
+def _fail(
+    code: str,
+    message: str,
+    *,
+    host_code: str = "EVENT_INVALID",
+    details: Mapping[str, Any] | None = None,
+    resolver_code: str | None = None,
+) -> None:
+    raise AgentHostError(
+        code,
+        message,
+        host_code=host_code,
+        details=details,
+        resolver_code=resolver_code,
+    )
+
+
+def _internal(
+    code: str, message: str, *, details: Mapping[str, Any] | None = None
+) -> None:
+    _fail(code, message, host_code="HOST_INTERNAL_ERROR", details=details)
+
+
+# ---------------------------------------------------------------------------
+# Plugin contract taken from the already-validated manifest
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class PluginEventContract:
+    """The Event/Delivery contract of exactly one validated Plugin package.
+
+    Built only from a :class:`~ca_agent_next.plugins.manifest.PluginManifest`
+    that the Manager already loaded and validated (``load_manifest``). It adds no
+    field and no authority: the request/response JSON Schemas, the declared
+    Event types and the declared artifact slots are the Plugin package's.
+    """
+
+    plugin_id: str
+    events: Mapping[str, EventBinding]
+    responses: Mapping[str, ResponseBinding]
+
+    @classmethod
+    def from_manifest(cls, manifest: object) -> "PluginEventContract":
+        if type(manifest) is not PluginManifest:
+            raise ValueError(
+                "PluginEventContract requires an already-validated PluginManifest"
+            )
+        return cls(
+            plugin_id=manifest.plugin_id,
+            events=MappingProxyType(dict(manifest.event_bindings)),
+            responses=MappingProxyType(dict(manifest.response_bindings)),
+        )
+
+    def input_slots(self, event_type: str) -> tuple[EventArtifactSlot, ...]:
+        binding = self.events.get(event_type)
+        return () if binding is None else binding.input_artifacts
+
+    def output_slots(self, event_type: str) -> tuple[EventArtifactSlot, ...]:
+        binding = self.responses.get(event_type)
+        return () if binding is None else binding.output_artifacts
+
+
+# ---------------------------------------------------------------------------
+# Deployment ports (the composition root owns no business policy)
+# ---------------------------------------------------------------------------
+
+
+class SkillProcedureSource(Protocol):
+    """Returns the compiled/deterministic Procedure document of one Skill.
+
+    The deployment adapter resolves it from the *pinned* compiled artifact whose
+    digest the validated Assurance already carries. This module never reads a
+    file or invents one.
+    """
+
+    def procedure_document(self, skill_id: str) -> object:
+        ...
+
+
+@dataclass(frozen=True)
+class ResponseArtifact:
+    """One Host-produced outbound N1/N2 artifact for a response obligation.
+
+    The bytes stay Host-owned; only the descriptor travels over IPC. In this
+    slice the merged Manager cannot stage outbound bytes yet, so a *required*
+    declared output slot fails closed and an optional one is never invented.
+    """
+
+    slot: str
+    media_type: str
+    data: bytes
+
+
+@dataclass(frozen=True)
+class RunResponse:
+    """The Host-owned SBI response body/status the Plugin must deliver."""
+
+    status_code: int
+    body: JSONValue
+    headers: Mapping[str, str] = field(default_factory=dict)
+    artifacts: tuple[ResponseArtifact, ...] = ()
+
+
+@dataclass(frozen=True)
+class RunPlan:
+    """Deployment-supplied facts needed to execute one resolved Run.
+
+    ``AgentHost`` derives the Assurance, the pinned generation and the compiled
+    Procedure itself; everything business/deployment-specific comes from the
+    injected :class:`RunPolicy`. This keeps the composition root free of
+    Create/Modify/Release knowledge.
+    """
+
+    owner_context: DemoOwnerContext
+    predicates: object
+    owner_evidence: object
+    bindings: RuntimeBindingsPackage | None = None
+    run_context: Mapping[str, Any] = field(default_factory=dict)
+    max_actions: int | None = None
+
+
+@dataclass(frozen=True)
+class RunExecution:
+    """Read-only view of one executed Run, handed to the response policy."""
+
+    run: ResolverRun
+    assurance: ValidatedAssurance
+    procedure_document: object
+    terminal: RunnerOutcome
+    cursor: RunnerCursor
+    status: str
+    code: str
+
+
+class RunPolicy(Protocol):
+    """Deployment policy port: run facts and the SBI response projection.
+
+    ``plan`` is called once per newly bound Run, before any dispatch. It must
+    supply the Owner context/evidence port/bindings and the Run Context used to
+    bind ``procedure.inputs``. ``response_for`` is called only for a genuine
+    success terminal, so a failure can never be reported as a delivered SBI
+    success.
+    """
+
+    def plan(
+        self,
+        *,
+        event: Event,
+        envelope: EventEnvelope,
+        resolution: ResolutionOutcome,
+        assurance: ValidatedAssurance,
+        procedure_document: object,
+    ) -> RunPlan:
+        ...
+
+    def response_for(self, *, execution: RunExecution) -> RunResponse | None:
+        ...
+
+
+# ---------------------------------------------------------------------------
+# Resolver providers that reuse the Skill-owned, already-validated inputs
+# ---------------------------------------------------------------------------
+
+
+class AssuranceRequestSchemaQualifier:
+    """Request-Schema qualifier bound to the activated Assurance generation.
+
+    There is exactly one schema authority per layer and this is the Skill-owned
+    one: the payload is validated against the ``ValidatedAssurance``
+    ``requestSchema`` projection (a G.4 JSON Schema closure). Nothing here
+    re-declares a schema, merges one, or reads the payload's business fields.
+
+    OAS3 roots are recognised but not re-validated here: an OAS3 projection only
+    pins the external operation location (the resource bytes are the Plugin's
+    own OAS3 consumer contract), so there is no self-contained JSON Schema to
+    apply. It reports ``NOT_DECLARED`` instead of silently "passing" anything.
+    """
+
+    __slots__ = ("_catalog", "_generation")
+
+    def __init__(
+        self,
+        catalog: SkillCatalog,
+        *,
+        generation: object,
+    ) -> None:
+        if type(catalog) is not SkillCatalog:
+            raise ValueError("schema qualifier requires a SkillCatalog")
+        self._catalog = catalog
+        self._generation = generation
+
+    def qualify(
+        self, candidate: SkillImportCandidate, event: EventEnvelope
+    ) -> SchemaQualification:
+        try:
+            assurance = self._catalog.assurance(
+                candidate.skill_id, generation=self._generation
+            )
+        except CatalogError:
+            return SchemaQualification(SchemaQualificationKind.NOT_DECLARED)
+        except Exception:  # noqa: BLE001 - a provider must fail closed, not crash
+            return SchemaQualification(
+                SchemaQualificationKind.REJECTED,
+                "Skill request schema is not readable",
+            )
+        projection = getattr(assurance, "request_schema", None)
+        if projection is None:
+            return SchemaQualification(SchemaQualificationKind.NOT_DECLARED)
+        if projection.root_dialect != "g4":
+            # The OAS3 closure is pinned by location only; its payload schema is
+            # the Plugin package's own requestSchema (already validated by the
+            # Manager). Re-declaring it here would be a second authority.
+            return SchemaQualification(SchemaQualificationKind.NOT_DECLARED)
+        try:
+            errors = validate_instance(projection.root, event.payload)
+        except Exception:  # noqa: BLE001 - unusable schema fails closed
+            return SchemaQualification(
+                SchemaQualificationKind.REJECTED,
+                "Skill request schema cannot validate the Event payload",
+            )
+        if errors:
+            return SchemaQualification(
+                SchemaQualificationKind.REJECTED,
+                "Event payload does not match the Skill request schema at "
+                + errors[0],
+            )
+        return SchemaQualification(
+            SchemaQualificationKind.PASSED, typed_input=event.payload
+        )
+
+
+class _AssuranceRunFacts(RunFactSource):
+    """Run initial position facts derived from the pinned procedure/assurance."""
+
+    __slots__ = ("_procedures")
+
+    def __init__(self, procedures: SkillProcedureSource) -> None:
+        self._procedures = procedures
+
+    def bind(
+        self,
+        event: EventEnvelope,
+        candidate: SkillImportCandidate,
+        catalog_generation: int,
+    ) -> RunFacts:
+        del catalog_generation
+        try:
+            document = self._procedures.procedure_document(candidate.skill_id)
+            procedure = parse_procedure(document)
+        except Exception as exc:  # noqa: BLE001 - provider port must fail closed
+            _internal(
+                AgentHostCode.PROCEDURE_UNAVAILABLE,
+                "the Skill procedure is unavailable",
+                details={
+                    "skillId": candidate.skill_id,
+                    "reason": type(exc).__name__,
+                },
+            )
+        return RunFacts(
+            artifact_ref=f"event:{event.event_id}",
+            node_position=procedure.start,
+            wait_position=None,
+        )
+
+
+class AgentHostInvocationIds(OriginalInvocationIds):
+    """Monotonic in-process original Invocation id allocator.
+
+    Exactly the counter the existing Demo composition already uses; the product
+    root is not a durability claim. A process exit invalidates unfinished Runs.
+    """
+
+    __slots__ = ("_prefix", "_counter", "_lock")
+
+    def __init__(self, prefix: str = "host-orig") -> None:
+        self._prefix = prefix
+        self._counter = 0
+        self._lock = threading.Lock()
+
+    def allocate(self) -> str:
+        with self._lock:
+            self._counter += 1
+            return f"{self._prefix}-{self._counter}"
+
+
+class _SequentialRunIds(RunIdSource):
+    __slots__ = ("_prefix", "_counter", "_lock")
+
+    def __init__(self, prefix: str) -> None:
+        self._prefix = prefix
+        self._counter = 0
+        self._lock = threading.Lock()
+
+    def new_run_id(self) -> str:
+        with self._lock:
+            self._counter += 1
+            return f"{self._prefix}-{self._counter}"
+
+
+# ---------------------------------------------------------------------------
+# Terminal classification and results
+# ---------------------------------------------------------------------------
+
+
+class AgentHostRunStatus:
+    """Terminal classification of one executed Run (not an Owner enum)."""
+
+    SUCCEEDED = "succeeded"
+    FAILED = "failed"
+    REJECTED = "rejected"
+
+
+class AgentHostResultKind:
+    """``HostResult.proposal.kind`` values produced by this root.
+
+    The merged Manager ignores the returned :class:`HostResult` (it only records
+    that ``handle_event`` returned instead of raising). The kind is therefore the
+    only place a caller/test can see the *terminal* class without a second result
+    type, so a FAILED/REJECTED terminal is never reported as a success.
+    """
+
+    SUCCEEDED = "procedure.succeeded"
+    FAILED = "procedure.failed"
+    REJECTED = "procedure.rejected"
+
+
+@dataclass(frozen=True)
+class HostExecution:
+    """Everything observable about one accepted Event after execution."""
+
+    event_id: str
+    run: ResolverRun
+    resolution: ResolutionOutcome
+    terminal: RunnerOutcome
+    status: str
+    code: str
+    host_result: HostResult
+    response: "PendingDelivery | None"
+
+
+@dataclass(frozen=True)
+class PendingDelivery:
+    """A ready Host-owned response obligation for the explicit delivery phase."""
+
+    response_obligation_id: str
+    response_channel_id: str
+    event_type: str
+    run_id: str
+    status_code: int
+    body: JSONValue
+    headers: Mapping[str, str] = field(default_factory=dict)
+    artifacts: tuple[ResponseArtifact, ...] = ()
+    delivery_id: str = ""
+
+    def artifact_slots(self) -> tuple[str, ...]:
+        return tuple(artifact.slot for artifact in self.artifacts)
+
+
+@dataclass(frozen=True)
+class PendingDeliveryResult:
+    """Outcome of draining one :class:`PendingDelivery` through a transport."""
+
+    pending: PendingDelivery
+    status: str
+    status_code: int | None = None
+    error: str | None = None
+
+    @property
+    def delivered(self) -> bool:
+        return self.status == "delivered"
+
+
+class PluginDeliveryTransport(Protocol):
+    """Post-ingress delivery port; adapted to the one PluginManager below."""
+
+    def dispatch(self, pending: PendingDelivery) -> object:
+        ...
+
+
+class PluginManagerDeliveryTransport:
+    """Adapts the one merged ``PluginManager`` to the delivery phase.
+
+    This adds no transport: it calls the Manager's existing
+    ``dispatch_delivery`` outside the ingress callback. The merged Manager's
+    ``dispatch_delivery`` cannot stage outbound artifact bytes yet (its frame
+    always sends an empty ``artifacts`` array), so an obligation carrying bytes
+    fails closed here instead of being silently delivered without them.
+    """
+
+    __slots__ = ("_manager", "_plugin_id")
+
+    def __init__(self, manager: object, plugin_id: str) -> None:
+        dispatch_delivery = getattr(manager, "dispatch_delivery", None)
+        if not callable(dispatch_delivery):
+            raise ValueError("delivery transport requires the one PluginManager")
+        if not isinstance(plugin_id, str) or not plugin_id.strip():
+            raise ValueError("delivery transport requires a non-empty plugin id")
+        self._manager = manager
+        self._plugin_id = plugin_id
+
+    def dispatch(self, pending: PendingDelivery) -> object:
+        if pending.artifacts:
+            _internal(
+                AgentHostCode.RESPONSE_ARTIFACT_NOT_TRANSPORTABLE,
+                "the merged PluginManager cannot stage outbound artifacts",
+                details={"slots": list(pending.artifact_slots())},
+            )
+        return self._manager.dispatch_delivery(
+            self._plugin_id,
+            response_obligation_id=pending.response_obligation_id,
+            response_channel_id=pending.response_channel_id,
+            event_type=pending.event_type,
+            body=pending.body,
+            status_code=pending.status_code,
+            headers=dict(pending.headers),
+            delivery_id=pending.delivery_id or None,
+        )
+
+
+# ---------------------------------------------------------------------------
+# The composition root
+# ---------------------------------------------------------------------------
+
+_MAX_TERMINAL_STEPS = 512
+
+
+def _validate_event(event: object) -> Event:
+    if type(event) is not Event:
+        _fail(AgentHostCode.EVENT_INVALID, "event is not an Event")
+    for field_name, value in (
+        ("event_id", event.event_id),
+        ("ingress_id", event.ingress_id),
+        ("event_type", event.event_type),
+    ):
+        if type(value) is not str or not value.strip():
+            _fail(
+                AgentHostCode.EVENT_INVALID,
+                f"event {field_name} is not a non-empty string",
+            )
+    if not isinstance(event.payload, Mapping) or not isinstance(
+        event.source, Mapping
+    ):
+        _fail(AgentHostCode.EVENT_INVALID, "event payload/source must be objects")
+    try:
+        valid = is_json_value(event.payload) and is_json_value(event.source)
+    except Exception:  # noqa: BLE001 - external value must not crash the Host
+        valid = False
+    if not valid:
+        _fail(AgentHostCode.EVENT_INVALID, "event payload/source is not JSON")
+    for field_name, value in (
+        ("external_request_id", event.external_request_id),
+        ("response_channel_id", event.response_channel_id),
+    ):
+        if value is not None and (type(value) is not str or not value.strip()):
+            _fail(
+                AgentHostCode.EVENT_INVALID,
+                f"event {field_name} is invalid",
+            )
+    if type(event.artifact_refs) is not tuple:
+        _fail(AgentHostCode.EVENT_INVALID, "event artifact_refs must be a tuple")
+    for ref in event.artifact_refs:
+        if type(ref) is not str or not ref.strip():
+            _fail(AgentHostCode.EVENT_INVALID, "event artifact_ref is invalid")
+    return event
+
+
+class AgentHost:
+    """The one product Host composition consumed by ``PluginManager``.
+
+    Construction pins the currently active Catalog generation. A Run therefore
+    executes against exactly the generation the Resolver selected, never against
+    a newer one; a re-activation after construction fails closed instead of
+    silently changing the Assurance/Procedure under a Run.
+    """
+
+    def __init__(
+        self,
+        *,
+        catalog: SkillCatalog,
+        contract: PluginEventContract,
+        procedures: SkillProcedureSource,
+        selection_model: SkillSelectionModel,
+        when_evaluator: WhenEvaluator,
+        policy: RunPolicy,
+        boundary: ActionBoundary,
+        journal: InvocationJournal | None = None,
+        invocation_ids: OriginalInvocationIds | None = None,
+        run_id_prefix: str = "host-run",
+        continuation_event_types: Iterable[str] = (),
+        enable_schema_qualification: bool = True,
+    ) -> None:
+        if type(catalog) is not SkillCatalog:
+            raise ValueError("AgentHost requires the one SkillCatalog")
+        if type(contract) is not PluginEventContract:
+            raise ValueError("AgentHost requires a PluginEventContract")
+        if type(boundary) is not ActionBoundary:
+            # The Runner must dispatch through the one real ActionBoundary; a
+            # scripted/counted boundary is a test double, not the product path.
+            raise ValueError("AgentHost requires the one ActionBoundary")
+        for name, provider, method in (
+            ("selection_model", selection_model, "select"),
+            ("when_evaluator", when_evaluator, "evaluate"),
+            ("procedures", procedures, "procedure_document"),
+            ("policy", policy, "plan"),
+        ):
+            if not callable(getattr(provider, method, None)):
+                raise ValueError(f"AgentHost requires a usable {name}")
+        if not callable(getattr(policy, "response_for", None)):
+            raise ValueError("AgentHost requires a usable response policy")
+        if journal is not None:
+            # Any existing journal implementing the SR-007 port is accepted: the
+            # in-memory one is the default, and a deployment may inject the
+            # durable journal without this root inventing a persistence boundary.
+            for method in ("record", "lookup"):
+                if not callable(getattr(journal, method, None)):
+                    raise ValueError(
+                        "AgentHost journal must implement the InvocationJournal port"
+                    )
+
+        declared_continuations = tuple(continuation_event_types)
+        for event_type in declared_continuations:
+            if event_type not in contract.events:
+                raise ValueError(
+                    "continuation event type is not declared by the manifest"
+                )
+
+        self._catalog = catalog
+        self._contract = contract
+        self._procedures = procedures
+        self._policy = policy
+        self._boundary = boundary
+        self._generation = catalog.pin()
+        self._journal = journal if journal is not None else InMemoryInvocationJournal()
+        self._invocation_ids = (
+            invocation_ids
+            if invocation_ids is not None
+            else AgentHostInvocationIds()
+        )
+        self._continuation_event_types = frozenset(declared_continuations)
+        self._run_ids = _SequentialRunIds(run_id_prefix)
+        self._lock = threading.RLock()
+        self._executions: dict[str, HostExecution] = {}
+        self._started: set[str] = set()
+        self._pending: list[PendingDelivery] = []
+        self._last: HostExecution | None = None
+
+        qualifier: RequestSchemaQualifier
+        if enable_schema_qualification:
+            qualifier = AssuranceRequestSchemaQualifier(
+                catalog, generation=self._generation
+            )
+        else:  # pragma: no cover - explicit opt-out is for focused diagnostics
+            qualifier = _NotDeclaredQualifier()
+        self._resolver = SkillResolver(
+            catalog,
+            schema_qualifier=qualifier,
+            when_evaluator=when_evaluator,
+            selection_model=selection_model,
+            run_facts=_AssuranceRunFacts(procedures),
+            run_ids=self._run_ids,
+        )
+
+    # -- read-only views ---------------------------------------------------
+
+    @property
+    def plugin_id(self) -> str:
+        return self._contract.plugin_id
+
+    @property
+    def catalog_generation(self) -> int:
+        return self._generation.generation
+
+    @property
+    def last_execution(self) -> HostExecution | None:
+        with self._lock:
+            return self._last
+
+    @property
+    def executions(self) -> tuple[HostExecution, ...]:
+        with self._lock:
+            return tuple(self._executions.values())
+
+    def pending_deliveries(self) -> tuple[PendingDelivery, ...]:
+        with self._lock:
+            return tuple(self._pending)
+
+    # -- ingress -----------------------------------------------------------
+
+    def handle_event(self, event: Event) -> HostResult:
+        """Resolve, execute to a terminal, and record one Host Result.
+
+        Raises :class:`AgentHostError` (a :class:`HostError`) on every fail-closed
+        condition; the Manager turns that into a rejected ``ingress.ack``. No
+        second Run is created for a duplicate Event id, and a Run that was already
+        started is never re-dispatched.
+        """
+        validated = _validate_event(event)
+        event_type = validated.event_type
+        if validated.ingress_id != self._contract.plugin_id:
+            _fail(
+                AgentHostCode.EVENT_PLUGIN_MISMATCH,
+                "ingress id does not match the plugin contract",
+            )
+        if event_type not in self._contract.events:
+            _fail(
+                AgentHostCode.EVENT_TYPE_UNDECLARED,
+                "event type is not declared by the plugin manifest",
+                details={"eventType": event_type},
+            )
+        if event_type in self._continuation_event_types:
+            _fail(
+                AgentHostCode.CONTINUATION_UNSUPPORTED,
+                "continuation correlation is not wired in this composition",
+                details={"eventType": event_type},
+            )
+        self._check_input_artifacts(event_type, validated)
+        self._check_response_channel(event_type, validated)
+
+        envelope = EventEnvelope(
+            protocol_identity=validated.ingress_id,
+            correlation_id=(
+                validated.external_request_id or validated.event_id
+            ),
+            event_id=validated.event_id,
+            event_type=event_type,
+            payload=dict(validated.payload),
+            business_metadata=dict(validated.source),
+            artifacts=(),
+        )
+        try:
+            resolution = self._resolver.resolve_new_event(envelope)
+        except ResolverError as exc:
+            _fail(
+                AgentHostCode.RESOLVER_FAILED,
+                "the resolver refused the event",
+                resolver_code=exc.code,
+                details={"reason": exc.code},
+            )
+        except AgentHostError:
+            raise
+        except Exception as exc:  # noqa: BLE001 - provider defect stays fail-closed
+            _internal(
+                AgentHostCode.RESOLVER_FAILED,
+                "the resolver failed unexpectedly",
+                details={"reason": type(exc).__name__},
+            )
+
+        if resolution.status != ResolutionStatus.BOUND:
+            _fail(
+                AgentHostCode.RESOLVER_REJECTED,
+                "the resolver did not bind a Skill",
+                resolver_code=resolution.code,
+                details={
+                    "status": resolution.status,
+                    "code": resolution.code,
+                    "generation": resolution.catalog_generation,
+                },
+            )
+        run = resolution.run
+        skill = resolution.skill
+        if run is None or skill is None:
+            _internal(
+                AgentHostCode.RESOLVER_REJECTED,
+                "a bound resolution carried no Run or Skill",
+            )
+
+        # Duplicate Event id: the Resolver returns the identical Run snapshot.
+        # Return the recorded Host Result instead of executing the Run again.
+        with self._lock:
+            previous = self._executions.get(run.run_id)
+            if previous is not None:
+                self._last = previous
+                return previous.host_result
+            if run.run_id in self._started:
+                _fail(
+                    AgentHostCode.RUN_ALREADY_STARTED,
+                    "this Run has already started and cannot be dispatched again",
+                    details={"runId": run.run_id, "eventId": event.event_id},
+                )
+            self._started.add(run.run_id)
+
+        try:
+            execution, response_error = self._execute(
+                event=validated,
+                envelope=envelope,
+                resolution=resolution,
+                run=run,
+                skill=skill,
+            )
+        except AgentHostError:
+            with self._lock:
+                self._started.discard(run.run_id)
+            raise
+        except Exception as exc:  # noqa: BLE001 - no unknown failure becomes success
+            with self._lock:
+                self._started.discard(run.run_id)
+            _internal(
+                AgentHostCode.INTERNAL_ERROR,
+                "the Run failed unexpectedly",
+                details={"reason": type(exc).__name__},
+            )
+
+        # Record the execution BEFORE raising a post-execution composition error:
+        # the Run may already have dispatched mutations, so a duplicate Event must
+        # replay the recorded result instead of executing the Run a second time.
+        with self._lock:
+            self._executions[run.run_id] = execution
+            self._last = execution
+            if execution.response is not None:
+                self._pending.append(execution.response)
+        if response_error is not None:
+            raise response_error
+        return execution.host_result
+
+    # -- explicit delivery phase ------------------------------------------
+
+    def deliver_pending(
+        self, transport: PluginDeliveryTransport
+    ) -> tuple[PendingDeliveryResult, ...]:
+        """Drain recorded response obligations through the delivery transport.
+
+        Called by the product composition *after* the Manager's ingress callback
+        returns (waiting for ``delivery.result`` inside it would self-lock). A
+        dispatch failure is reported as an ``unknown``/``failed`` terminal; it is
+        never converted into a business success and is never retried.
+        """
+        with self._lock:
+            pending = tuple(self._pending)
+            self._pending.clear()
+        results: list[PendingDeliveryResult] = []
+        for item in pending:
+            try:
+                outcome = transport.dispatch(item)
+            except AgentHostError:
+                raise
+            except Exception as exc:  # noqa: BLE001 - transport defect is UNKNOWN
+                results.append(
+                    PendingDeliveryResult(
+                        pending=item,
+                        status="unknown",
+                        error=type(exc).__name__,
+                    )
+                )
+                continue
+            status = getattr(outcome, "status", None)
+            if status not in ("delivered", "failed", "unknown"):
+                status = "unknown"
+            results.append(
+                PendingDeliveryResult(
+                    pending=item,
+                    status=status,
+                    status_code=getattr(outcome, "status_code", None),
+                    error=None,
+                )
+            )
+        return tuple(results)
+
+    # -- internals ---------------------------------------------------------
+
+    def _check_input_artifacts(self, event_type: str, event: Event) -> None:
+        if event.artifact_refs:
+            # Ingress artifact import (staged descriptor verification and Host
+            # artifact-reference publication) is the remaining SR-010 slice. Opaque
+            # refs cannot be resolved by this root, so it refuses rather than
+            # guessing which bytes belong to a required slot.
+            _fail(
+                AgentHostCode.INPUT_ARTIFACT_UNSUPPORTED,
+                "ingress artifact references are not imported by this composition",
+                details={"eventType": event_type},
+            )
+        required = tuple(
+            slot
+            for slot in self._contract.input_slots(event_type)
+            if slot.required
+        )
+        if required:
+            _fail(
+                AgentHostCode.INPUT_ARTIFACT_MISSING,
+                "a required input artifact slot has no Host-staged artifact",
+                details={
+                    "eventType": event_type,
+                    "slots": [slot.slot for slot in required],
+                },
+            )
+
+    def _check_response_channel(self, event_type: str, event: Event) -> None:
+        if event_type not in self._contract.responses:
+            return
+        channel = event.response_channel_id
+        if type(channel) is not str or not channel.strip():
+            _fail(
+                AgentHostCode.RESPONSE_CHANNEL_MISSING,
+                "a delivery obligation requires a response channel",
+                details={"eventType": event_type},
+            )
+
+    def _assurance_for(self, skill_id: str, resolution: ResolutionOutcome) -> ValidatedAssurance:
+        if resolution.catalog_generation != self._generation.generation:
+            _fail(
+                AgentHostCode.CATALOG_GENERATION_CHANGED,
+                "the Catalog generation changed after this Host was composed",
+                details={
+                    "boundGeneration": resolution.catalog_generation,
+                    "hostGeneration": self._generation.generation,
+                },
+            )
+        try:
+            assurance = self._catalog.assurance(
+                skill_id, generation=self._generation
+            )
+        except CatalogError as exc:
+            _fail(
+                AgentHostCode.ASSURANCE_UNAVAILABLE,
+                "the selected Skill has no validated Assurance",
+                details={"skillId": skill_id, "reason": exc.code},
+            )
+        except Exception as exc:  # noqa: BLE001
+            _fail(
+                AgentHostCode.ASSURANCE_UNAVAILABLE,
+                "the selected Skill Assurance cannot be read",
+                details={"skillId": skill_id, "reason": type(exc).__name__},
+            )
+        if type(assurance) is not ValidatedAssurance:
+            _internal(
+                AgentHostCode.ASSURANCE_UNAVAILABLE,
+                "the Catalog returned an unusable Assurance",
+            )
+        return assurance
+
+    def _procedure_for(
+        self, skill: SkillImportCandidate, assurance: ValidatedAssurance
+    ) -> object:
+        try:
+            document = self._procedures.procedure_document(skill.skill_id)
+        except AgentHostError:
+            raise
+        except Exception as exc:  # noqa: BLE001
+            _fail(
+                AgentHostCode.PROCEDURE_UNAVAILABLE,
+                "the compiled Procedure is unavailable",
+                details={"skillId": skill.skill_id, "reason": type(exc).__name__},
+            )
+        try:
+            parse_procedure(document)
+        except ProcedureRunnerError as exc:
+            _fail(
+                AgentHostCode.PROCEDURE_UNAVAILABLE,
+                "the compiled Procedure is not a valid /2 procedure",
+                details={"skillId": skill.skill_id, "reason": exc.code},
+            )
+        return document
+
+    def _plan_for(
+        self,
+        *,
+        event: Event,
+        envelope: EventEnvelope,
+        resolution: ResolutionOutcome,
+        assurance: ValidatedAssurance,
+        procedure_document: object,
+    ) -> RunPlan:
+        try:
+            plan = self._policy.plan(
+                event=event,
+                envelope=envelope,
+                resolution=resolution,
+                assurance=assurance,
+                procedure_document=procedure_document,
+            )
+        except AgentHostError:
+            raise
+        except Exception as exc:  # noqa: BLE001
+            _fail(
+                AgentHostCode.RUN_PLAN_INVALID,
+                "the deployment could not plan this Run",
+                details={"reason": type(exc).__name__},
+            )
+        if type(plan) is not RunPlan:
+            _internal(
+                AgentHostCode.RUN_PLAN_INVALID,
+                "the deployment returned an unusable Run plan",
+            )
+        if type(plan.owner_context) is not DemoOwnerContext:
+            _fail(
+                AgentHostCode.RUN_PLAN_INVALID,
+                "the Run plan carries no verified Owner context",
+            )
+        if not callable(getattr(plan.predicates, "evaluate", None)):
+            _fail(
+                AgentHostCode.RUN_PLAN_INVALID,
+                "the Run plan carries no predicate evaluator",
+            )
+        if type(plan.owner_evidence) is DemoOwnerEvidenceSource:
+            _fail(
+                AgentHostCode.OWNER_EVIDENCE_SCRIPTED,
+                "the product path refuses scripted Owner evidence",
+            )
+        if not callable(getattr(plan.owner_evidence, "fetch", None)):
+            _fail(
+                AgentHostCode.RUN_PLAN_INVALID,
+                "the Run plan carries no authoritative Owner evidence port",
+            )
+        if plan.bindings is not None and type(plan.bindings) is not RuntimeBindingsPackage:
+            _fail(
+                AgentHostCode.RUN_PLAN_INVALID,
+                "the Run plan carries an unusable Provider bindings package",
+            )
+        if not isinstance(plan.run_context, Mapping):
+            _fail(
+                AgentHostCode.RUN_PLAN_INVALID,
+                "the Run plan Run Context must be a mapping",
+            )
+        max_actions = plan.max_actions
+        if max_actions is not None and (
+            type(max_actions) is not int or max_actions < 0
+        ):
+            _fail(
+                AgentHostCode.RUN_PLAN_INVALID,
+                "max_actions must be a non-negative integer or None",
+            )
+        return plan
+
+    def _execute(
+        self,
+        *,
+        event: Event,
+        envelope: EventEnvelope,
+        resolution: ResolutionOutcome,
+        run: ResolverRun,
+        skill: SkillImportCandidate,
+    ) -> tuple[HostExecution, AgentHostError | None]:
+        assurance = self._assurance_for(skill.skill_id, resolution)
+        digest = assurance_digest(assurance)
+        if run.assurance_digest != digest:
+            _fail(
+                AgentHostCode.ASSURANCE_MISMATCH,
+                "the bound Run does not pin the selected Skill Assurance",
+                details={"runId": run.run_id, "skillId": skill.skill_id},
+            )
+        procedure_document = self._procedure_for(skill, assurance)
+        plan = self._plan_for(
+            event=event,
+            envelope=envelope,
+            resolution=resolution,
+            assurance=assurance,
+            procedure_document=procedure_document,
+        )
+
+        try:
+            composition = assemble_demo_path_from_run(
+                boundary=self._boundary,
+                run=run,
+                assurance=assurance,
+                procedure_document=procedure_document,
+                owner_context=plan.owner_context,
+                predicates=plan.predicates,
+                max_actions=plan.max_actions,
+                journal=self._journal,
+                invocation_ids=self._invocation_ids,
+                owner_evidence=plan.owner_evidence,
+                bindings=plan.bindings,
+            )
+        except DemoCompositionError as exc:
+            _fail(
+                AgentHostCode.RUN_ASSEMBLY_REJECTED,
+                "the Run could not be assembled from the existing components",
+                details={"code": exc.code, **dict(exc.details)},
+            )
+        except ProcedureRunnerError as exc:
+            _fail(
+                AgentHostCode.RUN_ASSEMBLY_REJECTED,
+                "the Run assembly rejected the Procedure",
+                details={"code": exc.code},
+            )
+        except AgentHostError:
+            raise
+        except Exception as exc:  # noqa: BLE001
+            _internal(
+                AgentHostCode.RUN_ASSEMBLY_REJECTED,
+                "the Run assembly failed unexpectedly",
+                details={"reason": type(exc).__name__},
+            )
+
+        runner = composition.runner
+        try:
+            bound_inputs = runner.bind_inputs(dict(plan.run_context))
+        except ProcedureRunnerError as exc:
+            _fail(
+                AgentHostCode.RUN_INPUT_UNBOUND,
+                "a declared Procedure input has no Run Context value",
+                details={"code": exc.code},
+            )
+        cursor = runner.initial_cursor()
+        terminal = self._drive(runner, cursor, bound_inputs)
+        status, code = self._classify_terminal(terminal)
+        host_result = HostResult(
+            run=Run(run_id=run.run_id, event_id=event.event_id),
+            proposal=ModelProposal(
+                kind=_RESULT_KIND_BY_STATUS[status],
+                payload={
+                    "runId": run.run_id,
+                    "status": status,
+                    "code": code,
+                },
+            ),
+        )
+        execution = RunExecution(
+            run=run,
+            assurance=assurance,
+            procedure_document=procedure_document,
+            terminal=terminal,
+            cursor=terminal.cursor,
+            status=status,
+            code=code,
+        )
+        response: PendingDelivery | None = None
+        response_error: AgentHostError | None = None
+        if status == AgentHostRunStatus.SUCCEEDED:
+            try:
+                response = self._response_for(event=event, execution=execution)
+            except AgentHostError as exc:
+                # The Run is terminal but its response obligation is unusable: the
+                # ingress remains rejected and no incomplete delivery is emitted.
+                response_error = exc
+        return (
+            HostExecution(
+                event_id=event.event_id,
+                run=run,
+                resolution=resolution,
+                terminal=terminal,
+                status=status,
+                code=code,
+                host_result=host_result,
+                response=response,
+            ),
+            response_error,
+        )
+
+    def _drive(
+        self,
+        runner: ProcedureRunner,
+        cursor: RunnerCursor,
+        bound_inputs: Mapping[str, Any],
+    ) -> RunnerOutcome:
+        terminal_statuses = (
+            RunnerStatus.GOAL_PASS,
+            RunnerStatus.FAILED,
+            RunnerStatus.REJECTED,
+        )
+        step: RunnerOutcome | None = None
+        for _ in range(_MAX_TERMINAL_STEPS):
+            try:
+                step = runner.advance(cursor, bound_inputs=bound_inputs)
+            except ProcedureRunnerError as exc:
+                _internal(
+                    AgentHostCode.RUN_EXECUTION_FAILED,
+                    "the Procedure Runner rejected the Run",
+                    details={"code": exc.code},
+                )
+            except Exception as exc:  # noqa: BLE001
+                _internal(
+                    AgentHostCode.RUN_EXECUTION_FAILED,
+                    "the Procedure Runner failed unexpectedly",
+                    details={"reason": type(exc).__name__},
+                )
+            if step.status in terminal_statuses:
+                return step
+            if step.status != RunnerStatus.ADVANCED:
+                _fail(
+                    AgentHostCode.RUN_NOT_TERMINAL,
+                    "the Procedure Runner did not reach a terminal",
+                    details={"status": step.status, "code": step.code},
+                )
+            cursor = step.cursor
+        _fail(
+            AgentHostCode.RUN_NOT_TERMINAL,
+            "the Procedure Runner exceeded the terminal step bound",
+            details={"steps": _MAX_TERMINAL_STEPS},
+        )
+
+    def _classify_terminal(self, terminal: RunnerOutcome) -> tuple[str, str]:
+        stage = terminal.stage
+        if stage is not None and stage.unknown:
+            # MUTATION_UNKNOWN / predicate UNKNOWN: never a pass and never a
+            # failure claim either. Fail closed and leave recovery to Reconcile.
+            _fail(
+                AgentHostCode.RUN_OUTCOME_UNKNOWN,
+                "the Run stopped on an UNKNOWN outcome",
+                details={"code": terminal.code},
+            )
+        if terminal.status == RunnerStatus.GOAL_PASS:
+            if stage is not None and not stage.passed:
+                _fail(
+                    AgentHostCode.RUN_TERMINAL_INVALID,
+                    "a GOAL_PASS terminal did not record a passed stage",
+                    details={"code": terminal.code},
+                )
+            return AgentHostRunStatus.SUCCEEDED, terminal.code
+        if terminal.status == RunnerStatus.FAILED:
+            return AgentHostRunStatus.FAILED, terminal.code
+        if terminal.status == RunnerStatus.REJECTED:
+            return AgentHostRunStatus.REJECTED, terminal.code
+        _fail(
+            AgentHostCode.RUN_NOT_TERMINAL,
+            "the Run ended without a classified terminal",
+            details={"status": terminal.status},
+        )
+
+    def _response_for(
+        self, *, event: Event, execution: RunExecution
+    ) -> PendingDelivery | None:
+        binding = self._contract.responses.get(event.event_type)
+        if binding is None:
+            # The package declares no delivery response for this Event type:
+            # there is nothing to send and nothing to invent.
+            return None
+        try:
+            response = self._policy.response_for(execution=execution)
+        except AgentHostError:
+            raise
+        except Exception as exc:  # noqa: BLE001
+            _fail(
+                AgentHostCode.RESPONSE_INVALID,
+                "the deployment could not project a response",
+                details={"reason": type(exc).__name__},
+            )
+        if response is None:
+            _fail(
+                AgentHostCode.RESPONSE_UNAVAILABLE,
+                "the delivery contract declares a response but none was projected",
+                details={"eventType": event.event_type, "runId": execution.run.run_id},
+            )
+        if type(response) is not RunResponse:
+            _internal(
+                AgentHostCode.RESPONSE_INVALID,
+                "the deployment returned an unusable response",
+            )
+        self._validate_response(binding, response, event.event_type)
+        channel = event.response_channel_id
+        assert isinstance(channel, str)
+        return PendingDelivery(
+            response_obligation_id=uuid.uuid4().hex,
+            response_channel_id=channel,
+            event_type=event.event_type,
+            run_id=execution.run.run_id,
+            status_code=response.status_code,
+            body=response.body,
+            headers=MappingProxyType(dict(response.headers)),
+            artifacts=tuple(response.artifacts),
+            delivery_id=uuid.uuid4().hex,
+        )
+
+    def _validate_response(
+        self,
+        binding: ResponseBinding,
+        response: RunResponse,
+        event_type: str,
+    ) -> None:
+        status_code = response.status_code
+        if (
+            type(status_code) is not int
+            or isinstance(status_code, bool)
+            or not 100 <= status_code <= 599
+        ):
+            _fail(
+                AgentHostCode.RESPONSE_INVALID,
+                "the response status code is not an HTTP status",
+                details={"eventType": event_type},
+            )
+        if not isinstance(response.headers, Mapping):
+            _fail(
+                AgentHostCode.RESPONSE_INVALID,
+                "the response headers must be a mapping",
+            )
+        for key, value in response.headers.items():
+            if type(key) is not str or type(value) is not str:
+                _fail(
+                    AgentHostCode.RESPONSE_INVALID,
+                    "the response headers must map strings to strings",
+                )
+        try:
+            valid_body = is_json_value(response.body)
+        except Exception:  # noqa: BLE001
+            valid_body = False
+        if not valid_body:
+            _fail(
+                AgentHostCode.RESPONSE_BODY_INVALID,
+                "the response body is not a JSON value",
+                details={"eventType": event_type},
+            )
+        errors = validate_instance(binding.response_schema, response.body)
+        if errors:
+            _fail(
+                AgentHostCode.RESPONSE_BODY_INVALID,
+                "the response body does not match the delivery response schema",
+                details={"eventType": event_type, "path": errors[0]},
+            )
+
+        if type(response.artifacts) is not tuple:
+            _fail(
+                AgentHostCode.RESPONSE_INVALID,
+                "the response artifacts must be a tuple",
+            )
+        declared = {slot.slot: slot for slot in binding.output_artifacts}
+        produced: set[str] = set()
+        for artifact in response.artifacts:
+            if type(artifact) is not ResponseArtifact:
+                _fail(
+                    AgentHostCode.RESPONSE_INVALID,
+                    "the response artifact is not a ResponseArtifact",
+                )
+            slot = declared.get(artifact.slot)
+            if slot is None:
+                _fail(
+                    AgentHostCode.RESPONSE_ARTIFACT_UNDECLARED,
+                    "the response carries an undeclared artifact slot",
+                    details={"eventType": event_type, "slot": artifact.slot},
+                )
+            if artifact.media_type != slot.media_type:
+                _fail(
+                    AgentHostCode.RESPONSE_INVALID,
+                    "the response artifact media type disagrees with the manifest",
+                    details={"eventType": event_type, "slot": artifact.slot},
+                )
+            if type(artifact.data) is not bytes or not artifact.data:
+                _fail(
+                    AgentHostCode.RESPONSE_INVALID,
+                    "the response artifact carries no bytes",
+                    details={"eventType": event_type, "slot": artifact.slot},
+                )
+            if artifact.slot in produced:
+                _fail(
+                    AgentHostCode.RESPONSE_INVALID,
+                    "the response carries a duplicate artifact slot",
+                    details={"eventType": event_type, "slot": artifact.slot},
+                )
+            produced.add(artifact.slot)
+        missing = tuple(
+            slot.slot
+            for slot in binding.output_artifacts
+            if slot.required and slot.slot not in produced
+        )
+        if missing:
+            _fail(
+                AgentHostCode.RESPONSE_ARTIFACT_MISSING,
+                "a required response artifact slot was not produced",
+                details={"eventType": event_type, "slots": list(missing)},
+            )
+
+
+_RESULT_KIND_BY_STATUS: Mapping[str, str] = MappingProxyType(
+    {
+        AgentHostRunStatus.SUCCEEDED: AgentHostResultKind.SUCCEEDED,
+        AgentHostRunStatus.FAILED: AgentHostResultKind.FAILED,
+        AgentHostRunStatus.REJECTED: AgentHostResultKind.REJECTED,
+    }
+)
+
+
+class _NotDeclaredQualifier:
+    """Diagnostic-only qualifier; never the product configuration."""
+
+    __slots__ = ()
+
+    def qualify(
+        self, candidate: SkillImportCandidate, event: EventEnvelope
+    ) -> SchemaQualification:
+        del candidate, event
+        return SchemaQualification(SchemaQualificationKind.NOT_DECLARED)
