@@ -1,0 +1,3 @@
+sidecar_sha256=bcd838a8e8b7e77de58a17cbd3435cc0be5b2ce72da4ae74be352453a817a3b3
+sidecar_path=/mnt/c/Users/z00587616/Documents/ConnectionAgent/_wt-m2-e2e/tests/e2e/artifacts/provider/runtime-bindings-owner160.yaml
+host_fixture_sha256=bcd838a8e8b7e77de58a17cbd3435cc0be5b2ce72da4ae74be352453a817a3b3

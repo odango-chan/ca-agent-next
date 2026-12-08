@@ -74,6 +74,23 @@ _RESPONSE_KEYS = frozenset(
 )
 _DEFAULT_HOST_INSTANCE = "ca-agent-next-host"
 
+#: The exact private typed-MAS ``hostInvocation`` key set of Provider v2. The
+#: Provider accepts exactly these keys (``smContextRef`` optional) and nothing
+#: else; the Host builds the frame itself, so it must never widen it.
+_HOST_INVOCATION_REQUIRED_KEYS = frozenset(
+    {
+        "version",
+        "deploymentId",
+        "ownerInstanceId",
+        "originalInvocationId",
+        "sessionRef",
+        "supi",
+        "psi",
+    }
+)
+_HOST_INVOCATION_OPTIONAL_KEYS = frozenset({"smContextRef"})
+_HOST_INVOCATION_KEYS = _HOST_INVOCATION_REQUIRED_KEYS | _HOST_INVOCATION_OPTIONAL_KEYS
+
 
 @dataclass(frozen=True)
 class ProviderLimits:
@@ -142,7 +159,13 @@ class ArtifactSlotSpec:
 
 @dataclass(frozen=True)
 class ProviderBindingSpec:
-    """部署选定的 public Callable → private backendOperationId 投影。"""
+    """部署选定的 public Callable → private backendOperationId 投影。
+
+    ``effect`` 只能是 ``READ`` 或 ``MUTATION``。``MUTATION`` 表示该 Callable 是
+    Provider 的私有 typed-MAS runtime binding：它**只能**通过 Host 投影的
+    ``hostInvocation`` 派发，不能走公开工具目录/普通 READ 调用路径。本类只
+    校验部署声明；typed-MAS 派发约束由 Driver 在 ``invoke`` 前强制。
+    """
 
     callable_id: str
     backend_operation_id: str
@@ -160,10 +183,10 @@ class ProviderBindingSpec:
                     PluginErrorCode.PROVIDER_CONFIGURATION_INVALID,
                     f"{name} must be a non-empty string",
                 )
-        if self.effect != "READ":
+        if self.effect not in ("READ", "MUTATION"):
             raise PluginError(
                 PluginErrorCode.PROVIDER_CONFIGURATION_INVALID,
-                "this driver only dispatches READ; MUTATION requires the typed MAS handler",
+                "effect must be READ or MUTATION",
             )
         seen_slots: set[str] = set()
         for spec in (*self.input_slots, *self.output_slots):
@@ -555,12 +578,28 @@ class StdioProviderV2Driver(ProviderV2ToolsExtensionDriver):
         *,
         invocation_id: str,
         timeout: float,
+        host_invocation: Mapping[str, Any] | None = None,
+        artifact_inputs: Mapping[str, bytes] | None = None,
     ) -> ToolInvocationHandle:
         if not isinstance(invocation_id, str) or not invocation_id.strip():
             raise PluginError(
                 PluginErrorCode.INVALID_ARGUMENT,
                 "invocationId must be a non-empty string",
             )
+        validated_host_invocation: Mapping[str, Any] | None = None
+        if host_invocation is not None:
+            validated_host_invocation = _validate_host_invocation(
+                host_invocation
+            )
+            if (
+                validated_host_invocation["originalInvocationId"]
+                != invocation_id
+            ):
+                raise PluginError(
+                    PluginErrorCode.INVALID_ARGUMENT,
+                    "hostInvocation.originalInvocationId must be the invocation id",
+                    details={"invocationId": invocation_id},
+                )
         raw_timeout = self._config.request_timeout if timeout is None else timeout
         if (
             not isinstance(raw_timeout, (int, float))
@@ -606,6 +645,21 @@ class StdioProviderV2Driver(ProviderV2ToolsExtensionDriver):
                     details={"callableId": callable_id, "status": state.status},
                 )
             binding = state.spec
+            # The typed-MAS hostInvocation is the ONLY dispatch form of a MUTATION
+            # binding, and a READ binding must never carry it: this is the
+            # "private typed-MAS path only, never the public tool path" rule.
+            if binding.effect == "MUTATION" and validated_host_invocation is None:
+                raise PluginError(
+                    PluginErrorCode.BACKEND_OPERATION_UNSUPPORTED,
+                    "a MUTATION binding requires the typed-MAS hostInvocation",
+                    details={"callableId": callable_id, "effect": binding.effect},
+                )
+            if binding.effect != "MUTATION" and validated_host_invocation is not None:
+                raise PluginError(
+                    PluginErrorCode.BACKEND_OPERATION_UNSUPPORTED,
+                    "hostInvocation is only valid for a MUTATION binding",
+                    details={"callableId": callable_id, "effect": binding.effect},
+                )
             if binding.artifact_bearing and self._channel is None:
                 raise PluginError(
                     PluginErrorCode.BACKEND_OPERATION_UNSUPPORTED,
@@ -617,6 +671,12 @@ class StdioProviderV2Driver(ProviderV2ToolsExtensionDriver):
             self._reserving.add(invocation_id)
         self._sweep()
         try:
+            # Host-owned observation material: raw bytes are staged into the Host
+            # ArtifactStore under this invocation, and only the resulting
+            # {"artifactRef": ...} reference is injected at the declared slot
+            # pointer by _prepare_arguments. The bytes never cross the NDJSON
+            # Provider protocol.
+            self._stage_artifact_inputs(binding, invocation_id, artifact_inputs)
             prepared = self._prepare_arguments(binding, arguments, invocation_id)
         except BaseException:
             # 预派发失败不终结 invocationId：修正输入后可用同一 ID 重试。
@@ -635,6 +695,10 @@ class StdioProviderV2Driver(ProviderV2ToolsExtensionDriver):
                 "deadline": self._deadline(effective_timeout),
             },
         }
+        if validated_host_invocation is not None:
+            # Present only for the typed-MAS path; READ frames stay byte-for-byte
+            # the same (no key at all).
+            params["hostInvocation"] = dict(validated_host_invocation)
         try:
             with self._lock:
                 pending = self._request_locked("invoke", params, request_id)
@@ -946,25 +1010,66 @@ class StdioProviderV2Driver(ProviderV2ToolsExtensionDriver):
             )
         descriptors: dict[str, Mapping[str, Any]] = {}
         supported_ids: list[str] = []
-        for item in supported:
-            if not isinstance(item, Mapping):
+        raw_bindings = result.get("bindings")
+        if all(isinstance(item, str) for item in supported):
+            # Real Provider v2 envelope (provider-protocol-v2.md §3): the
+            # ``supported`` array carries backend operation ids and the private
+            # descriptors travel in ``bindings``. The earlier descriptor-object
+            # shape is still accepted below for historical fixtures.
+            if not isinstance(raw_bindings, list):
                 raise PluginError(
                     PluginErrorCode.PROVIDER_BINDING_CATALOG_INVALID,
-                    "catalog descriptor must be an object",
+                    "catalog supported ids require a bindings descriptor array",
                 )
-            backend_id = item.get("backendOperationId")
-            if (
-                not isinstance(backend_id, str)
-                or backend_id not in backend_ids
-                or backend_id in descriptors
-                or backend_id in supported_ids
-            ):
-                raise PluginError(
-                    PluginErrorCode.PROVIDER_BINDING_CATALOG_INVALID,
-                    "catalog returned an unexpected or duplicate backend id",
-                )
-            supported_ids.append(backend_id)
-            descriptors[backend_id] = item
+            for item in raw_bindings:
+                if not isinstance(item, Mapping):
+                    raise PluginError(
+                        PluginErrorCode.PROVIDER_BINDING_CATALOG_INVALID,
+                        "catalog bindings descriptor must be an object",
+                    )
+                binding_backend_id = item.get("backendOperationId")
+                if (
+                    not isinstance(binding_backend_id, str)
+                    or binding_backend_id not in backend_ids
+                    or binding_backend_id in descriptors
+                ):
+                    raise PluginError(
+                        PluginErrorCode.PROVIDER_BINDING_CATALOG_INVALID,
+                        "catalog bindings returned an unexpected or duplicate backend id",
+                    )
+                descriptors[binding_backend_id] = item
+            for item in supported:
+                if item not in backend_ids or item in supported_ids:
+                    raise PluginError(
+                        PluginErrorCode.PROVIDER_BINDING_CATALOG_INVALID,
+                        "catalog returned an unexpected or duplicate backend id",
+                    )
+                if item not in descriptors:
+                    raise PluginError(
+                        PluginErrorCode.PROVIDER_BINDING_CATALOG_INVALID,
+                        "catalog supported id has no descriptor in bindings",
+                    )
+                supported_ids.append(item)
+        else:
+            for item in supported:
+                if not isinstance(item, Mapping):
+                    raise PluginError(
+                        PluginErrorCode.PROVIDER_BINDING_CATALOG_INVALID,
+                        "catalog descriptor must be an object",
+                    )
+                backend_id = item.get("backendOperationId")
+                if (
+                    not isinstance(backend_id, str)
+                    or backend_id not in backend_ids
+                    or backend_id in descriptors
+                    or backend_id in supported_ids
+                ):
+                    raise PluginError(
+                        PluginErrorCode.PROVIDER_BINDING_CATALOG_INVALID,
+                        "catalog returned an unexpected or duplicate backend id",
+                    )
+                supported_ids.append(backend_id)
+                descriptors[backend_id] = item
         unsupported_ids: list[str] = []
         for item in unsupported:
             if not isinstance(item, Mapping):
@@ -1154,6 +1259,65 @@ class StdioProviderV2Driver(ProviderV2ToolsExtensionDriver):
                 )
 
     # -- private: invocation ------------------------------------------
+
+    def _stage_artifact_inputs(
+        self,
+        binding: ProviderBindingSpec,
+        invocation_id: str,
+        artifact_inputs: Mapping[str, bytes] | None,
+    ) -> None:
+        """Stage Host-owned observation artifact bytes for one invocation.
+
+        Only slots the deployment declared for this binding may be filled, and
+        only when the Host configured a channel: a caller can never widen the
+        slot set, and a non-artifact binding never receives raw material.
+        """
+        if artifact_inputs is None:
+            return
+        if not isinstance(artifact_inputs, Mapping) or not artifact_inputs:
+            raise PluginError(
+                PluginErrorCode.BACKEND_ARGUMENTS_INVALID,
+                "artifact inputs must be a non-empty slot->bytes mapping",
+            )
+        slots = {spec.slot: spec for spec in binding.input_slots}
+        if not slots:
+            raise PluginError(
+                PluginErrorCode.BACKEND_ARGUMENTS_INVALID,
+                "binding declares no artifact input slot",
+                details={"callableId": binding.callable_id},
+            )
+        store = self._store
+        if store is None or self._channel is None:
+            raise PluginError(
+                PluginErrorCode.BACKEND_OPERATION_UNSUPPORTED,
+                "artifact inputs require a configured artifact channel",
+                details={"callableId": binding.callable_id},
+            )
+        unknown = sorted(set(artifact_inputs) - set(slots))
+        if unknown:
+            raise PluginError(
+                PluginErrorCode.BACKEND_ARGUMENTS_INVALID,
+                "artifact input slot is not declared for this binding",
+                details={"callableId": binding.callable_id, "slots": unknown},
+            )
+        try:
+            store.create_invocation(invocation_id)
+            for slot, data in artifact_inputs.items():
+                if not isinstance(data, bytes) or not data:
+                    raise PluginError(
+                        PluginErrorCode.BACKEND_ARGUMENTS_INVALID,
+                        "artifact input data must be non-empty bytes",
+                        details={"slot": slot},
+                    )
+                store.publish_input(
+                    invocation_id, slot, slots[slot].media_type, data
+                )
+        except ArtifactError as error:
+            raise PluginError(
+                PluginErrorCode.BACKEND_ARGUMENTS_INVALID,
+                error.message,
+                details={"callableId": binding.callable_id},
+            ) from None
 
     def _prepare_arguments(
         self,
@@ -1920,6 +2084,68 @@ def _strip_artifact_refs(document: Any) -> None:
 
 def _reject_json_constant(value: str) -> None:
     raise ValueError(f"non-finite JSON number {value}")
+
+
+def _validate_host_invocation(raw: object) -> dict[str, Any]:
+    """Validate the exact private typed-MAS ``hostInvocation`` key set.
+
+    Provider v2 accepts exactly the 7 required keys plus the optional
+    ``smContextRef`` and rejects anything else, so the Host refuses to emit a
+    widened frame before any process I/O. The ``version`` value is carried from
+    the published binding and is not invented here.
+    """
+    if not isinstance(raw, Mapping):
+        raise PluginError(
+            PluginErrorCode.INVALID_ARGUMENT,
+            "hostInvocation must be a JSON object",
+        )
+    keys = set(raw.keys())
+    missing = _HOST_INVOCATION_REQUIRED_KEYS - keys
+    unknown = keys - _HOST_INVOCATION_KEYS
+    if missing or unknown:
+        raise PluginError(
+            PluginErrorCode.INVALID_ARGUMENT,
+            "hostInvocation does not match the exact typed-MAS key set",
+            details={
+                "missing": sorted(missing),
+                "unknown": sorted(str(item) for item in unknown),
+            },
+        )
+    for key in _HOST_INVOCATION_REQUIRED_KEYS - {"psi"}:
+        value = raw[key]
+        if not isinstance(value, str) or not value.strip():
+            raise PluginError(
+                PluginErrorCode.INVALID_ARGUMENT,
+                "hostInvocation string fields must be non-empty strings",
+                details={"field": key},
+            )
+    psi = raw["psi"]
+    if isinstance(psi, bool) or not isinstance(psi, int) or psi <= 0:
+        raise PluginError(
+            PluginErrorCode.INVALID_ARGUMENT,
+            "hostInvocation.psi must be a positive integer",
+            details={"field": "psi"},
+        )
+    if "smContextRef" in raw:
+        value = raw["smContextRef"]
+        if not isinstance(value, str) or not value.strip():
+            raise PluginError(
+                PluginErrorCode.INVALID_ARGUMENT,
+                "hostInvocation.smContextRef must be a non-empty string",
+                details={"field": "smContextRef"},
+            )
+    # Canonical key order, exactly the Provider's expected object.
+    ordered = (
+        "version",
+        "deploymentId",
+        "ownerInstanceId",
+        "originalInvocationId",
+        "sessionRef",
+        "supi",
+        "psi",
+        "smContextRef",
+    )
+    return {key: raw[key] for key in ordered if key in raw}
 
 
 def _reject_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:

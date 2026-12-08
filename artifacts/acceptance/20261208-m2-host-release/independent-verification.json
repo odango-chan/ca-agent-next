@@ -1,0 +1,185 @@
+{
+  "verdict": "PASS",
+  "checks": [
+    {
+      "check": "host_procedure_verdict",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "check": "seven_mutations",
+      "ok": true,
+      "detail": 7
+    },
+    {
+      "check": "host_receipt_committed:mas.ssm.n1.release.build",
+      "ok": true,
+      "detail": "sha256:ea9733fb78dc61a49f2277db1c8bfbd9064ae074fc7de82dd2738255b368e7ca"
+    },
+    {
+      "check": "host_receipt_committed:mas.ssm.n1.release.confirm.n1",
+      "ok": true,
+      "detail": "sha256:5bb513db82cb6e07ed106397b38490aa3ef034ab5676b995d789a6374835e866"
+    },
+    {
+      "check": "host_receipt_committed:mas.ssm.n1.release.confirm.n2",
+      "ok": true,
+      "detail": "sha256:8f391b974147eaed95873ba5eb1a7e9937e4dbc3852d9e357104afeb3f84cd7a"
+    },
+    {
+      "check": "host_receipt_committed:mas.pa.sm.policy.delete",
+      "ok": true,
+      "detail": "sha256:25896b1fe965bb672114addffcdb99927a62f691864cdd4a29e3490f322df74f"
+    },
+    {
+      "check": "host_receipt_committed:mas.upn.up.session.delete",
+      "ok": true,
+      "detail": "sha256:41200d9600a905ed93b627842cd16176869509c15cb6c1885237d7d66fb2f122"
+    },
+    {
+      "check": "host_receipt_committed:mas.se.release-event-marker.write",
+      "ok": true,
+      "detail": "sha256:8fc82d48e8b3707f4286a03c32f3cd4605376f391de22fe70f4842a9775bfad5"
+    },
+    {
+      "check": "host_receipt_committed:mas.sc.context.release",
+      "ok": true,
+      "detail": "sha256:cd60b0927e721caf790e67785a096d5538aec9eba8c08aeaa6a4f72ad5aa2182"
+    },
+    {
+      "check": "direct_owner_receipt:mas.ssm.n1.release.build",
+      "ok": true,
+      "detail": {
+        "direct": "sha256:ea9733fb78dc61a49f2277db1c8bfbd9064ae074fc7de82dd2738255b368e7ca",
+        "host": "sha256:ea9733fb78dc61a49f2277db1c8bfbd9064ae074fc7de82dd2738255b368e7ca"
+      }
+    },
+    {
+      "check": "direct_owner_receipt:mas.ssm.n1.release.confirm.n1",
+      "ok": true,
+      "detail": {
+        "direct": "sha256:5bb513db82cb6e07ed106397b38490aa3ef034ab5676b995d789a6374835e866",
+        "host": "sha256:5bb513db82cb6e07ed106397b38490aa3ef034ab5676b995d789a6374835e866"
+      }
+    },
+    {
+      "check": "direct_owner_receipt:mas.ssm.n1.release.confirm.n2",
+      "ok": true,
+      "detail": {
+        "direct": "sha256:8f391b974147eaed95873ba5eb1a7e9937e4dbc3852d9e357104afeb3f84cd7a",
+        "host": "sha256:8f391b974147eaed95873ba5eb1a7e9937e4dbc3852d9e357104afeb3f84cd7a"
+      }
+    },
+    {
+      "check": "direct_owner_receipt:mas.pa.sm.policy.delete",
+      "ok": true,
+      "detail": {
+        "direct": "sha256:25896b1fe965bb672114addffcdb99927a62f691864cdd4a29e3490f322df74f",
+        "host": "sha256:25896b1fe965bb672114addffcdb99927a62f691864cdd4a29e3490f322df74f"
+      }
+    },
+    {
+      "check": "direct_owner_receipt:mas.upn.up.session.delete",
+      "ok": true,
+      "detail": {
+        "direct": "sha256:41200d9600a905ed93b627842cd16176869509c15cb6c1885237d7d66fb2f122",
+        "host": "sha256:41200d9600a905ed93b627842cd16176869509c15cb6c1885237d7d66fb2f122"
+      }
+    },
+    {
+      "check": "direct_owner_receipt:mas.se.release-event-marker.write",
+      "ok": true,
+      "detail": {
+        "direct": "sha256:8fc82d48e8b3707f4286a03c32f3cd4605376f391de22fe70f4842a9775bfad5",
+        "host": "sha256:8fc82d48e8b3707f4286a03c32f3cd4605376f391de22fe70f4842a9775bfad5"
+      }
+    },
+    {
+      "check": "direct_owner_receipt:mas.sc.context.release",
+      "ok": true,
+      "detail": {
+        "direct": "sha256:cd60b0927e721caf790e67785a096d5538aec9eba8c08aeaa6a4f72ad5aa2182",
+        "host": "sha256:cd60b0927e721caf790e67785a096d5538aec9eba8c08aeaa6a4f72ad5aa2182"
+      }
+    },
+    {
+      "check": "smf_sessions_removed",
+      "ok": true,
+      "detail": 1
+    },
+    {
+      "check": "pdu_info_empty",
+      "ok": true,
+      "detail": {
+        "items": [],
+        "pager": {
+          "page": 0,
+          "page_size": 100,
+          "count": 0
+        }
+      }
+    },
+    {
+      "check": "upf_sessions_zero",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "check": "pfcp_delete_54_55",
+      "ok": true,
+      "detail": "    Flags: 0x21, SEID (S)\n        .... ...1 = SEID (S): True\n    Message Type: PFCP Session Deletion Request (54)\n    SEID: 0x00000000000009c1\n    Flags: 0x21, SEID (S)\n        .... ...1 = SEID (S): True\n    Message Type: PFCP Session Deletion Response (55)\n    SEID: 0x0000000000000d01\n    Cause : Request accepted(success)\n        IE Type: Cause (19)\n        Cause: Request accepted(success) (1)\n    Usage Report (Session Deletion Response) : [Grouped IE]: URR ID: Dynamic by CP 1\n        IE Type: Usage Report (Session Deletion Response) (79)\n"
+    }
+  ],
+  "failedChecks": [],
+  "mutationReceipts": [
+    {
+      "capabilityId": "mas.ssm.n1.release.build",
+      "originalInvocationId": "demo-orig-1",
+      "receiptId": "sha256:ea9733fb78dc61a49f2277db1c8bfbd9064ae074fc7de82dd2738255b368e7ca",
+      "state": "COMMITTED",
+      "commitState": "COMMITTED"
+    },
+    {
+      "capabilityId": "mas.ssm.n1.release.confirm.n1",
+      "originalInvocationId": "demo-orig-2",
+      "receiptId": "sha256:5bb513db82cb6e07ed106397b38490aa3ef034ab5676b995d789a6374835e866",
+      "state": "COMMITTED",
+      "commitState": "COMMITTED"
+    },
+    {
+      "capabilityId": "mas.ssm.n1.release.confirm.n2",
+      "originalInvocationId": "demo-orig-3",
+      "receiptId": "sha256:8f391b974147eaed95873ba5eb1a7e9937e4dbc3852d9e357104afeb3f84cd7a",
+      "state": "COMMITTED",
+      "commitState": "COMMITTED"
+    },
+    {
+      "capabilityId": "mas.pa.sm.policy.delete",
+      "originalInvocationId": "demo-orig-4",
+      "receiptId": "sha256:25896b1fe965bb672114addffcdb99927a62f691864cdd4a29e3490f322df74f",
+      "state": "COMMITTED",
+      "commitState": "COMMITTED"
+    },
+    {
+      "capabilityId": "mas.upn.up.session.delete",
+      "originalInvocationId": "demo-orig-5",
+      "receiptId": "sha256:41200d9600a905ed93b627842cd16176869509c15cb6c1885237d7d66fb2f122",
+      "state": "COMMITTED",
+      "commitState": "COMMITTED"
+    },
+    {
+      "capabilityId": "mas.se.release-event-marker.write",
+      "originalInvocationId": "demo-orig-6",
+      "receiptId": "sha256:8fc82d48e8b3707f4286a03c32f3cd4605376f391de22fe70f4842a9775bfad5",
+      "state": "COMMITTED",
+      "commitState": "COMMITTED"
+    },
+    {
+      "capabilityId": "mas.sc.context.release",
+      "originalInvocationId": "demo-orig-7",
+      "receiptId": "sha256:cd60b0927e721caf790e67785a096d5538aec9eba8c08aeaa6a4f72ad5aa2182",
+      "state": "COMMITTED",
+      "commitState": "COMMITTED"
+    }
+  ]
+}

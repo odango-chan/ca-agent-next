@@ -1,0 +1,14 @@
+installed/host-context-1.6.0-CANDIDATE/package.json: OK
+installed/owner-mas-1.6.0/evidence-guarantees.yaml: OK
+installed/owner-mas-1.6.0/manifest.json: OK
+installed/owner-mas-1.6.0/tool-catalog.yaml: OK
+installed/provider-interface-3.0.0/package.json: OK
+modify-pdu-session-mas/manifest.json: OK
+modify-pdu-session-mas/skills/modify-pdu-session-mas/compiled/ingress-links.json: OK
+modify-pdu-session-mas/skills/modify-pdu-session-mas/compiled/procedure.json: OK
+modify-pdu-session-mas/skills/modify-pdu-session-mas/compiled/request-schema/descriptor.json: OK
+modify-pdu-session-mas/skills/modify-pdu-session-mas/compiled/request-schema/g4/resources/1.json: OK
+modify-pdu-session-mas/skills/modify-pdu-session-mas/compiled/request-schema/g4/root.json: OK
+modify-pdu-session-mas/skills/modify-pdu-session-mas/compiled/when.checked.pb: OK
+modify-pdu-session-mas/skills/modify-pdu-session-mas/compiled/when.types.pb: OK
+skills/modify-pdu-session-mas/SKILL.md: OK

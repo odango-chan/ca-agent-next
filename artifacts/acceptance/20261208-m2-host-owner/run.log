@@ -1,0 +1,98 @@
+2026-12-08T05:43:58Z === 0. preflight, pins and Host artifact verification ===
+run_utc=2026-12-08T05:43:58Z
+host_runtime_python=Python 3.14.4 (WSL; Provider binary is ELF)
+repo=/mnt/c/Users/z00587616/Documents/ConnectionAgent/_wt-m2-e2e
+host_head=unknown
+envroot=/tmp/env-main
+provider_bin=/tmp/provider-live/ca-client-tools
+mock_amf=/tmp/m1-20261208/evidence/run-02/tools/mock-amf-linux
+mas_origin=http://10.30.20.4:7777
+orch_token=<lab-orch-token>
+supi=imsi-999700000000001 psi=6 session_ref=host-m2-session-20261208
+receipts_dir=/tmp/m2-host-owner/receipts
+uname=Linux DESKTOP-NGCBG0M 6.18.58.1-microsoft-standard-WSL2 #1 SMP PREEMPT_DYNAMIC Tue Oct 27 00:24:11 UTC 2026 x86_64 GNU/Linux
+go=go version go1.26.8 linux/amd64
+python=Python 3.14.4
+2026-12-08T05:43:59Z owner build identity: sha256:5837a9a097a7bf0b5116199f2f9f5e2ddca0e2c2ae7fc19f2fc1ee87b55fe35b
+2026-12-08T05:43:59Z provider sha256: a3409607a081340936fba3c86636deb812be6dbdf0a78392ca33050202efbc46  /tmp/provider-live/ca-client-tools
+2026-12-08T05:43:59Z artifact digests: 14 files OK
+2026-12-08T05:43:59Z === 1. reset lab and render the Scheme C + receipt lab profile ===
+[INFO] no managed OpenAMSM processes are running
+[PASS] rendered 11 OpenAMSM config(s) to /tmp/env-main/.runtime/config/openamsm/local
+[PASS] profile local; SCP required; NRF=http://10.30.20.10:7777; SCP=http://10.30.20.200:7777
+[PASS] host wsl2/x86_64; address override=False
+[PASS] full-5gc configuration manifest: /tmp/env-main/.runtime/config/openamsm/local/manifest.json
+patched: /tmp/env-main/.runtime/config/openamsm/local/smf.yaml
+plan_provider=agent_step relay=http://127.0.0.1:18091 public=http://10.30.20.4:7777 token=change-me
+patched trace+debug: /tmp/env-main/.runtime/config/openamsm/local/smf.yaml /mnt/c/Users/z00587616/Documents/ConnectionAgent/_wt-m2-e2e/artifacts/acceptance/20261208-m2-host-owner/mas-trace.jsonl
+2026-12-08T05:44:00Z === 2. start the real OpenAMSM stack with durable-receipt environment ===
+[PASS] started upf pid=627719
+[PASS] full-5gc processes started for profile local; SCP is required
+smf_pid=627681
+SUDO_COMMAND=/usr/bin/env OPENAMSM_MAS_RECEIPT_DIR=/tmp/m2-host-owner/receipts OPENAMSM_BUILD_IDENTITY=sha256:5837a9a097a7bf0b5116199f2f9f5e2ddca0e2c2ae7fc19f2fc1ee87b55fe35b ./bin/env-openamsm start --profile local
+OPENAMSM_BUILD_IDENTITY=sha256:5837a9a097a7bf0b5116199f2f9f5e2ddca0e2c2ae7fc19f2fc1ee87b55fe35b
+OPENAMSM_MAS_RECEIPT_DIR=/tmp/m2-host-owner/receipts
+2026-12-08T05:44:10Z N4: 12/08 13:44:10.885: [smf] INFO: PFCP associated [10.30.20.7]:8805 (../openamsm-source/src/smf/pfcp-sm.c:282)
+2026-12-08T05:44:10Z === 3. NW-Agent Scheme C facade + Mock AMF session (no UERANSIM) ===
+BARRIER_REACHED
+2026-12-08T05:44:12Z session: {"sessions":[{"key":"imsi-999700000000001/6","scenarioLabel":"provider-live-20261208-01","peerLocalGeneration":1,"transactionId":"tx-1-1","lastUpdateRequestId":"mock-amf-req-1-000001","updateRequestCount":1,"supi":"imsi-999700000000001","pduSessionId":6,"state":"UPDATE_ACKNOWLEDGED","logicalSmContex
+2026-12-08T05:44:12Z === 4. pre-state + PFCP capture, then Host-driven dispatch ===
+2026-12-08T05:44:14Z Host driver exit=0
+{
+  "verdict": "PASS",
+  "failedChecks": [],
+  "phase": "full",
+  "finalStatus": "goal-pass",
+  "finalCode": "RUNNER_TERMINAL",
+  "originalInvocationId": "demo-orig-1",
+  "receiptState": "COMMITTED",
+  "commitState": "COMMITTED"
+}
+2026-12-08T05:44:15Z === 5. post-state, PFCP decode, Owner log window ===
+    Message Type: PFCP Session Modification Request (52)
+    Update QER : [Grouped IE]: QER ID: Dynamic by CP 1
+        IE Type: Update QER (14)
+        QER ID : Dynamic by CP 1
+            IE Type: QER ID (109)
+            .000 0000 0000 0000 0000 0000 0000 0001 = QER ID: 1
+        MBR : 
+            IE Type: MBR (26)
+            UL MBR: 500
+            DL MBR: 1000
+        GBR : 
+            IE Type: GBR (27)
+            UL GBR: 200
+            DL GBR: 400
+    Message Type: PFCP Session Modification Response (53)
+2026-12-08T05:44:16Z === 6. independent verification (Not the Host receipt) ===
+2026-12-08T05:44:16Z independent verification exit=0
+2026-12-08T05:44:16Z === 7. stop lab, restore config, leave WSL clean ===
+[PASS] stopped upf pid=627719
+[PASS] stopped udr pid=627669
+[PASS] stopped udm pid=627667
+[PASS] stopped smf pid=627681
+[PASS] stopped scp pid=627663
+[PASS] stopped pcf pid=627672
+[PASS] stopped nssf pid=627675
+[PASS] stopped nrf pid=627661
+[PASS] stopped bsf pid=627677
+[PASS] stopped ausf pid=627665
+[PASS] stopped amf pid=627679
+[PASS] removed loopback alias 10.30.20.200
+[PASS] removed loopback alias 10.30.20.7
+[PASS] removed loopback alias 10.30.20.5
+[PASS] removed loopback alias 10.30.20.4
+[PASS] removed loopback alias 10.30.20.20
+[PASS] removed loopback alias 10.30.20.15
+[PASS] removed loopback alias 10.30.20.14
+[PASS] removed loopback alias 10.30.20.13
+[PASS] removed loopback alias 10.30.20.12
+[PASS] removed loopback alias 10.30.20.11
+[PASS] removed loopback alias 10.30.20.10
+[PASS] rendered 11 OpenAMSM config(s) to /tmp/env-main/.runtime/config/openamsm/local
+[PASS] profile local; SCP required; NRF=http://10.30.20.10:7777; SCP=http://10.30.20.200:7777
+[PASS] host wsl2/x86_64; address override=False
+[PASS] full-5gc configuration manifest: /tmp/env-main/.runtime/config/openamsm/local/manifest.json
+2026-12-08T05:44:22Z === 8. package digests ===
+2026-12-08T05:44:22Z evidence: /mnt/c/Users/z00587616/Documents/ConnectionAgent/_wt-m2-e2e/artifacts/acceptance/20261208-m2-host-owner
+2026-12-08T05:44:22Z done host_rc=0 independent_rc=0

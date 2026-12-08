@@ -684,16 +684,19 @@ class ActionBoundaryContractTests(unittest.TestCase):
             catalog_generation=self.harness.generation.generation,
             business_capabilities=frozenset({"echo.read"}),
             system_capabilities=frozenset(),
+            capability_effects={"echo.read": "READ"},
         )
 
-    def _request(self) -> ActionRequest:
+    def _request(self, *, invocation_id: str | None = None) -> ActionRequest:
         return ActionRequest(
             run_id="boundary-run",
             catalog_generation=self.harness.generation.generation,
             skill_id="echo-guide",
             capability_id="echo.read",
+            effect="READ",
             arguments={"text": "hello"},
             correlation_id=CORRELATION_ID,
+            invocation_id=invocation_id,
         )
 
     def test_authorized_local_scope_dispatches_once_and_returns_observation(self) -> None:
@@ -722,6 +725,19 @@ class ActionBoundaryContractTests(unittest.TestCase):
         self.assertIsNotNone(outcome.invocation_id)
         self.assertEqual(self.harness.plugin.tool_dispatches, 1)
         self.assertEqual(self.harness.plugin.ipc_tool_calls, 1)
+
+    def test_original_invocation_id_reaches_the_plugin_invocation(self) -> None:
+        """F4: the Journal's original id is the IPC invocation identity."""
+        outcome = self.boundary.dispatch(
+            self._request(invocation_id="orig-journaled-1"), self.scope
+        )
+
+        self.assertEqual(outcome.status, ActionStatus.OBSERVATION)
+        self.assertEqual("orig-journaled-1", outcome.invocation_id)
+        self.assertEqual(
+            "orig-journaled-1",
+            self.harness.plugin.tool_requests[0]["invocationId"],
+        )
 
 
 # ---------------------------------------------------------------------------

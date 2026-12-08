@@ -1,0 +1,14 @@
+run_utc=2026-12-08T05:43:58Z
+host_runtime_python=Python 3.14.4 (WSL; Provider binary is ELF)
+repo=/mnt/c/Users/z00587616/Documents/ConnectionAgent/_wt-m2-e2e
+host_head=unknown
+envroot=/tmp/env-main
+provider_bin=/tmp/provider-live/ca-client-tools
+mock_amf=/tmp/m1-20261208/evidence/run-02/tools/mock-amf-linux
+mas_origin=http://10.30.20.4:7777
+orch_token=<lab-orch-token>
+supi=imsi-999700000000001 psi=6 session_ref=host-m2-session-20261208
+receipts_dir=/tmp/m2-host-owner/receipts
+uname=Linux DESKTOP-NGCBG0M 6.18.58.1-microsoft-standard-WSL2 #1 SMP PREEMPT_DYNAMIC Tue Oct 27 00:24:11 UTC 2026 x86_64 GNU/Linux
+go=go version go1.26.8 linux/amd64
+python=Python 3.14.4

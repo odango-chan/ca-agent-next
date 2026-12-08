@@ -1,0 +1,1880 @@
+12/08 15:03:08.562: [smf] DEBUG: smf_state_operational(): OGS_EVENT_NAME_SBI_TIMER (../openamsm-source/src/smf/smf-sm.c:142)
+12/08 15:03:08.562: [sbi] DEBUG: ogs_sbi_nf_state_registered(): OGS_EVENT_NAME_SBI_TIMER (../openamsm-source/lib/sbi/nf-sm.c:358)
+12/08 15:03:08.562: [sbi] DEBUG: [PATCH] http://10.30.20.200:7777/nnrf-nfm/v1/nf-instances/666259d6-f2d5-41f1-b680-87f7a67c11fb (../openamsm-source/lib/sbi/client.c:798)
+12/08 15:03:08.562: [sbi] DEBUG: SENDING...[100] (../openamsm-source/lib/sbi/client.c:546)
+12/08 15:03:08.562: [sbi] DEBUG: [{"op":"replace","path":"/nfStatus","value":"REGISTERED"},{"op":"replace","path":"/load","value":0}] (../openamsm-source/lib/sbi/client.c:548)
+12/08 15:03:08.563: [sbi] DEBUG: [204:PATCH] http://10.30.20.200:7777/nnrf-nfm/v1/nf-instances/666259d6-f2d5-41f1-b680-87f7a67c11fb (../openamsm-source/lib/sbi/client.c:745)
+12/08 15:03:08.563: [sbi] DEBUG: RECEIVED[0] (../openamsm-source/lib/sbi/client.c:756)
+12/08 15:03:08.563: [smf] DEBUG: smf_state_operational(): OGS_EVENT_NAME_SBI_CLIENT (../openamsm-source/src/smf/smf-sm.c:142)
+12/08 15:03:08.563: [sbi] DEBUG: ogs_sbi_nf_state_registered(): OGS_EVENT_NAME_SBI_CLIENT (../openamsm-source/lib/sbi/nf-sm.c:358)
+12/08 15:03:12.058: [smf] DEBUG: ogs_pfcp_extract_node_id() type [1] pfcp_status [1] node_id [NULL] from [10.30.20.7]:8805 (../openamsm-source/src/smf/pfcp-path.c:149)
+12/08 15:03:12.058: [smf] DEBUG: Found PFCP-Node: addr_list [10.30.20.7]:8805 (../openamsm-source/src/smf/pfcp-path.c:203)
+12/08 15:03:12.058: [smf] DEBUG: Merged PFCP-Node: addr_list [10.30.20.7]:8805 (../openamsm-source/src/smf/pfcp-path.c:209)
+12/08 15:03:12.058: [smf] DEBUG: smf_state_operational(): SMF_EVT_N4_MESSAGE (../openamsm-source/src/smf/smf-sm.c:142)
+12/08 15:03:12.058: [pfcp] DEBUG: [2] Cannot find new type 1 from PFCP peer [10.30.20.7]:8805 (../openamsm-source/lib/pfcp/xact.c:765)
+12/08 15:03:12.058: [pfcp] DEBUG: [2] REMOTE Create  peer [10.30.20.7]:8805 (../openamsm-source/lib/pfcp/xact.c:194)
+12/08 15:03:12.058: [pfcp] DEBUG: [2] REMOTE Receive peer [10.30.20.7]:8805 (../openamsm-source/lib/pfcp/xact.c:771)
+12/08 15:03:12.058: [pfcp] DEBUG: [2] REMOTE UPD RX-1  peer [10.30.20.7]:8805 (../openamsm-source/lib/pfcp/xact.c:327)
+12/08 15:03:12.058: [smf] DEBUG: smf_pfcp_state_associated(): SMF_EVT_N4_MESSAGE (../openamsm-source/src/smf/pfcp-sm.c:275)
+12/08 15:03:12.058: [pfcp] DEBUG: Heartbeat Response (../openamsm-source/lib/pfcp/build.c:56)
+12/08 15:03:12.058: [pfcp] DEBUG: [2] REMOTE UPD TX-2  peer [10.30.20.7]:8805 (../openamsm-source/lib/pfcp/xact.c:229)
+12/08 15:03:12.058: [pfcp] DEBUG: [2] REMOTE Commit  peer [10.30.20.7]:8805 (../openamsm-source/lib/pfcp/xact.c:498)
+12/08 15:03:12.058: [pfcp] DEBUG: [2] REMOTE Delete  peer [10.30.20.7]:8805 (../openamsm-source/lib/pfcp/xact.c:829)
+12/08 15:03:12.058: [smf] DEBUG: smf_state_operational(): SMF_EVT_N4_TIMER (../openamsm-source/src/smf/smf-sm.c:142)
+12/08 15:03:12.058: [smf] DEBUG: smf_pfcp_state_associated(): SMF_EVT_N4_TIMER (../openamsm-source/src/smf/pfcp-sm.c:275)
+12/08 15:03:12.058: [pfcp] DEBUG: [5] LOCAL  Create  peer [10.30.20.7]:8805 (../openamsm-source/lib/pfcp/xact.c:130)
+12/08 15:03:12.058: [pfcp] DEBUG: Heartbeat Request (../openamsm-source/lib/pfcp/build.c:28)
+12/08 15:03:12.058: [pfcp] DEBUG: [5] LOCAL  UPD TX-1  peer [10.30.20.7]:8805 (../openamsm-source/lib/pfcp/xact.c:229)
+12/08 15:03:12.058: [pfcp] DEBUG: [5] LOCAL  Commit  peer [10.30.20.7]:8805 (../openamsm-source/lib/pfcp/xact.c:498)
+12/08 15:03:12.058: [smf] DEBUG: ogs_pfcp_extract_node_id() type [2] pfcp_status [1] node_id [NULL] from [10.30.20.7]:8805 (../openamsm-source/src/smf/pfcp-path.c:149)
+12/08 15:03:12.058: [smf] DEBUG: Found PFCP-Node: addr_list [10.30.20.7]:8805 (../openamsm-source/src/smf/pfcp-path.c:203)
+12/08 15:03:12.058: [smf] DEBUG: Merged PFCP-Node: addr_list [10.30.20.7]:8805 (../openamsm-source/src/smf/pfcp-path.c:209)
+12/08 15:03:12.058: [smf] DEBUG: smf_state_operational(): SMF_EVT_N4_MESSAGE (../openamsm-source/src/smf/smf-sm.c:142)
+12/08 15:03:12.058: [pfcp] DEBUG: [5] LOCAL  Find    peer [10.30.20.7]:8805 (../openamsm-source/lib/pfcp/xact.c:756)
+12/08 15:03:12.058: [pfcp] DEBUG: [5] LOCAL  Receive peer [10.30.20.7]:8805 (../openamsm-source/lib/pfcp/xact.c:771)
+12/08 15:03:12.058: [pfcp] DEBUG: [5] LOCAL  UPD RX-2  peer [10.30.20.7]:8805 (../openamsm-source/lib/pfcp/xact.c:327)
+12/08 15:03:12.058: [smf] DEBUG: smf_pfcp_state_associated(): SMF_EVT_N4_MESSAGE (../openamsm-source/src/smf/pfcp-sm.c:275)
+12/08 15:03:12.058: [pfcp] DEBUG: [5] LOCAL  Commit  peer [10.30.20.7]:8805 (../openamsm-source/lib/pfcp/xact.c:498)
+12/08 15:03:12.058: [pfcp] DEBUG: [5] LOCAL  Delete  peer [10.30.20.7]:8805 (../openamsm-source/lib/pfcp/xact.c:829)
+0000: 00000604 00000000 00000300 004000     .............@.
+12/08 15:03:18.268: [sbi] DEBUG: FLAGS(0x0) [NO-ACK] (../openamsm-source/lib/sbi/nghttp2-server.c:1337)
+12/08 15:03:18.268: [sbi] DEBUG: MAX_CONCURRENT_STREAMS = 16384 (../openamsm-source/lib/sbi/nghttp2-server.c:1348)
+12/08 15:03:18.268: [sbi] DEBUG: ENABLE_PUSH = false (../openamsm-source/lib/sbi/nghttp2-server.c:1350)
+12/08 15:03:18.268: [sbi] DEBUG: STREAM added [1] (../openamsm-source/lib/sbi/nghttp2-server.c:1737)
+12/08 15:03:18.268: [sbi] DEBUG: [POST] /nnrf-nfm/v1/nf-status-notify (../openamsm-source/lib/sbi/nghttp2-server.c:1308)
+12/08 15:03:18.268: [sbi] DEBUG: RECEIVED: 131 (../openamsm-source/lib/sbi/nghttp2-server.c:1312)
+12/08 15:03:18.268: [sbi] DEBUG: {"event":"NF_DEREGISTERED","nfInstanceUri":"http://10.30.20.10:7777/nnrf-nfm/v1/nf-instances/65a5e63e-f2d5-41f1-b33d-a991ad0ef341"} (../openamsm-source/lib/sbi/nghttp2-server.c:1314)
+12/08 15:03:18.268: [sbi] DEBUG: FLAGS(0x1) [ACK] (../openamsm-source/lib/sbi/nghttp2-server.c:1337)
+12/08 15:03:18.268: [smf] DEBUG: smf_state_operational(): OGS_EVENT_NAME_SBI_SERVER (../openamsm-source/src/smf/smf-sm.c:142)
+12/08 15:03:18.269: [sbi] INFO: [65a5e63e-f2d5-41f1-b33d-a991ad0ef341] (NRF-notify) NF_DEREGISTERED event [type:UDM] (../openamsm-source/lib/sbi/nnrf-handler.c:1366)
+12/08 15:03:18.269: [sbi] DEBUG: ogs_sbi_nf_state_registered(): EXIT (../openamsm-source/lib/sbi/nf-sm.c:358)
+12/08 15:03:18.269: [sbi] DEBUG: ogs_sbi_nf_state_final(): EXIT (../openamsm-source/lib/sbi/nf-sm.c:203)
+12/08 15:03:18.269: [sbi] DEBUG: [UDM] NFInstance removed [65a5e63e-f2d5-41f1-b33d-a991ad0ef341] (../openamsm-source/lib/sbi/context.c:1362)
+12/08 15:03:18.269: [sbi] DEBUG: CLIENT UnRef [4] (../openamsm-source/lib/sbi/client.c:186)
+12/08 15:03:18.269: [sbi] DEBUG: - addr [10.30.20.12:7777] (../openamsm-source/lib/sbi/client.c:192)
+12/08 15:03:18.269: [sbi] DEBUG: [UNREF] 4 (../openamsm-source/lib/sbi/client.c:200)
+12/08 15:03:18.269: [sbi] DEBUG: CLIENT UnRef [3] (../openamsm-source/lib/sbi/client.c:186)
+12/08 15:03:18.269: [sbi] DEBUG: - addr [10.30.20.12:7777] (../openamsm-source/lib/sbi/client.c:192)
+12/08 15:03:18.269: [sbi] DEBUG: [UNREF] 3 (../openamsm-source/lib/sbi/client.c:200)
+12/08 15:03:18.269: [sbi] DEBUG: CLIENT UnRef [2] (../openamsm-source/lib/sbi/client.c:186)
+12/08 15:03:18.269: [sbi] DEBUG: - addr [10.30.20.12:7777] (../openamsm-source/lib/sbi/client.c:192)
+12/08 15:03:18.269: [sbi] DEBUG: [UNREF] 2 (../openamsm-source/lib/sbi/client.c:200)
+12/08 15:03:18.269: [sbi] DEBUG: CLIENT UnRef [2] (../openamsm-source/lib/sbi/client.c:186)
+12/08 15:03:18.269: [sbi] DEBUG: - addr [10.30.20.12:80] (../openamsm-source/lib/sbi/client.c:192)
+12/08 15:03:18.269: [sbi] DEBUG: [UNREF] 2 (../openamsm-source/lib/sbi/client.c:200)
+12/08 15:03:18.269: [sbi] DEBUG: STATUS [204] (../openamsm-source/lib/sbi/nghttp2-server.c:702)
+12/08 15:03:18.269: [sbi] DEBUG: STREAM closed [1] (../openamsm-source/lib/sbi/nghttp2-server.c:1419)
+0000: 00000004 01000000 00                  .........
+12/08 15:03:18.269: [sbi] DEBUG: FLAGS(0x0) [NO-ACK] (../openamsm-source/lib/sbi/nghttp2-server.c:1337)
+12/08 15:03:18.269: [sbi] DEBUG: MAX_CONCURRENT_STREAMS = 16384 (../openamsm-source/lib/sbi/nghttp2-server.c:1348)
+12/08 15:03:18.269: [sbi] DEBUG: ENABLE_PUSH = false (../openamsm-source/lib/sbi/nghttp2-server.c:1350)
+12/08 15:03:18.269: [sbi] DEBUG: STREAM added [1] (../openamsm-source/lib/sbi/nghttp2-server.c:1737)
+12/08 15:03:18.269: [sbi] DEBUG: [POST] /nnrf-nfm/v1/nf-status-notify (../openamsm-source/lib/sbi/nghttp2-server.c:1308)
+12/08 15:03:18.269: [sbi] DEBUG: RECEIVED: 131 (../openamsm-source/lib/sbi/nghttp2-server.c:1312)
+12/08 15:03:18.269: [sbi] DEBUG: {"event":"NF_DEREGISTERED","nfInstanceUri":"http://10.30.20.10:7777/nnrf-nfm/v1/nf-instances/65a5e63e-f2d5-41f1-b33d-a991ad0ef341"} (../openamsm-source/lib/sbi/nghttp2-server.c:1314)
+12/08 15:03:18.269: [sbi] DEBUG: FLAGS(0x1) [ACK] (../openamsm-source/lib/sbi/nghttp2-server.c:1337)
+12/08 15:03:18.269: [smf] DEBUG: smf_state_operational(): OGS_EVENT_NAME_SBI_SERVER (../openamsm-source/src/smf/smf-sm.c:142)
+12/08 15:03:18.269: [sbi] WARNING: [65a5e63e-f2d5-41f1-b33d-a991ad0ef341] (NRF-notify) Not found (../openamsm-source/lib/sbi/nnrf-handler.c:1372)
+12/08 15:03:18.269: [sbi] DEBUG: STATUS [404] (../openamsm-source/lib/sbi/nghttp2-server.c:702)
+12/08 15:03:18.269: [sbi] DEBUG: SENDING...: 135 (../openamsm-source/lib/sbi/nghttp2-server.c:710)
+12/08 15:03:18.269: [sbi] DEBUG: {"type":"/nnrf-nfm/v1","title":"Not found","status":404,"detail":"65a5e63e-f2d5-41f1-b33d-a991ad0ef341","instance":"/nf-status-notify"} (../openamsm-source/lib/sbi/nghttp2-server.c:711)
+12/08 15:03:18.269: [sbi] DEBUG: STREAM closed [1] (../openamsm-source/lib/sbi/nghttp2-server.c:1419)
+0000: 00002601 05000000 0189768b d5596a6f   ..&.......v..Yjo
+0010: 16e53b89 77970761 96df697e 9403ca5f   ..;.w..a..i~..._
+0020: 29141004 e28076e0 19b81794 c5a37f     ).....v........
+0000: 00002601 05000000 0189768b d5596a6f   ..&.......v..Yjo
+0010: 16e53b89 77970761 96df697e 9403ca5f   ..;.w..a..i~..._
+0020: 29141004 e28076e0 19b81794 c5a37f     ).....v........
+0000: 00000004 01000000 00                  .........
+0000: 00004001 04000000 018d768b d5596a6f   ..@.......v..Yjo
+0010: 16e53b89 77970761 96df697e 9403ca5f   ..;.w..a..i~..._
+0020: 29141004 e28076e0 19b81794 c5a37f0f   ).....v.........
+0030: 0d033133 355f921d 75d0620d 263d4c57   ..135_..u.b.&=LW
+0040: 61e3a0b4 ffbe883d 5f                  a......=_
+0000: 00004001 04000000 018d768b d5596a6f   ..@.......v..Yjo
+0010: 16e53b89 77970761 96df697e 9403ca5f   ..;.w..a..i~..._
+0020: 29141004 e28076e0 19b81794 c5a37f0f   ).....v.........
+0030: 0d033133 355f921d 75d0620d 263d4c57   ..135_..u.b.&=LW
+0040: 61e3a0b4 ffbe883d 5f                  a......=_
+0000: 00008700 01000000 017b2274 79706522   .........{"type"
+0010: 3a222f6e 6e72662d 6e666d2f 7631222c   :"/nnrf-nfm/v1",
+0020: 22746974 6c65223a 224e6f74 20666f75   "title":"Not fou
+0030: 6e64222c 22737461 74757322 3a343034   nd","status":404
+0040: 2c226465 7461696c 223a2236 35613565   ,"detail":"65a5e
+0050: 3633652d 66326435 2d343166 312d6233   63e-f2d5-41f1-b3
+0060: 33642d61 39393161 64306566 33343122   3d-a991ad0ef341"
+0070: 2c22696e 7374616e 6365223a 222f6e66   ,"instance":"/nf
+0080: 2d737461 7475732d 6e6f7469 6679227d   -status-notify"}
+0000: 00008700 01000000 017b2274 79706522   .........{"type"
+0010: 3a222f6e 6e72662d 6e666d2f 7631222c   :"/nnrf-nfm/v1",
+0020: 22746974 6c65223a 224e6f74 20666f75   "title":"Not fou
+0030: 6e64222c 22737461 74757322 3a343034   nd","status":404
+0040: 2c226465 7461696c 223a2236 35613565   ,"detail":"65a5e
+0050: 3633652d 66326435 2d343166 312d6233   63e-f2d5-41f1-b3
+0060: 33642d61 39393161 64306566 33343122   3d-a991ad0ef341"
+0070: 2c22696e 7374616e 6365223a 222f6e66   ,"instance":"/nf
+0080: 2d737461 7475732d 6e6f7469 6679227d   -status-notify"}
+12/08 15:03:18.271: [sbi] DEBUG: STREAM added [3] (../openamsm-source/lib/sbi/nghttp2-server.c:1737)
+12/08 15:03:18.271: [sbi] DEBUG: [POST] /nnrf-nfm/v1/nf-status-notify (../openamsm-source/lib/sbi/nghttp2-server.c:1308)
+12/08 15:03:18.271: [sbi] DEBUG: RECEIVED: 786 (../openamsm-source/lib/sbi/nghttp2-server.c:1312)
+12/08 15:03:18.271: [sbi] DEBUG: {"event":"NF_REGISTERED","nfInstanceUri":"http://10.30.20.10:7777/nnrf-nfm/v1/nf-instances/65a5e63e-f2d5-41f1-b33d-a991ad0ef341","nfProfile":{"nfInstanceId":"65a5e63e-f2d5-41f1-b33d-a991ad0ef341","nfType":"UDM","nfStatus":"REGISTERED","heartBeatTimer":10,"plmnList":[{"mcc":"999","mnc":"70"}],"ipv4Addresses":["10.30.20.12"],"allowedNfTypes":["SCP","AMF","SMF","AUSF"],"priority":0,"capacity":100,"load":0,"nfServiceList":{"65a5fb56-f2d5-41f1-b33d-a991ad0ef341":{"serviceInstanceId":"65a5fb56-f2d5-41f1-b33d-a991ad0ef341","serviceName":"nudm-sdm","versions":[{"apiVersionInUri":"v2","apiFullVersion":"2.0.0"}],"scheme":"http","nfServiceStatus":"REGISTERED","ipEndPoints":[{"ipv4Address":"10.30.20.12","port":7777}],"allowedNfTypes":["AMF","SMF"],"priority":0,"capacity":100,"load":0}}}} (../openamsm-source/lib/sbi/nghttp2-server.c:1314)
+12/08 15:03:18.271: [smf] DEBUG: smf_state_operational(): OGS_EVENT_NAME_SBI_SERVER (../openamsm-source/src/smf/smf-sm.c:142)
+12/08 15:03:18.271: [sbi] DEBUG: [NULL] NFInstance added with Ref [(null)] (../openamsm-source/lib/sbi/context.c:1259)
+12/08 15:03:18.271: [sbi] DEBUG: ogs_sbi_nf_state_initial(): ENTRY (../openamsm-source/lib/sbi/nf-sm.c:170)
+12/08 15:03:18.271: [sbi] DEBUG: ogs_sbi_nf_state_registered(): ENTRY (../openamsm-source/lib/sbi/nf-sm.c:358)
+12/08 15:03:18.271: [sbi] INFO: [65a5e63e-f2d5-41f1-b33d-a991ad0ef341] (NRF-notify) NF registered (../openamsm-source/lib/sbi/nnrf-handler.c:1310)
+12/08 15:03:18.271: [sock] DEBUG: addr:10.30.20.12, port:80 (../openamsm-source/lib/core/ogs-sockaddr.c:171)
+12/08 15:03:18.271: [sock] DEBUG: addr:10.30.20.12, port:7777 (../openamsm-source/lib/core/ogs-sockaddr.c:171)
+12/08 15:03:18.271: [sbi] INFO: [65a5e63e-f2d5-41f1-b33d-a991ad0ef341] (NRF-notify) NF Profile updated [type:UDM] (../openamsm-source/lib/sbi/nnrf-handler.c:1348)
+12/08 15:03:18.271: [sbi] INFO: [UDM] NFInstance associated [65a5e63e-f2d5-41f1-b33d-a991ad0ef341] (../openamsm-source/lib/sbi/context.c:2498)
+12/08 15:03:18.271: [sbi] DEBUG: [REF] 2 (../openamsm-source/lib/sbi/context.c:2503)
+12/08 15:03:18.271: [sbi] DEBUG: CLIENT Ref [2] (../openamsm-source/lib/sbi/context.c:2503)
+12/08 15:03:18.271: [sbi] INFO: Setup NF EndPoint(addr) [10.30.20.12:80] (../openamsm-source/lib/sbi/context.c:2503)
+12/08 15:03:18.271: [sbi] INFO: [nudm-sdm] NFService associated [65a5fb56-f2d5-41f1-b33d-a991ad0ef341] (../openamsm-source/lib/sbi/context.c:2138)
+12/08 15:03:18.271: [sbi] DEBUG: [REF] 2 (../openamsm-source/lib/sbi/context.c:2141)
+12/08 15:03:18.271: [sbi] DEBUG: CLIENT Ref [2] (../openamsm-source/lib/sbi/context.c:2141)
+12/08 15:03:18.271: [sbi] INFO: Setup NF EndPoint(addr) [10.30.20.12:7777] (../openamsm-source/lib/sbi/context.c:2141)
+12/08 15:03:18.271: [sbi] DEBUG: STATUS [204] (../openamsm-source/lib/sbi/nghttp2-server.c:702)
+12/08 15:03:18.271: [sbi] DEBUG: STREAM closed [3] (../openamsm-source/lib/sbi/nghttp2-server.c:1419)
+12/08 15:03:18.271: [sbi] DEBUG: STREAM added [5] (../openamsm-source/lib/sbi/nghttp2-server.c:1737)
+12/08 15:03:18.271: [sbi] DEBUG: [POST] /nnrf-nfm/v1/nf-status-notify (../openamsm-source/lib/sbi/nghttp2-server.c:1308)
+12/08 15:03:18.271: [sbi] DEBUG: RECEIVED: 787 (../openamsm-source/lib/sbi/nghttp2-server.c:1312)
+12/08 15:03:18.271: [sbi] DEBUG: {"event":"NF_REGISTERED","nfInstanceUri":"http://10.30.20.10:7777/nnrf-nfm/v1/nf-instances/65a5e63e-f2d5-41f1-b33d-a991ad0ef341","nfProfile":{"nfInstanceId":"65a5e63e-f2d5-41f1-b33d-a991ad0ef341","nfType":"UDM","nfStatus":"REGISTERED","heartBeatTimer":10,"plmnList":[{"mcc":"999","mnc":"70"}],"ipv4Addresses":["10.30.20.12"],"allowedNfTypes":["SCP","AMF","SMF","AUSF"],"priority":0,"capacity":100,"load":0,"nfServiceList":{"65a5fb24-f2d5-41f1-b33d-a991ad0ef341":{"serviceInstanceId":"65a5fb24-f2d5-41f1-b33d-a991ad0ef341","serviceName":"nudm-uecm","versions":[{"apiVersionInUri":"v1","apiFullVersion":"1.0.0"}],"scheme":"http","nfServiceStatus":"REGISTERED","ipEndPoints":[{"ipv4Address":"10.30.20.12","port":7777}],"allowedNfTypes":["AMF","SMF"],"priority":0,"capacity":100,"load":0}}}} (../openamsm-source/lib/sbi/nghttp2-server.c:1314)
+0000: 00000301 05000000 0389bfbe            ............
+12/08 15:03:18.271: [smf] DEBUG: smf_state_operational(): OGS_EVENT_NAME_SBI_SERVER (../openamsm-source/src/smf/smf-sm.c:142)
+12/08 15:03:18.271: [sbi] WARNING: [65a5e63e-f2d5-41f1-b33d-a991ad0ef341] (NRF-notify) NF has already been added [type:UDM] (../openamsm-source/lib/sbi/nnrf-handler.c:1312)
+12/08 15:03:18.271: [sock] DEBUG: addr:10.30.20.12, port:80 (../openamsm-source/lib/core/ogs-sockaddr.c:171)
+12/08 15:03:18.271: [sock] DEBUG: addr:10.30.20.12, port:7777 (../openamsm-source/lib/core/ogs-sockaddr.c:171)
+12/08 15:03:18.271: [sbi] INFO: [65a5e63e-f2d5-41f1-b33d-a991ad0ef341] (NRF-notify) NF Profile updated [type:UDM] (../openamsm-source/lib/sbi/nnrf-handler.c:1348)
+12/08 15:03:18.271: [sbi] INFO: [UDM] NFInstance associated [65a5e63e-f2d5-41f1-b33d-a991ad0ef341] (../openamsm-source/lib/sbi/context.c:2498)
+12/08 15:03:18.271: [sbi] WARNING: UnRef NF EndPoint(addr) [10.30.20.12:80] (../openamsm-source/lib/sbi/context.c:2503)
+12/08 15:03:18.271: [sbi] DEBUG: CLIENT UnRef [2] (../openamsm-source/lib/sbi/client.c:186)
+12/08 15:03:18.271: [sbi] DEBUG: - addr [10.30.20.12:80] (../openamsm-source/lib/sbi/client.c:192)
+12/08 15:03:18.271: [sbi] DEBUG: [UNREF] 2 (../openamsm-source/lib/sbi/client.c:200)
+12/08 15:03:18.271: [sbi] DEBUG: [REF] 2 (../openamsm-source/lib/sbi/context.c:2503)
+12/08 15:03:18.271: [sbi] DEBUG: CLIENT Ref [2] (../openamsm-source/lib/sbi/context.c:2503)
+12/08 15:03:18.271: [sbi] INFO: Setup NF EndPoint(addr) [10.30.20.12:80] (../openamsm-source/lib/sbi/context.c:2503)
+12/08 15:03:18.271: [sbi] INFO: [nudm-sdm] NFService associated [65a5fb56-f2d5-41f1-b33d-a991ad0ef341] (../openamsm-source/lib/sbi/context.c:2138)
+12/08 15:03:18.271: [sbi] WARNING: UnRef NF EndPoint(addr) [10.30.20.12:7777] (../openamsm-source/lib/sbi/context.c:2141)
+12/08 15:03:18.271: [sbi] DEBUG: CLIENT UnRef [2] (../openamsm-source/lib/sbi/client.c:186)
+12/08 15:03:18.271: [sbi] DEBUG: - addr [10.30.20.12:7777] (../openamsm-source/lib/sbi/client.c:192)
+12/08 15:03:18.271: [sbi] DEBUG: [UNREF] 2 (../openamsm-source/lib/sbi/client.c:200)
+12/08 15:03:18.271: [sbi] DEBUG: [REF] 2 (../openamsm-source/lib/sbi/context.c:2141)
+12/08 15:03:18.271: [sbi] DEBUG: CLIENT Ref [2] (../openamsm-source/lib/sbi/context.c:2141)
+12/08 15:03:18.271: [sbi] INFO: Setup NF EndPoint(addr) [10.30.20.12:7777] (../openamsm-source/lib/sbi/context.c:2141)
+12/08 15:03:18.271: [sbi] INFO: [nudm-uecm] NFService associated [65a5fb24-f2d5-41f1-b33d-a991ad0ef341] (../openamsm-source/lib/sbi/context.c:2138)
+12/08 15:03:18.271: [sbi] DEBUG: [REF] 3 (../openamsm-source/lib/sbi/context.c:2141)
+12/08 15:03:18.271: [sbi] DEBUG: CLIENT Ref [3] (../openamsm-source/lib/sbi/context.c:2141)
+12/08 15:03:18.271: [sbi] INFO: Setup NF EndPoint(addr) [10.30.20.12:7777] (../openamsm-source/lib/sbi/context.c:2141)
+12/08 15:03:18.271: [sbi] DEBUG: STATUS [204] (../openamsm-source/lib/sbi/nghttp2-server.c:702)
+12/08 15:03:18.271: [sbi] DEBUG: STREAM closed [5] (../openamsm-source/lib/sbi/nghttp2-server.c:1419)
+0000: 00000301 05000000 0589bfbe            ............
+12/08 15:03:18.563: [smf] DEBUG: smf_state_operational(): OGS_EVENT_NAME_SBI_TIMER (../openamsm-source/src/smf/smf-sm.c:142)
+12/08 15:03:18.563: [sbi] DEBUG: ogs_sbi_nf_state_registered(): OGS_EVENT_NAME_SBI_TIMER (../openamsm-source/lib/sbi/nf-sm.c:358)
+12/08 15:03:18.563: [sbi] DEBUG: [PATCH] http://10.30.20.200:7777/nnrf-nfm/v1/nf-instances/666259d6-f2d5-41f1-b680-87f7a67c11fb (../openamsm-source/lib/sbi/client.c:798)
+12/08 15:03:18.563: [sbi] DEBUG: SENDING...[100] (../openamsm-source/lib/sbi/client.c:546)
+12/08 15:03:18.563: [sbi] DEBUG: [{"op":"replace","path":"/nfStatus","value":"REGISTERED"},{"op":"replace","path":"/load","value":0}] (../openamsm-source/lib/sbi/client.c:548)
+12/08 15:03:18.563: [sbi] WARNING: Failed sending data to the peer (55): Send failure: Broken pipe (../openamsm-source/lib/sbi/client.c:768)
+12/08 15:03:18.563: [sbi] WARNING: ogs_sbi_client_handler() failed [-1] (../openamsm-source/lib/sbi/path.c:62)
+12/08 15:03:18.693: [sbi] DEBUG: STREAM added [7] (../openamsm-source/lib/sbi/nghttp2-server.c:1737)
+12/08 15:03:18.693: [sbi] DEBUG: [POST] /nnrf-nfm/v1/nf-status-notify (../openamsm-source/lib/sbi/nghttp2-server.c:1308)
+12/08 15:03:18.693: [sbi] DEBUG: RECEIVED: 131 (../openamsm-source/lib/sbi/nghttp2-server.c:1312)
+12/08 15:03:18.693: [sbi] DEBUG: {"event":"NF_DEREGISTERED","nfInstanceUri":"http://10.30.20.10:7777/nnrf-nfm/v1/nf-instances/65e4e6fe-f2d5-41f1-ae2f-b36093a85e73"} (../openamsm-source/lib/sbi/nghttp2-server.c:1314)
+12/08 15:03:18.693: [smf] DEBUG: smf_state_operational(): OGS_EVENT_NAME_SBI_SERVER (../openamsm-source/src/smf/smf-sm.c:142)
+12/08 15:03:18.693: [sbi] INFO: [65e4e6fe-f2d5-41f1-ae2f-b36093a85e73] (NRF-notify) NF_DEREGISTERED event [type:PCF] (../openamsm-source/lib/sbi/nnrf-handler.c:1366)
+12/08 15:03:18.693: [sbi] DEBUG: ogs_sbi_nf_state_registered(): EXIT (../openamsm-source/lib/sbi/nf-sm.c:358)
+12/08 15:03:18.693: [sbi] DEBUG: ogs_sbi_nf_state_final(): EXIT (../openamsm-source/lib/sbi/nf-sm.c:203)
+12/08 15:03:18.693: [sbi] DEBUG: [PCF] NFInstance removed [65e4e6fe-f2d5-41f1-ae2f-b36093a85e73] (../openamsm-source/lib/sbi/context.c:1362)
+12/08 15:03:18.693: [sbi] DEBUG: CLIENT UnRef [5] (../openamsm-source/lib/sbi/client.c:186)
+12/08 15:03:18.693: [sbi] DEBUG: - addr [10.30.20.13:7777] (../openamsm-source/lib/sbi/client.c:192)
+12/08 15:03:18.693: [sbi] DEBUG: [UNREF] 5 (../openamsm-source/lib/sbi/client.c:200)
+12/08 15:03:18.693: [sbi] DEBUG: CLIENT UnRef [4] (../openamsm-source/lib/sbi/client.c:186)
+12/08 15:03:18.693: [sbi] DEBUG: - addr [10.30.20.13:7777] (../openamsm-source/lib/sbi/client.c:192)
+12/08 15:03:18.693: [sbi] DEBUG: [UNREF] 4 (../openamsm-source/lib/sbi/client.c:200)
+12/08 15:03:18.693: [sbi] DEBUG: CLIENT UnRef [3] (../openamsm-source/lib/sbi/client.c:186)
+12/08 15:03:18.693: [sbi] DEBUG: - addr [10.30.20.13:7777] (../openamsm-source/lib/sbi/client.c:192)
+12/08 15:03:18.693: [sbi] DEBUG: [UNREF] 3 (../openamsm-source/lib/sbi/client.c:200)
+12/08 15:03:18.693: [sbi] DEBUG: CLIENT UnRef [2] (../openamsm-source/lib/sbi/client.c:186)
+12/08 15:03:18.693: [sbi] DEBUG: - addr [10.30.20.13:80] (../openamsm-source/lib/sbi/client.c:192)
+12/08 15:03:18.693: [sbi] DEBUG: [UNREF] 2 (../openamsm-source/lib/sbi/client.c:200)
+12/08 15:03:18.693: [sbi] DEBUG: STATUS [204] (../openamsm-source/lib/sbi/nghttp2-server.c:702)
+12/08 15:03:18.693: [sbi] DEBUG: STREAM closed [7] (../openamsm-source/lib/sbi/nghttp2-server.c:1419)
+0000: 00000301 05000000 0789bfbe            ............
+12/08 15:03:18.695: [sbi] DEBUG: STREAM added [9] (../openamsm-source/lib/sbi/nghttp2-server.c:1737)
+12/08 15:03:18.695: [sbi] DEBUG: [POST] /nnrf-nfm/v1/nf-status-notify (../openamsm-source/lib/sbi/nghttp2-server.c:1308)
+12/08 15:03:18.695: [sbi] DEBUG: RECEIVED: 790 (../openamsm-source/lib/sbi/nghttp2-server.c:1312)
+12/08 15:03:18.695: [sbi] DEBUG: {"event":"NF_REGISTERED","nfInstanceUri":"http://10.30.20.10:7777/nnrf-nfm/v1/nf-instances/65e4e6fe-f2d5-41f1-ae2f-b36093a85e73","nfProfile":{"nfInstanceId":"65e4e6fe-f2d5-41f1-ae2f-b36093a85e73","nfType":"PCF","nfStatus":"REGISTERED","heartBeatTimer":10,"plmnList":[{"mcc":"999","mnc":"70"}],"ipv4Addresses":["10.30.20.13"],"allowedNfTypes":["SCP","AMF","SMF","AF"],"priority":0,"capacity":100,"load":0,"nfServiceList":{"65e6d00e-f2d5-41f1-ae2f-b36093a85e73":{"serviceInstanceId":"65e6d00e-f2d5-41f1-ae2f-b36093a85e73","serviceName":"npcf-smpolicycontrol","versions":[{"apiVersionInUri":"v1","apiFullVersion":"1.0.0"}],"scheme":"http","nfServiceStatus":"REGISTERED","ipEndPoints":[{"ipv4Address":"10.30.20.13","port":7777}],"allowedNfTypes":["SMF"],"priority":0,"capacity":100,"load":0}}}} (../openamsm-source/lib/sbi/nghttp2-server.c:1314)
+12/08 15:03:18.695: [smf] DEBUG: smf_state_operational(): OGS_EVENT_NAME_SBI_SERVER (../openamsm-source/src/smf/smf-sm.c:142)
+12/08 15:03:18.695: [sbi] DEBUG: [NULL] NFInstance added with Ref [(null)] (../openamsm-source/lib/sbi/context.c:1259)
+12/08 15:03:18.695: [sbi] DEBUG: ogs_sbi_nf_state_initial(): ENTRY (../openamsm-source/lib/sbi/nf-sm.c:170)
+12/08 15:03:18.695: [sbi] DEBUG: ogs_sbi_nf_state_registered(): ENTRY (../openamsm-source/lib/sbi/nf-sm.c:358)
+12/08 15:03:18.695: [sbi] INFO: [65e4e6fe-f2d5-41f1-ae2f-b36093a85e73] (NRF-notify) NF registered (../openamsm-source/lib/sbi/nnrf-handler.c:1310)
+12/08 15:03:18.695: [sock] DEBUG: addr:10.30.20.13, port:80 (../openamsm-source/lib/core/ogs-sockaddr.c:171)
+12/08 15:03:18.695: [sock] DEBUG: addr:10.30.20.13, port:7777 (../openamsm-source/lib/core/ogs-sockaddr.c:171)
+12/08 15:03:18.695: [sbi] INFO: [65e4e6fe-f2d5-41f1-ae2f-b36093a85e73] (NRF-notify) NF Profile updated [type:PCF] (../openamsm-source/lib/sbi/nnrf-handler.c:1348)
+12/08 15:03:18.695: [sbi] INFO: [PCF] NFInstance associated [65e4e6fe-f2d5-41f1-ae2f-b36093a85e73] (../openamsm-source/lib/sbi/context.c:2498)
+12/08 15:03:18.695: [sbi] DEBUG: [REF] 2 (../openamsm-source/lib/sbi/context.c:2503)
+12/08 15:03:18.695: [sbi] DEBUG: CLIENT Ref [2] (../openamsm-source/lib/sbi/context.c:2503)
+12/08 15:03:18.695: [sbi] INFO: Setup NF EndPoint(addr) [10.30.20.13:80] (../openamsm-source/lib/sbi/context.c:2503)
+12/08 15:03:18.695: [sbi] INFO: [npcf-smpolicycontrol] NFService associated [65e6d00e-f2d5-41f1-ae2f-b36093a85e73] (../openamsm-source/lib/sbi/context.c:2138)
+12/08 15:03:18.695: [sbi] DEBUG: [REF] 3 (../openamsm-source/lib/sbi/context.c:2141)
+12/08 15:03:18.695: [sbi] DEBUG: CLIENT Ref [3] (../openamsm-source/lib/sbi/context.c:2141)
+12/08 15:03:18.695: [sbi] INFO: Setup NF EndPoint(addr) [10.30.20.13:7777] (../openamsm-source/lib/sbi/context.c:2141)
+12/08 15:03:18.695: [sbi] DEBUG: STATUS [204] (../openamsm-source/lib/sbi/nghttp2-server.c:702)
+12/08 15:03:18.695: [sbi] DEBUG: STREAM closed [9] (../openamsm-source/lib/sbi/nghttp2-server.c:1419)
+0000: 00000301 05000000 0989bfbe            ............
+12/08 15:03:19.288: [sbi] DEBUG: STREAM added [11] (../openamsm-source/lib/sbi/nghttp2-server.c:1737)
+12/08 15:03:19.288: [sbi] DEBUG: [POST] /nnrf-nfm/v1/nf-status-notify (../openamsm-source/lib/sbi/nghttp2-server.c:1308)
+12/08 15:03:19.288: [sbi] DEBUG: RECEIVED: 131 (../openamsm-source/lib/sbi/nghttp2-server.c:1312)
+12/08 15:03:19.288: [sbi] DEBUG: {"event":"NF_DEREGISTERED","nfInstanceUri":"http://10.30.20.10:7777/nnrf-nfm/v1/nf-instances/6640a142-f2d5-41f1-ad20-811e9fee0197"} (../openamsm-source/lib/sbi/nghttp2-server.c:1314)
+12/08 15:03:19.288: [smf] DEBUG: smf_state_operational(): OGS_EVENT_NAME_SBI_SERVER (../openamsm-source/src/smf/smf-sm.c:142)
+12/08 15:03:19.288: [sbi] INFO: [6640a142-f2d5-41f1-ad20-811e9fee0197] (NRF-notify) NF_DEREGISTERED event [type:AMF] (../openamsm-source/lib/sbi/nnrf-handler.c:1366)
+12/08 15:03:19.288: [sbi] DEBUG: ogs_sbi_nf_state_registered(): EXIT (../openamsm-source/lib/sbi/nf-sm.c:358)
+12/08 15:03:19.288: [sbi] DEBUG: ogs_sbi_nf_state_final(): EXIT (../openamsm-source/lib/sbi/nf-sm.c:203)
+12/08 15:03:19.288: [sbi] DEBUG: [AMF] NFInstance removed [6640a142-f2d5-41f1-ad20-811e9fee0197] (../openamsm-source/lib/sbi/context.c:1362)
+12/08 15:03:19.288: [sbi] DEBUG: CLIENT UnRef [2] (../openamsm-source/lib/sbi/client.c:186)
+12/08 15:03:19.288: [sbi] DEBUG: - addr [10.30.20.5:7777] (../openamsm-source/lib/sbi/client.c:192)
+12/08 15:03:19.288: [sbi] DEBUG: [UNREF] 2 (../openamsm-source/lib/sbi/client.c:200)
+12/08 15:03:19.288: [sbi] DEBUG: CLIENT UnRef [2] (../openamsm-source/lib/sbi/client.c:186)
+12/08 15:03:19.288: [sbi] DEBUG: - addr [10.30.20.5:80] (../openamsm-source/lib/sbi/client.c:192)
+12/08 15:03:19.288: [sbi] DEBUG: [UNREF] 2 (../openamsm-source/lib/sbi/client.c:200)
+12/08 15:03:19.288: [sbi] DEBUG: STATUS [204] (../openamsm-source/lib/sbi/nghttp2-server.c:702)
+12/08 15:03:19.288: [sbi] DEBUG: STREAM closed [11] (../openamsm-source/lib/sbi/nghttp2-server.c:1419)
+0000: 00001a01 05000000 0b89bf61 96df697e   ...........a..i~
+0010: 9403ca5f 29141004 e28076e0 19b817d4   ..._).....v.....
+0020: c5a37f                                ...
+0000: 00001a01 05000000 0b89bf61 96df697e   ...........a..i~
+0010: 9403ca5f 29141004 e28076e0 19b817d4   ..._).....v.....
+0020: c5a37f                                ...
+12/08 15:03:19.297: [sbi] DEBUG: STREAM added [13] (../openamsm-source/lib/sbi/nghttp2-server.c:1737)
+12/08 15:03:19.297: [sbi] DEBUG: [POST] /nnrf-nfm/v1/nf-status-notify (../openamsm-source/lib/sbi/nghttp2-server.c:1308)
+12/08 15:03:19.297: [sbi] DEBUG: RECEIVED: 956 (../openamsm-source/lib/sbi/nghttp2-server.c:1312)
+12/08 15:03:19.297: [sbi] DEBUG: {"event":"NF_REGISTERED","nfInstanceUri":"http://10.30.20.10:7777/nnrf-nfm/v1/nf-instances/6640a142-f2d5-41f1-ad20-811e9fee0197","nfProfile":{"nfInstanceId":"6640a142-f2d5-41f1-ad20-811e9fee0197","nfType":"AMF","nfStatus":"REGISTERED","heartBeatTimer":10,"plmnList":[{"mcc":"999","mnc":"70"}],"ipv4Addresses":["10.30.20.5"],"allowedNfTypes":["SCP","SMF","AMF"],"priority":0,"capacity":100,"load":0,"amfInfo":{"amfSetId":"001","amfRegionId":"02","guamiList":[{"plmnId":{"mcc":"999","mnc":"70"},"amfId":"020040"}],"taiList":[{"plmnId":{"mcc":"999","mnc":"70"},"tac":"000001"}]},"nfServiceList":{"66411924-f2d5-41f1-ad20-811e9fee0197":{"serviceInstanceId":"66411924-f2d5-41f1-ad20-811e9fee0197","serviceName":"namf-comm","versions":[{"apiVersionInUri":"v1","apiFullVersion":"1.0.0"}],"scheme":"http","nfServiceStatus":"REGISTERED","ipEndPoints":[{"ipv4Address":"10.30.20.5","port":7777}],"allowedNfTypes":["SMF","AMF"],"priority":0,"capacity":100,"load":0}}}} (../openamsm-source/lib/sbi/nghttp2-server.c:1314)
+12/08 15:03:19.297: [smf] DEBUG: smf_state_operational(): OGS_EVENT_NAME_SBI_SERVER (../openamsm-source/src/smf/smf-sm.c:142)
+12/08 15:03:19.297: [sbi] DEBUG: [NULL] NFInstance added with Ref [(null)] (../openamsm-source/lib/sbi/context.c:1259)
+12/08 15:03:19.297: [sbi] DEBUG: ogs_sbi_nf_state_initial(): ENTRY (../openamsm-source/lib/sbi/nf-sm.c:170)
+12/08 15:03:19.297: [sbi] DEBUG: ogs_sbi_nf_state_registered(): ENTRY (../openamsm-source/lib/sbi/nf-sm.c:358)
+12/08 15:03:19.297: [sbi] INFO: [6640a142-f2d5-41f1-ad20-811e9fee0197] (NRF-notify) NF registered (../openamsm-source/lib/sbi/nnrf-handler.c:1310)
+12/08 15:03:19.297: [sock] DEBUG: addr:10.30.20.5, port:80 (../openamsm-source/lib/core/ogs-sockaddr.c:171)
+12/08 15:03:19.297: [sock] DEBUG: addr:10.30.20.5, port:7777 (../openamsm-source/lib/core/ogs-sockaddr.c:171)
+12/08 15:03:19.297: [sbi] INFO: [6640a142-f2d5-41f1-ad20-811e9fee0197] (NRF-notify) NF Profile updated [type:AMF] (../openamsm-source/lib/sbi/nnrf-handler.c:1348)
+12/08 15:03:19.297: [sbi] INFO: [AMF] NFInstance associated [6640a142-f2d5-41f1-ad20-811e9fee0197] (../openamsm-source/lib/sbi/context.c:2498)
+12/08 15:03:19.297: [sbi] DEBUG: [REF] 2 (../openamsm-source/lib/sbi/context.c:2503)
+12/08 15:03:19.297: [sbi] DEBUG: CLIENT Ref [2] (../openamsm-source/lib/sbi/context.c:2503)
+12/08 15:03:19.297: [sbi] INFO: Setup NF EndPoint(addr) [10.30.20.5:80] (../openamsm-source/lib/sbi/context.c:2503)
+12/08 15:03:19.297: [sbi] INFO: [namf-comm] NFService associated [66411924-f2d5-41f1-ad20-811e9fee0197] (../openamsm-source/lib/sbi/context.c:2138)
+12/08 15:03:19.297: [sbi] DEBUG: [REF] 2 (../openamsm-source/lib/sbi/context.c:2141)
+12/08 15:03:19.297: [sbi] DEBUG: CLIENT Ref [2] (../openamsm-source/lib/sbi/context.c:2141)
+12/08 15:03:19.297: [sbi] INFO: Setup NF EndPoint(addr) [10.30.20.5:7777] (../openamsm-source/lib/sbi/context.c:2141)
+12/08 15:03:19.297: [sbi] DEBUG: STATUS [204] (../openamsm-source/lib/sbi/nghttp2-server.c:702)
+12/08 15:03:19.297: [sbi] DEBUG: STREAM closed [13] (../openamsm-source/lib/sbi/nghttp2-server.c:1419)
+0000: 00000301 05000000 0d89c0be            ............
+12/08 15:03:19.564: [smf] DEBUG: smf_state_operational(): OGS_EVENT_NAME_SBI_TIMER (../openamsm-source/src/smf/smf-sm.c:142)
+12/08 15:03:19.564: [sbi] DEBUG: ogs_sbi_nf_state_registered(): OGS_EVENT_NAME_SBI_TIMER (../openamsm-source/lib/sbi/nf-sm.c:358)
+12/08 15:03:19.564: [sbi] ERROR: [666259d6-f2d5-41f1-b680-87f7a67c11fb] No heartbeat [type:SMF] (../openamsm-source/lib/sbi/nf-sm.c:515)
+12/08 15:03:19.564: [sbi] INFO: [666cf7ba-f2d5-41f1-b8c2-cdccbd56ad90] Sending NRF subscription DELETE before NF re-registration (../openamsm-source/lib/sbi/context.c:2994)
+12/08 15:03:19.564: [sbi] DEBUG: [DELETE] http://10.30.20.200:7777/nnrf-nfm/v1/subscriptions/666cf7ba-f2d5-41f1-b8c2-cdccbd56ad90 (../openamsm-source/lib/sbi/client.c:848)
+12/08 15:03:19.564: [sbi] DEBUG: [DELETE] http://10.30.20.200:7777/nnrf-nfm/v1/subscriptions/666cf7ba-f2d5-41f1-b8c2-cdccbd56ad90 (../openamsm-source/lib/sbi/client.c:798)
+12/08 15:03:19.564: [sbi] INFO: [666d002a-f2d5-41f1-b8c2-cdccbd56ad90] Sending NRF subscription DELETE before NF re-registration (../openamsm-source/lib/sbi/context.c:2994)
+12/08 15:03:19.564: [sbi] DEBUG: [DELETE] http://10.30.20.200:7777/nnrf-nfm/v1/subscriptions/666d002a-f2d5-41f1-b8c2-cdccbd56ad90 (../openamsm-source/lib/sbi/client.c:848)
+12/08 15:03:19.564: [sbi] DEBUG: [DELETE] http://10.30.20.200:7777/nnrf-nfm/v1/subscriptions/666d002a-f2d5-41f1-b8c2-cdccbd56ad90 (../openamsm-source/lib/sbi/client.c:798)
+12/08 15:03:19.564: [sbi] INFO: [666d03d6-f2d5-41f1-b8c2-cdccbd56ad90] Sending NRF subscription DELETE before NF re-registration (../openamsm-source/lib/sbi/context.c:2994)
+12/08 15:03:19.564: [sbi] DEBUG: [DELETE] http://10.30.20.200:7777/nnrf-nfm/v1/subscriptions/666d03d6-f2d5-41f1-b8c2-cdccbd56ad90 (../openamsm-source/lib/sbi/client.c:848)
+12/08 15:03:19.564: [sbi] DEBUG: [DELETE] http://10.30.20.200:7777/nnrf-nfm/v1/subscriptions/666d03d6-f2d5-41f1-b8c2-cdccbd56ad90 (../openamsm-source/lib/sbi/client.c:798)
+12/08 15:03:19.564: [sbi] INFO: [666d0e62-f2d5-41f1-b8c2-cdccbd56ad90] Sending NRF subscription DELETE before NF re-registration (../openamsm-source/lib/sbi/context.c:2994)
+12/08 15:03:19.564: [sbi] DEBUG: [DELETE] http://10.30.20.200:7777/nnrf-nfm/v1/subscriptions/666d0e62-f2d5-41f1-b8c2-cdccbd56ad90 (../openamsm-source/lib/sbi/client.c:848)
+12/08 15:03:19.564: [sbi] DEBUG: [DELETE] http://10.30.20.200:7777/nnrf-nfm/v1/subscriptions/666d0e62-f2d5-41f1-b8c2-cdccbd56ad90 (../openamsm-source/lib/sbi/client.c:798)
+12/08 15:03:19.564: [sbi] INFO: [666d11be-f2d5-41f1-b8c2-cdccbd56ad90] Sending NRF subscription DELETE before NF re-registration (../openamsm-source/lib/sbi/context.c:2994)
+12/08 15:03:19.564: [sbi] DEBUG: [DELETE] http://10.30.20.200:7777/nnrf-nfm/v1/subscriptions/666d11be-f2d5-41f1-b8c2-cdccbd56ad90 (../openamsm-source/lib/sbi/client.c:848)
+12/08 15:03:19.564: [sbi] DEBUG: [DELETE] http://10.30.20.200:7777/nnrf-nfm/v1/subscriptions/666d11be-f2d5-41f1-b8c2-cdccbd56ad90 (../openamsm-source/lib/sbi/client.c:798)
+12/08 15:03:19.564: [sbi] DEBUG: ogs_sbi_nf_state_registered(): EXIT (../openamsm-source/lib/sbi/nf-sm.c:358)
+12/08 15:03:19.564: [sbi] INFO: [666259d6-f2d5-41f1-b680-87f7a67c11fb] NF de-registered (../openamsm-source/lib/sbi/nf-sm.c:406)
+12/08 15:03:19.564: [sbi] DEBUG: ogs_sbi_nf_state_will_register(): ENTRY (../openamsm-source/lib/sbi/nf-sm.c:223)
+12/08 15:03:19.564: [sbi] DEBUG: [PUT] http://10.30.20.200:7777/nnrf-nfm/v1/nf-instances/666259d6-f2d5-41f1-b680-87f7a67c11fb (../openamsm-source/lib/sbi/client.c:798)
+12/08 15:03:19.564: [sbi] DEBUG: SENDING...[618] (../openamsm-source/lib/sbi/client.c:546)
+12/08 15:03:19.564: [sbi] DEBUG: {"nfInstanceId":"666259d6-f2d5-41f1-b680-87f7a67c11fb","nfType":"SMF","nfStatus":"REGISTERED","ipv4Addresses":["10.30.20.4"],"allowedNfTypes":["SCP","AMF","SMF"],"priority":0,"capacity":100,"load":0,"nfServiceList":{"666beea6-f2d5-41f1-b680-87f7a67c11fb":{"serviceInstanceId":"666beea6-f2d5-41f1-b680-87f7a67c11fb","serviceName":"nsmf-pdusession","versions":[{"apiVersionInUri":"v1","apiFullVersion":"1.0.0"}],"scheme":"http","nfServiceStatus":"REGISTERED","ipEndPoints":[{"ipv4Address":"10.30.20.4","port":7777}],"allowedNfTypes":["AMF","SMF"],"priority":0,"capacity":100,"load":0}},"nfProfileChangesSupportInd":true} (../openamsm-source/lib/sbi/client.c:548)
+12/08 15:03:19.565: [sbi] DEBUG: [404:DELETE] http://10.30.20.200:7777/nnrf-nfm/v1/subscriptions/666cf7ba-f2d5-41f1-b8c2-cdccbd56ad90 (../openamsm-source/lib/sbi/client.c:745)
+12/08 15:03:19.565: [sbi] DEBUG: RECEIVED[169] (../openamsm-source/lib/sbi/client.c:756)
+12/08 15:03:19.565: [sbi] DEBUG: {"type":"/nnrf-nfm/v1","title":"Not found","status":404,"detail":"666cf7ba-f2d5-41f1-b8c2-cdccbd56ad90","instance":"/subscriptions/666cf7ba-f2d5-41f1-b8c2-cdccbd56ad90"} (../openamsm-source/lib/sbi/client.c:759)
+12/08 15:03:19.566: [sbi] DEBUG: [404:DELETE] http://10.30.20.200:7777/nnrf-nfm/v1/subscriptions/666d002a-f2d5-41f1-b8c2-cdccbd56ad90 (../openamsm-source/lib/sbi/client.c:745)
+12/08 15:03:19.566: [sbi] DEBUG: RECEIVED[169] (../openamsm-source/lib/sbi/client.c:756)
+12/08 15:03:19.566: [sbi] DEBUG: {"type":"/nnrf-nfm/v1","title":"Not found","status":404,"detail":"666d002a-f2d5-41f1-b8c2-cdccbd56ad90","instance":"/subscriptions/666d002a-f2d5-41f1-b8c2-cdccbd56ad90"} (../openamsm-source/lib/sbi/client.c:759)
+12/08 15:03:19.566: [sbi] DEBUG: [404:DELETE] http://10.30.20.200:7777/nnrf-nfm/v1/subscriptions/666d03d6-f2d5-41f1-b8c2-cdccbd56ad90 (../openamsm-source/lib/sbi/client.c:745)
+12/08 15:03:19.566: [sbi] DEBUG: RECEIVED[169] (../openamsm-source/lib/sbi/client.c:756)
+12/08 15:03:19.566: [sbi] DEBUG: {"type":"/nnrf-nfm/v1","title":"Not found","status":404,"detail":"666d03d6-f2d5-41f1-b8c2-cdccbd56ad90","instance":"/subscriptions/666d03d6-f2d5-41f1-b8c2-cdccbd56ad90"} (../openamsm-source/lib/sbi/client.c:759)
+12/08 15:03:19.566: [sbi] DEBUG: [404:DELETE] http://10.30.20.200:7777/nnrf-nfm/v1/subscriptions/666d0e62-f2d5-41f1-b8c2-cdccbd56ad90 (../openamsm-source/lib/sbi/client.c:745)
+12/08 15:03:19.566: [sbi] DEBUG: RECEIVED[169] (../openamsm-source/lib/sbi/client.c:756)
+12/08 15:03:19.566: [sbi] DEBUG: {"type":"/nnrf-nfm/v1","title":"Not found","status":404,"detail":"666d0e62-f2d5-41f1-b8c2-cdccbd56ad90","instance":"/subscriptions/666d0e62-f2d5-41f1-b8c2-cdccbd56ad90"} (../openamsm-source/lib/sbi/client.c:759)
+12/08 15:03:19.566: [sbi] DEBUG: [404:DELETE] http://10.30.20.200:7777/nnrf-nfm/v1/subscriptions/666d11be-f2d5-41f1-b8c2-cdccbd56ad90 (../openamsm-source/lib/sbi/client.c:745)
+12/08 15:03:19.566: [sbi] DEBUG: RECEIVED[169] (../openamsm-source/lib/sbi/client.c:756)
+12/08 15:03:19.566: [sbi] DEBUG: {"type":"/nnrf-nfm/v1","title":"Not found","status":404,"detail":"666d11be-f2d5-41f1-b8c2-cdccbd56ad90","instance":"/subscriptions/666d11be-f2d5-41f1-b8c2-cdccbd56ad90"} (../openamsm-source/lib/sbi/client.c:759)
+12/08 15:03:19.566: [smf] DEBUG: smf_state_operational(): OGS_EVENT_NAME_SBI_CLIENT (../openamsm-source/src/smf/smf-sm.c:142)
+12/08 15:03:19.567: [smf] ERROR: [666cf7ba-f2d5-41f1-b8c2-cdccbd56ad90] HTTP response error [404] (../openamsm-source/src/smf/smf-sm.c:991)
+12/08 15:03:19.567: [sbi] DEBUG: CLIENT UnRef [6] (../openamsm-source/lib/sbi/client.c:186)
+12/08 15:03:19.567: [sbi] DEBUG: - addr [10.30.20.10:7777] (../openamsm-source/lib/sbi/client.c:192)
+12/08 15:03:19.567: [sbi] DEBUG: [UNREF] 6 (../openamsm-source/lib/sbi/client.c:200)
+12/08 15:03:19.567: [smf] DEBUG: smf_state_operational(): OGS_EVENT_NAME_SBI_CLIENT (../openamsm-source/src/smf/smf-sm.c:142)
+12/08 15:03:19.567: [smf] ERROR: [666d002a-f2d5-41f1-b8c2-cdccbd56ad90] HTTP response error [404] (../openamsm-source/src/smf/smf-sm.c:991)
+12/08 15:03:19.567: [sbi] DEBUG: CLIENT UnRef [5] (../openamsm-source/lib/sbi/client.c:186)
+12/08 15:03:19.567: [sbi] DEBUG: - addr [10.30.20.10:7777] (../openamsm-source/lib/sbi/client.c:192)
+12/08 15:03:19.567: [sbi] DEBUG: [UNREF] 5 (../openamsm-source/lib/sbi/client.c:200)
+12/08 15:03:19.567: [smf] DEBUG: smf_state_operational(): OGS_EVENT_NAME_SBI_CLIENT (../openamsm-source/src/smf/smf-sm.c:142)
+12/08 15:03:19.567: [smf] ERROR: [666d03d6-f2d5-41f1-b8c2-cdccbd56ad90] HTTP response error [404] (../openamsm-source/src/smf/smf-sm.c:991)
+12/08 15:03:19.567: [sbi] DEBUG: CLIENT UnRef [4] (../openamsm-source/lib/sbi/client.c:186)
+12/08 15:03:19.567: [sbi] DEBUG: - addr [10.30.20.10:7777] (../openamsm-source/lib/sbi/client.c:192)
+12/08 15:03:19.567: [sbi] DEBUG: [UNREF] 4 (../openamsm-source/lib/sbi/client.c:200)
+12/08 15:03:19.567: [smf] DEBUG: smf_state_operational(): OGS_EVENT_NAME_SBI_CLIENT (../openamsm-source/src/smf/smf-sm.c:142)
+12/08 15:03:19.567: [smf] ERROR: [666d0e62-f2d5-41f1-b8c2-cdccbd56ad90] HTTP response error [404] (../openamsm-source/src/smf/smf-sm.c:991)
+12/08 15:03:19.567: [sbi] DEBUG: CLIENT UnRef [3] (../openamsm-source/lib/sbi/client.c:186)
+12/08 15:03:19.567: [sbi] DEBUG: - addr [10.30.20.10:7777] (../openamsm-source/lib/sbi/client.c:192)
+12/08 15:03:19.567: [sbi] DEBUG: [UNREF] 3 (../openamsm-source/lib/sbi/client.c:200)
+12/08 15:03:19.567: [smf] DEBUG: smf_state_operational(): OGS_EVENT_NAME_SBI_CLIENT (../openamsm-source/src/smf/smf-sm.c:142)
+12/08 15:03:19.567: [smf] ERROR: [666d11be-f2d5-41f1-b8c2-cdccbd56ad90] HTTP response error [404] (../openamsm-source/src/smf/smf-sm.c:991)
+12/08 15:03:19.567: [sbi] DEBUG: CLIENT UnRef [2] (../openamsm-source/lib/sbi/client.c:186)
+12/08 15:03:19.567: [sbi] DEBUG: - addr [10.30.20.10:7777] (../openamsm-source/lib/sbi/client.c:192)
+12/08 15:03:19.567: [sbi] DEBUG: [UNREF] 2 (../openamsm-source/lib/sbi/client.c:200)
+12/08 15:03:19.568: [sbi] DEBUG: [201:PUT] http://10.30.20.200:7777/nnrf-nfm/v1/nf-instances/666259d6-f2d5-41f1-b680-87f7a67c11fb (../openamsm-source/lib/sbi/client.c:745)
+12/08 15:03:19.568: [sbi] DEBUG: RECEIVED[179] (../openamsm-source/lib/sbi/client.c:756)
+12/08 15:03:19.568: [sbi] DEBUG: {"nfInstanceId":"666259d6-f2d5-41f1-b680-87f7a67c11fb","nfType":"SMF","nfStatus":"REGISTERED","heartBeatTimer":10,"plmnList":[{"mcc":"999","mnc":"70"}],"nfProfileChangesInd":true} (../openamsm-source/lib/sbi/client.c:759)
+12/08 15:03:19.568: [smf] DEBUG: smf_state_operational(): OGS_EVENT_NAME_SBI_CLIENT (../openamsm-source/src/smf/smf-sm.c:142)
+12/08 15:03:19.568: [sbi] DEBUG: ogs_sbi_nf_state_will_register(): OGS_EVENT_NAME_SBI_CLIENT (../openamsm-source/lib/sbi/nf-sm.c:223)
+12/08 15:03:19.568: [sbi] DEBUG: ogs_sbi_nf_state_will_register(): EXIT (../openamsm-source/lib/sbi/nf-sm.c:223)
+12/08 15:03:19.568: [sbi] DEBUG: ogs_sbi_nf_state_registered(): ENTRY (../openamsm-source/lib/sbi/nf-sm.c:358)
+12/08 15:03:19.568: [sbi] INFO: [666259d6-f2d5-41f1-b680-87f7a67c11fb] NF registered [Heartbeat:10s] (../openamsm-source/lib/sbi/nf-sm.c:368)
+12/08 15:03:19.568: [sbi] DEBUG: [POST] http://10.30.20.200:7777/nnrf-nfm/v1/subscriptions (../openamsm-source/lib/sbi/client.c:798)
+12/08 15:03:19.568: [sbi] DEBUG: SENDING...[211] (../openamsm-source/lib/sbi/client.c:546)
+12/08 15:03:19.568: [sbi] DEBUG: {"nfStatusNotificationUri":"http://10.30.20.4:7777/nnrf-nfm/v1/nf-status-notify","reqNfInstanceId":"666259d6-f2d5-41f1-b680-87f7a67c11fb","subscrCond":{"nfType":"SEPP"},"reqNfType":"SMF","requesterFeatures":"1"} (../openamsm-source/lib/sbi/client.c:548)
+12/08 15:03:19.568: [sbi] DEBUG: [POST] http://10.30.20.200:7777/nnrf-nfm/v1/subscriptions (../openamsm-source/lib/sbi/client.c:798)
+12/08 15:03:19.568: [sbi] DEBUG: SENDING...[221] (../openamsm-source/lib/sbi/client.c:546)
+12/08 15:03:19.568: [sbi] DEBUG: {"nfStatusNotificationUri":"http://10.30.20.4:7777/nnrf-nfm/v1/nf-status-notify","reqNfInstanceId":"666259d6-f2d5-41f1-b680-87f7a67c11fb","subscrCond":{"serviceName":"namf-comm"},"reqNfType":"SMF","requesterFeatures":"1"} (../openamsm-source/lib/sbi/client.c:548)
+12/08 15:03:19.568: [sbi] DEBUG: [POST] http://10.30.20.200:7777/nnrf-nfm/v1/subscriptions (../openamsm-source/lib/sbi/client.c:798)
+12/08 15:03:19.568: [sbi] DEBUG: SENDING...[232] (../openamsm-source/lib/sbi/client.c:546)
+12/08 15:03:19.568: [sbi] DEBUG: {"nfStatusNotificationUri":"http://10.30.20.4:7777/nnrf-nfm/v1/nf-status-notify","reqNfInstanceId":"666259d6-f2d5-41f1-b680-87f7a67c11fb","subscrCond":{"serviceName":"npcf-smpolicycontrol"},"reqNfType":"SMF","requesterFeatures":"1"} (../openamsm-source/lib/sbi/client.c:548)
+12/08 15:03:19.568: [sbi] DEBUG: [POST] http://10.30.20.200:7777/nnrf-nfm/v1/subscriptions (../openamsm-source/lib/sbi/client.c:798)
+12/08 15:03:19.568: [sbi] DEBUG: SENDING...[220] (../openamsm-source/lib/sbi/client.c:546)
+12/08 15:03:19.568: [sbi] DEBUG: {"nfStatusNotificationUri":"http://10.30.20.4:7777/nnrf-nfm/v1/nf-status-notify","reqNfInstanceId":"666259d6-f2d5-41f1-b680-87f7a67c11fb","subscrCond":{"serviceName":"nudm-sdm"},"reqNfType":"SMF","requesterFeatures":"1"} (../openamsm-source/lib/sbi/client.c:548)
+12/08 15:03:19.568: [sbi] DEBUG: [POST] http://10.30.20.200:7777/nnrf-nfm/v1/subscriptions (../openamsm-source/lib/sbi/client.c:798)
+12/08 15:03:19.569: [sbi] DEBUG: SENDING...[221] (../openamsm-source/lib/sbi/client.c:546)
+12/08 15:03:19.569: [sbi] DEBUG: {"nfStatusNotificationUri":"http://10.30.20.4:7777/nnrf-nfm/v1/nf-status-notify","reqNfInstanceId":"666259d6-f2d5-41f1-b680-87f7a67c11fb","subscrCond":{"serviceName":"nudm-uecm"},"reqNfType":"SMF","requesterFeatures":"1"} (../openamsm-source/lib/sbi/client.c:548)
+12/08 15:03:19.569: [sbi] DEBUG: [GET] http://10.30.20.200:7777/nnrf-nfm/v1/nf-instances (../openamsm-source/lib/sbi/client.c:798)
+12/08 15:03:19.570: [sbi] DEBUG: [201:POST] http://10.30.20.200:7777/nnrf-nfm/v1/subscriptions (../openamsm-source/lib/sbi/client.c:745)
+12/08 15:03:19.570: [sbi] DEBUG: RECEIVED[320] (../openamsm-source/lib/sbi/client.c:756)
+12/08 15:03:19.570: [sbi] DEBUG: {"nfStatusNotificationUri":"http://10.30.20.4:7777/nnrf-nfm/v1/nf-status-notify","reqNfInstanceId":"666259d6-f2d5-41f1-b680-87f7a67c11fb","subscrCond":{"nfType":"SEPP"},"subscriptionId":"72f352cc-f2d5-41f1-b8c2-cdccbd56ad90","validityTime":"2026-12-09T15:03:19.570116+08:00","reqNfType":"SMF","nrfSupportedFeatures":"1"} (../openamsm-source/lib/sbi/client.c:759)
+12/08 15:03:19.570: [sbi] DEBUG: [201:POST] http://10.30.20.200:7777/nnrf-nfm/v1/subscriptions (../openamsm-source/lib/sbi/client.c:745)
+12/08 15:03:19.570: [sbi] DEBUG: RECEIVED[330] (../openamsm-source/lib/sbi/client.c:756)
+12/08 15:03:19.570: [sbi] DEBUG: {"nfStatusNotificationUri":"http://10.30.20.4:7777/nnrf-nfm/v1/nf-status-notify","reqNfInstanceId":"666259d6-f2d5-41f1-b680-87f7a67c11fb","subscrCond":{"serviceName":"namf-comm"},"subscriptionId":"72f3568c-f2d5-41f1-b8c2-cdccbd56ad90","validityTime":"2026-12-09T15:03:19.570198+08:00","reqNfType":"SMF","nrfSupportedFeatures":"1"} (../openamsm-source/lib/sbi/client.c:759)
+12/08 15:03:19.570: [smf] DEBUG: smf_state_operational(): OGS_EVENT_NAME_SBI_CLIENT (../openamsm-source/src/smf/smf-sm.c:142)
+12/08 15:03:19.570: [sock] DEBUG: addr:10.30.20.10, port:7777 (../openamsm-source/lib/core/ogs-sockaddr.c:171)
+12/08 15:03:19.570: [sbi] DEBUG: [REF] 2 (../openamsm-source/lib/sbi/nnrf-handler.c:1113)
+12/08 15:03:19.570: [sbi] DEBUG: CLIENT Ref [2] (../openamsm-source/lib/sbi/nnrf-handler.c:1113)
+12/08 15:03:19.570: [sbi] INFO: Setup NF EndPoint(addr) [10.30.20.10:7777] (../openamsm-source/lib/sbi/nnrf-handler.c:1113)
+12/08 15:03:19.570: [sbi] INFO: [72f352cc-f2d5-41f1-b8c2-cdccbd56ad90] Subscription created until 2026-12-09T15:03:19.570116+08:00 [duration:86400000000,validity:86400.000000,patch:43200.000000] (../openamsm-source/lib/sbi/nnrf-handler.c:1032)
+12/08 15:03:19.570: [smf] DEBUG: smf_state_operational(): OGS_EVENT_NAME_SBI_CLIENT (../openamsm-source/src/smf/smf-sm.c:142)
+12/08 15:03:19.570: [sock] DEBUG: addr:10.30.20.10, port:7777 (../openamsm-source/lib/core/ogs-sockaddr.c:171)
+12/08 15:03:19.570: [sbi] DEBUG: [REF] 3 (../openamsm-source/lib/sbi/nnrf-handler.c:1113)
+12/08 15:03:19.570: [sbi] DEBUG: CLIENT Ref [3] (../openamsm-source/lib/sbi/nnrf-handler.c:1113)
+12/08 15:03:19.570: [sbi] INFO: Setup NF EndPoint(addr) [10.30.20.10:7777] (../openamsm-source/lib/sbi/nnrf-handler.c:1113)
+12/08 15:03:19.570: [sbi] INFO: [72f3568c-f2d5-41f1-b8c2-cdccbd56ad90] Subscription created until 2026-12-09T15:03:19.570198+08:00 [duration:86400000000,validity:86400.000000,patch:43200.000000] (../openamsm-source/lib/sbi/nnrf-handler.c:1032)
+12/08 15:03:19.572: [sbi] DEBUG: [201:POST] http://10.30.20.200:7777/nnrf-nfm/v1/subscriptions (../openamsm-source/lib/sbi/client.c:745)
+12/08 15:03:19.572: [sbi] DEBUG: RECEIVED[341] (../openamsm-source/lib/sbi/client.c:756)
+12/08 15:03:19.572: [sbi] DEBUG: {"nfStatusNotificationUri":"http://10.30.20.4:7777/nnrf-nfm/v1/nf-status-notify","reqNfInstanceId":"666259d6-f2d5-41f1-b680-87f7a67c11fb","subscrCond":{"serviceName":"npcf-smpolicycontrol"},"subscriptionId":"72f37306-f2d5-41f1-b8c2-cdccbd56ad90","validityTime":"2026-12-09T15:03:19.571000+08:00","reqNfType":"SMF","nrfSupportedFeatures":"1"} (../openamsm-source/lib/sbi/client.c:759)
+12/08 15:03:19.572: [smf] DEBUG: smf_state_operational(): OGS_EVENT_NAME_SBI_CLIENT (../openamsm-source/src/smf/smf-sm.c:142)
+12/08 15:03:19.572: [sock] DEBUG: addr:10.30.20.10, port:7777 (../openamsm-source/lib/core/ogs-sockaddr.c:171)
+12/08 15:03:19.572: [sbi] DEBUG: [REF] 4 (../openamsm-source/lib/sbi/nnrf-handler.c:1113)
+12/08 15:03:19.572: [sbi] DEBUG: CLIENT Ref [4] (../openamsm-source/lib/sbi/nnrf-handler.c:1113)
+12/08 15:03:19.572: [sbi] INFO: Setup NF EndPoint(addr) [10.30.20.10:7777] (../openamsm-source/lib/sbi/nnrf-handler.c:1113)
+12/08 15:03:19.572: [sbi] INFO: [72f37306-f2d5-41f1-b8c2-cdccbd56ad90] Subscription created until 2026-12-09T15:03:19.571000+08:00 [duration:86400000000,validity:86400.000000,patch:43200.000000] (../openamsm-source/lib/sbi/nnrf-handler.c:1032)
+12/08 15:03:19.573: [sbi] DEBUG: [201:POST] http://10.30.20.200:7777/nnrf-nfm/v1/subscriptions (../openamsm-source/lib/sbi/client.c:745)
+12/08 15:03:19.573: [sbi] DEBUG: RECEIVED[329] (../openamsm-source/lib/sbi/client.c:756)
+12/08 15:03:19.573: [sbi] DEBUG: {"nfStatusNotificationUri":"http://10.30.20.4:7777/nnrf-nfm/v1/nf-status-notify","reqNfInstanceId":"666259d6-f2d5-41f1-b680-87f7a67c11fb","subscrCond":{"serviceName":"nudm-sdm"},"subscriptionId":"72f3967e-f2d5-41f1-b8c2-cdccbd56ad90","validityTime":"2026-12-09T15:03:19.571909+08:00","reqNfType":"SMF","nrfSupportedFeatures":"1"} (../openamsm-source/lib/sbi/client.c:759)
+12/08 15:03:19.573: [smf] DEBUG: smf_state_operational(): OGS_EVENT_NAME_SBI_CLIENT (../openamsm-source/src/smf/smf-sm.c:142)
+12/08 15:03:19.573: [sock] DEBUG: addr:10.30.20.10, port:7777 (../openamsm-source/lib/core/ogs-sockaddr.c:171)
+12/08 15:03:19.573: [sbi] DEBUG: [REF] 5 (../openamsm-source/lib/sbi/nnrf-handler.c:1113)
+12/08 15:03:19.573: [sbi] DEBUG: CLIENT Ref [5] (../openamsm-source/lib/sbi/nnrf-handler.c:1113)
+12/08 15:03:19.573: [sbi] INFO: Setup NF EndPoint(addr) [10.30.20.10:7777] (../openamsm-source/lib/sbi/nnrf-handler.c:1113)
+12/08 15:03:19.573: [sbi] INFO: [72f3967e-f2d5-41f1-b8c2-cdccbd56ad90] Subscription created until 2026-12-09T15:03:19.571909+08:00 [duration:86400000000,validity:86400.000000,patch:43200.000000] (../openamsm-source/lib/sbi/nnrf-handler.c:1032)
+12/08 15:03:19.573: [sbi] DEBUG: [201:POST] http://10.30.20.200:7777/nnrf-nfm/v1/subscriptions (../openamsm-source/lib/sbi/client.c:745)
+12/08 15:03:19.573: [sbi] DEBUG: RECEIVED[330] (../openamsm-source/lib/sbi/client.c:756)
+12/08 15:03:19.573: [sbi] DEBUG: {"nfStatusNotificationUri":"http://10.30.20.4:7777/nnrf-nfm/v1/nf-status-notify","reqNfInstanceId":"666259d6-f2d5-41f1-b680-87f7a67c11fb","subscrCond":{"serviceName":"nudm-uecm"},"subscriptionId":"72f3a362-f2d5-41f1-b8c2-cdccbd56ad90","validityTime":"2026-12-09T15:03:19.572200+08:00","reqNfType":"SMF","nrfSupportedFeatures":"1"} (../openamsm-source/lib/sbi/client.c:759)
+12/08 15:03:19.573: [smf] DEBUG: smf_state_operational(): OGS_EVENT_NAME_SBI_CLIENT (../openamsm-source/src/smf/smf-sm.c:142)
+12/08 15:03:19.573: [sock] DEBUG: addr:10.30.20.10, port:7777 (../openamsm-source/lib/core/ogs-sockaddr.c:171)
+12/08 15:03:19.573: [sbi] DEBUG: [REF] 6 (../openamsm-source/lib/sbi/nnrf-handler.c:1113)
+12/08 15:03:19.573: [sbi] DEBUG: CLIENT Ref [6] (../openamsm-source/lib/sbi/nnrf-handler.c:1113)
+12/08 15:03:19.573: [sbi] INFO: Setup NF EndPoint(addr) [10.30.20.10:7777] (../openamsm-source/lib/sbi/nnrf-handler.c:1113)
+12/08 15:03:19.574: [sbi] INFO: [72f3a362-f2d5-41f1-b8c2-cdccbd56ad90] Subscription created until 2026-12-09T15:03:19.572200+08:00 [duration:86400000000,validity:86400.000000,patch:43200.000000] (../openamsm-source/lib/sbi/nnrf-handler.c:1032)
+12/08 15:03:19.574: [sbi] DEBUG: [200:GET] http://10.30.20.200:7777/nnrf-nfm/v1/nf-instances (../openamsm-source/lib/sbi/client.c:745)
+12/08 15:03:19.574: [sbi] DEBUG: RECEIVED[1078] (../openamsm-source/lib/sbi/client.c:756)
+12/08 15:03:19.574: [sbi] DEBUG: {"_links":{"item":[{"href":"http://10.30.20.10:7777/nnrf-nfm/v1/nf-instances/654cf95c-f2d5-41f1-b8c2-cdccbd56ad90"},{"href":"http://10.30.20.10:7777/nnrf-nfm/v1/nf-instances/71768946-f2d5-41f1-9e45-b1721a2d8871"},{"href":"http://10.30.20.10:7777/nnrf-nfm/v1/nf-instances/658715e2-f2d5-41f1-aa34-33786442fdfe"},{"href":"http://10.30.20.10:7777/nnrf-nfm/v1/nf-instances/65a5e63e-f2d5-41f1-b33d-a991ad0ef341"},{"href":"http://10.30.20.10:7777/nnrf-nfm/v1/nf-instances/65c66f76-f2d5-41f1-a32a-7951a827ad30"},{"href":"http://10.30.20.10:7777/nnrf-nfm/v1/nf-instances/65e4e6fe-f2d5-41f1-ae2f-b36093a85e73"},{"href":"http://10.30.20.10:7777/nnrf-nfm/v1/nf-instances/66024dfc-f2d5-41f1-8bb3-3b3e0c363a05"},{"href":"http://10.30.20.10:7777/nnrf-nfm/v1/nf-instances/6621b0d4-f2d5-41f1-821a-bfe8d3dbd85d"},{"href":"http://10.30.20.10:7777/nnrf-nfm/v1/nf-instances/6640a142-f2d5-41f1-ad20-811e9fee0197"},{"href":"http://10.30.20.10:7777/nnrf-nfm/v1/nf-instances/666259d6-f2d5-41f1-b680-87f7a67c11fb"}],"self":{"href":"http://10.30.20.10:7777/nnrf-nfm/v1/nf-instances"},"totalItemCount":10}} (../openamsm-source/lib/sbi/client.c:759)
+12/08 15:03:19.574: [smf] DEBUG: smf_state_operational(): OGS_EVENT_NAME_SBI_CLIENT (../openamsm-source/src/smf/smf-sm.c:142)
+12/08 15:03:19.574: [sbi] DEBUG: ogs_sbi_nf_state_registered(): OGS_EVENT_NAME_SBI_CLIENT (../openamsm-source/lib/sbi/nf-sm.c:358)
+12/08 15:03:19.574: [sbi] DEBUG: [GET] http://10.30.20.200:7777/nnrf-nfm/v1/nf-instances/654cf95c-f2d5-41f1-b8c2-cdccbd56ad90 (../openamsm-source/lib/sbi/client.c:798)
+12/08 15:03:19.574: [sbi] DEBUG: [GET] http://10.30.20.200:7777/nnrf-nfm/v1/nf-instances/71768946-f2d5-41f1-9e45-b1721a2d8871 (../openamsm-source/lib/sbi/client.c:798)
+12/08 15:03:19.574: [sbi] DEBUG: [GET] http://10.30.20.200:7777/nnrf-nfm/v1/nf-instances/658715e2-f2d5-41f1-aa34-33786442fdfe (../openamsm-source/lib/sbi/client.c:798)
+12/08 15:03:19.574: [sbi] DEBUG: [GET] http://10.30.20.200:7777/nnrf-nfm/v1/nf-instances/65a5e63e-f2d5-41f1-b33d-a991ad0ef341 (../openamsm-source/lib/sbi/client.c:798)
+12/08 15:03:19.574: [sbi] DEBUG: [GET] http://10.30.20.200:7777/nnrf-nfm/v1/nf-instances/65c66f76-f2d5-41f1-a32a-7951a827ad30 (../openamsm-source/lib/sbi/client.c:798)
+12/08 15:03:19.574: [sbi] DEBUG: [GET] http://10.30.20.200:7777/nnrf-nfm/v1/nf-instances/65e4e6fe-f2d5-41f1-ae2f-b36093a85e73 (../openamsm-source/lib/sbi/client.c:798)
+12/08 15:03:19.574: [sbi] DEBUG: [GET] http://10.30.20.200:7777/nnrf-nfm/v1/nf-instances/66024dfc-f2d5-41f1-8bb3-3b3e0c363a05 (../openamsm-source/lib/sbi/client.c:798)
+12/08 15:03:19.574: [sbi] DEBUG: [GET] http://10.30.20.200:7777/nnrf-nfm/v1/nf-instances/6621b0d4-f2d5-41f1-821a-bfe8d3dbd85d (../openamsm-source/lib/sbi/client.c:798)
+12/08 15:03:19.574: [sbi] DEBUG: [GET] http://10.30.20.200:7777/nnrf-nfm/v1/nf-instances/6640a142-f2d5-41f1-ad20-811e9fee0197 (../openamsm-source/lib/sbi/client.c:798)
+12/08 15:03:19.575: [sbi] DEBUG: [GET] http://10.30.20.200:7777/nnrf-nfm/v1/nf-instances/666259d6-f2d5-41f1-b680-87f7a67c11fb (../openamsm-source/lib/sbi/client.c:798)
+12/08 15:03:19.576: [sbi] DEBUG: [200:GET] http://10.30.20.200:7777/nnrf-nfm/v1/nf-instances/654cf95c-f2d5-41f1-b8c2-cdccbd56ad90 (../openamsm-source/lib/sbi/client.c:745)
+12/08 15:03:19.576: [sbi] DEBUG: RECEIVED[900] (../openamsm-source/lib/sbi/client.c:756)
+12/08 15:03:19.576: [sbi] DEBUG: {"nfInstanceId":"654cf95c-f2d5-41f1-b8c2-cdccbd56ad90","nfType":"NRF","nfStatus":"REGISTERED","heartBeatTimer":10,"plmnList":[{"mcc":"999","mnc":"70"}],"ipv4Addresses":["10.30.20.10"],"priority":0,"capacity":100,"load":0,"nfServiceList":{"654cfe48-f2d5-41f1-b8c2-cdccbd56ad90":{"serviceInstanceId":"654cfe48-f2d5-41f1-b8c2-cdccbd56ad90","serviceName":"nnrf-nfm","versions":[{"apiVersionInUri":"v1","apiFullVersion":"1.0.0"}],"scheme":"http","nfServiceStatus":"REGISTERED","ipEndPoints":[{"ipv4Address":"10.30.20.10","port":7777}],"priority":0,"capacity":100,"load":0},"654cff60-f2d5-41f1-b8c2-cdccbd56ad90":{"serviceInstanceId":"654cff60-f2d5-41f1-b8c2-cdccbd56ad90","serviceName":"nnrf-disc","versions":[{"apiVersionInUri":"v1","apiFullVersion":"1.0.0"}],"scheme":"http","nfServiceStatus":"REGISTERED","ipEndPoints":[{"ipv4Address":"10.30.20.10","port":7777}],"priority":0,"capacity":100,"load":0}}} (../openamsm-source/lib/sbi/client.c:759)
+12/08 15:03:19.576: [smf] DEBUG: smf_state_operational(): OGS_EVENT_NAME_SBI_CLIENT (../openamsm-source/src/smf/smf-sm.c:142)
+12/08 15:03:19.577: [sbi] DEBUG: ogs_sbi_nf_state_registered(): OGS_EVENT_NAME_SBI_CLIENT (../openamsm-source/lib/sbi/nf-sm.c:358)
+12/08 15:03:19.577: [sbi] DEBUG: [NULL] NFInstance added with Ref [(null)] (../openamsm-source/lib/sbi/context.c:1259)
+12/08 15:03:19.577: [sock] DEBUG: addr:10.30.20.10, port:80 (../openamsm-source/lib/core/ogs-sockaddr.c:171)
+12/08 15:03:19.577: [sock] DEBUG: addr:10.30.20.10, port:7777 (../openamsm-source/lib/core/ogs-sockaddr.c:171)
+12/08 15:03:19.577: [sbi] DEBUG: [NRF] NFInstance removed [654cf95c-f2d5-41f1-b8c2-cdccbd56ad90] (../openamsm-source/lib/sbi/context.c:1362)
+12/08 15:03:19.577: [sbi] DEBUG: [200:GET] http://10.30.20.200:7777/nnrf-nfm/v1/nf-instances/71768946-f2d5-41f1-9e45-b1721a2d8871 (../openamsm-source/lib/sbi/client.c:745)
+12/08 15:03:19.577: [sbi] DEBUG: RECEIVED[259] (../openamsm-source/lib/sbi/client.c:756)
+12/08 15:03:19.577: [sbi] DEBUG: {"nfInstanceId":"71768946-f2d5-41f1-9e45-b1721a2d8871","nfType":"SCP","nfStatus":"REGISTERED","heartBeatTimer":10,"plmnList":[{"mcc":"999","mnc":"70"}],"ipv4Addresses":["10.30.20.200"],"priority":0,"capacity":100,"load":0,"scpInfo":{"scpPorts":{"http":7777}}} (../openamsm-source/lib/sbi/client.c:759)
+12/08 15:03:19.577: [smf] DEBUG: smf_state_operational(): OGS_EVENT_NAME_SBI_CLIENT (../openamsm-source/src/smf/smf-sm.c:142)
+12/08 15:03:19.577: [sbi] DEBUG: ogs_sbi_nf_state_registered(): OGS_EVENT_NAME_SBI_CLIENT (../openamsm-source/lib/sbi/nf-sm.c:358)
+12/08 15:03:19.577: [sbi] DEBUG: [NULL] NFInstance added with Ref [(null)] (../openamsm-source/lib/sbi/context.c:1259)
+12/08 15:03:19.577: [sock] DEBUG: addr:10.30.20.200, port:80 (../openamsm-source/lib/core/ogs-sockaddr.c:171)
+12/08 15:03:19.577: [sbi] DEBUG: [SCP] NFInstance removed [71768946-f2d5-41f1-9e45-b1721a2d8871] (../openamsm-source/lib/sbi/context.c:1362)
+12/08 15:03:19.577: [sbi] DEBUG: [200:GET] http://10.30.20.200:7777/nnrf-nfm/v1/nf-instances/658715e2-f2d5-41f1-aa34-33786442fdfe (../openamsm-source/lib/sbi/client.c:745)
+12/08 15:03:19.577: [sbi] DEBUG: RECEIVED[628] (../openamsm-source/lib/sbi/client.c:756)
+12/08 15:03:19.577: [sbi] DEBUG: {"nfInstanceId":"658715e2-f2d5-41f1-aa34-33786442fdfe","nfType":"AUSF","nfStatus":"REGISTERED","heartBeatTimer":10,"plmnList":[{"mcc":"999","mnc":"70"}],"ipv4Addresses":["10.30.20.11"],"allowedNfTypes":["SCP","AMF"],"priority":0,"capacity":100,"load":0,"nfServiceList":{"65871d8a-f2d5-41f1-aa34-33786442fdfe":{"serviceInstanceId":"65871d8a-f2d5-41f1-aa34-33786442fdfe","serviceName":"nausf-auth","versions":[{"apiVersionInUri":"v1","apiFullVersion":"1.0.0"}],"scheme":"http","nfServiceStatus":"REGISTERED","ipEndPoints":[{"ipv4Address":"10.30.20.11","port":7777}],"allowedNfTypes":["AMF"],"priority":0,"capacity":100,"load":0}}} (../openamsm-source/lib/sbi/client.c:759)
+12/08 15:03:19.577: [smf] DEBUG: smf_state_operational(): OGS_EVENT_NAME_SBI_CLIENT (../openamsm-source/src/smf/smf-sm.c:142)
+12/08 15:03:19.577: [sbi] DEBUG: ogs_sbi_nf_state_registered(): OGS_EVENT_NAME_SBI_CLIENT (../openamsm-source/lib/sbi/nf-sm.c:358)
+12/08 15:03:19.577: [sbi] DEBUG: [NULL] NFInstance added with Ref [(null)] (../openamsm-source/lib/sbi/context.c:1259)
+12/08 15:03:19.577: [sock] DEBUG: addr:10.30.20.11, port:80 (../openamsm-source/lib/core/ogs-sockaddr.c:171)
+12/08 15:03:19.577: [sock] DEBUG: addr:10.30.20.11, port:7777 (../openamsm-source/lib/core/ogs-sockaddr.c:171)
+12/08 15:03:19.577: [sbi] DEBUG: [AUSF] NFInstance removed [658715e2-f2d5-41f1-aa34-33786442fdfe] (../openamsm-source/lib/sbi/context.c:1362)
+12/08 15:03:19.577: [sbi] DEBUG: [200:GET] http://10.30.20.200:7777/nnrf-nfm/v1/nf-instances/65a5e63e-f2d5-41f1-b33d-a991ad0ef341 (../openamsm-source/lib/sbi/client.c:745)
+12/08 15:03:19.577: [sbi] DEBUG: RECEIVED[1363] (../openamsm-source/lib/sbi/client.c:756)
+12/08 15:03:19.577: [sbi] DEBUG: {"nfInstanceId":"65a5e63e-f2d5-41f1-b33d-a991ad0ef341","nfType":"UDM","nfStatus":"REGISTERED","heartBeatTimer":10,"plmnList":[{"mcc":"999","mnc":"70"}],"ipv4Addresses":["10.30.20.12"],"allowedNfTypes":["SCP","AMF","SMF","AUSF"],"priority":0,"capacity":100,"load":0,"nfServiceList":{"65a5f9f8-f2d5-41f1-b33d-a991ad0ef341":{"serviceInstanceId":"65a5f9f8-f2d5-41f1-b33d-a991ad0ef341","serviceName":"nudm-ueau","versions":[{"apiVersionInUri":"v1","apiFullVersion":"1.0.0"}],"scheme":"http","nfServiceStatus":"REGISTERED","ipEndPoints":[{"ipv4Address":"10.30.20.12","port":7777}],"allowedNfTypes":["AUSF"],"priority":0,"capacity":100,"load":0},"65a5fb24-f2d5-41f1-b33d-a991ad0ef341":{"serviceInstanceId":"65a5fb24-f2d5-41f1-b33d-a991ad0ef341","serviceName":"nudm-uecm","versions":[{"apiVersionInUri":"v1","apiFullVersion":"1.0.0"}],"scheme":"http","nfServiceStatus":"REGISTERED","ipEndPoints":[{"ipv4Address":"10.30.20.12","port":7777}],"allowedNfTypes":["AMF","SMF"],"priority":0,"capacity":100,"load":0},"65a5fb56-f2d5-41f1-b33d-a991ad0ef341":{"serviceInstanceId":"65a5fb56-f2d5-41f1-b33d-a991ad0ef341","serviceName":"nudm-sdm","versions":[{"apiVersionInUri":"v2","apiFullVersion":"2.0.0"}],"scheme":"http","nfServiceStatus":"REGISTERED","ipEndPoints":[{"ipv4Address":"10.30.20.12","port":7777}],"allowedNfTypes":["AMF","SMF"],"priority":0,"capacity":100,"load":0}}} (../openamsm-source/lib/sbi/client.c:759)
+12/08 15:03:19.577: [smf] DEBUG: smf_state_operational(): OGS_EVENT_NAME_SBI_CLIENT (../openamsm-source/src/smf/smf-sm.c:142)
+12/08 15:03:19.577: [sbi] DEBUG: ogs_sbi_nf_state_registered(): OGS_EVENT_NAME_SBI_CLIENT (../openamsm-source/lib/sbi/nf-sm.c:358)
+12/08 15:03:19.578: [sbi] DEBUG: [200:GET] http://10.30.20.200:7777/nnrf-nfm/v1/nf-instances/65c66f76-f2d5-41f1-a32a-7951a827ad30 (../openamsm-source/lib/sbi/client.c:745)
+12/08 15:03:19.578: [sbi] DEBUG: RECEIVED[636] (../openamsm-source/lib/sbi/client.c:756)
+12/08 15:03:19.578: [sbi] DEBUG: {"nfInstanceId":"65c66f76-f2d5-41f1-a32a-7951a827ad30","nfType":"UDR","nfStatus":"REGISTERED","heartBeatTimer":10,"plmnList":[{"mcc":"999","mnc":"70"}],"ipv4Addresses":["10.30.20.20"],"allowedNfTypes":["SCP","PCF","UDM"],"priority":0,"capacity":100,"load":0,"nfServiceList":{"65c94386-f2d5-41f1-a32a-7951a827ad30":{"serviceInstanceId":"65c94386-f2d5-41f1-a32a-7951a827ad30","serviceName":"nudr-dr","versions":[{"apiVersionInUri":"v1","apiFullVersion":"1.0.0"}],"scheme":"http","nfServiceStatus":"REGISTERED","ipEndPoints":[{"ipv4Address":"10.30.20.20","port":7777}],"allowedNfTypes":["PCF","UDM"],"priority":0,"capacity":100,"load":0}}} (../openamsm-source/lib/sbi/client.c:759)
+12/08 15:03:19.578: [smf] DEBUG: smf_state_operational(): OGS_EVENT_NAME_SBI_CLIENT (../openamsm-source/src/smf/smf-sm.c:142)
+12/08 15:03:19.578: [sbi] DEBUG: ogs_sbi_nf_state_registered(): OGS_EVENT_NAME_SBI_CLIENT (../openamsm-source/lib/sbi/nf-sm.c:358)
+12/08 15:03:19.578: [sbi] DEBUG: [NULL] NFInstance added with Ref [(null)] (../openamsm-source/lib/sbi/context.c:1259)
+12/08 15:03:19.578: [sock] DEBUG: addr:10.30.20.20, port:80 (../openamsm-source/lib/core/ogs-sockaddr.c:171)
+12/08 15:03:19.578: [sock] DEBUG: addr:10.30.20.20, port:7777 (../openamsm-source/lib/core/ogs-sockaddr.c:171)
+12/08 15:03:19.578: [sbi] DEBUG: [UDR] NFInstance removed [65c66f76-f2d5-41f1-a32a-7951a827ad30] (../openamsm-source/lib/sbi/context.c:1362)
+12/08 15:03:19.579: [sbi] DEBUG: [200:GET] http://10.30.20.200:7777/nnrf-nfm/v1/nf-instances/65e4e6fe-f2d5-41f1-ae2f-b36093a85e73 (../openamsm-source/lib/sbi/client.c:745)
+12/08 15:03:19.579: [sbi] DEBUG: RECEIVED[1393] (../openamsm-source/lib/sbi/client.c:756)
+12/08 15:03:19.579: [sbi] DEBUG: {"nfInstanceId":"65e4e6fe-f2d5-41f1-ae2f-b36093a85e73","nfType":"PCF","nfStatus":"REGISTERED","heartBeatTimer":10,"plmnList":[{"mcc":"999","mnc":"70"}],"ipv4Addresses":["10.30.20.13"],"allowedNfTypes":["SCP","AMF","SMF","AF"],"priority":0,"capacity":100,"load":0,"nfServiceList":{"65e6cece-f2d5-41f1-ae2f-b36093a85e73":{"serviceInstanceId":"65e6cece-f2d5-41f1-ae2f-b36093a85e73","serviceName":"npcf-am-policy-control","versions":[{"apiVersionInUri":"v1","apiFullVersion":"1.0.0"}],"scheme":"http","nfServiceStatus":"REGISTERED","ipEndPoints":[{"ipv4Address":"10.30.20.13","port":7777}],"allowedNfTypes":["AMF"],"priority":0,"capacity":100,"load":0},"65e6d00e-f2d5-41f1-ae2f-b36093a85e73":{"serviceInstanceId":"65e6d00e-f2d5-41f1-ae2f-b36093a85e73","serviceName":"npcf-smpolicycontrol","versions":[{"apiVersionInUri":"v1","apiFullVersion":"1.0.0"}],"scheme":"http","nfServiceStatus":"REGISTERED","ipEndPoints":[{"ipv4Address":"10.30.20.13","port":7777}],"allowedNfTypes":["SMF"],"priority":0,"capacity":100,"load":0},"65e6d036-f2d5-41f1-ae2f-b36093a85e73":{"serviceInstanceId":"65e6d036-f2d5-41f1-ae2f-b36093a85e73","serviceName":"npcf-policyauthorization","versions":[{"apiVersionInUri":"v1","apiFullVersion":"1.0.0"}],"scheme":"http","nfServiceStatus":"REGISTERED","ipEndPoints":[{"ipv4Address":"10.30.20.13","port":7777}],"allowedNfTypes":["AF","PCF"],"priority":0,"capacity":100,"load":0}}} (../openamsm-source/lib/sbi/client.c:759)
+12/08 15:03:19.579: [smf] DEBUG: smf_state_operational(): OGS_EVENT_NAME_SBI_CLIENT (../openamsm-source/src/smf/smf-sm.c:142)
+12/08 15:03:19.579: [sbi] DEBUG: ogs_sbi_nf_state_registered(): OGS_EVENT_NAME_SBI_CLIENT (../openamsm-source/lib/sbi/nf-sm.c:358)
+12/08 15:03:19.580: [sbi] DEBUG: [200:GET] http://10.30.20.200:7777/nnrf-nfm/v1/nf-instances/66024dfc-f2d5-41f1-8bb3-3b3e0c363a05 (../openamsm-source/lib/sbi/client.c:745)
+12/08 15:03:19.580: [sbi] DEBUG: RECEIVED[649] (../openamsm-source/lib/sbi/client.c:756)
+12/08 15:03:19.580: [sbi] DEBUG: {"nfInstanceId":"66024dfc-f2d5-41f1-8bb3-3b3e0c363a05","nfType":"NSSF","nfStatus":"REGISTERED","heartBeatTimer":10,"plmnList":[{"mcc":"999","mnc":"70"}],"ipv4Addresses":["10.30.20.14"],"allowedNfTypes":["SCP","AMF","NSSF"],"priority":0,"capacity":100,"load":1,"nfServiceList":{"66025356-f2d5-41f1-8bb3-3b3e0c363a05":{"serviceInstanceId":"66025356-f2d5-41f1-8bb3-3b3e0c363a05","serviceName":"nnssf-nsselection","versions":[{"apiVersionInUri":"v2","apiFullVersion":"2.0.0"}],"scheme":"http","nfServiceStatus":"REGISTERED","ipEndPoints":[{"ipv4Address":"10.30.20.14","port":7777}],"allowedNfTypes":["AMF","NSSF"],"priority":0,"capacity":100,"load":0}}} (../openamsm-source/lib/sbi/client.c:759)
+12/08 15:03:19.580: [smf] DEBUG: smf_state_operational(): OGS_EVENT_NAME_SBI_CLIENT (../openamsm-source/src/smf/smf-sm.c:142)
+12/08 15:03:19.580: [sbi] DEBUG: ogs_sbi_nf_state_registered(): OGS_EVENT_NAME_SBI_CLIENT (../openamsm-source/lib/sbi/nf-sm.c:358)
+12/08 15:03:19.580: [sbi] DEBUG: [NULL] NFInstance added with Ref [(null)] (../openamsm-source/lib/sbi/context.c:1259)
+12/08 15:03:19.580: [sock] DEBUG: addr:10.30.20.14, port:80 (../openamsm-source/lib/core/ogs-sockaddr.c:171)
+12/08 15:03:19.580: [sock] DEBUG: addr:10.30.20.14, port:7777 (../openamsm-source/lib/core/ogs-sockaddr.c:171)
+12/08 15:03:19.580: [sbi] DEBUG: [NSSF] NFInstance removed [66024dfc-f2d5-41f1-8bb3-3b3e0c363a05] (../openamsm-source/lib/sbi/context.c:1362)
+12/08 15:03:19.580: [sbi] DEBUG: [200:GET] http://10.30.20.200:7777/nnrf-nfm/v1/nf-instances/6621b0d4-f2d5-41f1-821a-bfe8d3dbd85d (../openamsm-source/lib/sbi/client.c:745)
+12/08 15:03:19.580: [sbi] DEBUG: RECEIVED[642] (../openamsm-source/lib/sbi/client.c:756)
+12/08 15:03:19.580: [sbi] DEBUG: {"nfInstanceId":"6621b0d4-f2d5-41f1-821a-bfe8d3dbd85d","nfType":"BSF","nfStatus":"REGISTERED","heartBeatTimer":10,"plmnList":[{"mcc":"999","mnc":"70"}],"ipv4Addresses":["10.30.20.15"],"allowedNfTypes":["SCP","PCF","AF"],"priority":0,"capacity":100,"load":0,"nfServiceList":{"6621b872-f2d5-41f1-821a-bfe8d3dbd85d":{"serviceInstanceId":"6621b872-f2d5-41f1-821a-bfe8d3dbd85d","serviceName":"nbsf-management","versions":[{"apiVersionInUri":"v1","apiFullVersion":"1.0.0"}],"scheme":"http","nfServiceStatus":"REGISTERED","ipEndPoints":[{"ipv4Address":"10.30.20.15","port":7777}],"allowedNfTypes":["PCF","AF"],"priority":0,"capacity":100,"load":0}}} (../openamsm-source/lib/sbi/client.c:759)
+12/08 15:03:19.580: [smf] DEBUG: smf_state_operational(): OGS_EVENT_NAME_SBI_CLIENT (../openamsm-source/src/smf/smf-sm.c:142)
+12/08 15:03:19.580: [sbi] DEBUG: ogs_sbi_nf_state_registered(): OGS_EVENT_NAME_SBI_CLIENT (../openamsm-source/lib/sbi/nf-sm.c:358)
+12/08 15:03:19.580: [sbi] DEBUG: [NULL] NFInstance added with Ref [(null)] (../openamsm-source/lib/sbi/context.c:1259)
+12/08 15:03:19.580: [sock] DEBUG: addr:10.30.20.15, port:80 (../openamsm-source/lib/core/ogs-sockaddr.c:171)
+12/08 15:03:19.580: [sock] DEBUG: addr:10.30.20.15, port:7777 (../openamsm-source/lib/core/ogs-sockaddr.c:171)
+12/08 15:03:19.580: [sbi] DEBUG: [BSF] NFInstance removed [6621b0d4-f2d5-41f1-821a-bfe8d3dbd85d] (../openamsm-source/lib/sbi/context.c:1362)
+12/08 15:03:19.581: [sbi] DEBUG: [200:GET] http://10.30.20.200:7777/nnrf-nfm/v1/nf-instances/6640a142-f2d5-41f1-ad20-811e9fee0197 (../openamsm-source/lib/sbi/client.c:745)
+12/08 15:03:19.581: [sbi] DEBUG: RECEIVED[814] (../openamsm-source/lib/sbi/client.c:756)
+12/08 15:03:19.581: [sbi] DEBUG: {"nfInstanceId":"6640a142-f2d5-41f1-ad20-811e9fee0197","nfType":"AMF","nfStatus":"REGISTERED","heartBeatTimer":10,"plmnList":[{"mcc":"999","mnc":"70"}],"ipv4Addresses":["10.30.20.5"],"allowedNfTypes":["SCP","SMF","AMF"],"priority":0,"capacity":100,"load":0,"amfInfo":{"amfSetId":"001","amfRegionId":"02","guamiList":[{"plmnId":{"mcc":"999","mnc":"70"},"amfId":"020040"}],"taiList":[{"plmnId":{"mcc":"999","mnc":"70"},"tac":"000001"}]},"nfServiceList":{"66411924-f2d5-41f1-ad20-811e9fee0197":{"serviceInstanceId":"66411924-f2d5-41f1-ad20-811e9fee0197","serviceName":"namf-comm","versions":[{"apiVersionInUri":"v1","apiFullVersion":"1.0.0"}],"scheme":"http","nfServiceStatus":"REGISTERED","ipEndPoints":[{"ipv4Address":"10.30.20.5","port":7777}],"allowedNfTypes":["SMF","AMF"],"priority":0,"capacity":100,"load":0}}} (../openamsm-source/lib/sbi/client.c:759)
+12/08 15:03:19.581: [smf] DEBUG: smf_state_operational(): OGS_EVENT_NAME_SBI_CLIENT (../openamsm-source/src/smf/smf-sm.c:142)
+12/08 15:03:19.581: [sbi] DEBUG: ogs_sbi_nf_state_registered(): OGS_EVENT_NAME_SBI_CLIENT (../openamsm-source/lib/sbi/nf-sm.c:358)
+12/08 15:03:19.581: [sbi] DEBUG: [200:GET] http://10.30.20.200:7777/nnrf-nfm/v1/nf-instances/666259d6-f2d5-41f1-b680-87f7a67c11fb (../openamsm-source/lib/sbi/client.c:745)
+12/08 15:03:19.581: [sbi] DEBUG: RECEIVED[642] (../openamsm-source/lib/sbi/client.c:756)
+12/08 15:03:19.581: [sbi] DEBUG: {"nfInstanceId":"666259d6-f2d5-41f1-b680-87f7a67c11fb","nfType":"SMF","nfStatus":"REGISTERED","heartBeatTimer":10,"plmnList":[{"mcc":"999","mnc":"70"}],"ipv4Addresses":["10.30.20.4"],"allowedNfTypes":["SCP","AMF","SMF"],"priority":0,"capacity":100,"load":0,"nfServiceList":{"666beea6-f2d5-41f1-b680-87f7a67c11fb":{"serviceInstanceId":"666beea6-f2d5-41f1-b680-87f7a67c11fb","serviceName":"nsmf-pdusession","versions":[{"apiVersionInUri":"v1","apiFullVersion":"1.0.0"}],"scheme":"http","nfServiceStatus":"REGISTERED","ipEndPoints":[{"ipv4Address":"10.30.20.4","port":7777}],"allowedNfTypes":["AMF","SMF"],"priority":0,"capacity":100,"load":0}}} (../openamsm-source/lib/sbi/client.c:759)
+12/08 15:03:19.581: [smf] DEBUG: smf_state_operational(): OGS_EVENT_NAME_SBI_CLIENT (../openamsm-source/src/smf/smf-sm.c:142)
+12/08 15:03:19.582: [sbi] DEBUG: ogs_sbi_nf_state_registered(): OGS_EVENT_NAME_SBI_CLIENT (../openamsm-source/lib/sbi/nf-sm.c:358)
+12/08 15:03:23.062: [smf] DEBUG: smf_state_operational(): SMF_EVT_N4_TIMER (../openamsm-source/src/smf/smf-sm.c:142)
+12/08 15:03:23.062: [smf] DEBUG: smf_pfcp_state_associated(): SMF_EVT_N4_TIMER (../openamsm-source/src/smf/pfcp-sm.c:275)
+12/08 15:03:23.062: [pfcp] DEBUG: [6] LOCAL  Create  peer [10.30.20.7]:8805 (../openamsm-source/lib/pfcp/xact.c:130)
+12/08 15:03:23.062: [pfcp] DEBUG: Heartbeat Request (../openamsm-source/lib/pfcp/build.c:28)
+12/08 15:03:23.062: [pfcp] DEBUG: [6] LOCAL  UPD TX-1  peer [10.30.20.7]:8805 (../openamsm-source/lib/pfcp/xact.c:229)
+12/08 15:03:23.062: [pfcp] DEBUG: [6] LOCAL  Commit  peer [10.30.20.7]:8805 (../openamsm-source/lib/pfcp/xact.c:498)
+12/08 15:03:23.063: [smf] DEBUG: ogs_pfcp_extract_node_id() type [2] pfcp_status [1] node_id [NULL] from [10.30.20.7]:8805 (../openamsm-source/src/smf/pfcp-path.c:149)
+12/08 15:03:23.063: [smf] DEBUG: Found PFCP-Node: addr_list [10.30.20.7]:8805 (../openamsm-source/src/smf/pfcp-path.c:203)
+12/08 15:03:23.063: [smf] DEBUG: Merged PFCP-Node: addr_list [10.30.20.7]:8805 (../openamsm-source/src/smf/pfcp-path.c:209)
+12/08 15:03:23.063: [smf] DEBUG: smf_state_operational(): SMF_EVT_N4_MESSAGE (../openamsm-source/src/smf/smf-sm.c:142)
+12/08 15:03:23.063: [pfcp] DEBUG: [6] LOCAL  Find    peer [10.30.20.7]:8805 (../openamsm-source/lib/pfcp/xact.c:756)
+12/08 15:03:23.063: [pfcp] DEBUG: [6] LOCAL  Receive peer [10.30.20.7]:8805 (../openamsm-source/lib/pfcp/xact.c:771)
+12/08 15:03:23.063: [pfcp] DEBUG: [6] LOCAL  UPD RX-2  peer [10.30.20.7]:8805 (../openamsm-source/lib/pfcp/xact.c:327)
+12/08 15:03:23.063: [smf] DEBUG: smf_pfcp_state_associated(): SMF_EVT_N4_MESSAGE (../openamsm-source/src/smf/pfcp-sm.c:275)
+12/08 15:03:23.063: [pfcp] DEBUG: [6] LOCAL  Commit  peer [10.30.20.7]:8805 (../openamsm-source/lib/pfcp/xact.c:498)
+12/08 15:03:23.063: [pfcp] DEBUG: [6] LOCAL  Delete  peer [10.30.20.7]:8805 (../openamsm-source/lib/pfcp/xact.c:829)
+12/08 15:03:23.063: [smf] DEBUG: ogs_pfcp_extract_node_id() type [1] pfcp_status [1] node_id [NULL] from [10.30.20.7]:8805 (../openamsm-source/src/smf/pfcp-path.c:149)
+12/08 15:03:23.063: [smf] DEBUG: Found PFCP-Node: addr_list [10.30.20.7]:8805 (../openamsm-source/src/smf/pfcp-path.c:203)
+12/08 15:03:23.063: [smf] DEBUG: Merged PFCP-Node: addr_list [10.30.20.7]:8805 (../openamsm-source/src/smf/pfcp-path.c:209)
+12/08 15:03:23.063: [smf] DEBUG: smf_state_operational(): SMF_EVT_N4_MESSAGE (../openamsm-source/src/smf/smf-sm.c:142)
+12/08 15:03:23.063: [pfcp] DEBUG: [3] Cannot find new type 1 from PFCP peer [10.30.20.7]:8805 (../openamsm-source/lib/pfcp/xact.c:765)
+12/08 15:03:23.063: [pfcp] DEBUG: [3] REMOTE Create  peer [10.30.20.7]:8805 (../openamsm-source/lib/pfcp/xact.c:194)
+12/08 15:03:23.063: [pfcp] DEBUG: [3] REMOTE Receive peer [10.30.20.7]:8805 (../openamsm-source/lib/pfcp/xact.c:771)
+12/08 15:03:23.063: [pfcp] DEBUG: [3] REMOTE UPD RX-1  peer [10.30.20.7]:8805 (../openamsm-source/lib/pfcp/xact.c:327)
+12/08 15:03:23.063: [smf] DEBUG: smf_pfcp_state_associated(): SMF_EVT_N4_MESSAGE (../openamsm-source/src/smf/pfcp-sm.c:275)
+12/08 15:03:23.063: [pfcp] DEBUG: Heartbeat Response (../openamsm-source/lib/pfcp/build.c:56)
+12/08 15:03:23.063: [pfcp] DEBUG: [3] REMOTE UPD TX-2  peer [10.30.20.7]:8805 (../openamsm-source/lib/pfcp/xact.c:229)
+12/08 15:03:23.063: [pfcp] DEBUG: [3] REMOTE Commit  peer [10.30.20.7]:8805 (../openamsm-source/lib/pfcp/xact.c:498)
+12/08 15:03:23.063: [pfcp] DEBUG: [3] REMOTE Delete  peer [10.30.20.7]:8805 (../openamsm-source/lib/pfcp/xact.c:829)
+0000: 00000604 00000000 00000300 004000     .............@.
+12/08 15:03:25.294: [sbi] DEBUG: FLAGS(0x0) [NO-ACK] (../openamsm-source/lib/sbi/nghttp2-server.c:1337)
+12/08 15:03:25.294: [sbi] DEBUG: MAX_CONCURRENT_STREAMS = -1 (../openamsm-source/lib/sbi/nghttp2-server.c:1348)
+12/08 15:03:25.294: [sbi] DEBUG: ENABLE_PUSH = false (../openamsm-source/lib/sbi/nghttp2-server.c:1350)
+0000: 00000004 01000000 00                  .........
+12/08 15:03:25.294: [sbi] DEBUG: FLAGS(0x1) [ACK] (../openamsm-source/lib/sbi/nghttp2-server.c:1337)
+12/08 15:03:25.294: [sbi] DEBUG: STREAM added [1] (../openamsm-source/lib/sbi/nghttp2-server.c:1737)
+12/08 15:03:25.294: [sbi] DEBUG: [POST] /nsmf-mas-orchestration/v1/invoke (../openamsm-source/lib/sbi/nghttp2-server.c:1308)
+12/08 15:03:25.294: [sbi] DEBUG: RECEIVED: 501 (../openamsm-source/lib/sbi/nghttp2-server.c:1312)
+12/08 15:03:25.294: [sbi] DEBUG: {"sessionRef":"host-m2-release-session-20261208","smContextRef":"1","stepId":"r-build","mas":"SSM","op":"SIGNAL_UE_AN","inputs":{"mode":"build","pti":"1","release":"1","release_txn":"hostrel-2bab8bc57f9de2fa","trigger":"1"},"idempotencyKey":"bf3965845e226bf18ea4ad92c8c5ff1ca63fb10b510eeb5c7de5e110a309d469","originalInvocationId":"demo-orig-1","deploymentId":"urn:connectionagent:deployment:ac-lab","ownerInstanceId":"urn:openamsm:owner-instance:smf-local-wsl","callable":"SSM.BUILD_RELEASE_COMMAND"} (../openamsm-source/lib/sbi/nghttp2-server.c:1314)
+12/08 15:03:25.294: [smf] DEBUG: smf_state_operational(): OGS_EVENT_NAME_SBI_SERVER (../openamsm-source/src/smf/smf-sm.c:142)
+12/08 15:03:25.295: [smf] DEBUG: PDUSessionResourceReleaseCommandTransfer (../openamsm-source/src/smf/ngap-build.c:653)
+12/08 15:03:25.295: [smf] DEBUG:     Group[3] Cause[0] (../openamsm-source/src/smf/ngap-build.c:657)
+12/08 15:03:25.296: [sbi] DEBUG: STATUS [200] (../openamsm-source/lib/sbi/nghttp2-server.c:702)
+12/08 15:03:25.296: [sbi] DEBUG: SENDING...: 1483 (../openamsm-source/lib/sbi/nghttp2-server.c:710)
+12/08 15:03:25.296: [sbi] DEBUG: {"outputs":{"n1_sm_hex":"2e0601d324","n2_sm_hex":"10","n2_sm_info_type":"PDU_RES_REL_CMD","release_generation":"1","release_txn":"hostrel-2bab8bc57f9de2fa","release_phase":"command_built"},"mas":"SSM","op":"SIGNAL_UE_AN","stepId":"r-build","status":"OK","receipt":{"schemaVersion":"openamsm.mas-mutation-receipt/v1","receiptId":"sha256:ea9733fb78dc61a49f2277db1c8bfbd9064ae074fc7de82dd2738255b368e7ca","phase":"TERMINAL","state":"COMMITTED","owner":{"id":"openamsm.smf.mas","instanceId":"urn:openamsm:owner-instance:smf-local-wsl","buildIdentity":"sha256:5837a9a097a7bf0b5116199f2f9f5e2ddca0e2c2ae7fc19f2fc1ee87b55fe35b","deploymentId":"urn:connectionagent:deployment:ac-lab"},"originalInvocationId":"demo-orig-1","operation":{"callable":"SSM.BUILD_RELEASE_COMMAND","mas":"SSM","op":"SIGNAL_UE_AN","stepId":"r-build","effect":"MUTATION"},"scope":{"supi":"imsi-999700000000001","psi":6,"sessionRef":"host-m2-release-session-20261208","smContextRef":"1","sessionGeneration":"0"},"transaction":{"correlationId":"bf3965845e226bf18ea4ad92c8c5ff1ca63fb10b510eeb5c7de5e110a309d46","frameEpoch":"0","n4Seid":"2497","policyAssocId":"1","releaseTxn":"hostrel-2bab8bc57f9de2fa","releaseGeneration":"0","upfId":null},"resultDigest":"sha256:b1196958ed254204f74838ad6a3d5eb3de788ecda990af78afd3e26cc1f43818","preparedAt":"2026-12-08T07:03:25.294955Z","commitBasis":"LOCAL_STATE","terminalAt":"2026-12-08T07:03:25.296848Z","commit":{"originalInvocationId":"demo-orig-1","commitState":"COMMITTED"}}} (../openamsm-source/lib/sbi/nghttp2-server.c:711)
+12/08 15:03:25.296: [sbi] DEBUG: STREAM closed [1] (../openamsm-source/lib/sbi/nghttp2-server.c:1419)
+0000: 00003901 04000000 0188768b d5596a6f   ..9.......v..Yjo
+0010: 16e53b89 77970761 96df697e 9403ca5f   ..;.w..a..i~..._
+0020: 29141004 e28076e0 19b826d4 c5a37f0f   ).....v...&.....
+0030: 0d830b4f 335f8b1d 75d0620d 263d4c74   ...O3_..u.b.&=Lt
+0040: 41ea                                  A.
+0000: 00003901 04000000 0188768b d5596a6f   ..9.......v..Yjo
+0010: 16e53b89 77970761 96df697e 9403ca5f   ..;.w..a..i~..._
+0020: 29141004 e28076e0 19b826d4 c5a37f0f   ).....v...&.....
+0030: 0d830b4f 335f8b1d 75d0620d 263d4c74   ...O3_..u.b.&=Lt
+0040: 41ea                                  A.
+0000: 0005cb00 01000000 017b226f 75747075   .........{"outpu
+0010: 7473223a 7b226e31 5f736d5f 68657822   ts":{"n1_sm_hex"
+0020: 3a223265 30363031 64333234 222c226e   :"2e0601d324","n
+0030: 325f736d 5f686578 223a2231 30222c22   2_sm_hex":"10","
+0040: 6e325f73 6d5f696e 666f5f74 79706522   n2_sm_info_type"
+0050: 3a225044 555f5245 535f5245 4c5f434d   :"PDU_RES_REL_CM
+0060: 44222c22 72656c65 6173655f 67656e65   D","release_gene
+0070: 72617469 6f6e223a 2231222c 2272656c   ration":"1","rel
+0080: 65617365 5f74786e 223a2268 6f737472   ease_txn":"hostr
+0090: 656c2d32 62616238 62633537 66396465   el-2bab8bc57f9de
+00a0: 32666122 2c227265 6c656173 655f7068   2fa","release_ph
+00b0: 61736522 3a22636f 6d6d616e 645f6275   ase":"command_bu
+00c0: 696c7422 7d2c226d 6173223a 2253534d   ilt"},"mas":"SSM
+00d0: 222c226f 70223a22 5349474e 414c5f55   ","op":"SIGNAL_U
+00e0: 455f414e 222c2273 74657049 64223a22   E_AN","stepId":"
+00f0: 722d6275 696c6422 2c227374 61747573   r-build","status
+0100: 223a224f 4b222c22 72656365 69707422   ":"OK","receipt"
+0110: 3a7b2273 6368656d 61566572 73696f6e   :{"schemaVersion
+0120: 223a226f 70656e61 6d736d2e 6d61732d   ":"openamsm.mas-
+0130: 6d757461 74696f6e 2d726563 65697074   mutation-receipt
+0140: 2f763122 2c227265 63656970 74496422   /v1","receiptId"
+0150: 3a227368 61323536 3a656139 37333366   :"sha256:ea9733f
+0160: 62373864 63363161 34396632 32373764   b78dc61a49f2277d
+0170: 62316338 62666264 39303634 61653037   b1c8bfbd9064ae07
+0180: 34666337 64653832 64643237 33383235   4fc7de82dd273825
+0190: 35623336 38653763 61222c22 70686173   5b368e7ca","phas
+01a0: 65223a22 5445524d 494e414c 222c2273   e":"TERMINAL","s
+01b0: 74617465 223a2243 4f4d4d49 54544544   tate":"COMMITTED
+01c0: 222c226f 776e6572 223a7b22 6964223a   ","owner":{"id":
+01d0: 226f7065 6e616d73 6d2e736d 662e6d61   "openamsm.smf.ma
+01e0: 73222c22 696e7374 616e6365 4964223a   s","instanceId":
+01f0: 2275726e 3a6f7065 6e616d73 6d3a6f77   "urn:openamsm:ow
+0200: 6e65722d 696e7374 616e6365 3a736d66   ner-instance:smf
+0210: 2d6c6f63 616c2d77 736c222c 22627569   -local-wsl","bui
+0220: 6c644964 656e7469 7479223a 22736861   ldIdentity":"sha
+0230: 3235363a 35383337 61396130 39376137   256:5837a9a097a7
+0240: 62663062 35313136 31393966 32663966   bf0b5116199f2f9f
+0250: 35653264 64636130 65326332 61653766   5e2ddca0e2c2ae7f
+0260: 63313966 32666331 65653837 62353566   c19f2fc1ee87b55f
+0270: 65333562 222c2264 65706c6f 796d656e   e35b","deploymen
+0280: 74496422 3a227572 6e3a636f 6e6e6563   tId":"urn:connec
+0290: 74696f6e 6167656e 743a6465 706c6f79   tionagent:deploy
+02a0: 6d656e74 3a61632d 6c616222 7d2c226f   ment:ac-lab"},"o
+02b0: 72696769 6e616c49 6e766f63 6174696f   riginalInvocatio
+02c0: 6e496422 3a226465 6d6f2d6f 7269672d   nId":"demo-orig-
+02d0: 31222c22 6f706572 6174696f 6e223a7b   1","operation":{
+02e0: 2263616c 6c61626c 65223a22 53534d2e   "callable":"SSM.
+02f0: 4255494c 445f5245 4c454153 455f434f   BUILD_RELEASE_CO
+0300: 4d4d414e 44222c22 6d617322 3a225353   MMAND","mas":"SS
+0310: 4d222c22 6f70223a 22534947 4e414c5f   M","op":"SIGNAL_
+0320: 55455f41 4e222c22 73746570 4964223a   UE_AN","stepId":
+0330: 22722d62 75696c64 222c2265 66666563   "r-build","effec
+0340: 74223a22 4d555441 54494f4e 227d2c22   t":"MUTATION"},"
+0350: 73636f70 65223a7b 22737570 69223a22   scope":{"supi":"
+0360: 696d7369 2d393939 37303030 30303030   imsi-99970000000
+0370: 30303031 222c2270 7369223a 362c2273   0001","psi":6,"s
+0380: 65737369 6f6e5265 66223a22 686f7374   essionRef":"host
+0390: 2d6d322d 72656c65 6173652d 73657373   -m2-release-sess
+03a0: 696f6e2d 32303236 31323038 222c2273   ion-20261208","s
+03b0: 6d436f6e 74657874 52656622 3a223122   mContextRef":"1"
+03c0: 2c227365 7373696f 6e47656e 65726174   ,"sessionGenerat
+03d0: 696f6e22 3a223022 7d2c2274 72616e73   ion":"0"},"trans
+03e0: 61637469 6f6e223a 7b22636f 7272656c   action":{"correl
+03f0: 6174696f 6e496422 3a226266 33393635   ationId":"bf3965
+0400: 38343565 32323662 66313865 61346164   845e226bf18ea4ad
+0410: 39326338 63356666 31636136 33666231   92c8c5ff1ca63fb1
+0420: 30623531 30656562 35633764 65356531   0b510eeb5c7de5e1
+0430: 31306133 30396434 36222c22 6672616d   10a309d46","fram
+0440: 6545706f 6368223a 2230222c 226e3453   eEpoch":"0","n4S
+0450: 65696422 3a223234 3937222c 22706f6c   eid":"2497","pol
+0460: 69637941 73736f63 4964223a 2231222c   icyAssocId":"1",
+0470: 2272656c 65617365 54786e22 3a22686f   "releaseTxn":"ho
+0480: 73747265 6c2d3262 61623862 63353766   strel-2bab8bc57f
+0490: 39646532 6661222c 2272656c 65617365   9de2fa","release
+04a0: 47656e65 72617469 6f6e223a 2230222c   Generation":"0",
+04b0: 22757066 4964223a 6e756c6c 7d2c2272   "upfId":null},"r
+04c0: 6573756c 74446967 65737422 3a227368   esultDigest":"sh
+04d0: 61323536 3a623131 39363935 38656432   a256:b1196958ed2
+04e0: 35343230 34663734 38333861 64366133   54204f74838ad6a3
+04f0: 64356562 33646537 38386563 64613939   d5eb3de788ecda99
+0500: 30616637 38616664 33653236 63633166   0af78afd3e26cc1f
+0510: 34333831 38222c22 70726570 61726564   43818","prepared
+0520: 4174223a 22323032 362d3132 2d303854   At":"2026-12-08T
+0530: 30373a30 333a3235 2e323934 3935355a   07:03:25.294955Z
+0540: 222c2263 6f6d6d69 74426173 6973223a   ","commitBasis":
+0550: 224c4f43 414c5f53 54415445 222c2274   "LOCAL_STATE","t
+0560: 65726d69 6e616c41 74223a22 32303236   erminalAt":"2026
+0570: 2d31322d 30385430 373a3033 3a32352e   -12-08T07:03:25.
+0580: 32393638 34385a22 2c22636f 6d6d6974   296848Z","commit
+0590: 223a7b22 6f726967 696e616c 496e766f   ":{"originalInvo
+05a0: 63617469 6f6e4964 223a2264 656d6f2d   cationId":"demo-
+05b0: 6f726967 2d31222c 22636f6d 6d697453   orig-1","commitS
+05c0: 74617465 223a2243 4f4d4d49 54544544   tate":"COMMITTED
+05d0: 227d7d7d                              "}}}
+0000: 0005cb00 01000000 017b226f 75747075   .........{"outpu
+0010: 7473223a 7b226e31 5f736d5f 68657822   ts":{"n1_sm_hex"
+0020: 3a223265 30363031 64333234 222c226e   :"2e0601d324","n
+0030: 325f736d 5f686578 223a2231 30222c22   2_sm_hex":"10","
+0040: 6e325f73 6d5f696e 666f5f74 79706522   n2_sm_info_type"
+0050: 3a225044 555f5245 535f5245 4c5f434d   :"PDU_RES_REL_CM
+0060: 44222c22 72656c65 6173655f 67656e65   D","release_gene
+0070: 72617469 6f6e223a 2231222c 2272656c   ration":"1","rel
+0080: 65617365 5f74786e 223a2268 6f737472   ease_txn":"hostr
+0090: 656c2d32 62616238 62633537 66396465   el-2bab8bc57f9de
+00a0: 32666122 2c227265 6c656173 655f7068   2fa","release_ph
+00b0: 61736522 3a22636f 6d6d616e 645f6275   ase":"command_bu
+00c0: 696c7422 7d2c226d 6173223a 2253534d   ilt"},"mas":"SSM
+00d0: 222c226f 70223a22 5349474e 414c5f55   ","op":"SIGNAL_U
+00e0: 455f414e 222c2273 74657049 64223a22   E_AN","stepId":"
+00f0: 722d6275 696c6422 2c227374 61747573   r-build","status
+0100: 223a224f 4b222c22 72656365 69707422   ":"OK","receipt"
+0110: 3a7b2273 6368656d 61566572 73696f6e   :{"schemaVersion
+0120: 223a226f 70656e61 6d736d2e 6d61732d   ":"openamsm.mas-
+0130: 6d757461 74696f6e 2d726563 65697074   mutation-receipt
+0140: 2f763122 2c227265 63656970 74496422   /v1","receiptId"
+0150: 3a227368 61323536 3a656139 37333366   :"sha256:ea9733f
+0160: 62373864 63363161 34396632 32373764   b78dc61a49f2277d
+0170: 62316338 62666264 39303634 61653037   b1c8bfbd9064ae07
+0180: 34666337 64653832 64643237 33383235   4fc7de82dd273825
+0190: 35623336 38653763 61222c22 70686173   5b368e7ca","phas
+01a0: 65223a22 5445524d 494e414c 222c2273   e":"TERMINAL","s
+01b0: 74617465 223a2243 4f4d4d49 54544544   tate":"COMMITTED
+01c0: 222c226f 776e6572 223a7b22 6964223a   ","owner":{"id":
+01d0: 226f7065 6e616d73 6d2e736d 662e6d61   "openamsm.smf.ma
+01e0: 73222c22 696e7374 616e6365 4964223a   s","instanceId":
+01f0: 2275726e 3a6f7065 6e616d73 6d3a6f77   "urn:openamsm:ow
+0200: 6e65722d 696e7374 616e6365 3a736d66   ner-instance:smf
+0210: 2d6c6f63 616c2d77 736c222c 22627569   -local-wsl","bui
+0220: 6c644964 656e7469 7479223a 22736861   ldIdentity":"sha
+0230: 3235363a 35383337 61396130 39376137   256:5837a9a097a7
+0240: 62663062 35313136 31393966 32663966   bf0b5116199f2f9f
+0250: 35653264 64636130 65326332 61653766   5e2ddca0e2c2ae7f
+0260: 63313966 32666331 65653837 62353566   c19f2fc1ee87b55f
+0270: 65333562 222c2264 65706c6f 796d656e   e35b","deploymen
+0280: 74496422 3a227572 6e3a636f 6e6e6563   tId":"urn:connec
+0290: 74696f6e 6167656e 743a6465 706c6f79   tionagent:deploy
+02a0: 6d656e74 3a61632d 6c616222 7d2c226f   ment:ac-lab"},"o
+02b0: 72696769 6e616c49 6e766f63 6174696f   riginalInvocatio
+02c0: 6e496422 3a226465 6d6f2d6f 7269672d   nId":"demo-orig-
+02d0: 31222c22 6f706572 6174696f 6e223a7b   1","operation":{
+02e0: 2263616c 6c61626c 65223a22 53534d2e   "callable":"SSM.
+02f0: 4255494c 445f5245 4c454153 455f434f   BUILD_RELEASE_CO
+0300: 4d4d414e 44222c22 6d617322 3a225353   MMAND","mas":"SS
+0310: 4d222c22 6f70223a 22534947 4e414c5f   M","op":"SIGNAL_
+0320: 55455f41 4e222c22 73746570 4964223a   UE_AN","stepId":
+0330: 22722d62 75696c64 222c2265 66666563   "r-build","effec
+0340: 74223a22 4d555441 54494f4e 227d2c22   t":"MUTATION"},"
+0350: 73636f70 65223a7b 22737570 69223a22   scope":{"supi":"
+0360: 696d7369 2d393939 37303030 30303030   imsi-99970000000
+0370: 30303031 222c2270 7369223a 362c2273   0001","psi":6,"s
+0380: 65737369 6f6e5265 66223a22 686f7374   essionRef":"host
+0390: 2d6d322d 72656c65 6173652d 73657373   -m2-release-sess
+03a0: 696f6e2d 32303236 31323038 222c2273   ion-20261208","s
+03b0: 6d436f6e 74657874 52656622 3a223122   mContextRef":"1"
+03c0: 2c227365 7373696f 6e47656e 65726174   ,"sessionGenerat
+03d0: 696f6e22 3a223022 7d2c2274 72616e73   ion":"0"},"trans
+03e0: 61637469 6f6e223a 7b22636f 7272656c   action":{"correl
+03f0: 6174696f 6e496422 3a226266 33393635   ationId":"bf3965
+0400: 38343565 32323662 66313865 61346164   845e226bf18ea4ad
+0410: 39326338 63356666 31636136 33666231   92c8c5ff1ca63fb1
+0420: 30623531 30656562 35633764 65356531   0b510eeb5c7de5e1
+0430: 31306133 30396434 36222c22 6672616d   10a309d46","fram
+0440: 6545706f 6368223a 2230222c 226e3453   eEpoch":"0","n4S
+0450: 65696422 3a223234 3937222c 22706f6c   eid":"2497","pol
+0460: 69637941 73736f63 4964223a 2231222c   icyAssocId":"1",
+0470: 2272656c 65617365 54786e22 3a22686f   "releaseTxn":"ho
+0480: 73747265 6c2d3262 61623862 63353766   strel-2bab8bc57f
+0490: 39646532 6661222c 2272656c 65617365   9de2fa","release
+04a0: 47656e65 72617469 6f6e223a 2230222c   Generation":"0",
+04b0: 22757066 4964223a 6e756c6c 7d2c2272   "upfId":null},"r
+04c0: 6573756c 74446967 65737422 3a227368   esultDigest":"sh
+04d0: 61323536 3a623131 39363935 38656432   a256:b1196958ed2
+04e0: 35343230 34663734 38333861 64366133   54204f74838ad6a3
+04f0: 64356562 33646537 38386563 64613939   d5eb3de788ecda99
+0500: 30616637 38616664 33653236 63633166   0af78afd3e26cc1f
+0510: 34333831 38222c22 70726570 61726564   43818","prepared
+0520: 4174223a 22323032 362d3132 2d303854   At":"2026-12-08T
+0530: 30373a30 333a3235 2e323934 3935355a   07:03:25.294955Z
+0540: 222c2263 6f6d6d69 74426173 6973223a   ","commitBasis":
+0550: 224c4f43 414c5f53 54415445 222c2274   "LOCAL_STATE","t
+0560: 65726d69 6e616c41 74223a22 32303236   erminalAt":"2026
+0570: 2d31322d 30385430 373a3033 3a32352e   -12-08T07:03:25.
+0580: 32393638 34385a22 2c22636f 6d6d6974   296848Z","commit
+0590: 223a7b22 6f726967 696e616c 496e766f   ":{"originalInvo
+05a0: 63617469 6f6e4964 223a2264 656d6f2d   cationId":"demo-
+05b0: 6f726967 2d31222c 22636f6d 6d697453   orig-1","commitS
+05c0: 74617465 223a2243 4f4d4d49 54544544   tate":"COMMITTED
+05d0: 227d7d7d                              "}}}
+12/08 15:03:25.312: [sbi] DEBUG: STREAM added [3] (../openamsm-source/lib/sbi/nghttp2-server.c:1737)
+12/08 15:03:25.312: [sbi] DEBUG: [POST] /nsmf-mas-orchestration/v1/invoke (../openamsm-source/lib/sbi/nghttp2-server.c:1308)
+12/08 15:03:25.312: [sbi] DEBUG: RECEIVED: 498 (../openamsm-source/lib/sbi/nghttp2-server.c:1312)
+12/08 15:03:25.312: [sbi] DEBUG: {"sessionRef":"host-m2-release-session-20261208","smContextRef":"1","stepId":"r-confirm-n1","mas":"SSM","op":"SIGNAL_UE_AN","inputs":{"release_confirm":"n1","release_generation":"1","release_txn":"hostrel-2bab8bc57f9de2fa"},"idempotencyKey":"fdee98605943f5d096177bc3c648cafadd707019c16bea44efe3207fba450dea","originalInvocationId":"demo-orig-2","deploymentId":"urn:connectionagent:deployment:ac-lab","ownerInstanceId":"urn:openamsm:owner-instance:smf-local-wsl","callable":"SSM.RELEASE_CONFIRM_N1"} (../openamsm-source/lib/sbi/nghttp2-server.c:1314)
+12/08 15:03:25.312: [smf] DEBUG: smf_state_operational(): OGS_EVENT_NAME_SBI_SERVER (../openamsm-source/src/smf/smf-sm.c:142)
+12/08 15:03:25.314: [sbi] DEBUG: STATUS [200] (../openamsm-source/lib/sbi/nghttp2-server.c:702)
+12/08 15:03:25.314: [sbi] DEBUG: SENDING...: 1370 (../openamsm-source/lib/sbi/nghttp2-server.c:710)
+12/08 15:03:25.314: [sbi] DEBUG: {"outputs":{"release_ready":"0","n1_released":"1","n2_released":"0"},"mas":"SSM","op":"SIGNAL_UE_AN","stepId":"r-confirm-n1","status":"OK","receipt":{"schemaVersion":"openamsm.mas-mutation-receipt/v1","receiptId":"sha256:5bb513db82cb6e07ed106397b38490aa3ef034ab5676b995d789a6374835e866","phase":"TERMINAL","state":"COMMITTED","owner":{"id":"openamsm.smf.mas","instanceId":"urn:openamsm:owner-instance:smf-local-wsl","buildIdentity":"sha256:5837a9a097a7bf0b5116199f2f9f5e2ddca0e2c2ae7fc19f2fc1ee87b55fe35b","deploymentId":"urn:connectionagent:deployment:ac-lab"},"originalInvocationId":"demo-orig-2","operation":{"callable":"SSM.RELEASE_CONFIRM_N1","mas":"SSM","op":"SIGNAL_UE_AN","stepId":"r-confirm-n1","effect":"MUTATION"},"scope":{"supi":"imsi-999700000000001","psi":6,"sessionRef":"host-m2-release-session-20261208","smContextRef":"1","sessionGeneration":"1"},"transaction":{"correlationId":"fdee98605943f5d096177bc3c648cafadd707019c16bea44efe3207fba450de","frameEpoch":"0","n4Seid":"2497","policyAssocId":"1","releaseTxn":"hostrel-2bab8bc57f9de2fa","releaseGeneration":"1","upfId":null},"resultDigest":"sha256:fa42b9570c0489326f328376df1a11237e6b80cc96acfa0f8ca095d7c624d43f","preparedAt":"2026-12-08T07:03:25.312408Z","commitBasis":"LOCAL_STATE","terminalAt":"2026-12-08T07:03:25.314178Z","commit":{"originalInvocationId":"demo-orig-2","commitState":"COMMITTED"}}} (../openamsm-source/lib/sbi/nghttp2-server.c:711)
+12/08 15:03:25.314: [sbi] DEBUG: STREAM closed [3] (../openamsm-source/lib/sbi/nghttp2-server.c:1419)
+0000: 00000a01 04000000 0388c0bf 0f0d830b   ................
+0010: 2e83be                                ...
+0000: 00000a01 04000000 0388c0bf 0f0d830b   ................
+0010: 2e83be                                ...
+0000: 00055a00 01000000 037b226f 75747075   ..Z......{"outpu
+0010: 7473223a 7b227265 6c656173 655f7265   ts":{"release_re
+0020: 61647922 3a223022 2c226e31 5f72656c   ady":"0","n1_rel
+0030: 65617365 64223a22 31222c22 6e325f72   eased":"1","n2_r
+0040: 656c6561 73656422 3a223022 7d2c226d   eleased":"0"},"m
+0050: 6173223a 2253534d 222c226f 70223a22   as":"SSM","op":"
+0060: 5349474e 414c5f55 455f414e 222c2273   SIGNAL_UE_AN","s
+0070: 74657049 64223a22 722d636f 6e666972   tepId":"r-confir
+0080: 6d2d6e31 222c2273 74617475 73223a22   m-n1","status":"
+0090: 4f4b222c 22726563 65697074 223a7b22   OK","receipt":{"
+00a0: 73636865 6d615665 7273696f 6e223a22   schemaVersion":"
+00b0: 6f70656e 616d736d 2e6d6173 2d6d7574   openamsm.mas-mut
+00c0: 6174696f 6e2d7265 63656970 742f7631   ation-receipt/v1
+00d0: 222c2272 65636569 70744964 223a2273   ","receiptId":"s
+00e0: 68613235 363a3562 62353133 64623832   ha256:5bb513db82
+00f0: 63623665 30376564 31303633 39376233   cb6e07ed106397b3
+0100: 38343930 61613365 66303334 61623536   8490aa3ef034ab56
+0110: 37366239 39356437 38396136 33373438   76b995d789a63748
+0120: 33356538 3636222c 22706861 7365223a   35e866","phase":
+0130: 22544552 4d494e41 4c222c22 73746174   "TERMINAL","stat
+0140: 65223a22 434f4d4d 49545445 44222c22   e":"COMMITTED","
+0150: 6f776e65 72223a7b 22696422 3a226f70   owner":{"id":"op
+0160: 656e616d 736d2e73 6d662e6d 6173222c   enamsm.smf.mas",
+0170: 22696e73 74616e63 65496422 3a227572   "instanceId":"ur
+0180: 6e3a6f70 656e616d 736d3a6f 776e6572   n:openamsm:owner
+0190: 2d696e73 74616e63 653a736d 662d6c6f   -instance:smf-lo
+01a0: 63616c2d 77736c22 2c226275 696c6449   cal-wsl","buildI
+01b0: 64656e74 69747922 3a227368 61323536   dentity":"sha256
+01c0: 3a353833 37613961 30393761 37626630   :5837a9a097a7bf0
+01d0: 62353131 36313939 66326639 66356532   b5116199f2f9f5e2
+01e0: 64646361 30653263 32616537 66633139   ddca0e2c2ae7fc19
+01f0: 66326663 31656538 37623535 66653335   f2fc1ee87b55fe35
+0200: 62222c22 6465706c 6f796d65 6e744964   b","deploymentId
+0210: 223a2275 726e3a63 6f6e6e65 6374696f   ":"urn:connectio
+0220: 6e616765 6e743a64 65706c6f 796d656e   nagent:deploymen
+0230: 743a6163 2d6c6162 227d2c22 6f726967   t:ac-lab"},"orig
+0240: 696e616c 496e766f 63617469 6f6e4964   inalInvocationId
+0250: 223a2264 656d6f2d 6f726967 2d32222c   ":"demo-orig-2",
+0260: 226f7065 72617469 6f6e223a 7b226361   "operation":{"ca
+0270: 6c6c6162 6c65223a 2253534d 2e52454c   llable":"SSM.REL
+0280: 45415345 5f434f4e 4649524d 5f4e3122   EASE_CONFIRM_N1"
+0290: 2c226d61 73223a22 53534d22 2c226f70   ,"mas":"SSM","op
+02a0: 223a2253 49474e41 4c5f5545 5f414e22   ":"SIGNAL_UE_AN"
+02b0: 2c227374 65704964 223a2272 2d636f6e   ,"stepId":"r-con
+02c0: 6669726d 2d6e3122 2c226566 66656374   firm-n1","effect
+02d0: 223a224d 55544154 494f4e22 7d2c2273   ":"MUTATION"},"s
+02e0: 636f7065 223a7b22 73757069 223a2269   cope":{"supi":"i
+02f0: 6d73692d 39393937 30303030 30303030   msi-999700000000
+0300: 30303122 2c227073 69223a36 2c227365   001","psi":6,"se
+0310: 7373696f 6e526566 223a2268 6f73742d   ssionRef":"host-
+0320: 6d322d72 656c6561 73652d73 65737369   m2-release-sessi
+0330: 6f6e2d32 30323631 32303822 2c22736d   on-20261208","sm
+0340: 436f6e74 65787452 6566223a 2231222c   ContextRef":"1",
+0350: 22736573 73696f6e 47656e65 72617469   "sessionGenerati
+0360: 6f6e223a 2231227d 2c227472 616e7361   on":"1"},"transa
+0370: 6374696f 6e223a7b 22636f72 72656c61   ction":{"correla
+0380: 74696f6e 4964223a 22666465 65393836   tionId":"fdee986
+0390: 30353934 33663564 30393631 37376263   05943f5d096177bc
+03a0: 33633634 38636166 61646437 30373031   3c648cafadd70701
+03b0: 39633136 62656134 34656665 33323037   9c16bea44efe3207
+03c0: 66626134 35306465 222c2266 72616d65   fba450de","frame
+03d0: 45706f63 68223a22 30222c22 6e345365   Epoch":"0","n4Se
+03e0: 6964223a 22323439 37222c22 706f6c69   id":"2497","poli
+03f0: 63794173 736f6349 64223a22 31222c22   cyAssocId":"1","
+0400: 72656c65 61736554 786e223a 22686f73   releaseTxn":"hos
+0410: 7472656c 2d326261 62386263 35376639   trel-2bab8bc57f9
+0420: 64653266 61222c22 72656c65 61736547   de2fa","releaseG
+0430: 656e6572 6174696f 6e223a22 31222c22   eneration":"1","
+0440: 75706649 64223a6e 756c6c7d 2c227265   upfId":null},"re
+0450: 73756c74 44696765 7374223a 22736861   sultDigest":"sha
+0460: 3235363a 66613432 62393537 30633034   256:fa42b9570c04
+0470: 38393332 36663332 38333736 64663161   89326f328376df1a
+0480: 31313233 37653662 38306363 39366163   11237e6b80cc96ac
+0490: 66613066 38636130 39356437 63363234   fa0f8ca095d7c624
+04a0: 64343366 222c2270 72657061 72656441   d43f","preparedA
+04b0: 74223a22 32303236 2d31322d 30385430   t":"2026-12-08T0
+04c0: 373a3033 3a32352e 33313234 30385a22   7:03:25.312408Z"
+04d0: 2c22636f 6d6d6974 42617369 73223a22   ,"commitBasis":"
+04e0: 4c4f4341 4c5f5354 41544522 2c227465   LOCAL_STATE","te
+04f0: 726d696e 616c4174 223a2232 3032362d   rminalAt":"2026-
+0500: 31322d30 38543037 3a30333a 32352e33   12-08T07:03:25.3
+0510: 31343137 385a222c 22636f6d 6d697422   14178Z","commit"
+0520: 3a7b226f 72696769 6e616c49 6e766f63   :{"originalInvoc
+0530: 6174696f 6e496422 3a226465 6d6f2d6f   ationId":"demo-o
+0540: 7269672d 32222c22 636f6d6d 69745374   rig-2","commitSt
+0550: 61746522 3a22434f 4d4d4954 54454422   ate":"COMMITTED"
+0560: 7d7d7d                                }}}
+0000: 00055a00 01000000 037b226f 75747075   ..Z......{"outpu
+0010: 7473223a 7b227265 6c656173 655f7265   ts":{"release_re
+0020: 61647922 3a223022 2c226e31 5f72656c   ady":"0","n1_rel
+0030: 65617365 64223a22 31222c22 6e325f72   eased":"1","n2_r
+0040: 656c6561 73656422 3a223022 7d2c226d   eleased":"0"},"m
+0050: 6173223a 2253534d 222c226f 70223a22   as":"SSM","op":"
+0060: 5349474e 414c5f55 455f414e 222c2273   SIGNAL_UE_AN","s
+0070: 74657049 64223a22 722d636f 6e666972   tepId":"r-confir
+0080: 6d2d6e31 222c2273 74617475 73223a22   m-n1","status":"
+0090: 4f4b222c 22726563 65697074 223a7b22   OK","receipt":{"
+00a0: 73636865 6d615665 7273696f 6e223a22   schemaVersion":"
+00b0: 6f70656e 616d736d 2e6d6173 2d6d7574   openamsm.mas-mut
+00c0: 6174696f 6e2d7265 63656970 742f7631   ation-receipt/v1
+00d0: 222c2272 65636569 70744964 223a2273   ","receiptId":"s
+00e0: 68613235 363a3562 62353133 64623832   ha256:5bb513db82
+00f0: 63623665 30376564 31303633 39376233   cb6e07ed106397b3
+0100: 38343930 61613365 66303334 61623536   8490aa3ef034ab56
+0110: 37366239 39356437 38396136 33373438   76b995d789a63748
+0120: 33356538 3636222c 22706861 7365223a   35e866","phase":
+0130: 22544552 4d494e41 4c222c22 73746174   "TERMINAL","stat
+0140: 65223a22 434f4d4d 49545445 44222c22   e":"COMMITTED","
+0150: 6f776e65 72223a7b 22696422 3a226f70   owner":{"id":"op
+0160: 656e616d 736d2e73 6d662e6d 6173222c   enamsm.smf.mas",
+0170: 22696e73 74616e63 65496422 3a227572   "instanceId":"ur
+0180: 6e3a6f70 656e616d 736d3a6f 776e6572   n:openamsm:owner
+0190: 2d696e73 74616e63 653a736d 662d6c6f   -instance:smf-lo
+01a0: 63616c2d 77736c22 2c226275 696c6449   cal-wsl","buildI
+01b0: 64656e74 69747922 3a227368 61323536   dentity":"sha256
+01c0: 3a353833 37613961 30393761 37626630   :5837a9a097a7bf0
+01d0: 62353131 36313939 66326639 66356532   b5116199f2f9f5e2
+01e0: 64646361 30653263 32616537 66633139   ddca0e2c2ae7fc19
+01f0: 66326663 31656538 37623535 66653335   f2fc1ee87b55fe35
+0200: 62222c22 6465706c 6f796d65 6e744964   b","deploymentId
+0210: 223a2275 726e3a63 6f6e6e65 6374696f   ":"urn:connectio
+0220: 6e616765 6e743a64 65706c6f 796d656e   nagent:deploymen
+0230: 743a6163 2d6c6162 227d2c22 6f726967   t:ac-lab"},"orig
+0240: 696e616c 496e766f 63617469 6f6e4964   inalInvocationId
+0250: 223a2264 656d6f2d 6f726967 2d32222c   ":"demo-orig-2",
+0260: 226f7065 72617469 6f6e223a 7b226361   "operation":{"ca
+0270: 6c6c6162 6c65223a 2253534d 2e52454c   llable":"SSM.REL
+0280: 45415345 5f434f4e 4649524d 5f4e3122   EASE_CONFIRM_N1"
+0290: 2c226d61 73223a22 53534d22 2c226f70   ,"mas":"SSM","op
+02a0: 223a2253 49474e41 4c5f5545 5f414e22   ":"SIGNAL_UE_AN"
+02b0: 2c227374 65704964 223a2272 2d636f6e   ,"stepId":"r-con
+02c0: 6669726d 2d6e3122 2c226566 66656374   firm-n1","effect
+02d0: 223a224d 55544154 494f4e22 7d2c2273   ":"MUTATION"},"s
+02e0: 636f7065 223a7b22 73757069 223a2269   cope":{"supi":"i
+02f0: 6d73692d 39393937 30303030 30303030   msi-999700000000
+0300: 30303122 2c227073 69223a36 2c227365   001","psi":6,"se
+0310: 7373696f 6e526566 223a2268 6f73742d   ssionRef":"host-
+0320: 6d322d72 656c6561 73652d73 65737369   m2-release-sessi
+0330: 6f6e2d32 30323631 32303822 2c22736d   on-20261208","sm
+0340: 436f6e74 65787452 6566223a 2231222c   ContextRef":"1",
+0350: 22736573 73696f6e 47656e65 72617469   "sessionGenerati
+0360: 6f6e223a 2231227d 2c227472 616e7361   on":"1"},"transa
+0370: 6374696f 6e223a7b 22636f72 72656c61   ction":{"correla
+0380: 74696f6e 4964223a 22666465 65393836   tionId":"fdee986
+0390: 30353934 33663564 30393631 37376263   05943f5d096177bc
+03a0: 33633634 38636166 61646437 30373031   3c648cafadd70701
+03b0: 39633136 62656134 34656665 33323037   9c16bea44efe3207
+03c0: 66626134 35306465 222c2266 72616d65   fba450de","frame
+03d0: 45706f63 68223a22 30222c22 6e345365   Epoch":"0","n4Se
+03e0: 6964223a 22323439 37222c22 706f6c69   id":"2497","poli
+03f0: 63794173 736f6349 64223a22 31222c22   cyAssocId":"1","
+0400: 72656c65 61736554 786e223a 22686f73   releaseTxn":"hos
+0410: 7472656c 2d326261 62386263 35376639   trel-2bab8bc57f9
+0420: 64653266 61222c22 72656c65 61736547   de2fa","releaseG
+0430: 656e6572 6174696f 6e223a22 31222c22   eneration":"1","
+0440: 75706649 64223a6e 756c6c7d 2c227265   upfId":null},"re
+0450: 73756c74 44696765 7374223a 22736861   sultDigest":"sha
+0460: 3235363a 66613432 62393537 30633034   256:fa42b9570c04
+0470: 38393332 36663332 38333736 64663161   89326f328376df1a
+0480: 31313233 37653662 38306363 39366163   11237e6b80cc96ac
+0490: 66613066 38636130 39356437 63363234   fa0f8ca095d7c624
+04a0: 64343366 222c2270 72657061 72656441   d43f","preparedA
+04b0: 74223a22 32303236 2d31322d 30385430   t":"2026-12-08T0
+04c0: 373a3033 3a32352e 33313234 30385a22   7:03:25.312408Z"
+04d0: 2c22636f 6d6d6974 42617369 73223a22   ,"commitBasis":"
+04e0: 4c4f4341 4c5f5354 41544522 2c227465   LOCAL_STATE","te
+04f0: 726d696e 616c4174 223a2232 3032362d   rminalAt":"2026-
+0500: 31322d30 38543037 3a30333a 32352e33   12-08T07:03:25.3
+0510: 31343137 385a222c 22636f6d 6d697422   14178Z","commit"
+0520: 3a7b226f 72696769 6e616c49 6e766f63   :{"originalInvoc
+0530: 6174696f 6e496422 3a226465 6d6f2d6f   ationId":"demo-o
+0540: 7269672d 32222c22 636f6d6d 69745374   rig-2","commitSt
+0550: 61746522 3a22434f 4d4d4954 54454422   ate":"COMMITTED"
+0560: 7d7d7d                                }}}
+12/08 15:03:25.317: [sbi] DEBUG: STREAM added [5] (../openamsm-source/lib/sbi/nghttp2-server.c:1737)
+12/08 15:03:25.317: [sbi] DEBUG: [POST] /nsmf-mas-orchestration/v1/invoke (../openamsm-source/lib/sbi/nghttp2-server.c:1308)
+12/08 15:03:25.317: [sbi] DEBUG: RECEIVED: 498 (../openamsm-source/lib/sbi/nghttp2-server.c:1312)
+12/08 15:03:25.317: [sbi] DEBUG: {"sessionRef":"host-m2-release-session-20261208","smContextRef":"1","stepId":"r-confirm-n2","mas":"SSM","op":"SIGNAL_UE_AN","inputs":{"release_confirm":"n2","release_generation":"1","release_txn":"hostrel-2bab8bc57f9de2fa"},"idempotencyKey":"f55d5dd36e4f14465298c1fbadcb61c11fff6f961e2a214356609a06fed34ce4","originalInvocationId":"demo-orig-3","deploymentId":"urn:connectionagent:deployment:ac-lab","ownerInstanceId":"urn:openamsm:owner-instance:smf-local-wsl","callable":"SSM.RELEASE_CONFIRM_N2"} (../openamsm-source/lib/sbi/nghttp2-server.c:1314)
+12/08 15:03:25.317: [smf] DEBUG: smf_state_operational(): OGS_EVENT_NAME_SBI_SERVER (../openamsm-source/src/smf/smf-sm.c:142)
+12/08 15:03:25.319: [sbi] DEBUG: STATUS [200] (../openamsm-source/lib/sbi/nghttp2-server.c:702)
+12/08 15:03:25.319: [sbi] DEBUG: SENDING...: 1370 (../openamsm-source/lib/sbi/nghttp2-server.c:710)
+12/08 15:03:25.319: [sbi] DEBUG: {"outputs":{"release_ready":"1","n1_released":"1","n2_released":"1"},"mas":"SSM","op":"SIGNAL_UE_AN","stepId":"r-confirm-n2","status":"OK","receipt":{"schemaVersion":"openamsm.mas-mutation-receipt/v1","receiptId":"sha256:8f391b974147eaed95873ba5eb1a7e9937e4dbc3852d9e357104afeb3f84cd7a","phase":"TERMINAL","state":"COMMITTED","owner":{"id":"openamsm.smf.mas","instanceId":"urn:openamsm:owner-instance:smf-local-wsl","buildIdentity":"sha256:5837a9a097a7bf0b5116199f2f9f5e2ddca0e2c2ae7fc19f2fc1ee87b55fe35b","deploymentId":"urn:connectionagent:deployment:ac-lab"},"originalInvocationId":"demo-orig-3","operation":{"callable":"SSM.RELEASE_CONFIRM_N2","mas":"SSM","op":"SIGNAL_UE_AN","stepId":"r-confirm-n2","effect":"MUTATION"},"scope":{"supi":"imsi-999700000000001","psi":6,"sessionRef":"host-m2-release-session-20261208","smContextRef":"1","sessionGeneration":"1"},"transaction":{"correlationId":"f55d5dd36e4f14465298c1fbadcb61c11fff6f961e2a214356609a06fed34ce","frameEpoch":"0","n4Seid":"2497","policyAssocId":"1","releaseTxn":"hostrel-2bab8bc57f9de2fa","releaseGeneration":"1","upfId":null},"resultDigest":"sha256:bbc356aff17c086e7fe664f085dfc25da194f320929878877dd1e9d037f34e2f","preparedAt":"2026-12-08T07:03:25.318046Z","commitBasis":"LOCAL_STATE","terminalAt":"2026-12-08T07:03:25.319745Z","commit":{"originalInvocationId":"demo-orig-3","commitState":"COMMITTED"}}} (../openamsm-source/lib/sbi/nghttp2-server.c:711)
+12/08 15:03:25.319: [sbi] DEBUG: STREAM closed [5] (../openamsm-source/lib/sbi/nghttp2-server.c:1419)
+0000: 00000a01 04000000 0588c0bf 0f0d830b   ................
+0010: 2e83be                                ...
+0000: 00000a01 04000000 0588c0bf 0f0d830b   ................
+0010: 2e83be                                ...
+0000: 00055a00 01000000 057b226f 75747075   ..Z......{"outpu
+0010: 7473223a 7b227265 6c656173 655f7265   ts":{"release_re
+0020: 61647922 3a223122 2c226e31 5f72656c   ady":"1","n1_rel
+0030: 65617365 64223a22 31222c22 6e325f72   eased":"1","n2_r
+0040: 656c6561 73656422 3a223122 7d2c226d   eleased":"1"},"m
+0050: 6173223a 2253534d 222c226f 70223a22   as":"SSM","op":"
+0060: 5349474e 414c5f55 455f414e 222c2273   SIGNAL_UE_AN","s
+0070: 74657049 64223a22 722d636f 6e666972   tepId":"r-confir
+0080: 6d2d6e32 222c2273 74617475 73223a22   m-n2","status":"
+0090: 4f4b222c 22726563 65697074 223a7b22   OK","receipt":{"
+00a0: 73636865 6d615665 7273696f 6e223a22   schemaVersion":"
+00b0: 6f70656e 616d736d 2e6d6173 2d6d7574   openamsm.mas-mut
+00c0: 6174696f 6e2d7265 63656970 742f7631   ation-receipt/v1
+00d0: 222c2272 65636569 70744964 223a2273   ","receiptId":"s
+00e0: 68613235 363a3866 33393162 39373431   ha256:8f391b9741
+00f0: 34376561 65643935 38373362 61356562   47eaed95873ba5eb
+0100: 31613765 39393337 65346462 63333835   1a7e9937e4dbc385
+0110: 32643965 33353731 30346166 65623366   2d9e357104afeb3f
+0120: 38346364 3761222c 22706861 7365223a   84cd7a","phase":
+0130: 22544552 4d494e41 4c222c22 73746174   "TERMINAL","stat
+0140: 65223a22 434f4d4d 49545445 44222c22   e":"COMMITTED","
+0150: 6f776e65 72223a7b 22696422 3a226f70   owner":{"id":"op
+0160: 656e616d 736d2e73 6d662e6d 6173222c   enamsm.smf.mas",
+0170: 22696e73 74616e63 65496422 3a227572   "instanceId":"ur
+0180: 6e3a6f70 656e616d 736d3a6f 776e6572   n:openamsm:owner
+0190: 2d696e73 74616e63 653a736d 662d6c6f   -instance:smf-lo
+01a0: 63616c2d 77736c22 2c226275 696c6449   cal-wsl","buildI
+01b0: 64656e74 69747922 3a227368 61323536   dentity":"sha256
+01c0: 3a353833 37613961 30393761 37626630   :5837a9a097a7bf0
+01d0: 62353131 36313939 66326639 66356532   b5116199f2f9f5e2
+01e0: 64646361 30653263 32616537 66633139   ddca0e2c2ae7fc19
+01f0: 66326663 31656538 37623535 66653335   f2fc1ee87b55fe35
+0200: 62222c22 6465706c 6f796d65 6e744964   b","deploymentId
+0210: 223a2275 726e3a63 6f6e6e65 6374696f   ":"urn:connectio
+0220: 6e616765 6e743a64 65706c6f 796d656e   nagent:deploymen
+0230: 743a6163 2d6c6162 227d2c22 6f726967   t:ac-lab"},"orig
+0240: 696e616c 496e766f 63617469 6f6e4964   inalInvocationId
+0250: 223a2264 656d6f2d 6f726967 2d33222c   ":"demo-orig-3",
+0260: 226f7065 72617469 6f6e223a 7b226361   "operation":{"ca
+0270: 6c6c6162 6c65223a 2253534d 2e52454c   llable":"SSM.REL
+0280: 45415345 5f434f4e 4649524d 5f4e3222   EASE_CONFIRM_N2"
+0290: 2c226d61 73223a22 53534d22 2c226f70   ,"mas":"SSM","op
+02a0: 223a2253 49474e41 4c5f5545 5f414e22   ":"SIGNAL_UE_AN"
+02b0: 2c227374 65704964 223a2272 2d636f6e   ,"stepId":"r-con
+02c0: 6669726d 2d6e3222 2c226566 66656374   firm-n2","effect
+02d0: 223a224d 55544154 494f4e22 7d2c2273   ":"MUTATION"},"s
+02e0: 636f7065 223a7b22 73757069 223a2269   cope":{"supi":"i
+02f0: 6d73692d 39393937 30303030 30303030   msi-999700000000
+0300: 30303122 2c227073 69223a36 2c227365   001","psi":6,"se
+0310: 7373696f 6e526566 223a2268 6f73742d   ssionRef":"host-
+0320: 6d322d72 656c6561 73652d73 65737369   m2-release-sessi
+0330: 6f6e2d32 30323631 32303822 2c22736d   on-20261208","sm
+0340: 436f6e74 65787452 6566223a 2231222c   ContextRef":"1",
+0350: 22736573 73696f6e 47656e65 72617469   "sessionGenerati
+0360: 6f6e223a 2231227d 2c227472 616e7361   on":"1"},"transa
+0370: 6374696f 6e223a7b 22636f72 72656c61   ction":{"correla
+0380: 74696f6e 4964223a 22663535 64356464   tionId":"f55d5dd
+0390: 33366534 66313434 36353239 38633166   36e4f14465298c1f
+03a0: 62616463 62363163 31316666 66366639   badcb61c11fff6f9
+03b0: 36316532 61323134 33353636 30396130   61e2a214356609a0
+03c0: 36666564 33346365 222c2266 72616d65   6fed34ce","frame
+03d0: 45706f63 68223a22 30222c22 6e345365   Epoch":"0","n4Se
+03e0: 6964223a 22323439 37222c22 706f6c69   id":"2497","poli
+03f0: 63794173 736f6349 64223a22 31222c22   cyAssocId":"1","
+0400: 72656c65 61736554 786e223a 22686f73   releaseTxn":"hos
+0410: 7472656c 2d326261 62386263 35376639   trel-2bab8bc57f9
+0420: 64653266 61222c22 72656c65 61736547   de2fa","releaseG
+0430: 656e6572 6174696f 6e223a22 31222c22   eneration":"1","
+0440: 75706649 64223a6e 756c6c7d 2c227265   upfId":null},"re
+0450: 73756c74 44696765 7374223a 22736861   sultDigest":"sha
+0460: 3235363a 62626333 35366166 66313763   256:bbc356aff17c
+0470: 30383665 37666536 36346630 38356466   086e7fe664f085df
+0480: 63323564 61313934 66333230 39323938   c25da194f3209298
+0490: 37383837 37646431 65396430 33376633   78877dd1e9d037f3
+04a0: 34653266 222c2270 72657061 72656441   4e2f","preparedA
+04b0: 74223a22 32303236 2d31322d 30385430   t":"2026-12-08T0
+04c0: 373a3033 3a32352e 33313830 34365a22   7:03:25.318046Z"
+04d0: 2c22636f 6d6d6974 42617369 73223a22   ,"commitBasis":"
+04e0: 4c4f4341 4c5f5354 41544522 2c227465   LOCAL_STATE","te
+04f0: 726d696e 616c4174 223a2232 3032362d   rminalAt":"2026-
+0500: 31322d30 38543037 3a30333a 32352e33   12-08T07:03:25.3
+0510: 31393734 355a222c 22636f6d 6d697422   19745Z","commit"
+0520: 3a7b226f 72696769 6e616c49 6e766f63   :{"originalInvoc
+0530: 6174696f 6e496422 3a226465 6d6f2d6f   ationId":"demo-o
+0540: 7269672d 33222c22 636f6d6d 69745374   rig-3","commitSt
+0550: 61746522 3a22434f 4d4d4954 54454422   ate":"COMMITTED"
+0560: 7d7d7d                                }}}
+0000: 00055a00 01000000 057b226f 75747075   ..Z......{"outpu
+0010: 7473223a 7b227265 6c656173 655f7265   ts":{"release_re
+0020: 61647922 3a223122 2c226e31 5f72656c   ady":"1","n1_rel
+0030: 65617365 64223a22 31222c22 6e325f72   eased":"1","n2_r
+0040: 656c6561 73656422 3a223122 7d2c226d   eleased":"1"},"m
+0050: 6173223a 2253534d 222c226f 70223a22   as":"SSM","op":"
+0060: 5349474e 414c5f55 455f414e 222c2273   SIGNAL_UE_AN","s
+0070: 74657049 64223a22 722d636f 6e666972   tepId":"r-confir
+0080: 6d2d6e32 222c2273 74617475 73223a22   m-n2","status":"
+0090: 4f4b222c 22726563 65697074 223a7b22   OK","receipt":{"
+00a0: 73636865 6d615665 7273696f 6e223a22   schemaVersion":"
+00b0: 6f70656e 616d736d 2e6d6173 2d6d7574   openamsm.mas-mut
+00c0: 6174696f 6e2d7265 63656970 742f7631   ation-receipt/v1
+00d0: 222c2272 65636569 70744964 223a2273   ","receiptId":"s
+00e0: 68613235 363a3866 33393162 39373431   ha256:8f391b9741
+00f0: 34376561 65643935 38373362 61356562   47eaed95873ba5eb
+0100: 31613765 39393337 65346462 63333835   1a7e9937e4dbc385
+0110: 32643965 33353731 30346166 65623366   2d9e357104afeb3f
+0120: 38346364 3761222c 22706861 7365223a   84cd7a","phase":
+0130: 22544552 4d494e41 4c222c22 73746174   "TERMINAL","stat
+0140: 65223a22 434f4d4d 49545445 44222c22   e":"COMMITTED","
+0150: 6f776e65 72223a7b 22696422 3a226f70   owner":{"id":"op
+0160: 656e616d 736d2e73 6d662e6d 6173222c   enamsm.smf.mas",
+0170: 22696e73 74616e63 65496422 3a227572   "instanceId":"ur
+0180: 6e3a6f70 656e616d 736d3a6f 776e6572   n:openamsm:owner
+0190: 2d696e73 74616e63 653a736d 662d6c6f   -instance:smf-lo
+01a0: 63616c2d 77736c22 2c226275 696c6449   cal-wsl","buildI
+01b0: 64656e74 69747922 3a227368 61323536   dentity":"sha256
+01c0: 3a353833 37613961 30393761 37626630   :5837a9a097a7bf0
+01d0: 62353131 36313939 66326639 66356532   b5116199f2f9f5e2
+01e0: 64646361 30653263 32616537 66633139   ddca0e2c2ae7fc19
+01f0: 66326663 31656538 37623535 66653335   f2fc1ee87b55fe35
+0200: 62222c22 6465706c 6f796d65 6e744964   b","deploymentId
+0210: 223a2275 726e3a63 6f6e6e65 6374696f   ":"urn:connectio
+0220: 6e616765 6e743a64 65706c6f 796d656e   nagent:deploymen
+0230: 743a6163 2d6c6162 227d2c22 6f726967   t:ac-lab"},"orig
+0240: 696e616c 496e766f 63617469 6f6e4964   inalInvocationId
+0250: 223a2264 656d6f2d 6f726967 2d33222c   ":"demo-orig-3",
+0260: 226f7065 72617469 6f6e223a 7b226361   "operation":{"ca
+0270: 6c6c6162 6c65223a 2253534d 2e52454c   llable":"SSM.REL
+0280: 45415345 5f434f4e 4649524d 5f4e3222   EASE_CONFIRM_N2"
+0290: 2c226d61 73223a22 53534d22 2c226f70   ,"mas":"SSM","op
+02a0: 223a2253 49474e41 4c5f5545 5f414e22   ":"SIGNAL_UE_AN"
+02b0: 2c227374 65704964 223a2272 2d636f6e   ,"stepId":"r-con
+02c0: 6669726d 2d6e3222 2c226566 66656374   firm-n2","effect
+02d0: 223a224d 55544154 494f4e22 7d2c2273   ":"MUTATION"},"s
+02e0: 636f7065 223a7b22 73757069 223a2269   cope":{"supi":"i
+02f0: 6d73692d 39393937 30303030 30303030   msi-999700000000
+0300: 30303122 2c227073 69223a36 2c227365   001","psi":6,"se
+0310: 7373696f 6e526566 223a2268 6f73742d   ssionRef":"host-
+0320: 6d322d72 656c6561 73652d73 65737369   m2-release-sessi
+0330: 6f6e2d32 30323631 32303822 2c22736d   on-20261208","sm
+0340: 436f6e74 65787452 6566223a 2231222c   ContextRef":"1",
+0350: 22736573 73696f6e 47656e65 72617469   "sessionGenerati
+0360: 6f6e223a 2231227d 2c227472 616e7361   on":"1"},"transa
+0370: 6374696f 6e223a7b 22636f72 72656c61   ction":{"correla
+0380: 74696f6e 4964223a 22663535 64356464   tionId":"f55d5dd
+0390: 33366534 66313434 36353239 38633166   36e4f14465298c1f
+03a0: 62616463 62363163 31316666 66366639   badcb61c11fff6f9
+03b0: 36316532 61323134 33353636 30396130   61e2a214356609a0
+03c0: 36666564 33346365 222c2266 72616d65   6fed34ce","frame
+03d0: 45706f63 68223a22 30222c22 6e345365   Epoch":"0","n4Se
+03e0: 6964223a 22323439 37222c22 706f6c69   id":"2497","poli
+03f0: 63794173 736f6349 64223a22 31222c22   cyAssocId":"1","
+0400: 72656c65 61736554 786e223a 22686f73   releaseTxn":"hos
+0410: 7472656c 2d326261 62386263 35376639   trel-2bab8bc57f9
+0420: 64653266 61222c22 72656c65 61736547   de2fa","releaseG
+0430: 656e6572 6174696f 6e223a22 31222c22   eneration":"1","
+0440: 75706649 64223a6e 756c6c7d 2c227265   upfId":null},"re
+0450: 73756c74 44696765 7374223a 22736861   sultDigest":"sha
+0460: 3235363a 62626333 35366166 66313763   256:bbc356aff17c
+0470: 30383665 37666536 36346630 38356466   086e7fe664f085df
+0480: 63323564 61313934 66333230 39323938   c25da194f3209298
+0490: 37383837 37646431 65396430 33376633   78877dd1e9d037f3
+04a0: 34653266 222c2270 72657061 72656441   4e2f","preparedA
+04b0: 74223a22 32303236 2d31322d 30385430   t":"2026-12-08T0
+04c0: 373a3033 3a32352e 33313830 34365a22   7:03:25.318046Z"
+04d0: 2c22636f 6d6d6974 42617369 73223a22   ,"commitBasis":"
+04e0: 4c4f4341 4c5f5354 41544522 2c227465   LOCAL_STATE","te
+04f0: 726d696e 616c4174 223a2232 3032362d   rminalAt":"2026-
+0500: 31322d30 38543037 3a30333a 32352e33   12-08T07:03:25.3
+0510: 31393734 355a222c 22636f6d 6d697422   19745Z","commit"
+0520: 3a7b226f 72696769 6e616c49 6e766f63   :{"originalInvoc
+0530: 6174696f 6e496422 3a226465 6d6f2d6f   ationId":"demo-o
+0540: 7269672d 33222c22 636f6d6d 69745374   rig-3","commitSt
+0550: 61746522 3a22434f 4d4d4954 54454422   ate":"COMMITTED"
+0560: 7d7d7d                                }}}
+12/08 15:03:25.321: [sbi] DEBUG: STREAM added [7] (../openamsm-source/lib/sbi/nghttp2-server.c:1737)
+12/08 15:03:25.321: [sbi] DEBUG: [POST] /nsmf-mas-orchestration/v1/invoke (../openamsm-source/lib/sbi/nghttp2-server.c:1308)
+12/08 15:03:25.321: [sbi] DEBUG: RECEIVED: 431 (../openamsm-source/lib/sbi/nghttp2-server.c:1312)
+12/08 15:03:25.321: [sbi] DEBUG: {"sessionRef":"host-m2-release-session-20261208","smContextRef":"1","stepId":"r-pa","mas":"PA","op":"DELETE_SM_POLICY","inputs":{"release":"1","trigger":"1"},"idempotencyKey":"031ed8c0ab868a1db33fc84f4a5faeb4e5dac5baa57e28c9291109725edd0050","originalInvocationId":"demo-orig-4","deploymentId":"urn:connectionagent:deployment:ac-lab","ownerInstanceId":"urn:openamsm:owner-instance:smf-local-wsl","callable":"PA.DELETE_SM_POLICY_C"} (../openamsm-source/lib/sbi/nghttp2-server.c:1314)
+12/08 15:03:25.321: [smf] DEBUG: smf_state_operational(): OGS_EVENT_NAME_SBI_SERVER (../openamsm-source/src/smf/smf-sm.c:142)
+12/08 15:03:25.322: [sbi] DEBUG: OGS_SBI_GET_NF_INSTANCE [nf_instance:0x60a084e23868,service_name:npcf-smpolicycontrol] (../openamsm-source/lib/sbi/path.c:340)
+12/08 15:03:25.322: [sock] DEBUG: addr:10.30.20.13, port:7777 (../openamsm-source/lib/core/ogs-sockaddr.c:171)
+12/08 15:03:25.322: [sbi] DEBUG: apiroot [http://10.30.20.13:7777] (../openamsm-source/lib/sbi/path.c:398)
+12/08 15:03:25.322: [sbi] DEBUG: [POST] http://10.30.20.200:7777/npcf-smpolicycontrol/v1/sm-policies/1/delete (../openamsm-source/lib/sbi/client.c:848)
+12/08 15:03:25.322: [sbi] DEBUG: [POST] http://10.30.20.200:7777/npcf-smpolicycontrol/v1/sm-policies/1/delete (../openamsm-source/lib/sbi/client.c:798)
+12/08 15:03:25.322: [sbi] DEBUG: SENDING...[43] (../openamsm-source/lib/sbi/client.c:546)
+12/08 15:03:25.322: [sbi] DEBUG: {"servingNetwork":{"mcc":"999","mnc":"70"}} (../openamsm-source/lib/sbi/client.c:548)
+12/08 15:03:25.324: [sbi] DEBUG: [204:POST] http://10.30.20.200:7777/npcf-smpolicycontrol/v1/sm-policies/1/delete (../openamsm-source/lib/sbi/client.c:745)
+12/08 15:03:25.324: [sbi] DEBUG: RECEIVED[0] (../openamsm-source/lib/sbi/client.c:756)
+12/08 15:03:25.324: [smf] DEBUG: smf_state_operational(): OGS_EVENT_NAME_SBI_CLIENT (../openamsm-source/src/smf/smf-sm.c:142)
+12/08 15:03:25.324: [smf] DEBUG: smf_gsm_state_operational(): OGS_EVENT_NAME_SBI_CLIENT (../openamsm-source/src/smf/gsm-sm.c:1447)
+12/08 15:03:25.325: [smf] DEBUG: smf_gsm_state_operational(): OGS_EVENT_NAME_SBI_CLIENT (../openamsm-source/src/smf/gsm-sm.c:1447)
+12/08 15:03:25.326: [sbi] DEBUG: STATUS [200] (../openamsm-source/lib/sbi/nghttp2-server.c:702)
+12/08 15:03:25.326: [sbi] DEBUG: SENDING...: 1324 (../openamsm-source/lib/sbi/nghttp2-server.c:710)
+12/08 15:03:25.326: [sbi] DEBUG: {"outputs":{"terminated":"1"},"mas":"PA","op":"DELETE_SM_POLICY","stepId":"r-pa","status":"OK","receipt":{"schemaVersion":"openamsm.mas-mutation-receipt/v1","receiptId":"sha256:25896b1fe965bb672114addffcdb99927a62f691864cdd4a29e3490f322df74f","phase":"TERMINAL","state":"COMMITTED","owner":{"id":"openamsm.smf.mas","instanceId":"urn:openamsm:owner-instance:smf-local-wsl","buildIdentity":"sha256:5837a9a097a7bf0b5116199f2f9f5e2ddca0e2c2ae7fc19f2fc1ee87b55fe35b","deploymentId":"urn:connectionagent:deployment:ac-lab"},"originalInvocationId":"demo-orig-4","operation":{"callable":"PA.DELETE_SM_POLICY_C","mas":"PA","op":"DELETE_SM_POLICY","stepId":"r-pa","effect":"MUTATION"},"scope":{"supi":"imsi-999700000000001","psi":6,"sessionRef":"host-m2-release-session-20261208","smContextRef":"1","sessionGeneration":"1"},"transaction":{"correlationId":"031ed8c0ab868a1db33fc84f4a5faeb4e5dac5baa57e28c9291109725edd005","frameEpoch":"0","n4Seid":"2497","policyAssocId":"1","releaseTxn":"hostrel-2bab8bc57f9de2fa","releaseGeneration":"1","upfId":null},"resultDigest":"sha256:e647f9cc54269551bc7c8d0d5a315d4e970dc68c031515c76c6a9ad6ea38ac73","preparedAt":"2026-12-08T07:03:25.321677Z","commitBasis":"PCF_TRANSACTION","terminalAt":"2026-12-08T07:03:25.326215Z","commit":{"originalInvocationId":"demo-orig-4","commitState":"COMMITTED"}}} (../openamsm-source/lib/sbi/nghttp2-server.c:711)
+12/08 15:03:25.326: [sbi] DEBUG: STREAM closed [7] (../openamsm-source/lib/sbi/nghttp2-server.c:1419)
+0000: 00000a01 04000000 0788c0bf 0f0d830b   ................
+0010: 226bbe                                "k.
+0000: 00000a01 04000000 0788c0bf 0f0d830b   ................
+0010: 226bbe                                "k.
+0000: 00052c00 01000000 077b226f 75747075   ..,......{"outpu
+0010: 7473223a 7b227465 726d696e 61746564   ts":{"terminated
+0020: 223a2231 227d2c22 6d617322 3a225041   ":"1"},"mas":"PA
+0030: 222c226f 70223a22 44454c45 54455f53   ","op":"DELETE_S
+0040: 4d5f504f 4c494359 222c2273 74657049   M_POLICY","stepI
+0050: 64223a22 722d7061 222c2273 74617475   d":"r-pa","statu
+0060: 73223a22 4f4b222c 22726563 65697074   s":"OK","receipt
+0070: 223a7b22 73636865 6d615665 7273696f   ":{"schemaVersio
+0080: 6e223a22 6f70656e 616d736d 2e6d6173   n":"openamsm.mas
+0090: 2d6d7574 6174696f 6e2d7265 63656970   -mutation-receip
+00a0: 742f7631 222c2272 65636569 70744964   t/v1","receiptId
+00b0: 223a2273 68613235 363a3235 38393662   ":"sha256:25896b
+00c0: 31666539 36356262 36373231 31346164   1fe965bb672114ad
+00d0: 64666663 64623939 39323761 36326636   dffcdb99927a62f6
+00e0: 39313836 34636464 34613239 65333439   91864cdd4a29e349
+00f0: 30663332 32646637 3466222c 22706861   0f322df74f","pha
+0100: 7365223a 22544552 4d494e41 4c222c22   se":"TERMINAL","
+0110: 73746174 65223a22 434f4d4d 49545445   state":"COMMITTE
+0120: 44222c22 6f776e65 72223a7b 22696422   D","owner":{"id"
+0130: 3a226f70 656e616d 736d2e73 6d662e6d   :"openamsm.smf.m
+0140: 6173222c 22696e73 74616e63 65496422   as","instanceId"
+0150: 3a227572 6e3a6f70 656e616d 736d3a6f   :"urn:openamsm:o
+0160: 776e6572 2d696e73 74616e63 653a736d   wner-instance:sm
+0170: 662d6c6f 63616c2d 77736c22 2c226275   f-local-wsl","bu
+0180: 696c6449 64656e74 69747922 3a227368   ildIdentity":"sh
+0190: 61323536 3a353833 37613961 30393761   a256:5837a9a097a
+01a0: 37626630 62353131 36313939 66326639   7bf0b5116199f2f9
+01b0: 66356532 64646361 30653263 32616537   f5e2ddca0e2c2ae7
+01c0: 66633139 66326663 31656538 37623535   fc19f2fc1ee87b55
+01d0: 66653335 62222c22 6465706c 6f796d65   fe35b","deployme
+01e0: 6e744964 223a2275 726e3a63 6f6e6e65   ntId":"urn:conne
+01f0: 6374696f 6e616765 6e743a64 65706c6f   ctionagent:deplo
+0200: 796d656e 743a6163 2d6c6162 227d2c22   yment:ac-lab"},"
+0210: 6f726967 696e616c 496e766f 63617469   originalInvocati
+0220: 6f6e4964 223a2264 656d6f2d 6f726967   onId":"demo-orig
+0230: 2d34222c 226f7065 72617469 6f6e223a   -4","operation":
+0240: 7b226361 6c6c6162 6c65223a 2250412e   {"callable":"PA.
+0250: 44454c45 54455f53 4d5f504f 4c494359   DELETE_SM_POLICY
+0260: 5f43222c 226d6173 223a2250 41222c22   _C","mas":"PA","
+0270: 6f70223a 2244454c 4554455f 534d5f50   op":"DELETE_SM_P
+0280: 4f4c4943 59222c22 73746570 4964223a   OLICY","stepId":
+0290: 22722d70 61222c22 65666665 6374223a   "r-pa","effect":
+02a0: 224d5554 4154494f 4e227d2c 2273636f   "MUTATION"},"sco
+02b0: 7065223a 7b227375 7069223a 22696d73   pe":{"supi":"ims
+02c0: 692d3939 39373030 30303030 30303030   i-99970000000000
+02d0: 31222c22 70736922 3a362c22 73657373   1","psi":6,"sess
+02e0: 696f6e52 6566223a 22686f73 742d6d32   ionRef":"host-m2
+02f0: 2d72656c 65617365 2d736573 73696f6e   -release-session
+0300: 2d323032 36313230 38222c22 736d436f   -20261208","smCo
+0310: 6e746578 74526566 223a2231 222c2273   ntextRef":"1","s
+0320: 65737369 6f6e4765 6e657261 74696f6e   essionGeneration
+0330: 223a2231 227d2c22 7472616e 73616374   ":"1"},"transact
+0340: 696f6e22 3a7b2263 6f727265 6c617469   ion":{"correlati
+0350: 6f6e4964 223a2230 33316564 38633061   onId":"031ed8c0a
+0360: 62383638 61316462 33336663 38346634   b868a1db33fc84f4
+0370: 61356661 65623465 35646163 35626161   a5faeb4e5dac5baa
+0380: 35376532 38633932 39313130 39373235   57e28c9291109725
+0390: 65646430 3035222c 22667261 6d654570   edd005","frameEp
+03a0: 6f636822 3a223022 2c226e34 53656964   och":"0","n4Seid
+03b0: 223a2232 34393722 2c22706f 6c696379   ":"2497","policy
+03c0: 4173736f 63496422 3a223122 2c227265   AssocId":"1","re
+03d0: 6c656173 6554786e 223a2268 6f737472   leaseTxn":"hostr
+03e0: 656c2d32 62616238 62633537 66396465   el-2bab8bc57f9de
+03f0: 32666122 2c227265 6c656173 6547656e   2fa","releaseGen
+0400: 65726174 696f6e22 3a223122 2c227570   eration":"1","up
+0410: 66496422 3a6e756c 6c7d2c22 72657375   fId":null},"resu
+0420: 6c744469 67657374 223a2273 68613235   ltDigest":"sha25
+0430: 363a6536 34376639 63633534 32363935   6:e647f9cc542695
+0440: 35316263 37633864 30643561 33313564   51bc7c8d0d5a315d
+0450: 34653937 30646336 38633033 31353135   4e970dc68c031515
+0460: 63373663 36613961 64366561 33386163   c76c6a9ad6ea38ac
+0470: 3733222c 22707265 70617265 64417422   73","preparedAt"
+0480: 3a223230 32362d31 322d3038 5430373a   :"2026-12-08T07:
+0490: 30333a32 352e3332 31363737 5a222c22   03:25.321677Z","
+04a0: 636f6d6d 69744261 73697322 3a225043   commitBasis":"PC
+04b0: 465f5452 414e5341 4354494f 4e222c22   F_TRANSACTION","
+04c0: 7465726d 696e616c 4174223a 22323032   terminalAt":"202
+04d0: 362d3132 2d303854 30373a30 333a3235   6-12-08T07:03:25
+04e0: 2e333236 3231355a 222c2263 6f6d6d69   .326215Z","commi
+04f0: 74223a7b 226f7269 67696e61 6c496e76   t":{"originalInv
+0500: 6f636174 696f6e49 64223a22 64656d6f   ocationId":"demo
+0510: 2d6f7269 672d3422 2c22636f 6d6d6974   -orig-4","commit
+0520: 53746174 65223a22 434f4d4d 49545445   State":"COMMITTE
+0530: 44227d7d 7d                           D"}}}
+0000: 00052c00 01000000 077b226f 75747075   ..,......{"outpu
+0010: 7473223a 7b227465 726d696e 61746564   ts":{"terminated
+0020: 223a2231 227d2c22 6d617322 3a225041   ":"1"},"mas":"PA
+0030: 222c226f 70223a22 44454c45 54455f53   ","op":"DELETE_S
+0040: 4d5f504f 4c494359 222c2273 74657049   M_POLICY","stepI
+0050: 64223a22 722d7061 222c2273 74617475   d":"r-pa","statu
+0060: 73223a22 4f4b222c 22726563 65697074   s":"OK","receipt
+0070: 223a7b22 73636865 6d615665 7273696f   ":{"schemaVersio
+0080: 6e223a22 6f70656e 616d736d 2e6d6173   n":"openamsm.mas
+0090: 2d6d7574 6174696f 6e2d7265 63656970   -mutation-receip
+00a0: 742f7631 222c2272 65636569 70744964   t/v1","receiptId
+00b0: 223a2273 68613235 363a3235 38393662   ":"sha256:25896b
+00c0: 31666539 36356262 36373231 31346164   1fe965bb672114ad
+00d0: 64666663 64623939 39323761 36326636   dffcdb99927a62f6
+00e0: 39313836 34636464 34613239 65333439   91864cdd4a29e349
+00f0: 30663332 32646637 3466222c 22706861   0f322df74f","pha
+0100: 7365223a 22544552 4d494e41 4c222c22   se":"TERMINAL","
+0110: 73746174 65223a22 434f4d4d 49545445   state":"COMMITTE
+0120: 44222c22 6f776e65 72223a7b 22696422   D","owner":{"id"
+0130: 3a226f70 656e616d 736d2e73 6d662e6d   :"openamsm.smf.m
+0140: 6173222c 22696e73 74616e63 65496422   as","instanceId"
+0150: 3a227572 6e3a6f70 656e616d 736d3a6f   :"urn:openamsm:o
+0160: 776e6572 2d696e73 74616e63 653a736d   wner-instance:sm
+0170: 662d6c6f 63616c2d 77736c22 2c226275   f-local-wsl","bu
+0180: 696c6449 64656e74 69747922 3a227368   ildIdentity":"sh
+0190: 61323536 3a353833 37613961 30393761   a256:5837a9a097a
+01a0: 37626630 62353131 36313939 66326639   7bf0b5116199f2f9
+01b0: 66356532 64646361 30653263 32616537   f5e2ddca0e2c2ae7
+01c0: 66633139 66326663 31656538 37623535   fc19f2fc1ee87b55
+01d0: 66653335 62222c22 6465706c 6f796d65   fe35b","deployme
+01e0: 6e744964 223a2275 726e3a63 6f6e6e65   ntId":"urn:conne
+01f0: 6374696f 6e616765 6e743a64 65706c6f   ctionagent:deplo
+0200: 796d656e 743a6163 2d6c6162 227d2c22   yment:ac-lab"},"
+0210: 6f726967 696e616c 496e766f 63617469   originalInvocati
+0220: 6f6e4964 223a2264 656d6f2d 6f726967   onId":"demo-orig
+0230: 2d34222c 226f7065 72617469 6f6e223a   -4","operation":
+0240: 7b226361 6c6c6162 6c65223a 2250412e   {"callable":"PA.
+0250: 44454c45 54455f53 4d5f504f 4c494359   DELETE_SM_POLICY
+0260: 5f43222c 226d6173 223a2250 41222c22   _C","mas":"PA","
+0270: 6f70223a 2244454c 4554455f 534d5f50   op":"DELETE_SM_P
+0280: 4f4c4943 59222c22 73746570 4964223a   OLICY","stepId":
+0290: 22722d70 61222c22 65666665 6374223a   "r-pa","effect":
+02a0: 224d5554 4154494f 4e227d2c 2273636f   "MUTATION"},"sco
+02b0: 7065223a 7b227375 7069223a 22696d73   pe":{"supi":"ims
+02c0: 692d3939 39373030 30303030 30303030   i-99970000000000
+02d0: 31222c22 70736922 3a362c22 73657373   1","psi":6,"sess
+02e0: 696f6e52 6566223a 22686f73 742d6d32   ionRef":"host-m2
+02f0: 2d72656c 65617365 2d736573 73696f6e   -release-session
+0300: 2d323032 36313230 38222c22 736d436f   -20261208","smCo
+0310: 6e746578 74526566 223a2231 222c2273   ntextRef":"1","s
+0320: 65737369 6f6e4765 6e657261 74696f6e   essionGeneration
+0330: 223a2231 227d2c22 7472616e 73616374   ":"1"},"transact
+0340: 696f6e22 3a7b2263 6f727265 6c617469   ion":{"correlati
+0350: 6f6e4964 223a2230 33316564 38633061   onId":"031ed8c0a
+0360: 62383638 61316462 33336663 38346634   b868a1db33fc84f4
+0370: 61356661 65623465 35646163 35626161   a5faeb4e5dac5baa
+0380: 35376532 38633932 39313130 39373235   57e28c9291109725
+0390: 65646430 3035222c 22667261 6d654570   edd005","frameEp
+03a0: 6f636822 3a223022 2c226e34 53656964   och":"0","n4Seid
+03b0: 223a2232 34393722 2c22706f 6c696379   ":"2497","policy
+03c0: 4173736f 63496422 3a223122 2c227265   AssocId":"1","re
+03d0: 6c656173 6554786e 223a2268 6f737472   leaseTxn":"hostr
+03e0: 656c2d32 62616238 62633537 66396465   el-2bab8bc57f9de
+03f0: 32666122 2c227265 6c656173 6547656e   2fa","releaseGen
+0400: 65726174 696f6e22 3a223122 2c227570   eration":"1","up
+0410: 66496422 3a6e756c 6c7d2c22 72657375   fId":null},"resu
+0420: 6c744469 67657374 223a2273 68613235   ltDigest":"sha25
+0430: 363a6536 34376639 63633534 32363935   6:e647f9cc542695
+0440: 35316263 37633864 30643561 33313564   51bc7c8d0d5a315d
+0450: 34653937 30646336 38633033 31353135   4e970dc68c031515
+0460: 63373663 36613961 64366561 33386163   c76c6a9ad6ea38ac
+0470: 3733222c 22707265 70617265 64417422   73","preparedAt"
+0480: 3a223230 32362d31 322d3038 5430373a   :"2026-12-08T07:
+0490: 30333a32 352e3332 31363737 5a222c22   03:25.321677Z","
+04a0: 636f6d6d 69744261 73697322 3a225043   commitBasis":"PC
+04b0: 465f5452 414e5341 4354494f 4e222c22   F_TRANSACTION","
+04c0: 7465726d 696e616c 4174223a 22323032   terminalAt":"202
+04d0: 362d3132 2d303854 30373a30 333a3235   6-12-08T07:03:25
+04e0: 2e333236 3231355a 222c2263 6f6d6d69   .326215Z","commi
+04f0: 74223a7b 226f7269 67696e61 6c496e76   t":{"originalInv
+0500: 6f636174 696f6e49 64223a22 64656d6f   ocationId":"demo
+0510: 2d6f7269 672d3422 2c22636f 6d6d6974   -orig-4","commit
+0520: 53746174 65223a22 434f4d4d 49545445   State":"COMMITTE
+0530: 44227d7d 7d                           D"}}}
+12/08 15:03:25.328: [sbi] DEBUG: STREAM added [9] (../openamsm-source/lib/sbi/nghttp2-server.c:1737)
+12/08 15:03:25.328: [sbi] DEBUG: [POST] /nsmf-mas-orchestration/v1/invoke (../openamsm-source/lib/sbi/nghttp2-server.c:1308)
+12/08 15:03:25.328: [sbi] DEBUG: RECEIVED: 417 (../openamsm-source/lib/sbi/nghttp2-server.c:1312)
+12/08 15:03:25.328: [sbi] DEBUG: {"sessionRef":"host-m2-release-session-20261208","smContextRef":"1","stepId":"r2","mas":"UPN","op":"DELETE_UP_SESSION","inputs":{"trigger":"1"},"idempotencyKey":"b3cac10ae2b925da5091f8f9089e3bb3503ba0e1d02994ac06754e4dab86fdf8","originalInvocationId":"demo-orig-5","deploymentId":"urn:connectionagent:deployment:ac-lab","ownerInstanceId":"urn:openamsm:owner-instance:smf-local-wsl","callable":"UPN.DELETE_UP_SESSION"} (../openamsm-source/lib/sbi/nghttp2-server.c:1314)
+12/08 15:03:25.328: [smf] DEBUG: smf_state_operational(): OGS_EVENT_NAME_SBI_SERVER (../openamsm-source/src/smf/smf-sm.c:142)
+12/08 15:03:25.331: [pfcp] DEBUG: [7] LOCAL  Create  peer [10.30.20.7]:8805 (../openamsm-source/lib/pfcp/xact.c:130)
+12/08 15:03:25.331: [smf] DEBUG: Session Deletion Request (../openamsm-source/src/smf/n4-build.c:663)
+12/08 15:03:25.331: [pfcp] DEBUG: [7] LOCAL  UPD TX-54  peer [10.30.20.7]:8805 (../openamsm-source/lib/pfcp/xact.c:229)
+12/08 15:03:25.331: [pfcp] DEBUG: [7] LOCAL  Commit  peer [10.30.20.7]:8805 (../openamsm-source/lib/pfcp/xact.c:498)
+12/08 15:03:25.331: [smf] DEBUG: ogs_pfcp_extract_node_id() type [55] pfcp_status [1] node_id [NULL] from [10.30.20.7]:8805 (../openamsm-source/src/smf/pfcp-path.c:149)
+12/08 15:03:25.331: [smf] DEBUG: Found PFCP-Node: addr_list [10.30.20.7]:8805 (../openamsm-source/src/smf/pfcp-path.c:203)
+12/08 15:03:25.331: [smf] DEBUG: Merged PFCP-Node: addr_list [10.30.20.7]:8805 (../openamsm-source/src/smf/pfcp-path.c:209)
+12/08 15:03:25.331: [smf] DEBUG: smf_state_operational(): SMF_EVT_N4_MESSAGE (../openamsm-source/src/smf/smf-sm.c:142)
+12/08 15:03:25.331: [pfcp] DEBUG: [7] LOCAL  Find    peer [10.30.20.7]:8805 (../openamsm-source/lib/pfcp/xact.c:756)
+12/08 15:03:25.331: [pfcp] DEBUG: [7] LOCAL  Receive peer [10.30.20.7]:8805 (../openamsm-source/lib/pfcp/xact.c:771)
+12/08 15:03:25.331: [pfcp] DEBUG: [7] LOCAL  UPD RX-55  peer [10.30.20.7]:8805 (../openamsm-source/lib/pfcp/xact.c:327)
+12/08 15:03:25.331: [smf] DEBUG: smf_pfcp_state_associated(): SMF_EVT_N4_MESSAGE (../openamsm-source/src/smf/pfcp-sm.c:275)
+12/08 15:03:25.331: [smf] DEBUG: Session Deletion Response [5gc] (../openamsm-source/src/smf/n4-handler.c:1174)
+12/08 15:03:25.331: [pfcp] DEBUG: [7] LOCAL  Commit  peer [10.30.20.7]:8805 (../openamsm-source/lib/pfcp/xact.c:498)
+12/08 15:03:25.331: [pfcp] DEBUG: [7] LOCAL  Delete  peer [10.30.20.7]:8805 (../openamsm-source/lib/pfcp/xact.c:829)
+12/08 15:03:25.332: [sbi] DEBUG: STATUS [200] (../openamsm-source/lib/sbi/nghttp2-server.c:702)
+12/08 15:03:25.332: [sbi] DEBUG: SENDING...: 1331 (../openamsm-source/lib/sbi/nghttp2-server.c:710)
+12/08 15:03:25.332: [sbi] DEBUG: {"outputs":{"released":"1"},"mas":"UPN","op":"DELETE_UP_SESSION","stepId":"r2","status":"OK","receipt":{"schemaVersion":"openamsm.mas-mutation-receipt/v1","receiptId":"sha256:41200d9600a905ed93b627842cd16176869509c15cb6c1885237d7d66fb2f122","phase":"TERMINAL","state":"COMMITTED","owner":{"id":"openamsm.smf.mas","instanceId":"urn:openamsm:owner-instance:smf-local-wsl","buildIdentity":"sha256:5837a9a097a7bf0b5116199f2f9f5e2ddca0e2c2ae7fc19f2fc1ee87b55fe35b","deploymentId":"urn:connectionagent:deployment:ac-lab"},"originalInvocationId":"demo-orig-5","operation":{"callable":"UPN.DELETE_UP_SESSION","mas":"UPN","op":"DELETE_UP_SESSION","stepId":"r2","effect":"MUTATION"},"scope":{"supi":"imsi-999700000000001","psi":6,"sessionRef":"host-m2-release-session-20261208","smContextRef":"1","sessionGeneration":"1"},"transaction":{"correlationId":"b3cac10ae2b925da5091f8f9089e3bb3503ba0e1d02994ac06754e4dab86fdf","frameEpoch":"0","n4Seid":"2497","policyAssocId":"1","releaseTxn":"hostrel-2bab8bc57f9de2fa","releaseGeneration":"1","upfId":"ipv4:10.30.20.7"},"resultDigest":"sha256:994c808fb910a3a96bdec53eab1a54beb2218a34557eb363f1959821d3a8e77e","preparedAt":"2026-12-08T07:03:25.328778Z","commitBasis":"PFCP_DELETE","terminalAt":"2026-12-08T07:03:25.332530Z","commit":{"originalInvocationId":"demo-orig-5","commitState":"COMMITTED"}}} (../openamsm-source/lib/sbi/nghttp2-server.c:711)
+12/08 15:03:25.332: [sbi] DEBUG: STREAM closed [9] (../openamsm-source/lib/sbi/nghttp2-server.c:1419)
+0000: 00000a01 04000000 0988c0bf 0f0d830b   ................
+0010: 2c87be                                ,..
+0000: 00000a01 04000000 0988c0bf 0f0d830b   ................
+0010: 2c87be                                ,..
+0000: 00053300 01000000 097b226f 75747075   ..3......{"outpu
+0010: 7473223a 7b227265 6c656173 6564223a   ts":{"released":
+0020: 2231227d 2c226d61 73223a22 55504e22   "1"},"mas":"UPN"
+0030: 2c226f70 223a2244 454c4554 455f5550   ,"op":"DELETE_UP
+0040: 5f534553 53494f4e 222c2273 74657049   _SESSION","stepI
+0050: 64223a22 7232222c 22737461 74757322   d":"r2","status"
+0060: 3a224f4b 222c2272 65636569 7074223a   :"OK","receipt":
+0070: 7b227363 68656d61 56657273 696f6e22   {"schemaVersion"
+0080: 3a226f70 656e616d 736d2e6d 61732d6d   :"openamsm.mas-m
+0090: 75746174 696f6e2d 72656365 6970742f   utation-receipt/
+00a0: 7631222c 22726563 65697074 4964223a   v1","receiptId":
+00b0: 22736861 3235363a 34313230 30643936   "sha256:41200d96
+00c0: 30306139 30356564 39336236 32373834   00a905ed93b62784
+00d0: 32636431 36313736 38363935 30396331   2cd16176869509c1
+00e0: 35636236 63313838 35323337 64376436   5cb6c1885237d7d6
+00f0: 36666232 66313232 222c2270 68617365   6fb2f122","phase
+0100: 223a2254 45524d49 4e414c22 2c227374   ":"TERMINAL","st
+0110: 61746522 3a22434f 4d4d4954 54454422   ate":"COMMITTED"
+0120: 2c226f77 6e657222 3a7b2269 64223a22   ,"owner":{"id":"
+0130: 6f70656e 616d736d 2e736d66 2e6d6173   openamsm.smf.mas
+0140: 222c2269 6e737461 6e636549 64223a22   ","instanceId":"
+0150: 75726e3a 6f70656e 616d736d 3a6f776e   urn:openamsm:own
+0160: 65722d69 6e737461 6e63653a 736d662d   er-instance:smf-
+0170: 6c6f6361 6c2d7773 6c222c22 6275696c   local-wsl","buil
+0180: 64496465 6e746974 79223a22 73686132   dIdentity":"sha2
+0190: 35363a35 38333761 39613039 37613762   56:5837a9a097a7b
+01a0: 66306235 31313631 39396632 66396635   f0b5116199f2f9f5
+01b0: 65326464 63613065 32633261 65376663   e2ddca0e2c2ae7fc
+01c0: 31396632 66633165 65383762 35356665   19f2fc1ee87b55fe
+01d0: 33356222 2c226465 706c6f79 6d656e74   35b","deployment
+01e0: 4964223a 2275726e 3a636f6e 6e656374   Id":"urn:connect
+01f0: 696f6e61 67656e74 3a646570 6c6f796d   ionagent:deploym
+0200: 656e743a 61632d6c 6162227d 2c226f72   ent:ac-lab"},"or
+0210: 6967696e 616c496e 766f6361 74696f6e   iginalInvocation
+0220: 4964223a 2264656d 6f2d6f72 69672d35   Id":"demo-orig-5
+0230: 222c226f 70657261 74696f6e 223a7b22   ","operation":{"
+0240: 63616c6c 61626c65 223a2255 504e2e44   callable":"UPN.D
+0250: 454c4554 455f5550 5f534553 53494f4e   ELETE_UP_SESSION
+0260: 222c226d 6173223a 2255504e 222c226f   ","mas":"UPN","o
+0270: 70223a22 44454c45 54455f55 505f5345   p":"DELETE_UP_SE
+0280: 5353494f 4e222c22 73746570 4964223a   SSION","stepId":
+0290: 22723222 2c226566 66656374 223a224d   "r2","effect":"M
+02a0: 55544154 494f4e22 7d2c2273 636f7065   UTATION"},"scope
+02b0: 223a7b22 73757069 223a2269 6d73692d   ":{"supi":"imsi-
+02c0: 39393937 30303030 30303030 30303122   999700000000001"
+02d0: 2c227073 69223a36 2c227365 7373696f   ,"psi":6,"sessio
+02e0: 6e526566 223a2268 6f73742d 6d322d72   nRef":"host-m2-r
+02f0: 656c6561 73652d73 65737369 6f6e2d32   elease-session-2
+0300: 30323631 32303822 2c22736d 436f6e74   0261208","smCont
+0310: 65787452 6566223a 2231222c 22736573   extRef":"1","ses
+0320: 73696f6e 47656e65 72617469 6f6e223a   sionGeneration":
+0330: 2231227d 2c227472 616e7361 6374696f   "1"},"transactio
+0340: 6e223a7b 22636f72 72656c61 74696f6e   n":{"correlation
+0350: 4964223a 22623363 61633130 61653262   Id":"b3cac10ae2b
+0360: 39323564 61353039 31663866 39303839   925da5091f8f9089
+0370: 65336262 33353033 62613065 31643032   e3bb3503ba0e1d02
+0380: 39393461 63303637 35346534 64616238   994ac06754e4dab8
+0390: 36666466 222c2266 72616d65 45706f63   6fdf","frameEpoc
+03a0: 68223a22 30222c22 6e345365 6964223a   h":"0","n4Seid":
+03b0: 22323439 37222c22 706f6c69 63794173   "2497","policyAs
+03c0: 736f6349 64223a22 31222c22 72656c65   socId":"1","rele
+03d0: 61736554 786e223a 22686f73 7472656c   aseTxn":"hostrel
+03e0: 2d326261 62386263 35376639 64653266   -2bab8bc57f9de2f
+03f0: 61222c22 72656c65 61736547 656e6572   a","releaseGener
+0400: 6174696f 6e223a22 31222c22 75706649   ation":"1","upfI
+0410: 64223a22 69707634 3a31302e 33302e32   d":"ipv4:10.30.2
+0420: 302e3722 7d2c2272 6573756c 74446967   0.7"},"resultDig
+0430: 65737422 3a227368 61323536 3a393934   est":"sha256:994
+0440: 63383038 66623931 30613361 39366264   c808fb910a3a96bd
+0450: 65633533 65616231 61353462 65623232   ec53eab1a54beb22
+0460: 31386133 34353537 65623336 33663139   18a34557eb363f19
+0470: 35393832 31643361 38653737 65222c22   59821d3a8e77e","
+0480: 70726570 61726564 4174223a 22323032   preparedAt":"202
+0490: 362d3132 2d303854 30373a30 333a3235   6-12-08T07:03:25
+04a0: 2e333238 3737385a 222c2263 6f6d6d69   .328778Z","commi
+04b0: 74426173 6973223a 22504643 505f4445   tBasis":"PFCP_DE
+04c0: 4c455445 222c2274 65726d69 6e616c41   LETE","terminalA
+04d0: 74223a22 32303236 2d31322d 30385430   t":"2026-12-08T0
+04e0: 373a3033 3a32352e 33333235 33305a22   7:03:25.332530Z"
+04f0: 2c22636f 6d6d6974 223a7b22 6f726967   ,"commit":{"orig
+0500: 696e616c 496e766f 63617469 6f6e4964   inalInvocationId
+0510: 223a2264 656d6f2d 6f726967 2d35222c   ":"demo-orig-5",
+0520: 22636f6d 6d697453 74617465 223a2243   "commitState":"C
+0530: 4f4d4d49 54544544 227d7d7d            OMMITTED"}}}
+0000: 00053300 01000000 097b226f 75747075   ..3......{"outpu
+0010: 7473223a 7b227265 6c656173 6564223a   ts":{"released":
+0020: 2231227d 2c226d61 73223a22 55504e22   "1"},"mas":"UPN"
+0030: 2c226f70 223a2244 454c4554 455f5550   ,"op":"DELETE_UP
+0040: 5f534553 53494f4e 222c2273 74657049   _SESSION","stepI
+0050: 64223a22 7232222c 22737461 74757322   d":"r2","status"
+0060: 3a224f4b 222c2272 65636569 7074223a   :"OK","receipt":
+0070: 7b227363 68656d61 56657273 696f6e22   {"schemaVersion"
+0080: 3a226f70 656e616d 736d2e6d 61732d6d   :"openamsm.mas-m
+0090: 75746174 696f6e2d 72656365 6970742f   utation-receipt/
+00a0: 7631222c 22726563 65697074 4964223a   v1","receiptId":
+00b0: 22736861 3235363a 34313230 30643936   "sha256:41200d96
+00c0: 30306139 30356564 39336236 32373834   00a905ed93b62784
+00d0: 32636431 36313736 38363935 30396331   2cd16176869509c1
+00e0: 35636236 63313838 35323337 64376436   5cb6c1885237d7d6
+00f0: 36666232 66313232 222c2270 68617365   6fb2f122","phase
+0100: 223a2254 45524d49 4e414c22 2c227374   ":"TERMINAL","st
+0110: 61746522 3a22434f 4d4d4954 54454422   ate":"COMMITTED"
+0120: 2c226f77 6e657222 3a7b2269 64223a22   ,"owner":{"id":"
+0130: 6f70656e 616d736d 2e736d66 2e6d6173   openamsm.smf.mas
+0140: 222c2269 6e737461 6e636549 64223a22   ","instanceId":"
+0150: 75726e3a 6f70656e 616d736d 3a6f776e   urn:openamsm:own
+0160: 65722d69 6e737461 6e63653a 736d662d   er-instance:smf-
+0170: 6c6f6361 6c2d7773 6c222c22 6275696c   local-wsl","buil
+0180: 64496465 6e746974 79223a22 73686132   dIdentity":"sha2
+0190: 35363a35 38333761 39613039 37613762   56:5837a9a097a7b
+01a0: 66306235 31313631 39396632 66396635   f0b5116199f2f9f5
+01b0: 65326464 63613065 32633261 65376663   e2ddca0e2c2ae7fc
+01c0: 31396632 66633165 65383762 35356665   19f2fc1ee87b55fe
+01d0: 33356222 2c226465 706c6f79 6d656e74   35b","deployment
+01e0: 4964223a 2275726e 3a636f6e 6e656374   Id":"urn:connect
+01f0: 696f6e61 67656e74 3a646570 6c6f796d   ionagent:deploym
+0200: 656e743a 61632d6c 6162227d 2c226f72   ent:ac-lab"},"or
+0210: 6967696e 616c496e 766f6361 74696f6e   iginalInvocation
+0220: 4964223a 2264656d 6f2d6f72 69672d35   Id":"demo-orig-5
+0230: 222c226f 70657261 74696f6e 223a7b22   ","operation":{"
+0240: 63616c6c 61626c65 223a2255 504e2e44   callable":"UPN.D
+0250: 454c4554 455f5550 5f534553 53494f4e   ELETE_UP_SESSION
+0260: 222c226d 6173223a 2255504e 222c226f   ","mas":"UPN","o
+0270: 70223a22 44454c45 54455f55 505f5345   p":"DELETE_UP_SE
+0280: 5353494f 4e222c22 73746570 4964223a   SSION","stepId":
+0290: 22723222 2c226566 66656374 223a224d   "r2","effect":"M
+02a0: 55544154 494f4e22 7d2c2273 636f7065   UTATION"},"scope
+02b0: 223a7b22 73757069 223a2269 6d73692d   ":{"supi":"imsi-
+02c0: 39393937 30303030 30303030 30303122   999700000000001"
+02d0: 2c227073 69223a36 2c227365 7373696f   ,"psi":6,"sessio
+02e0: 6e526566 223a2268 6f73742d 6d322d72   nRef":"host-m2-r
+02f0: 656c6561 73652d73 65737369 6f6e2d32   elease-session-2
+0300: 30323631 32303822 2c22736d 436f6e74   0261208","smCont
+0310: 65787452 6566223a 2231222c 22736573   extRef":"1","ses
+0320: 73696f6e 47656e65 72617469 6f6e223a   sionGeneration":
+0330: 2231227d 2c227472 616e7361 6374696f   "1"},"transactio
+0340: 6e223a7b 22636f72 72656c61 74696f6e   n":{"correlation
+0350: 4964223a 22623363 61633130 61653262   Id":"b3cac10ae2b
+0360: 39323564 61353039 31663866 39303839   925da5091f8f9089
+0370: 65336262 33353033 62613065 31643032   e3bb3503ba0e1d02
+0380: 39393461 63303637 35346534 64616238   994ac06754e4dab8
+0390: 36666466 222c2266 72616d65 45706f63   6fdf","frameEpoc
+03a0: 68223a22 30222c22 6e345365 6964223a   h":"0","n4Seid":
+03b0: 22323439 37222c22 706f6c69 63794173   "2497","policyAs
+03c0: 736f6349 64223a22 31222c22 72656c65   socId":"1","rele
+03d0: 61736554 786e223a 22686f73 7472656c   aseTxn":"hostrel
+03e0: 2d326261 62386263 35376639 64653266   -2bab8bc57f9de2f
+03f0: 61222c22 72656c65 61736547 656e6572   a","releaseGener
+0400: 6174696f 6e223a22 31222c22 75706649   ation":"1","upfI
+0410: 64223a22 69707634 3a31302e 33302e32   d":"ipv4:10.30.2
+0420: 302e3722 7d2c2272 6573756c 74446967   0.7"},"resultDig
+0430: 65737422 3a227368 61323536 3a393934   est":"sha256:994
+0440: 63383038 66623931 30613361 39366264   c808fb910a3a96bd
+0450: 65633533 65616231 61353462 65623232   ec53eab1a54beb22
+0460: 31386133 34353537 65623336 33663139   18a34557eb363f19
+0470: 35393832 31643361 38653737 65222c22   59821d3a8e77e","
+0480: 70726570 61726564 4174223a 22323032   preparedAt":"202
+0490: 362d3132 2d303854 30373a30 333a3235   6-12-08T07:03:25
+04a0: 2e333238 3737385a 222c2263 6f6d6d69   .328778Z","commi
+04b0: 74426173 6973223a 22504643 505f4445   tBasis":"PFCP_DE
+04c0: 4c455445 222c2274 65726d69 6e616c41   LETE","terminalA
+04d0: 74223a22 32303236 2d31322d 30385430   t":"2026-12-08T0
+04e0: 373a3033 3a32352e 33333235 33305a22   7:03:25.332530Z"
+04f0: 2c22636f 6d6d6974 223a7b22 6f726967   ,"commit":{"orig
+0500: 696e616c 496e766f 63617469 6f6e4964   inalInvocationId
+0510: 223a2264 656d6f2d 6f726967 2d35222c   ":"demo-orig-5",
+0520: 22636f6d 6d697453 74617465 223a2243   "commitState":"C
+0530: 4f4d4d49 54544544 227d7d7d            OMMITTED"}}}
+12/08 15:03:25.334: [sbi] DEBUG: STREAM added [11] (../openamsm-source/lib/sbi/nghttp2-server.c:1737)
+12/08 15:03:25.334: [sbi] DEBUG: [POST] /nsmf-mas-orchestration/v1/invoke (../openamsm-source/lib/sbi/nghttp2-server.c:1308)
+12/08 15:03:25.334: [sbi] DEBUG: RECEIVED: 416 (../openamsm-source/lib/sbi/nghttp2-server.c:1312)
+12/08 15:03:25.334: [sbi] DEBUG: {"sessionRef":"host-m2-release-session-20261208","smContextRef":"1","stepId":"r-se","mas":"SE","op":"EMIT_EVENTS","inputs":{"ev":"RELEASED"},"idempotencyKey":"7a21cb2ef23ce4c005cab0ecb95c59e09b8ad6f332fa21be459a61b5057c8709","originalInvocationId":"demo-orig-6","deploymentId":"urn:connectionagent:deployment:ac-lab","ownerInstanceId":"urn:openamsm:owner-instance:smf-local-wsl","callable":"SE.EMIT_RELEASE_EVENT_C"} (../openamsm-source/lib/sbi/nghttp2-server.c:1314)
+12/08 15:03:25.334: [smf] DEBUG: smf_state_operational(): OGS_EVENT_NAME_SBI_SERVER (../openamsm-source/src/smf/smf-sm.c:142)
+12/08 15:03:25.336: [sbi] DEBUG: STATUS [200] (../openamsm-source/lib/sbi/nghttp2-server.c:702)
+12/08 15:03:25.336: [sbi] DEBUG: SENDING...: 1313 (../openamsm-source/lib/sbi/nghttp2-server.c:710)
+12/08 15:03:25.336: [sbi] DEBUG: {"outputs":{"last_event":"1"},"mas":"SE","op":"EMIT_EVENTS","stepId":"r-se","status":"OK","receipt":{"schemaVersion":"openamsm.mas-mutation-receipt/v1","receiptId":"sha256:8fc82d48e8b3707f4286a03c32f3cd4605376f391de22fe70f4842a9775bfad5","phase":"TERMINAL","state":"COMMITTED","owner":{"id":"openamsm.smf.mas","instanceId":"urn:openamsm:owner-instance:smf-local-wsl","buildIdentity":"sha256:5837a9a097a7bf0b5116199f2f9f5e2ddca0e2c2ae7fc19f2fc1ee87b55fe35b","deploymentId":"urn:connectionagent:deployment:ac-lab"},"originalInvocationId":"demo-orig-6","operation":{"callable":"SE.EMIT_RELEASE_EVENT_C","mas":"SE","op":"EMIT_EVENTS","stepId":"r-se","effect":"MUTATION"},"scope":{"supi":"imsi-999700000000001","psi":6,"sessionRef":"host-m2-release-session-20261208","smContextRef":"1","sessionGeneration":"1"},"transaction":{"correlationId":"7a21cb2ef23ce4c005cab0ecb95c59e09b8ad6f332fa21be459a61b5057c870","frameEpoch":"0","n4Seid":"2497","policyAssocId":"1","releaseTxn":"hostrel-2bab8bc57f9de2fa","releaseGeneration":"1","upfId":null},"resultDigest":"sha256:8c1634ffa5d831f47c511cad19fce6e44e84164c0d8fbd1af4d44b8231a56f03","preparedAt":"2026-12-08T07:03:25.334498Z","commitBasis":"LOCAL_MARKER","terminalAt":"2026-12-08T07:03:25.336330Z","commit":{"originalInvocationId":"demo-orig-6","commitState":"COMMITTED"}}} (../openamsm-source/lib/sbi/nghttp2-server.c:711)
+12/08 15:03:25.336: [sbi] DEBUG: STREAM closed [11] (../openamsm-source/lib/sbi/nghttp2-server.c:1419)
+0000: 00000a01 04000000 0b88c0bf 0f0d830b   ................
+0010: 2167be                                !g.
+0000: 00000a01 04000000 0b88c0bf 0f0d830b   ................
+0010: 2167be                                !g.
+0000: 00052100 01000000 0b7b226f 75747075   ..!......{"outpu
+0010: 7473223a 7b226c61 73745f65 76656e74   ts":{"last_event
+0020: 223a2231 227d2c22 6d617322 3a225345   ":"1"},"mas":"SE
+0030: 222c226f 70223a22 454d4954 5f455645   ","op":"EMIT_EVE
+0040: 4e545322 2c227374 65704964 223a2272   NTS","stepId":"r
+0050: 2d736522 2c227374 61747573 223a224f   -se","status":"O
+0060: 4b222c22 72656365 69707422 3a7b2273   K","receipt":{"s
+0070: 6368656d 61566572 73696f6e 223a226f   chemaVersion":"o
+0080: 70656e61 6d736d2e 6d61732d 6d757461   penamsm.mas-muta
+0090: 74696f6e 2d726563 65697074 2f763122   tion-receipt/v1"
+00a0: 2c227265 63656970 74496422 3a227368   ,"receiptId":"sh
+00b0: 61323536 3a386663 38326434 38653862   a256:8fc82d48e8b
+00c0: 33373037 66343238 36613033 63333266   3707f4286a03c32f
+00d0: 33636434 36303533 37366633 39316465   3cd4605376f391de
+00e0: 32326665 37306634 38343261 39373735   22fe70f4842a9775
+00f0: 62666164 35222c22 70686173 65223a22   bfad5","phase":"
+0100: 5445524d 494e414c 222c2273 74617465   TERMINAL","state
+0110: 223a2243 4f4d4d49 54544544 222c226f   ":"COMMITTED","o
+0120: 776e6572 223a7b22 6964223a 226f7065   wner":{"id":"ope
+0130: 6e616d73 6d2e736d 662e6d61 73222c22   namsm.smf.mas","
+0140: 696e7374 616e6365 4964223a 2275726e   instanceId":"urn
+0150: 3a6f7065 6e616d73 6d3a6f77 6e65722d   :openamsm:owner-
+0160: 696e7374 616e6365 3a736d66 2d6c6f63   instance:smf-loc
+0170: 616c2d77 736c222c 22627569 6c644964   al-wsl","buildId
+0180: 656e7469 7479223a 22736861 3235363a   entity":"sha256:
+0190: 35383337 61396130 39376137 62663062   5837a9a097a7bf0b
+01a0: 35313136 31393966 32663966 35653264   5116199f2f9f5e2d
+01b0: 64636130 65326332 61653766 63313966   dca0e2c2ae7fc19f
+01c0: 32666331 65653837 62353566 65333562   2fc1ee87b55fe35b
+01d0: 222c2264 65706c6f 796d656e 74496422   ","deploymentId"
+01e0: 3a227572 6e3a636f 6e6e6563 74696f6e   :"urn:connection
+01f0: 6167656e 743a6465 706c6f79 6d656e74   agent:deployment
+0200: 3a61632d 6c616222 7d2c226f 72696769   :ac-lab"},"origi
+0210: 6e616c49 6e766f63 6174696f 6e496422   nalInvocationId"
+0220: 3a226465 6d6f2d6f 7269672d 36222c22   :"demo-orig-6","
+0230: 6f706572 6174696f 6e223a7b 2263616c   operation":{"cal
+0240: 6c61626c 65223a22 53452e45 4d49545f   lable":"SE.EMIT_
+0250: 52454c45 4153455f 4556454e 545f4322   RELEASE_EVENT_C"
+0260: 2c226d61 73223a22 5345222c 226f7022   ,"mas":"SE","op"
+0270: 3a22454d 49545f45 56454e54 53222c22   :"EMIT_EVENTS","
+0280: 73746570 4964223a 22722d73 65222c22   stepId":"r-se","
+0290: 65666665 6374223a 224d5554 4154494f   effect":"MUTATIO
+02a0: 4e227d2c 2273636f 7065223a 7b227375   N"},"scope":{"su
+02b0: 7069223a 22696d73 692d3939 39373030   pi":"imsi-999700
+02c0: 30303030 30303030 31222c22 70736922   000000001","psi"
+02d0: 3a362c22 73657373 696f6e52 6566223a   :6,"sessionRef":
+02e0: 22686f73 742d6d32 2d72656c 65617365   "host-m2-release
+02f0: 2d736573 73696f6e 2d323032 36313230   -session-2026120
+0300: 38222c22 736d436f 6e746578 74526566   8","smContextRef
+0310: 223a2231 222c2273 65737369 6f6e4765   ":"1","sessionGe
+0320: 6e657261 74696f6e 223a2231 227d2c22   neration":"1"},"
+0330: 7472616e 73616374 696f6e22 3a7b2263   transaction":{"c
+0340: 6f727265 6c617469 6f6e4964 223a2237   orrelationId":"7
+0350: 61323163 62326566 32336365 34633030   a21cb2ef23ce4c00
+0360: 35636162 30656362 39356335 39653039   5cab0ecb95c59e09
+0370: 62386164 36663333 32666132 31626534   b8ad6f332fa21be4
+0380: 35396136 31623530 35376338 3730222c   59a61b5057c870",
+0390: 22667261 6d654570 6f636822 3a223022   "frameEpoch":"0"
+03a0: 2c226e34 53656964 223a2232 34393722   ,"n4Seid":"2497"
+03b0: 2c22706f 6c696379 4173736f 63496422   ,"policyAssocId"
+03c0: 3a223122 2c227265 6c656173 6554786e   :"1","releaseTxn
+03d0: 223a2268 6f737472 656c2d32 62616238   ":"hostrel-2bab8
+03e0: 62633537 66396465 32666122 2c227265   bc57f9de2fa","re
+03f0: 6c656173 6547656e 65726174 696f6e22   leaseGeneration"
+0400: 3a223122 2c227570 66496422 3a6e756c   :"1","upfId":nul
+0410: 6c7d2c22 72657375 6c744469 67657374   l},"resultDigest
+0420: 223a2273 68613235 363a3863 31363334   ":"sha256:8c1634
+0430: 66666135 64383331 66343763 35313163   ffa5d831f47c511c
+0440: 61643139 66636536 65343465 38343136   ad19fce6e44e8416
+0450: 34633064 38666264 31616634 64343462   4c0d8fbd1af4d44b
+0460: 38323331 61353666 3033222c 22707265   8231a56f03","pre
+0470: 70617265 64417422 3a223230 32362d31   paredAt":"2026-1
+0480: 322d3038 5430373a 30333a32 352e3333   2-08T07:03:25.33
+0490: 34343938 5a222c22 636f6d6d 69744261   4498Z","commitBa
+04a0: 73697322 3a224c4f 43414c5f 4d41524b   sis":"LOCAL_MARK
+04b0: 4552222c 22746572 6d696e61 6c417422   ER","terminalAt"
+04c0: 3a223230 32362d31 322d3038 5430373a   :"2026-12-08T07:
+04d0: 30333a32 352e3333 36333330 5a222c22   03:25.336330Z","
+04e0: 636f6d6d 6974223a 7b226f72 6967696e   commit":{"origin
+04f0: 616c496e 766f6361 74696f6e 4964223a   alInvocationId":
+0500: 2264656d 6f2d6f72 69672d36 222c2263   "demo-orig-6","c
+0510: 6f6d6d69 74537461 7465223a 22434f4d   ommitState":"COM
+0520: 4d495454 4544227d 7d7d                MITTED"}}}
+0000: 00052100 01000000 0b7b226f 75747075   ..!......{"outpu
+0010: 7473223a 7b226c61 73745f65 76656e74   ts":{"last_event
+0020: 223a2231 227d2c22 6d617322 3a225345   ":"1"},"mas":"SE
+0030: 222c226f 70223a22 454d4954 5f455645   ","op":"EMIT_EVE
+0040: 4e545322 2c227374 65704964 223a2272   NTS","stepId":"r
+0050: 2d736522 2c227374 61747573 223a224f   -se","status":"O
+0060: 4b222c22 72656365 69707422 3a7b2273   K","receipt":{"s
+0070: 6368656d 61566572 73696f6e 223a226f   chemaVersion":"o
+0080: 70656e61 6d736d2e 6d61732d 6d757461   penamsm.mas-muta
+0090: 74696f6e 2d726563 65697074 2f763122   tion-receipt/v1"
+00a0: 2c227265 63656970 74496422 3a227368   ,"receiptId":"sh
+00b0: 61323536 3a386663 38326434 38653862   a256:8fc82d48e8b
+00c0: 33373037 66343238 36613033 63333266   3707f4286a03c32f
+00d0: 33636434 36303533 37366633 39316465   3cd4605376f391de
+00e0: 32326665 37306634 38343261 39373735   22fe70f4842a9775
+00f0: 62666164 35222c22 70686173 65223a22   bfad5","phase":"
+0100: 5445524d 494e414c 222c2273 74617465   TERMINAL","state
+0110: 223a2243 4f4d4d49 54544544 222c226f   ":"COMMITTED","o
+0120: 776e6572 223a7b22 6964223a 226f7065   wner":{"id":"ope
+0130: 6e616d73 6d2e736d 662e6d61 73222c22   namsm.smf.mas","
+0140: 696e7374 616e6365 4964223a 2275726e   instanceId":"urn
+0150: 3a6f7065 6e616d73 6d3a6f77 6e65722d   :openamsm:owner-
+0160: 696e7374 616e6365 3a736d66 2d6c6f63   instance:smf-loc
+0170: 616c2d77 736c222c 22627569 6c644964   al-wsl","buildId
+0180: 656e7469 7479223a 22736861 3235363a   entity":"sha256:
+0190: 35383337 61396130 39376137 62663062   5837a9a097a7bf0b
+01a0: 35313136 31393966 32663966 35653264   5116199f2f9f5e2d
+01b0: 64636130 65326332 61653766 63313966   dca0e2c2ae7fc19f
+01c0: 32666331 65653837 62353566 65333562   2fc1ee87b55fe35b
+01d0: 222c2264 65706c6f 796d656e 74496422   ","deploymentId"
+01e0: 3a227572 6e3a636f 6e6e6563 74696f6e   :"urn:connection
+01f0: 6167656e 743a6465 706c6f79 6d656e74   agent:deployment
+0200: 3a61632d 6c616222 7d2c226f 72696769   :ac-lab"},"origi
+0210: 6e616c49 6e766f63 6174696f 6e496422   nalInvocationId"
+0220: 3a226465 6d6f2d6f 7269672d 36222c22   :"demo-orig-6","
+0230: 6f706572 6174696f 6e223a7b 2263616c   operation":{"cal
+0240: 6c61626c 65223a22 53452e45 4d49545f   lable":"SE.EMIT_
+0250: 52454c45 4153455f 4556454e 545f4322   RELEASE_EVENT_C"
+0260: 2c226d61 73223a22 5345222c 226f7022   ,"mas":"SE","op"
+0270: 3a22454d 49545f45 56454e54 53222c22   :"EMIT_EVENTS","
+0280: 73746570 4964223a 22722d73 65222c22   stepId":"r-se","
+0290: 65666665 6374223a 224d5554 4154494f   effect":"MUTATIO
+02a0: 4e227d2c 2273636f 7065223a 7b227375   N"},"scope":{"su
+02b0: 7069223a 22696d73 692d3939 39373030   pi":"imsi-999700
+02c0: 30303030 30303030 31222c22 70736922   000000001","psi"
+02d0: 3a362c22 73657373 696f6e52 6566223a   :6,"sessionRef":
+02e0: 22686f73 742d6d32 2d72656c 65617365   "host-m2-release
+02f0: 2d736573 73696f6e 2d323032 36313230   -session-2026120
+0300: 38222c22 736d436f 6e746578 74526566   8","smContextRef
+0310: 223a2231 222c2273 65737369 6f6e4765   ":"1","sessionGe
+0320: 6e657261 74696f6e 223a2231 227d2c22   neration":"1"},"
+0330: 7472616e 73616374 696f6e22 3a7b2263   transaction":{"c
+0340: 6f727265 6c617469 6f6e4964 223a2237   orrelationId":"7
+0350: 61323163 62326566 32336365 34633030   a21cb2ef23ce4c00
+0360: 35636162 30656362 39356335 39653039   5cab0ecb95c59e09
+0370: 62386164 36663333 32666132 31626534   b8ad6f332fa21be4
+0380: 35396136 31623530 35376338 3730222c   59a61b5057c870",
+0390: 22667261 6d654570 6f636822 3a223022   "frameEpoch":"0"
+03a0: 2c226e34 53656964 223a2232 34393722   ,"n4Seid":"2497"
+03b0: 2c22706f 6c696379 4173736f 63496422   ,"policyAssocId"
+03c0: 3a223122 2c227265 6c656173 6554786e   :"1","releaseTxn
+03d0: 223a2268 6f737472 656c2d32 62616238   ":"hostrel-2bab8
+03e0: 62633537 66396465 32666122 2c227265   bc57f9de2fa","re
+03f0: 6c656173 6547656e 65726174 696f6e22   leaseGeneration"
+0400: 3a223122 2c227570 66496422 3a6e756c   :"1","upfId":nul
+0410: 6c7d2c22 72657375 6c744469 67657374   l},"resultDigest
+0420: 223a2273 68613235 363a3863 31363334   ":"sha256:8c1634
+0430: 66666135 64383331 66343763 35313163   ffa5d831f47c511c
+0440: 61643139 66636536 65343465 38343136   ad19fce6e44e8416
+0450: 34633064 38666264 31616634 64343462   4c0d8fbd1af4d44b
+0460: 38323331 61353666 3033222c 22707265   8231a56f03","pre
+0470: 70617265 64417422 3a223230 32362d31   paredAt":"2026-1
+0480: 322d3038 5430373a 30333a32 352e3333   2-08T07:03:25.33
+0490: 34343938 5a222c22 636f6d6d 69744261   4498Z","commitBa
+04a0: 73697322 3a224c4f 43414c5f 4d41524b   sis":"LOCAL_MARK
+04b0: 4552222c 22746572 6d696e61 6c417422   ER","terminalAt"
+04c0: 3a223230 32362d31 322d3038 5430373a   :"2026-12-08T07:
+04d0: 30333a32 352e3333 36333330 5a222c22   03:25.336330Z","
+04e0: 636f6d6d 6974223a 7b226f72 6967696e   commit":{"origin
+04f0: 616c496e 766f6361 74696f6e 4964223a   alInvocationId":
+0500: 2264656d 6f2d6f72 69672d36 222c2263   "demo-orig-6","c
+0510: 6f6d6d69 74537461 7465223a 22434f4d   ommitState":"COM
+0520: 4d495454 4544227d 7d7d                MITTED"}}}
+12/08 15:03:25.338: [sbi] DEBUG: STREAM added [13] (../openamsm-source/lib/sbi/nghttp2-server.c:1737)
+12/08 15:03:25.338: [sbi] DEBUG: [POST] /nsmf-mas-orchestration/v1/invoke (../openamsm-source/lib/sbi/nghttp2-server.c:1308)
+12/08 15:03:25.338: [sbi] DEBUG: RECEIVED: 450 (../openamsm-source/lib/sbi/nghttp2-server.c:1312)
+12/08 15:03:25.338: [sbi] DEBUG: {"sessionRef":"host-m2-release-session-20261208","smContextRef":"1","stepId":"r-sc","mas":"SC","op":"RELEASE_SM_CONTEXT","inputs":{"finalize":"1","release":"1","trigger":"1"},"idempotencyKey":"517545808f7db3eb7cc1b49a7d887bf1371dd7fea7d1e175e378cb06dd59b2a1","originalInvocationId":"demo-orig-7","deploymentId":"urn:connectionagent:deployment:ac-lab","ownerInstanceId":"urn:openamsm:owner-instance:smf-local-wsl","callable":"SC.RELEASE_SM_CONTEXT_C"} (../openamsm-source/lib/sbi/nghttp2-server.c:1314)
+12/08 15:03:25.338: [smf] DEBUG: smf_state_operational(): OGS_EVENT_NAME_SBI_SERVER (../openamsm-source/src/smf/smf-sm.c:142)
+12/08 15:03:25.339: [sbi] DEBUG: OGS_SBI_GET_NF_INSTANCE [nf_instance:0x60a084e234c0,service_name:nudm-uecm] (../openamsm-source/lib/sbi/path.c:340)
+12/08 15:03:25.339: [sbi] DEBUG: apiroot [http://10.30.20.12:7777] (../openamsm-source/lib/sbi/path.c:398)
+12/08 15:03:25.339: [sbi] DEBUG: [DELETE] http://10.30.20.200:7777/nudm-uecm/v1/imsi-999700000000001/registrations/smf-registrations/6 (../openamsm-source/lib/sbi/client.c:798)
+12/08 15:03:25.342: [sbi] DEBUG: [204:DELETE] http://10.30.20.200:7777/nudm-uecm/v1/imsi-999700000000001/registrations/smf-registrations/6 (../openamsm-source/lib/sbi/client.c:745)
+12/08 15:03:25.342: [sbi] DEBUG: RECEIVED[0] (../openamsm-source/lib/sbi/client.c:756)
+12/08 15:03:25.342: [smf] DEBUG: smf_state_operational(): OGS_EVENT_NAME_SBI_CLIENT (../openamsm-source/src/smf/smf-sm.c:142)
+12/08 15:03:25.342: [smf] WARNING: [imsi-999700000000001:6] No AMF client for SM Context Status Notify; skipped (../openamsm-source/src/smf/sbi-path.c:1036)
+12/08 15:03:25.343: [sbi] DEBUG: STATUS [200] (../openamsm-source/lib/sbi/nghttp2-server.c:702)
+12/08 15:03:25.343: [sbi] DEBUG: SENDING...: 1377 (../openamsm-source/lib/sbi/nghttp2-server.c:710)
+12/08 15:03:25.343: [sbi] DEBUG: {"outputs":{"lifecycle":"RELEASING","sm_context_ref":"1","user_plane_ready":"0"},"mas":"SC","op":"RELEASE_SM_CONTEXT","stepId":"r-sc","status":"OK","receipt":{"schemaVersion":"openamsm.mas-mutation-receipt/v1","receiptId":"sha256:cd60b0927e721caf790e67785a096d5538aec9eba8c08aeaa6a4f72ad5aa2182","phase":"TERMINAL","state":"COMMITTED","owner":{"id":"openamsm.smf.mas","instanceId":"urn:openamsm:owner-instance:smf-local-wsl","buildIdentity":"sha256:5837a9a097a7bf0b5116199f2f9f5e2ddca0e2c2ae7fc19f2fc1ee87b55fe35b","deploymentId":"urn:connectionagent:deployment:ac-lab"},"originalInvocationId":"demo-orig-7","operation":{"callable":"SC.RELEASE_SM_CONTEXT_C","mas":"SC","op":"RELEASE_SM_CONTEXT","stepId":"r-sc","effect":"MUTATION"},"scope":{"supi":"imsi-999700000000001","psi":6,"sessionRef":"host-m2-release-session-20261208","smContextRef":"1","sessionGeneration":"1"},"transaction":{"correlationId":"517545808f7db3eb7cc1b49a7d887bf1371dd7fea7d1e175e378cb06dd59b2a","frameEpoch":"0","n4Seid":"2497","policyAssocId":"1","releaseTxn":"hostrel-2bab8bc57f9de2fa","releaseGeneration":"1","upfId":null},"resultDigest":"sha256:bc646a639fafbadf21e8af5c15a0f188fa341644030d686fa0bc4d8a4e1f55c6","preparedAt":"2026-12-08T07:03:25.338927Z","commitBasis":"LOCAL_STATE","terminalAt":"2026-12-08T07:03:25.342974Z","commit":{"originalInvocationId":"demo-orig-7","commitState":"COMMITTED"}}} (../openamsm-source/lib/sbi/nghttp2-server.c:711)
+12/08 15:03:25.343: [sbi] DEBUG: STREAM closed [13] (../openamsm-source/lib/sbi/nghttp2-server.c:1419)
+12/08 15:03:25.343: [smf] INFO: Removed Session: UE IMSI:[imsi-999700000000001] DNN:[internet:6] IPv4:[10.45.0.2] IPv6:[2001:db8:cafe::2] (../openamsm-source/src/smf/context.c:2414)
+12/08 15:03:25.343: [smf] DEBUG: smf_gsm_state_operational(): EXIT (../openamsm-source/src/smf/gsm-sm.c:1447)
+12/08 15:03:25.343: [sbi] DEBUG: CLIENT UnRef [3] (../openamsm-source/lib/sbi/client.c:186)
+12/08 15:03:25.343: [sbi] DEBUG: - addr [10.30.20.13:7777] (../openamsm-source/lib/sbi/client.c:192)
+12/08 15:03:25.343: [sbi] DEBUG: [UNREF] 3 (../openamsm-source/lib/sbi/client.c:200)
+12/08 15:03:25.343: [smf] INFO: [Removed] Number of SMF-Sessions is now 0 (../openamsm-source/src/smf/context.c:4005)
+12/08 15:03:25.343: [smf] INFO: [Removed] Number of SMF-UEs is now 0 (../openamsm-source/src/smf/context.c:1630)
+0000: 00000a01 04000000 0d88c0bf 0f0d830b   ................
+0010: 2ebbbe                                ...
+0000: 00000a01 04000000 0d88c0bf 0f0d830b   ................
+0010: 2ebbbe                                ...
+0000: 00056100 01000000 0d7b226f 75747075   ..a......{"outpu
+0010: 7473223a 7b226c69 66656379 636c6522   ts":{"lifecycle"
+0020: 3a225245 4c454153 494e4722 2c22736d   :"RELEASING","sm
+0030: 5f636f6e 74657874 5f726566 223a2231   _context_ref":"1
+0040: 222c2275 7365725f 706c616e 655f7265   ","user_plane_re
+0050: 61647922 3a223022 7d2c226d 6173223a   ady":"0"},"mas":
+0060: 22534322 2c226f70 223a2252 454c4541   "SC","op":"RELEA
+0070: 53455f53 4d5f434f 4e544558 54222c22   SE_SM_CONTEXT","
+0080: 73746570 4964223a 22722d73 63222c22   stepId":"r-sc","
+0090: 73746174 7573223a 224f4b22 2c227265   status":"OK","re
+00a0: 63656970 74223a7b 22736368 656d6156   ceipt":{"schemaV
+00b0: 65727369 6f6e223a 226f7065 6e616d73   ersion":"openams
+00c0: 6d2e6d61 732d6d75 74617469 6f6e2d72   m.mas-mutation-r
+00d0: 65636569 70742f76 31222c22 72656365   eceipt/v1","rece
+00e0: 69707449 64223a22 73686132 35363a63   iptId":"sha256:c
+00f0: 64363062 30393237 65373231 63616637   d60b0927e721caf7
+0100: 39306536 37373835 61303936 64353533   90e67785a096d553
+0110: 38616563 39656261 38633038 61656161   8aec9eba8c08aeaa
+0120: 36613466 37326164 35616132 31383222   6a4f72ad5aa2182"
+0130: 2c227068 61736522 3a225445 524d494e   ,"phase":"TERMIN
+0140: 414c222c 22737461 7465223a 22434f4d   AL","state":"COM
+0150: 4d495454 4544222c 226f776e 6572223a   MITTED","owner":
+0160: 7b226964 223a226f 70656e61 6d736d2e   {"id":"openamsm.
+0170: 736d662e 6d617322 2c22696e 7374616e   smf.mas","instan
+0180: 63654964 223a2275 726e3a6f 70656e61   ceId":"urn:opena
+0190: 6d736d3a 6f776e65 722d696e 7374616e   msm:owner-instan
+01a0: 63653a73 6d662d6c 6f63616c 2d77736c   ce:smf-local-wsl
+01b0: 222c2262 75696c64 4964656e 74697479   ","buildIdentity
+01c0: 223a2273 68613235 363a3538 33376139   ":"sha256:5837a9
+01d0: 61303937 61376266 30623531 31363139   a097a7bf0b511619
+01e0: 39663266 39663565 32646463 61306532   9f2f9f5e2ddca0e2
+01f0: 63326165 37666331 39663266 63316565   c2ae7fc19f2fc1ee
+0200: 38376235 35666533 3562222c 22646570   87b55fe35b","dep
+0210: 6c6f796d 656e7449 64223a22 75726e3a   loymentId":"urn:
+0220: 636f6e6e 65637469 6f6e6167 656e743a   connectionagent:
+0230: 6465706c 6f796d65 6e743a61 632d6c61   deployment:ac-la
+0240: 62227d2c 226f7269 67696e61 6c496e76   b"},"originalInv
+0250: 6f636174 696f6e49 64223a22 64656d6f   ocationId":"demo
+0260: 2d6f7269 672d3722 2c226f70 65726174   -orig-7","operat
+0270: 696f6e22 3a7b2263 616c6c61 626c6522   ion":{"callable"
+0280: 3a225343 2e52454c 45415345 5f534d5f   :"SC.RELEASE_SM_
+0290: 434f4e54 4558545f 43222c22 6d617322   CONTEXT_C","mas"
+02a0: 3a225343 222c226f 70223a22 52454c45   :"SC","op":"RELE
+02b0: 4153455f 534d5f43 4f4e5445 5854222c   ASE_SM_CONTEXT",
+02c0: 22737465 70496422 3a22722d 7363222c   "stepId":"r-sc",
+02d0: 22656666 65637422 3a224d55 54415449   "effect":"MUTATI
+02e0: 4f4e227d 2c227363 6f706522 3a7b2273   ON"},"scope":{"s
+02f0: 75706922 3a22696d 73692d39 39393730   upi":"imsi-99970
+0300: 30303030 30303030 3031222c 22707369   0000000001","psi
+0310: 223a362c 22736573 73696f6e 52656622   ":6,"sessionRef"
+0320: 3a22686f 73742d6d 322d7265 6c656173   :"host-m2-releas
+0330: 652d7365 7373696f 6e2d3230 32363132   e-session-202612
+0340: 3038222c 22736d43 6f6e7465 78745265   08","smContextRe
+0350: 66223a22 31222c22 73657373 696f6e47   f":"1","sessionG
+0360: 656e6572 6174696f 6e223a22 31227d2c   eneration":"1"},
+0370: 22747261 6e736163 74696f6e 223a7b22   "transaction":{"
+0380: 636f7272 656c6174 696f6e49 64223a22   correlationId":"
+0390: 35313735 34353830 38663764 62336562   517545808f7db3eb
+03a0: 37636331 62343961 37643838 37626631   7cc1b49a7d887bf1
+03b0: 33373164 64376665 61376431 65313735   371dd7fea7d1e175
+03c0: 65333738 63623036 64643539 62326122   e378cb06dd59b2a"
+03d0: 2c226672 616d6545 706f6368 223a2230   ,"frameEpoch":"0
+03e0: 222c226e 34536569 64223a22 32343937   ","n4Seid":"2497
+03f0: 222c2270 6f6c6963 79417373 6f634964   ","policyAssocId
+0400: 223a2231 222c2272 656c6561 73655478   ":"1","releaseTx
+0410: 6e223a22 686f7374 72656c2d 32626162   n":"hostrel-2bab
+0420: 38626335 37663964 65326661 222c2272   8bc57f9de2fa","r
+0430: 656c6561 73654765 6e657261 74696f6e   eleaseGeneration
+0440: 223a2231 222c2275 70664964 223a6e75   ":"1","upfId":nu
+0450: 6c6c7d2c 22726573 756c7444 69676573   ll},"resultDiges
+0460: 74223a22 73686132 35363a62 63363436   t":"sha256:bc646
+0470: 61363339 66616662 61646632 31653861   a639fafbadf21e8a
+0480: 66356331 35613066 31383866 61333431   f5c15a0f188fa341
+0490: 36343430 33306436 38366661 30626334   644030d686fa0bc4
+04a0: 64386134 65316635 35633622 2c227072   d8a4e1f55c6","pr
+04b0: 65706172 65644174 223a2232 3032362d   eparedAt":"2026-
+04c0: 31322d30 38543037 3a30333a 32352e33   12-08T07:03:25.3
+04d0: 33383932 375a222c 22636f6d 6d697442   38927Z","commitB
+04e0: 61736973 223a224c 4f43414c 5f535441   asis":"LOCAL_STA
+04f0: 5445222c 22746572 6d696e61 6c417422   TE","terminalAt"
+0500: 3a223230 32362d31 322d3038 5430373a   :"2026-12-08T07:
+0510: 30333a32 352e3334 32393734 5a222c22   03:25.342974Z","
+0520: 636f6d6d 6974223a 7b226f72 6967696e   commit":{"origin
+0530: 616c496e 766f6361 74696f6e 4964223a   alInvocationId":
+0540: 2264656d 6f2d6f72 69672d37 222c2263   "demo-orig-7","c
+0550: 6f6d6d69 74537461 7465223a 22434f4d   ommitState":"COM
+0560: 4d495454 4544227d 7d7d                MITTED"}}}
+0000: 00056100 01000000 0d7b226f 75747075   ..a......{"outpu
+0010: 7473223a 7b226c69 66656379 636c6522   ts":{"lifecycle"
+0020: 3a225245 4c454153 494e4722 2c22736d   :"RELEASING","sm
+0030: 5f636f6e 74657874 5f726566 223a2231   _context_ref":"1
+0040: 222c2275 7365725f 706c616e 655f7265   ","user_plane_re
+0050: 61647922 3a223022 7d2c226d 6173223a   ady":"0"},"mas":
+0060: 22534322 2c226f70 223a2252 454c4541   "SC","op":"RELEA
+0070: 53455f53 4d5f434f 4e544558 54222c22   SE_SM_CONTEXT","
+0080: 73746570 4964223a 22722d73 63222c22   stepId":"r-sc","
+0090: 73746174 7573223a 224f4b22 2c227265   status":"OK","re
+00a0: 63656970 74223a7b 22736368 656d6156   ceipt":{"schemaV
+00b0: 65727369 6f6e223a 226f7065 6e616d73   ersion":"openams
+00c0: 6d2e6d61 732d6d75 74617469 6f6e2d72   m.mas-mutation-r
+00d0: 65636569 70742f76 31222c22 72656365   eceipt/v1","rece
+00e0: 69707449 64223a22 73686132 35363a63   iptId":"sha256:c
+00f0: 64363062 30393237 65373231 63616637   d60b0927e721caf7
+0100: 39306536 37373835 61303936 64353533   90e67785a096d553
+0110: 38616563 39656261 38633038 61656161   8aec9eba8c08aeaa
+0120: 36613466 37326164 35616132 31383222   6a4f72ad5aa2182"
+0130: 2c227068 61736522 3a225445 524d494e   ,"phase":"TERMIN
+0140: 414c222c 22737461 7465223a 22434f4d   AL","state":"COM
+0150: 4d495454 4544222c 226f776e 6572223a   MITTED","owner":
+0160: 7b226964 223a226f 70656e61 6d736d2e   {"id":"openamsm.
+0170: 736d662e 6d617322 2c22696e 7374616e   smf.mas","instan
+0180: 63654964 223a2275 726e3a6f 70656e61   ceId":"urn:opena
+0190: 6d736d3a 6f776e65 722d696e 7374616e   msm:owner-instan
+01a0: 63653a73 6d662d6c 6f63616c 2d77736c   ce:smf-local-wsl
+01b0: 222c2262 75696c64 4964656e 74697479   ","buildIdentity
+01c0: 223a2273 68613235 363a3538 33376139   ":"sha256:5837a9
+01d0: 61303937 61376266 30623531 31363139   a097a7bf0b511619
+01e0: 39663266 39663565 32646463 61306532   9f2f9f5e2ddca0e2
+01f0: 63326165 37666331 39663266 63316565   c2ae7fc19f2fc1ee
+0200: 38376235 35666533 3562222c 22646570   87b55fe35b","dep
+0210: 6c6f796d 656e7449 64223a22 75726e3a   loymentId":"urn:
+0220: 636f6e6e 65637469 6f6e6167 656e743a   connectionagent:
+0230: 6465706c 6f796d65 6e743a61 632d6c61   deployment:ac-la
+0240: 62227d2c 226f7269 67696e61 6c496e76   b"},"originalInv
+0250: 6f636174 696f6e49 64223a22 64656d6f   ocationId":"demo
+0260: 2d6f7269 672d3722 2c226f70 65726174   -orig-7","operat
+0270: 696f6e22 3a7b2263 616c6c61 626c6522   ion":{"callable"
+0280: 3a225343 2e52454c 45415345 5f534d5f   :"SC.RELEASE_SM_
+0290: 434f4e54 4558545f 43222c22 6d617322   CONTEXT_C","mas"
+02a0: 3a225343 222c226f 70223a22 52454c45   :"SC","op":"RELE
+02b0: 4153455f 534d5f43 4f4e5445 5854222c   ASE_SM_CONTEXT",
+02c0: 22737465 70496422 3a22722d 7363222c   "stepId":"r-sc",
+02d0: 22656666 65637422 3a224d55 54415449   "effect":"MUTATI
+02e0: 4f4e227d 2c227363 6f706522 3a7b2273   ON"},"scope":{"s
+02f0: 75706922 3a22696d 73692d39 39393730   upi":"imsi-99970
+0300: 30303030 30303030 3031222c 22707369   0000000001","psi
+0310: 223a362c 22736573 73696f6e 52656622   ":6,"sessionRef"
+0320: 3a22686f 73742d6d 322d7265 6c656173   :"host-m2-releas
+0330: 652d7365 7373696f 6e2d3230 32363132   e-session-202612
+0340: 3038222c 22736d43 6f6e7465 78745265   08","smContextRe
+0350: 66223a22 31222c22 73657373 696f6e47   f":"1","sessionG
+0360: 656e6572 6174696f 6e223a22 31227d2c   eneration":"1"},
+0370: 22747261 6e736163 74696f6e 223a7b22   "transaction":{"
+0380: 636f7272 656c6174 696f6e49 64223a22   correlationId":"
+0390: 35313735 34353830 38663764 62336562   517545808f7db3eb
+03a0: 37636331 62343961 37643838 37626631   7cc1b49a7d887bf1
+03b0: 33373164 64376665 61376431 65313735   371dd7fea7d1e175
+03c0: 65333738 63623036 64643539 62326122   e378cb06dd59b2a"
+03d0: 2c226672 616d6545 706f6368 223a2230   ,"frameEpoch":"0
+03e0: 222c226e 34536569 64223a22 32343937   ","n4Seid":"2497
+03f0: 222c2270 6f6c6963 79417373 6f634964   ","policyAssocId
+0400: 223a2231 222c2272 656c6561 73655478   ":"1","releaseTx
+0410: 6e223a22 686f7374 72656c2d 32626162   n":"hostrel-2bab
+0420: 38626335 37663964 65326661 222c2272   8bc57f9de2fa","r
+0430: 656c6561 73654765 6e657261 74696f6e   eleaseGeneration
+0440: 223a2231 222c2275 70664964 223a6e75   ":"1","upfId":nu
+0450: 6c6c7d2c 22726573 756c7444 69676573   ll},"resultDiges
+0460: 74223a22 73686132 35363a62 63363436   t":"sha256:bc646
+0470: 61363339 66616662 61646632 31653861   a639fafbadf21e8a
+0480: 66356331 35613066 31383866 61333431   f5c15a0f188fa341
+0490: 36343430 33306436 38366661 30626334   644030d686fa0bc4
+04a0: 64386134 65316635 35633622 2c227072   d8a4e1f55c6","pr
+04b0: 65706172 65644174 223a2232 3032362d   eparedAt":"2026-
+04c0: 31322d30 38543037 3a30333a 32352e33   12-08T07:03:25.3
+04d0: 33383932 375a222c 22636f6d 6d697442   38927Z","commitB
+04e0: 61736973 223a224c 4f43414c 5f535441   asis":"LOCAL_STA
+04f0: 5445222c 22746572 6d696e61 6c417422   TE","terminalAt"
+0500: 3a223230 32362d31 322d3038 5430373a   :"2026-12-08T07:
+0510: 30333a32 352e3334 32393734 5a222c22   03:25.342974Z","
+0520: 636f6d6d 6974223a 7b226f72 6967696e   commit":{"origin
+0530: 616c496e 766f6361 74696f6e 4964223a   alInvocationId":
+0540: 2264656d 6f2d6f72 69672d37 222c2263   "demo-orig-7","c
+0550: 6f6d6d69 74537461 7465223a 22434f4d   ommitState":"COM
+0560: 4d495454 4544227d 7d7d                MITTED"}}}
+12/08 15:03:25.587: [sbi] DEBUG: connection closed [10.30.20.4]:38562 (../openamsm-source/lib/sbi/nghttp2-server.c:1143)

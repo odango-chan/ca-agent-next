@@ -1,0 +1,13 @@
+    Flags: 0x21, SEID (S)
+        .... ...1 = SEID (S): True
+    Message Type: PFCP Session Deletion Request (54)
+    SEID: 0x00000000000009c1
+    Flags: 0x21, SEID (S)
+        .... ...1 = SEID (S): True
+    Message Type: PFCP Session Deletion Response (55)
+    SEID: 0x0000000000000d01
+    Cause : Request accepted(success)
+        IE Type: Cause (19)
+        Cause: Request accepted(success) (1)
+    Usage Report (Session Deletion Response) : [Grouped IE]: URR ID: Dynamic by CP 1
+        IE Type: Usage Report (Session Deletion Response) (79)

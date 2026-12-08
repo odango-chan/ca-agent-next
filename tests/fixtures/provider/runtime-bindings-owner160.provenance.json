@@ -1,0 +1,27 @@
+{
+  "kind": "ProviderRuntimeBindingsFixture",
+  "description": "Byte-for-byte copy of the runtime-bindings sidecar that the ca-client-tools generator produced from the official Owner owner-mas-1.6.0 publication. Recorded so the Host-side preflight is exercised against a REAL generator output instead of a hand-written fixture.",
+  "sourceRepo": "odango-chan/ca-client-tools",
+  "sourceIssue": "odango-chan/ca-client-tools#59",
+  "sourcePullRequest": "odango-chan/ca-client-tools#59",
+  "sourcePath": "artifacts/issue58/sidecar160/runtime-bindings.yaml",
+  "sourceCommit": "25955a76",
+  "generator": "internal/runtimebindings.Generate",
+  "generatorOptions": {
+    "ownerDir": "contracts/owner/openamsm-mas/1.6.0",
+    "providerVersion": "3.0.0"
+  },
+  "ownerRelease": "owner-mas-1.6.0",
+  "ownerPublicationDigest": "sha256:630e8206157344b21fc42cb58dc4322f3c6fc5da4b8ed99fd743f2b8eefa061b",
+  "ownerManifestDigest": "sha256:8fa47d2b9b0e8ac67540ff7c8411415fad11efaaa21f5f5a94e1c69a96e488a5",
+  "ownerZipSha256": "a4d5272b8a71ca673293eb837834d588465cb5b6a7e8279da5f4f2a68a99d027",
+  "sidecarSha256": "sha256:bcd838a8e8b7e77de58a17cbd3435cc0be5b2ce72da4ae74be352453a817a3b3",
+  "sidecarBytes": 99954,
+  "inventory": {
+    "bindings": 22,
+    "mutation": 21,
+    "read": 1
+  },
+  "notYetPublished": true,
+  "note": "This sidecar is generated and recorded but is NOT yet a published Provider release asset. The published Provider v3.0.0 still ships 4 READ bindings only. Host consumption of a FORMALLY PUBLISHED sidecar remains BLOCKED until the Provider release step is authorized. Real 5GC E2E remains NOT_RUN."
+}

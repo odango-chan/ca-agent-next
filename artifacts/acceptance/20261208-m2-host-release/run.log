@@ -1,0 +1,63 @@
+2026-12-08T07:02:47Z === 0. preflight, pins and artifact verification ===
+run_utc=2026-12-08T07:02:47Z
+host_runtime_python=Python 3.14.4 (WSL)
+repo=/mnt/c/Users/z00587616/Documents/ConnectionAgent/_wt-m2-e2e
+host_head=unknown
+envroot=/tmp/env-main
+provider_bin=/tmp/provider-live/ca-client-tools
+mock_amf=/tmp/m1-20261208/evidence/run-02/tools/mock-amf-linux
+7fda27b666e3be0bb51b564394f5fb33b92b34a4ce032e9239be153229d8bfb5  /tmp/m1-20261208/evidence/run-02/tools/mock-amf-linux
+mas_origin=http://10.30.20.4:7777
+orch_token=<lab-orch-token>
+supi=imsi-999700000000001 psi=6 receipts_dir=/tmp/m2-host-release/receipts
+uname=Linux DESKTOP-NGCBG0M 6.18.58.1-microsoft-standard-WSL2 #1 SMP PREEMPT_DYNAMIC Tue Oct 27 00:24:11 UTC 2026 x86_64 GNU/Linux
+go=go version go1.26.8 linux/amd64
+2026-12-08T07:02:48Z owner build identity: sha256:5837a9a097a7bf0b5116199f2f9f5e2ddca0e2c2ae7fc19f2fc1ee87b55fe35b
+2026-12-08T07:02:48Z artifact digests: 22 files OK
+2026-12-08T07:02:48Z === 1. reset lab and render the Scheme C + receipt profile ===
+[INFO] no managed OpenAMSM processes are running
+[PASS] rendered 11 OpenAMSM config(s) to /tmp/env-main/.runtime/config/openamsm/local
+[PASS] profile local; SCP required; NRF=http://10.30.20.10:7777; SCP=http://10.30.20.200:7777
+[PASS] host wsl2/x86_64; address override=False
+[PASS] full-5gc configuration manifest: /tmp/env-main/.runtime/config/openamsm/local/manifest.json
+patched: /tmp/env-main/.runtime/config/openamsm/local/smf.yaml
+plan_provider=agent_step relay=http://127.0.0.1:18091 public=http://10.30.20.4:7777 token=change-me
+patched trace+debug: /tmp/env-main/.runtime/config/openamsm/local/smf.yaml /mnt/c/Users/z00587616/Documents/ConnectionAgent/_wt-m2-e2e/artifacts/acceptance/20261208-m2-host-release/mas-trace.jsonl
+2026-12-08T07:02:50Z === 2. start the real OpenAMSM stack (identity-matched, real receipts) ===
+[PASS] started upf pid=662991
+[PASS] full-5gc processes started for profile local; SCP is required
+2026-12-08T07:03:01Z === 3. establish the real session (NW-Agent Scheme C), then swap in the Host facade ===
+BARRIER_REACHED
+2026-12-08T07:03:02Z session: {"sessions":[{"key":"imsi-999700000000001/6","scenarioLabel":"provider-live-20261208-rel","peerLocalGeneration":1,"transactionId":"tx-1-1","lastUpdateRequestId":"mock-amf-req-1-000001","updateRequestCount":1,"supi":"imsi-999700000000001","pduSessionId":6,"stat
+2026-12-08T07:03:02Z === 4. pre-state + PFCP capture, swap facade, release the barrier ===
+2026-12-08T07:03:17Z restarting SCP (old pid=662935) so the facade gets a fresh connection
+2026-12-08T07:03:25Z barrier released; waiting for the Host-driven release exchange
+2026-12-08T07:03:27Z === 5. independent state: PFCP, SMF, UPF, pdu-info ===
+2026-12-08T07:03:28Z === 6. per-mutation direct Owner receipts + independent verification ===
+2026-12-08T07:03:29Z independent verification exit=0
+2026-12-08T07:03:29Z === 7. stop lab, restore config, leave WSL clean ===
+[PASS] stopped upf pid=662991
+[PASS] stopped udr pid=662941
+[PASS] stopped udm pid=662939
+[PASS] stopped smf pid=662953
+[PASS] stopped pcf pid=662944
+[PASS] stopped nssf pid=662947
+[PASS] stopped nrf pid=662933
+[PASS] stopped bsf pid=662949
+[PASS] stopped ausf pid=662937
+[PASS] stopped amf pid=662951
+[PASS] removed loopback alias 10.30.20.200
+[PASS] removed loopback alias 10.30.20.7
+[PASS] removed loopback alias 10.30.20.5
+[PASS] removed loopback alias 10.30.20.4
+[PASS] removed loopback alias 10.30.20.20
+[PASS] removed loopback alias 10.30.20.15
+[PASS] removed loopback alias 10.30.20.14
+[PASS] removed loopback alias 10.30.20.13
+[PASS] removed loopback alias 10.30.20.12
+[PASS] removed loopback alias 10.30.20.11
+[PASS] removed loopback alias 10.30.20.10
+[FAIL] managed runtime records exist; stop the runtime before reconfiguring
+2026-12-08T07:03:34Z === 8. package digests ===
+2026-12-08T07:03:34Z evidence: /mnt/c/Users/z00587616/Documents/ConnectionAgent/_wt-m2-e2e/artifacts/acceptance/20261208-m2-host-release
+2026-12-08T07:03:34Z done host_rc=0 independent_rc=0
