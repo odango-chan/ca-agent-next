@@ -585,5 +585,81 @@ class GatewayProjectionFailClosedTests(unittest.TestCase):
         self.assertEqual([], boundary.calls)
 
 
+class RealProviderCatalogEnvelopeTests(unittest.TestCase):
+    """The real Provider v2 catalog envelope.
+
+    provider-protocol-v2.md section 3: ``supported`` carries backend operation
+    IDs and the descriptors travel in ``bindings``. The historical fixture
+    envelope (descriptor objects inside ``supported``) is still accepted, but a
+    live Provider must be consumable - this test pins the real shape end to end
+    through the stock driver and proves a MUTATION reaches COMMITTED.
+    """
+
+    def setUp(self) -> None:
+        self._tmp = tempfile.mkdtemp(prefix="ca-real-catalog-envelope-")
+        self.addCleanup(shutil.rmtree, self._tmp, True)
+        self.trace = Path(self._tmp) / "trace.jsonl"
+        config_path = Path(self._tmp) / "provider-config.json"
+        config_path.write_text(
+            json.dumps(
+                {
+                    "providerId": PROVIDER_ID,
+                    "providerVersion": PROVIDER_VERSION,
+                    "catalogVersion": CATALOG_VERSION,
+                    "mode": "catalog_ids_envelope",
+                    "bindings": [
+                        {
+                            "backendOperationId": BACKEND_OPERATION,
+                            "effect": "MUTATION",
+                        }
+                    ],
+                    "trace": str(self.trace),
+                }
+            ),
+            encoding="utf-8",
+        )
+        config = ProviderV2Config(
+            provider_id=PROVIDER_ID,
+            provider_version=PROVIDER_VERSION,
+            catalog_version=CATALOG_VERSION,
+            executable=sys.executable,
+            args=(str(FAKE_PROVIDER), "--config", str(config_path)),
+            cwd=str(REPO_ROOT),
+            bindings=(
+                ProviderBindingSpec(
+                    OWNER_CALLABLE, BACKEND_OPERATION, effect="MUTATION"
+                ),
+            ),
+            limits=ProviderLimits(max_call_duration_ms=5000),
+        )
+        self.driver = StdioProviderV2Driver(config)
+        self.manager = PluginManager(object())
+        self.manager.register_driver(self.driver)
+        self.addCleanup(self.manager.shutdown_all)
+
+    def test_catalog_ids_envelope_is_ready_and_committed(self) -> None:
+        self.assertEqual("READY", self.driver.binding_status(OWNER_CALLABLE))
+        gateway = MutationGateway(
+            boundary=ActionBoundary(
+                self.manager,
+                plugin_id=PROVIDER_ID,
+                capability_bindings={CAPABILITY: OWNER_CALLABLE},
+            ),
+            journal=InMemoryInvocationJournal(),
+            invocation_ids=SequenceIds(),
+            owner_evidence=ProviderOwnerEvidenceSource(
+                _ProviderResponseClient()
+            ),
+            owner_invocation_bindings={CAPABILITY: _published_binding()},
+        )
+        result = gateway.dispatch_mutation(
+            identity=_mutation_identity(),
+            scope=_mutation_scope(),
+            arguments={"psi": 1},
+        )
+        self.assertEqual(MutationGatewayCode.COMMITTED, result.code)
+        self.assertTrue(result.committed)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1,0 +1,253 @@
+0000: 00000604 00000000 00000300 004000     .............@.
+12/08 12:57:24.465: [sbi] DEBUG: FLAGS(0x0) [NO-ACK] (../openamsm-source/lib/sbi/nghttp2-server.c:1337)
+12/08 12:57:24.465: [sbi] DEBUG: MAX_CONCURRENT_STREAMS = -1 (../openamsm-source/lib/sbi/nghttp2-server.c:1348)
+12/08 12:57:24.465: [sbi] DEBUG: ENABLE_PUSH = false (../openamsm-source/lib/sbi/nghttp2-server.c:1350)
+0000: 00000004 01000000 00                  .........
+12/08 12:57:24.466: [sbi] DEBUG: STREAM added [1] (../openamsm-source/lib/sbi/nghttp2-server.c:1737)
+12/08 12:57:24.466: [sbi] DEBUG: [POST] /nsmf-mas-orchestration/v1/invoke (../openamsm-source/lib/sbi/nghttp2-server.c:1308)
+12/08 12:57:24.466: [sbi] DEBUG: RECEIVED: 522 (../openamsm-source/lib/sbi/nghttp2-server.c:1312)
+12/08 12:57:24.466: [sbi] DEBUG: {"sessionRef":"host-m2-session-20261208","smContextRef":"1","stepId":"c-apply","mas":"UPN","op":"MODIFY_UP_SESSION","inputs":{"five_qi":"9","gfbr_dl":"400000","gfbr_ul":"200000","mfbr_dl":"1000000","mfbr_ul":"500000","qfi":"1","qos_flows_delta":"1"},"idempotencyKey":"bf3965845e226bf18ea4ad92c8c5ff1ca63fb10b510eeb5c7de5e110a309d469","originalInvocationId":"demo-orig-1","deploymentId":"urn:connectionagent:deployment:ac-lab","ownerInstanceId":"urn:openamsm:owner-instance:smf-local-wsl","callable":"UPN.MODIFY_QOS_DELTA"} (../openamsm-source/lib/sbi/nghttp2-server.c:1314)
+12/08 12:57:24.466: [smf] DEBUG: smf_state_operational(): OGS_EVENT_NAME_SBI_SERVER (../openamsm-source/src/smf/smf-sm.c:142)
+12/08 12:57:24.468: [pfcp] DEBUG: [5] LOCAL  Create  peer [10.30.20.7]:8805 (../openamsm-source/lib/pfcp/xact.c:130)
+12/08 12:57:24.468: [smf] DEBUG: Bearer Modification Request (../openamsm-source/src/smf/n4-build.c:378)
+12/08 12:57:24.468: [pfcp] DEBUG: [5] LOCAL  UPD TX-52  peer [10.30.20.7]:8805 (../openamsm-source/lib/pfcp/xact.c:229)
+12/08 12:57:24.468: [pfcp] DEBUG: [5] LOCAL  Commit  peer [10.30.20.7]:8805 (../openamsm-source/lib/pfcp/xact.c:498)
+12/08 12:57:24.470: [sbi] DEBUG: FLAGS(0x1) [ACK] (../openamsm-source/lib/sbi/nghttp2-server.c:1337)
+12/08 12:57:24.470: [smf] DEBUG: ogs_pfcp_extract_node_id() type [53] pfcp_status [1] node_id [NULL] from [10.30.20.7]:8805 (../openamsm-source/src/smf/pfcp-path.c:149)
+12/08 12:57:24.470: [smf] DEBUG: Found PFCP-Node: addr_list [10.30.20.7]:8805 (../openamsm-source/src/smf/pfcp-path.c:203)
+12/08 12:57:24.470: [smf] DEBUG: Merged PFCP-Node: addr_list [10.30.20.7]:8805 (../openamsm-source/src/smf/pfcp-path.c:209)
+12/08 12:57:24.470: [smf] DEBUG: smf_state_operational(): SMF_EVT_N4_MESSAGE (../openamsm-source/src/smf/smf-sm.c:142)
+12/08 12:57:24.470: [pfcp] DEBUG: [5] LOCAL  Find    peer [10.30.20.7]:8805 (../openamsm-source/lib/pfcp/xact.c:756)
+12/08 12:57:24.470: [pfcp] DEBUG: [5] LOCAL  Receive peer [10.30.20.7]:8805 (../openamsm-source/lib/pfcp/xact.c:771)
+12/08 12:57:24.470: [pfcp] DEBUG: [5] LOCAL  UPD RX-53  peer [10.30.20.7]:8805 (../openamsm-source/lib/pfcp/xact.c:327)
+12/08 12:57:24.470: [smf] DEBUG: smf_pfcp_state_associated(): SMF_EVT_N4_MESSAGE (../openamsm-source/src/smf/pfcp-sm.c:275)
+12/08 12:57:24.470: [smf] DEBUG: Session Modification Response [5gc] (../openamsm-source/src/smf/n4-handler.c:289)
+12/08 12:57:24.470: [pfcp] DEBUG: [5] LOCAL  Commit  peer [10.30.20.7]:8805 (../openamsm-source/lib/pfcp/xact.c:498)
+12/08 12:57:24.470: [pfcp] DEBUG: [5] LOCAL  Delete  peer [10.30.20.7]:8805 (../openamsm-source/lib/pfcp/xact.c:829)
+12/08 12:57:24.470: [smf] DEBUG: PDUSessionResourceModifyRequestTransfer (../openamsm-source/src/smf/ngap-build.c:422)
+12/08 12:57:24.471: [smf] WARNING: [6] N1N2 xact without amf_nf_id (agent_relay=1) (../openamsm-source/src/smf/sbi-path.c:273)
+12/08 12:57:24.471: [sock] DEBUG: addr:127.0.0.1, port:18091 (../openamsm-source/lib/core/ogs-sockaddr.c:171)
+12/08 12:57:24.471: [sbi] DEBUG: [POST] http://127.0.0.1:18091/namf-comm/v1/ue-contexts/imsi-999700000000001/n1-n2-messages (../openamsm-source/lib/sbi/client.c:798)
+12/08 12:57:24.471: [sbi] DEBUG: SENDING...[620] (../openamsm-source/lib/sbi/client.c:546)
+12/08 12:57:24.471: [sbi] DEBUG: --=-Sv5k7UjZr3842sq/1eBXzA==
+Content-Type: application/json
+
+{"n1MessageContainer":{"n1MessageClass":"SM","n1MessageContent":{"contentId":"5gnas-sm"}},"n2InfoContainer":{"n2InformationClass":"SM","smInfo":{"pduSessionId":6,"n2InfoContent":{"ngapIeType":"PDU_RES_MOD_REQ","ngapData":{"contentId":"ngap-sm"}}}},"pduSessionId":6}
+--=-Sv5k7UjZr3842sq/1eBXzA==
+Content-Id: 5gnas-sm
+Content-Type: application/vnd.3gpp.5gnas
+
+. (../openamsm-source/lib/sbi/client.c:548)
+12/08 12:57:24.471: [sbi] DEBUG: --=-Sv5k7UjZr3842sq/1eBXzA==
+Content-Type: application/json
+
+{"n1MessageContainer":{"n1MessageClass":"SM","n1MessageContent":{"contentId":"5gnas-sm"}},"n2InfoContainer":{"n2InformationClass":"SM","smInfo":{"pduSessionId":6,"n2InfoContent":{"ngapIeType":"PDU_RES_MOD_REQ","ngapData":{"contentId":"ngap-sm"}}}},"pduSessionId":6}
+--=-Sv5k7UjZr3842sq/1eBXzA==
+Content-Id: 5gnas-sm
+Content-Type: application/vnd.3gpp.5gnas
+
+. (../openamsm-source/lib/sbi/client.c:548)
+12/08 12:57:24.489: [sbi] DEBUG: [200:POST] http://127.0.0.1:18091/namf-comm/v1/ue-contexts/imsi-999700000000001/n1-n2-messages (../openamsm-source/lib/sbi/client.c:745)
+12/08 12:57:24.489: [sbi] DEBUG: RECEIVED[37] (../openamsm-source/lib/sbi/client.c:756)
+12/08 12:57:24.489: [sbi] DEBUG: {"cause": "N1_N2_TRANSFER_INITIATED"} (../openamsm-source/lib/sbi/client.c:759)
+12/08 12:57:24.489: [smf] DEBUG: smf_state_operational(): OGS_EVENT_NAME_SBI_CLIENT (../openamsm-source/src/smf/smf-sm.c:142)
+12/08 12:57:24.489: [smf] DEBUG: smf_gsm_state_operational(): OGS_EVENT_NAME_SBI_CLIENT (../openamsm-source/src/smf/gsm-sm.c:1447)
+12/08 12:57:24.490: [sbi] DEBUG: STATUS [200] (../openamsm-source/lib/sbi/nghttp2-server.c:702)
+12/08 12:57:24.490: [sbi] DEBUG: SENDING...: 1455 (../openamsm-source/lib/sbi/nghttp2-server.c:710)
+12/08 12:57:24.490: [sbi] DEBUG: {"outputs":{"qos_delta_state":"APPLIED","qfi":"1","five_qi":"9","gfbr_ul":"200000","gfbr_dl":"400000","mfbr_ul":"500000","mfbr_dl":"1000000","n1n2_dispatched":"1","n4_seid":"2632"},"mas":"UPN","op":"MODIFY_UP_SESSION","stepId":"c-apply","status":"OK","receipt":{"schemaVersion":"openamsm.mas-mutation-receipt/v1","receiptId":"sha256:ea9733fb78dc61a49f2277db1c8bfbd9064ae074fc7de82dd2738255b368e7ca","phase":"TERMINAL","state":"COMMITTED","owner":{"id":"openamsm.smf.mas","instanceId":"urn:openamsm:owner-instance:smf-local-wsl","buildIdentity":"sha256:5837a9a097a7bf0b5116199f2f9f5e2ddca0e2c2ae7fc19f2fc1ee87b55fe35b","deploymentId":"urn:connectionagent:deployment:ac-lab"},"originalInvocationId":"demo-orig-1","operation":{"callable":"UPN.MODIFY_QOS_DELTA","mas":"UPN","op":"MODIFY_UP_SESSION","stepId":"c-apply","effect":"MUTATION"},"scope":{"supi":"imsi-999700000000001","psi":6,"sessionRef":"host-m2-session-20261208","smContextRef":"1","sessionGeneration":"0"},"transaction":{"correlationId":"bf3965845e226bf18ea4ad92c8c5ff1ca63fb10b510eeb5c7de5e110a309d46","frameEpoch":"0","n4Seid":"2632","policyAssocId":"1","releaseTxn":null,"releaseGeneration":"0","upfId":null},"resultDigest":"sha256:f3845deef1ea66646494ddaf745be4e0a80086588a6d892fea89fbfb6d5e16d1","preparedAt":"2026-12-08T04:57:24.466326Z","commitBasis":"PFCP_TRANSACTION","terminalAt":"2026-12-08T04:57:24.489989Z","commit":{"originalInvocationId":"demo-orig-1","commitState":"COMMITTED"}}} (../openamsm-source/lib/sbi/nghttp2-server.c:711)
+12/08 12:57:24.490: [sbi] DEBUG: STREAM closed [1] (../openamsm-source/lib/sbi/nghttp2-server.c:1419)
+0000: 00003901 04000000 0188768b d5596a6f   ..9.......v..Yjo
+0010: 16e53b89 77970761 96df697e 9403ca5f   ..;.w..a..i~..._
+0020: 29141004 e2806ae3 6edc134a 62d1bf0f   ).....j.n..Jb...
+0030: 0d830b4d b75f8b1d 75d0620d 263d4c74   ...M._..u.b.&=Lt
+0040: 41ea                                  A.
+0000: 00003901 04000000 0188768b d5596a6f   ..9.......v..Yjo
+0010: 16e53b89 77970761 96df697e 9403ca5f   ..;.w..a..i~..._
+0020: 29141004 e2806ae3 6edc134a 62d1bf0f   ).....j.n..Jb...
+0030: 0d830b4d b75f8b1d 75d0620d 263d4c74   ...M._..u.b.&=Lt
+0040: 41ea                                  A.
+0000: 0005af00 01000000 017b226f 75747075   .........{"outpu
+0010: 7473223a 7b22716f 735f6465 6c74615f   ts":{"qos_delta_
+0020: 73746174 65223a22 4150504c 49454422   state":"APPLIED"
+0030: 2c227166 69223a22 31222c22 66697665   ,"qfi":"1","five
+0040: 5f716922 3a223922 2c226766 62725f75   _qi":"9","gfbr_u
+0050: 6c223a22 32303030 3030222c 22676662   l":"200000","gfb
+0060: 725f646c 223a2234 30303030 30222c22   r_dl":"400000","
+0070: 6d666272 5f756c22 3a223530 30303030   mfbr_ul":"500000
+0080: 222c226d 6662725f 646c223a 22313030   ","mfbr_dl":"100
+0090: 30303030 222c226e 316e325f 64697370   0000","n1n2_disp
+00a0: 61746368 6564223a 2231222c 226e345f   atched":"1","n4_
+00b0: 73656964 223a2232 36333222 7d2c226d   seid":"2632"},"m
+00c0: 6173223a 2255504e 222c226f 70223a22   as":"UPN","op":"
+00d0: 4d4f4449 46595f55 505f5345 5353494f   MODIFY_UP_SESSIO
+00e0: 4e222c22 73746570 4964223a 22632d61   N","stepId":"c-a
+00f0: 70706c79 222c2273 74617475 73223a22   pply","status":"
+0100: 4f4b222c 22726563 65697074 223a7b22   OK","receipt":{"
+0110: 73636865 6d615665 7273696f 6e223a22   schemaVersion":"
+0120: 6f70656e 616d736d 2e6d6173 2d6d7574   openamsm.mas-mut
+0130: 6174696f 6e2d7265 63656970 742f7631   ation-receipt/v1
+0140: 222c2272 65636569 70744964 223a2273   ","receiptId":"s
+0150: 68613235 363a6561 39373333 66623738   ha256:ea9733fb78
+0160: 64633631 61343966 32323737 64623163   dc61a49f2277db1c
+0170: 38626662 64393036 34616530 37346663   8bfbd9064ae074fc
+0180: 37646538 32646432 37333832 35356233   7de82dd2738255b3
+0190: 36386537 6361222c 22706861 7365223a   68e7ca","phase":
+01a0: 22544552 4d494e41 4c222c22 73746174   "TERMINAL","stat
+01b0: 65223a22 434f4d4d 49545445 44222c22   e":"COMMITTED","
+01c0: 6f776e65 72223a7b 22696422 3a226f70   owner":{"id":"op
+01d0: 656e616d 736d2e73 6d662e6d 6173222c   enamsm.smf.mas",
+01e0: 22696e73 74616e63 65496422 3a227572   "instanceId":"ur
+01f0: 6e3a6f70 656e616d 736d3a6f 776e6572   n:openamsm:owner
+0200: 2d696e73 74616e63 653a736d 662d6c6f   -instance:smf-lo
+0210: 63616c2d 77736c22 2c226275 696c6449   cal-wsl","buildI
+0220: 64656e74 69747922 3a227368 61323536   dentity":"sha256
+0230: 3a353833 37613961 30393761 37626630   :5837a9a097a7bf0
+0240: 62353131 36313939 66326639 66356532   b5116199f2f9f5e2
+0250: 64646361 30653263 32616537 66633139   ddca0e2c2ae7fc19
+0260: 66326663 31656538 37623535 66653335   f2fc1ee87b55fe35
+0270: 62222c22 6465706c 6f796d65 6e744964   b","deploymentId
+0280: 223a2275 726e3a63 6f6e6e65 6374696f   ":"urn:connectio
+0290: 6e616765 6e743a64 65706c6f 796d656e   nagent:deploymen
+02a0: 743a6163 2d6c6162 227d2c22 6f726967   t:ac-lab"},"orig
+02b0: 696e616c 496e766f 63617469 6f6e4964   inalInvocationId
+02c0: 223a2264 656d6f2d 6f726967 2d31222c   ":"demo-orig-1",
+02d0: 226f7065 72617469 6f6e223a 7b226361   "operation":{"ca
+02e0: 6c6c6162 6c65223a 2255504e 2e4d4f44   llable":"UPN.MOD
+02f0: 4946595f 514f535f 44454c54 41222c22   IFY_QOS_DELTA","
+0300: 6d617322 3a225550 4e222c22 6f70223a   mas":"UPN","op":
+0310: 224d4f44 4946595f 55505f53 45535349   "MODIFY_UP_SESSI
+0320: 4f4e222c 22737465 70496422 3a22632d   ON","stepId":"c-
+0330: 6170706c 79222c22 65666665 6374223a   apply","effect":
+0340: 224d5554 4154494f 4e227d2c 2273636f   "MUTATION"},"sco
+0350: 7065223a 7b227375 7069223a 22696d73   pe":{"supi":"ims
+0360: 692d3939 39373030 30303030 30303030   i-99970000000000
+0370: 31222c22 70736922 3a362c22 73657373   1","psi":6,"sess
+0380: 696f6e52 6566223a 22686f73 742d6d32   ionRef":"host-m2
+0390: 2d736573 73696f6e 2d323032 36313230   -session-2026120
+03a0: 38222c22 736d436f 6e746578 74526566   8","smContextRef
+03b0: 223a2231 222c2273 65737369 6f6e4765   ":"1","sessionGe
+03c0: 6e657261 74696f6e 223a2230 227d2c22   neration":"0"},"
+03d0: 7472616e 73616374 696f6e22 3a7b2263   transaction":{"c
+03e0: 6f727265 6c617469 6f6e4964 223a2262   orrelationId":"b
+03f0: 66333936 35383435 65323236 62663138   f3965845e226bf18
+0400: 65613461 64393263 38633566 66316361   ea4ad92c8c5ff1ca
+0410: 36336662 31306235 31306565 62356337   63fb10b510eeb5c7
+0420: 64653565 31313061 33303964 3436222c   de5e110a309d46",
+0430: 22667261 6d654570 6f636822 3a223022   "frameEpoch":"0"
+0440: 2c226e34 53656964 223a2232 36333222   ,"n4Seid":"2632"
+0450: 2c22706f 6c696379 4173736f 63496422   ,"policyAssocId"
+0460: 3a223122 2c227265 6c656173 6554786e   :"1","releaseTxn
+0470: 223a6e75 6c6c2c22 72656c65 61736547   ":null,"releaseG
+0480: 656e6572 6174696f 6e223a22 30222c22   eneration":"0","
+0490: 75706649 64223a6e 756c6c7d 2c227265   upfId":null},"re
+04a0: 73756c74 44696765 7374223a 22736861   sultDigest":"sha
+04b0: 3235363a 66333834 35646565 66316561   256:f3845deef1ea
+04c0: 36363634 36343934 64646166 37343562   66646494ddaf745b
+04d0: 65346530 61383030 38363538 38613664   e4e0a80086588a6d
+04e0: 38393266 65613839 66626662 36643565   892fea89fbfb6d5e
+04f0: 31366431 222c2270 72657061 72656441   16d1","preparedA
+0500: 74223a22 32303236 2d31322d 30385430   t":"2026-12-08T0
+0510: 343a3537 3a32342e 34363633 32365a22   4:57:24.466326Z"
+0520: 2c22636f 6d6d6974 42617369 73223a22   ,"commitBasis":"
+0530: 50464350 5f545241 4e534143 54494f4e   PFCP_TRANSACTION
+0540: 222c2274 65726d69 6e616c41 74223a22   ","terminalAt":"
+0550: 32303236 2d31322d 30385430 343a3537   2026-12-08T04:57
+0560: 3a32342e 34383939 38395a22 2c22636f   :24.489989Z","co
+0570: 6d6d6974 223a7b22 6f726967 696e616c   mmit":{"original
+0580: 496e766f 63617469 6f6e4964 223a2264   InvocationId":"d
+0590: 656d6f2d 6f726967 2d31222c 22636f6d   emo-orig-1","com
+05a0: 6d697453 74617465 223a2243 4f4d4d49   mitState":"COMMI
+05b0: 54544544 227d7d7d                     TTED"}}}
+0000: 0005af00 01000000 017b226f 75747075   .........{"outpu
+0010: 7473223a 7b22716f 735f6465 6c74615f   ts":{"qos_delta_
+0020: 73746174 65223a22 4150504c 49454422   state":"APPLIED"
+0030: 2c227166 69223a22 31222c22 66697665   ,"qfi":"1","five
+0040: 5f716922 3a223922 2c226766 62725f75   _qi":"9","gfbr_u
+0050: 6c223a22 32303030 3030222c 22676662   l":"200000","gfb
+0060: 725f646c 223a2234 30303030 30222c22   r_dl":"400000","
+0070: 6d666272 5f756c22 3a223530 30303030   mfbr_ul":"500000
+0080: 222c226d 6662725f 646c223a 22313030   ","mfbr_dl":"100
+0090: 30303030 222c226e 316e325f 64697370   0000","n1n2_disp
+00a0: 61746368 6564223a 2231222c 226e345f   atched":"1","n4_
+00b0: 73656964 223a2232 36333222 7d2c226d   seid":"2632"},"m
+00c0: 6173223a 2255504e 222c226f 70223a22   as":"UPN","op":"
+00d0: 4d4f4449 46595f55 505f5345 5353494f   MODIFY_UP_SESSIO
+00e0: 4e222c22 73746570 4964223a 22632d61   N","stepId":"c-a
+00f0: 70706c79 222c2273 74617475 73223a22   pply","status":"
+0100: 4f4b222c 22726563 65697074 223a7b22   OK","receipt":{"
+0110: 73636865 6d615665 7273696f 6e223a22   schemaVersion":"
+0120: 6f70656e 616d736d 2e6d6173 2d6d7574   openamsm.mas-mut
+0130: 6174696f 6e2d7265 63656970 742f7631   ation-receipt/v1
+0140: 222c2272 65636569 70744964 223a2273   ","receiptId":"s
+0150: 68613235 363a6561 39373333 66623738   ha256:ea9733fb78
+0160: 64633631 61343966 32323737 64623163   dc61a49f2277db1c
+0170: 38626662 64393036 34616530 37346663   8bfbd9064ae074fc
+0180: 37646538 32646432 37333832 35356233   7de82dd2738255b3
+0190: 36386537 6361222c 22706861 7365223a   68e7ca","phase":
+01a0: 22544552 4d494e41 4c222c22 73746174   "TERMINAL","stat
+01b0: 65223a22 434f4d4d 49545445 44222c22   e":"COMMITTED","
+01c0: 6f776e65 72223a7b 22696422 3a226f70   owner":{"id":"op
+01d0: 656e616d 736d2e73 6d662e6d 6173222c   enamsm.smf.mas",
+01e0: 22696e73 74616e63 65496422 3a227572   "instanceId":"ur
+01f0: 6e3a6f70 656e616d 736d3a6f 776e6572   n:openamsm:owner
+0200: 2d696e73 74616e63 653a736d 662d6c6f   -instance:smf-lo
+0210: 63616c2d 77736c22 2c226275 696c6449   cal-wsl","buildI
+0220: 64656e74 69747922 3a227368 61323536   dentity":"sha256
+0230: 3a353833 37613961 30393761 37626630   :5837a9a097a7bf0
+0240: 62353131 36313939 66326639 66356532   b5116199f2f9f5e2
+0250: 64646361 30653263 32616537 66633139   ddca0e2c2ae7fc19
+0260: 66326663 31656538 37623535 66653335   f2fc1ee87b55fe35
+0270: 62222c22 6465706c 6f796d65 6e744964   b","deploymentId
+0280: 223a2275 726e3a63 6f6e6e65 6374696f   ":"urn:connectio
+0290: 6e616765 6e743a64 65706c6f 796d656e   nagent:deploymen
+02a0: 743a6163 2d6c6162 227d2c22 6f726967   t:ac-lab"},"orig
+02b0: 696e616c 496e766f 63617469 6f6e4964   inalInvocationId
+02c0: 223a2264 656d6f2d 6f726967 2d31222c   ":"demo-orig-1",
+02d0: 226f7065 72617469 6f6e223a 7b226361   "operation":{"ca
+02e0: 6c6c6162 6c65223a 2255504e 2e4d4f44   llable":"UPN.MOD
+02f0: 4946595f 514f535f 44454c54 41222c22   IFY_QOS_DELTA","
+0300: 6d617322 3a225550 4e222c22 6f70223a   mas":"UPN","op":
+0310: 224d4f44 4946595f 55505f53 45535349   "MODIFY_UP_SESSI
+0320: 4f4e222c 22737465 70496422 3a22632d   ON","stepId":"c-
+0330: 6170706c 79222c22 65666665 6374223a   apply","effect":
+0340: 224d5554 4154494f 4e227d2c 2273636f   "MUTATION"},"sco
+0350: 7065223a 7b227375 7069223a 22696d73   pe":{"supi":"ims
+0360: 692d3939 39373030 30303030 30303030   i-99970000000000
+0370: 31222c22 70736922 3a362c22 73657373   1","psi":6,"sess
+0380: 696f6e52 6566223a 22686f73 742d6d32   ionRef":"host-m2
+0390: 2d736573 73696f6e 2d323032 36313230   -session-2026120
+03a0: 38222c22 736d436f 6e746578 74526566   8","smContextRef
+03b0: 223a2231 222c2273 65737369 6f6e4765   ":"1","sessionGe
+03c0: 6e657261 74696f6e 223a2230 227d2c22   neration":"0"},"
+03d0: 7472616e 73616374 696f6e22 3a7b2263   transaction":{"c
+03e0: 6f727265 6c617469 6f6e4964 223a2262   orrelationId":"b
+03f0: 66333936 35383435 65323236 62663138   f3965845e226bf18
+0400: 65613461 64393263 38633566 66316361   ea4ad92c8c5ff1ca
+0410: 36336662 31306235 31306565 62356337   63fb10b510eeb5c7
+0420: 64653565 31313061 33303964 3436222c   de5e110a309d46",
+0430: 22667261 6d654570 6f636822 3a223022   "frameEpoch":"0"
+0440: 2c226e34 53656964 223a2232 36333222   ,"n4Seid":"2632"
+0450: 2c22706f 6c696379 4173736f 63496422   ,"policyAssocId"
+0460: 3a223122 2c227265 6c656173 6554786e   :"1","releaseTxn
+0470: 223a6e75 6c6c2c22 72656c65 61736547   ":null,"releaseG
+0480: 656e6572 6174696f 6e223a22 30222c22   eneration":"0","
+0490: 75706649 64223a6e 756c6c7d 2c227265   upfId":null},"re
+04a0: 73756c74 44696765 7374223a 22736861   sultDigest":"sha
+04b0: 3235363a 66333834 35646565 66316561   256:f3845deef1ea
+04c0: 36363634 36343934 64646166 37343562   66646494ddaf745b
+04d0: 65346530 61383030 38363538 38613664   e4e0a80086588a6d
+04e0: 38393266 65613839 66626662 36643565   892fea89fbfb6d5e
+04f0: 31366431 222c2270 72657061 72656441   16d1","preparedA
+0500: 74223a22 32303236 2d31322d 30385430   t":"2026-12-08T0
+0510: 343a3537 3a32342e 34363633 32365a22   4:57:24.466326Z"
+0520: 2c22636f 6d6d6974 42617369 73223a22   ,"commitBasis":"
+0530: 50464350 5f545241 4e534143 54494f4e   PFCP_TRANSACTION
+0540: 222c2274 65726d69 6e616c41 74223a22   ","terminalAt":"
+0550: 32303236 2d31322d 30385430 343a3537   2026-12-08T04:57
+0560: 3a32342e 34383939 38395a22 2c22636f   :24.489989Z","co
+0570: 6d6d6974 223a7b22 6f726967 696e616c   mmit":{"original
+0580: 496e766f 63617469 6f6e4964 223a2264   InvocationId":"d
+0590: 656d6f2d 6f726967 2d31222c 22636f6d   emo-orig-1","com
+05a0: 6d697453 74617465 223a2243 4f4d4d49   mitState":"COMMI
+05b0: 54544544 227d7d7d                     TTED"}}}
+12/08 12:57:24.494: [sbi] DEBUG: connection closed [10.30.20.4]:37910 (../openamsm-source/lib/sbi/nghttp2-server.c:1143)

@@ -389,22 +389,24 @@ def _handle_catalog(request_id: str, params: dict[str, Any]) -> None:
         if binding.get("responseSchema") is not None:
             descriptor["responseSchema"] = binding["responseSchema"]
         supported.append(descriptor)
+    catalog_result = {
+        "catalogVersion": _CONFIG.get("catalogResponseVersion")
+        or _CONFIG["catalogVersion"],
+        "supported": supported,
+        "unsupported": unsupported,
+    }
+    if _CONFIG.get("mode") == "catalog_ids_envelope":
+        # Real Provider v2 envelope: ids in `supported`, descriptors in
+        # `bindings` (provider-protocol-v2.md §3).
+        catalog_result["supported"] = [item["backendOperationId"] for item in supported]
+        catalog_result["bindings"] = supported
     _trace(
         "catalog",
         requested=requested,
         supported=[item["backendOperationId"] for item in supported],
         unsupported=[item["backendOperationId"] for item in unsupported],
     )
-    _respond(
-        request_id,
-        True,
-        result={
-            "catalogVersion": _CONFIG.get("catalogResponseVersion")
-            or _CONFIG["catalogVersion"],
-            "supported": supported,
-            "unsupported": unsupported,
-        },
-    )
+    _respond(request_id, True, result=catalog_result)
 
 
 def main() -> int:

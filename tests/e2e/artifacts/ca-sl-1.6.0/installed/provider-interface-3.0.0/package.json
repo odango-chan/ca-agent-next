@@ -1,0 +1,163 @@
+{
+  "apiVersion": "connectionagent.io/interface-package/2",
+  "packageId": "urn:wtlab:ca-client-tools:openamsm-sbi-interface",
+  "version": "3.0.0",
+  "languageTarget": "connectionagent.io/v1.6.0",
+  "publisher": {
+    "id": "urn:wtlab:ca-client-tools",
+    "kind": "provider"
+  },
+  "dependencies": [],
+  "exports": [
+    {
+      "kind": "callable",
+      "id": "ca-client-tools.codec.nas.5gsm.decode",
+      "owner": "ca-client-tools",
+      "callableKind": "observation",
+      "effect": "READ",
+      "inputSchemaRef": "urn:wtlab:ca-client-tools:openamsm:codec-nas-5gsm-decode-query:v3",
+      "outputSchemaRef": "urn:wtlab:ca-client-tools:openamsm:codec-nas-5gsm-decode-output:v3"
+    },
+    {
+      "kind": "callable",
+      "id": "ca-client-tools.codec.ngap.n2-sm-transfer.decode",
+      "owner": "ca-client-tools",
+      "callableKind": "observation",
+      "effect": "READ",
+      "inputSchemaRef": "urn:wtlab:ca-client-tools:openamsm:codec-ngap-n2-sm-transfer-decode-query:v3",
+      "outputSchemaRef": "urn:wtlab:ca-client-tools:openamsm:codec-ngap-n2-sm-transfer-decode-output:v3"
+    },
+    {
+      "kind": "callable",
+      "id": "ca-client-tools.openamsm.nf.metrics.read",
+      "owner": "ca-client-tools",
+      "callableKind": "observation",
+      "effect": "READ",
+      "inputSchemaRef": "urn:wtlab:ca-client-tools:openamsm:metrics-read-query:v1",
+      "outputSchemaRef": "urn:wtlab:ca-client-tools:openamsm:metrics-page:v1"
+    },
+    {
+      "kind": "callable",
+      "id": "ca-client-tools.openamsm.smf.mas.context.read",
+      "owner": "ca-client-tools",
+      "callableKind": "observation",
+      "effect": "READ",
+      "inputSchemaRef": "urn:wtlab:ca-client-tools:openamsm:mas-context-read-query:v1",
+      "outputSchemaRef": "urn:wtlab:ca-client-tools:openamsm:mas-context-result:v1"
+    },
+    {
+      "kind": "capability",
+      "id": "openamsm.nf.metrics.read",
+      "owner": "ca-client-tools",
+      "callables": [
+        "ca-client-tools.openamsm.nf.metrics.read"
+      ]
+    },
+    {
+      "kind": "capability",
+      "id": "openamsm.smf.mas.context.read",
+      "owner": "ca-client-tools",
+      "callables": [
+        "ca-client-tools.openamsm.smf.mas.context.read"
+      ]
+    },
+    {
+      "kind": "capability",
+      "id": "protocol.nas.5gsm.decode",
+      "owner": "ca-client-tools",
+      "callables": [
+        "ca-client-tools.codec.nas.5gsm.decode"
+      ]
+    },
+    {
+      "kind": "capability",
+      "id": "protocol.ngap.n2-sm-transfer.decode",
+      "owner": "ca-client-tools",
+      "callables": [
+        "ca-client-tools.codec.ngap.n2-sm-transfer.decode"
+      ]
+    },
+    {
+      "kind": "schema",
+      "id": "urn:wtlab:ca-client-tools:openamsm:codec-nas-5gsm-decode-output:v3",
+      "owner": "ca-client-tools",
+      "dialect": "g4",
+      "path": "schemas/codec/nas-5gsm-decode-output.schema.json"
+    },
+    {
+      "kind": "schema",
+      "id": "urn:wtlab:ca-client-tools:openamsm:codec-nas-5gsm-decode-query:v3",
+      "owner": "ca-client-tools",
+      "dialect": "g4",
+      "path": "schemas/codec-nas-5gsm-decode-query.schema.json"
+    },
+    {
+      "kind": "schema",
+      "id": "urn:wtlab:ca-client-tools:openamsm:codec-ngap-n2-sm-transfer-decode-output:v3",
+      "owner": "ca-client-tools",
+      "dialect": "g4",
+      "path": "schemas/codec/ngap-n2-sm-transfer-decode-output.schema.json"
+    },
+    {
+      "kind": "schema",
+      "id": "urn:wtlab:ca-client-tools:openamsm:codec-ngap-n2-sm-transfer-decode-query:v3",
+      "owner": "ca-client-tools",
+      "dialect": "g4",
+      "path": "schemas/codec-ngap-n2-sm-transfer-decode-query.schema.json"
+    },
+    {
+      "kind": "schema",
+      "id": "urn:wtlab:ca-client-tools:openamsm:mas-context-read-query:v1",
+      "owner": "ca-client-tools",
+      "dialect": "g4",
+      "path": "schemas/mas-context-read-query.schema.json"
+    },
+    {
+      "kind": "schema",
+      "id": "urn:wtlab:ca-client-tools:openamsm:mas-context-result:v1",
+      "owner": "ca-client-tools",
+      "dialect": "g4",
+      "path": "schemas/mas-context-result.schema.json"
+    },
+    {
+      "kind": "schema",
+      "id": "urn:wtlab:ca-client-tools:openamsm:metrics-page:v1",
+      "owner": "ca-client-tools",
+      "dialect": "g4",
+      "path": "schemas/metrics-page.schema.json"
+    },
+    {
+      "kind": "schema",
+      "id": "urn:wtlab:ca-client-tools:openamsm:metrics-read-query:v1",
+      "owner": "ca-client-tools",
+      "dialect": "g4",
+      "path": "schemas/metrics-read-query.schema.json"
+    }
+  ],
+  "files": [
+    {
+      "path": "schemas/codec-nas-5gsm-decode-query.schema.json"
+    },
+    {
+      "path": "schemas/codec-ngap-n2-sm-transfer-decode-query.schema.json"
+    },
+    {
+      "path": "schemas/codec/nas-5gsm-decode-output.schema.json"
+    },
+    {
+      "path": "schemas/codec/ngap-n2-sm-transfer-decode-output.schema.json"
+    },
+    {
+      "path": "schemas/mas-context-read-query.schema.json"
+    },
+    {
+      "path": "schemas/mas-context-result.schema.json"
+    },
+    {
+      "path": "schemas/metrics-page.schema.json"
+    },
+    {
+      "path": "schemas/metrics-read-query.schema.json"
+    }
+  ]
+}
