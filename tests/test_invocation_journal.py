@@ -217,14 +217,17 @@ class UnknownOutcomeTests(unittest.TestCase):
         self.coordinator = OwnerOutcomeCoordinator()
         self.entry = entry()
 
-    def test_unknown_is_never_committed(self) -> None:
+    def test_prepared_receipt_is_parked_not_a_terminal_unknown(self) -> None:
+        # A non-TERMINAL Owner receipt (PREPARED) records an accepted invocation
+        # the Owner has not finished: the Run must WAIT for its external
+        # continuation. That is PARKED, distinct from a terminal UNKNOWN.
         outcome = self.coordinator.evaluate(
             self.entry, OwnerEvidence(receipt=receipt(state="UNKNOWN", phase="PREPARED"))
         )
-        self.assertEqual(OwnerOutcomeStatus.UNKNOWN, outcome.status)
-        self.assertEqual(InvocationJournalCode.UNKNOWN, outcome.code)
+        self.assertEqual(OwnerOutcomeStatus.PARKED, outcome.status)
+        self.assertEqual(InvocationJournalCode.PARKED, outcome.code)
         self.assertNotEqual(OwnerOutcomeStatus.COMMITTED, outcome.status)
-        self.assertIn("reconciled", outcome.detail or "")
+        self.assertIn("parked", outcome.detail or "")
 
     def test_unknown_with_a_committed_proof_is_still_unknown(self) -> None:
         # A proof cannot upgrade an UNKNOWN receipt: the receipt is the record of

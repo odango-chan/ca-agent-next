@@ -33,9 +33,11 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
+from typing import Any
 
 from ..contracts import JSONValue, is_json_value
-from ..plugins import PluginError, PluginManager, ToolStatus
+from ..artifacts import ArtifactInput
+from ..plugins import PluginError, PluginErrorCode, PluginManager, ToolStatus
 from ..skills import (
     SYSTEM_CAPABILITY_RESOURCE_READ,
     SYSTEM_CAPABILITY_SCRIPT_EXECUTE,
@@ -123,6 +125,7 @@ class ActionRejectionCode:
         "OWNER_INVOCATION_ORIGINAL_ID_MISMATCH"
     )
     OBSERVED = "ACTION_OBSERVED"
+    OBSERVATION_MATERIAL_UNSUPPORTED = "OBSERVATION_MATERIAL_UNSUPPORTED"
 
 
 ACTION_REJECTION_CODES = frozenset(
@@ -159,6 +162,12 @@ class ActionRequest:
     ``host_invocation`` 是同一 Run 上下文经 ``project_owner_invocation`` 投影
     出的 Host 私有 ``hostInvocation`` wire 对象，仅 MUTATION 携带。READ 请求
     两项都必须为 ``None``，因此公开 READ 帧保持逐字节不变。
+
+    ``artifact_inputs`` 是 Host 拥有的 READ observation 私有材料（按 Provider
+    绑定声明的 slot 标识的字节），只在 ``READ`` 请求上允许。字节由 Host 从唯一
+    :class:`~ca_agent_next.artifacts.ArtifactStore` 读出后随请求传递；Boundary
+    不写文件、不解释路径，只在派发前把它们交给 Provider 部署通道。空元组表示
+    "没有私有材料"，此时公开 READ 帧与以前完全一致。
     """
 
     run_id: str
@@ -171,6 +180,7 @@ class ActionRequest:
     invocation_id: str | None = None
     owner_scope: OwnerInvocationScope | None = None
     host_invocation: Mapping[str, JSONValue] | None = None
+    artifact_inputs: tuple[ArtifactInput, ...] = ()
 
 
 def _normalize_capability_effects(
@@ -482,6 +492,17 @@ class ActionBoundary:
                     f"Effect {binding_effect}"
                 ),
             )
+        if request.artifact_inputs and binding_effect != ActionEffect.READ:
+            # Host observation material is a READ input; a MUTATION dispatch must
+            # never carry it (and the gateway never builds one).
+            return _rejected(
+                ActionRejectionCode.REQUEST_INVALID,
+                capability_id=capability_id,
+                detail=(
+                    "Host observation material may only be carried by a READ "
+                    "request"
+                ),
+            )
 
         # A MUTATION binding is a private typed-MAS runtime binding: it is only
         # dispatchable with the Host-private invocation projected from the verified
@@ -553,12 +574,18 @@ class ActionBoundary:
         try:
             if host_invocation is None:
                 # READ/observation: the invoke frame is unchanged (no private
-                # hostInvocation, no mutation journal involvement).
+                # hostInvocation, no mutation journal involvement). Host-owned
+                # observation material is forwarded only when the stage resolved
+                # some, so a plain READ frame stays byte-for-byte identical.
+                invoke_kwargs: dict[str, Any] = {}
+                if request.artifact_inputs:
+                    invoke_kwargs["artifact_inputs"] = request.artifact_inputs
                 outcome = self._plugin_manager.invoke_tool(
                     self._plugin_id,
                     callable_id,
                     request.arguments,
                     invocation_id=request.invocation_id,
+                    **invoke_kwargs,
                 )
             else:
                 outcome = self._plugin_manager.invoke_tool(
@@ -569,6 +596,18 @@ class ActionBoundary:
                     host_invocation=host_invocation,
                 )
         except PluginError as exc:
+            if (
+                request.artifact_inputs
+                and exc.code == PluginErrorCode.BACKEND_OPERATION_UNSUPPORTED
+            ):
+                # The deployed Provider binding cannot take Host observation
+                # material (no artifact slot / no artifact channel / not a
+                # Provider v2 driver). Refuse before anything is dispatched.
+                return _rejected(
+                    ActionRejectionCode.OBSERVATION_MATERIAL_UNSUPPORTED,
+                    capability_id=capability_id,
+                    detail=exc.code,
+                )
             return _rejected(
                 ActionRejectionCode.PROVIDER_UNAVAILABLE,
                 capability_id=capability_id,
@@ -675,6 +714,66 @@ def _validate_request(request: object) -> ActionOutcome | None:
             capability_id=request.capability_id,
             detail="arguments must be a JSON object",
         )
+    material_error = _validate_artifact_inputs(request)
+    if material_error is not None:
+        return material_error
+    return None
+
+
+def _validate_artifact_inputs(request: ActionRequest) -> ActionOutcome | None:
+    """Validate the Host observation material carried by a READ request.
+
+    The boundary never interprets the bytes; it only proves the request carries a
+    well-formed, unambiguous set of :class:`ArtifactInput` values (Provider slot,
+    media type, bytes) and that only READ requests carry any at all.
+    """
+    materials = request.artifact_inputs
+    if not isinstance(materials, tuple):
+        return _rejected(
+            ActionRejectionCode.REQUEST_INVALID,
+            capability_id=request.capability_id,
+            detail="artifact_inputs must be a tuple",
+        )
+    if not materials:
+        return None
+    if request.effect != ActionEffect.READ:
+        return _rejected(
+            ActionRejectionCode.REQUEST_INVALID,
+            capability_id=request.capability_id,
+            detail=(
+                "Host observation material may only be carried by a READ request"
+            ),
+        )
+    seen: set[str] = set()
+    for material in materials:
+        if type(material) is not ArtifactInput:
+            return _rejected(
+                ActionRejectionCode.REQUEST_INVALID,
+                capability_id=request.capability_id,
+                detail="artifact_inputs entries must be ArtifactInput values",
+            )
+        if not _non_blank(material.slot) or not _non_blank(material.media_type):
+            return _rejected(
+                ActionRejectionCode.REQUEST_INVALID,
+                capability_id=request.capability_id,
+                detail=(
+                    "an artifact input requires a non-empty slot and media type"
+                ),
+            )
+        if not isinstance(material.data, (bytes, bytearray, memoryview)):
+            return _rejected(
+                ActionRejectionCode.REQUEST_INVALID,
+                capability_id=request.capability_id,
+                detail="an artifact input requires bytes",
+            )
+        slot = material.slot
+        if slot in seen:
+            return _rejected(
+                ActionRejectionCode.REQUEST_INVALID,
+                capability_id=request.capability_id,
+                detail="an artifact input slot may appear only once",
+            )
+        seen.add(slot)
     return None
 
 

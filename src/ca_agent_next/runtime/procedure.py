@@ -40,6 +40,11 @@ from .action import (
     ActionScope,
     ActionStatus,
 )
+from ..artifacts import ArtifactInput
+from .observation_materials import (
+    ObservationMaterialCode,
+    ObservationMaterialError,
+)
 
 __all__ = [
     "PROCEDURE_RUNNER_CODES",
@@ -47,6 +52,7 @@ __all__ = [
     "CompiledNode",
     "CompiledProcedure",
     "CompiledStage",
+    "ParkedMutation",
     "ProcedureRunner",
     "ProcedureRunnerCode",
     "ProcedureRunnerError",
@@ -99,6 +105,17 @@ class ProcedureRunnerCode:
     MUTATION_NOT_COMMITTED = "RUNNER_MUTATION_NOT_COMMITTED"
     MUTATION_COMMITTED = "RUNNER_MUTATION_COMMITTED"
     MUTATION_IDENTITY_REQUIRED = "RUNNER_MUTATION_IDENTITY_REQUIRED"
+    #: A MUTATION whose Owner outcome is "parked" (the Owner accepted the
+    #: invocation but has not terminalised it and awaits an external SBI
+    #: continuation). This is a WAITING state, not a failure.
+    MUTATION_PARKED = "RUNNER_MUTATION_PARKED"
+    #: A continuation woke the parked Run but the re-read Owner outcome is still
+    #: not terminal: fail closed instead of advancing on an unknown commit.
+    MUTATION_PARKED_UNRESOLVED = "RUNNER_MUTATION_PARKED_UNRESOLVED"
+    #: Host-owned observation material required by a READ stage is missing / is
+    #: not usable. Refused before any dispatch.
+    OBSERVATION_MATERIAL_MISSING = "RUNNER_OBSERVATION_MATERIAL_MISSING"
+    OBSERVATION_MATERIAL_INVALID = "RUNNER_OBSERVATION_MATERIAL_INVALID"
     TERMINAL = "RUNNER_TERMINAL"
     TERMINAL_FAILED = "RUNNER_TERMINAL_FAILED"
 
@@ -403,6 +420,25 @@ TERMINAL_TARGETS: Mapping[str, TerminalTarget] = MappingProxyType(
 
 
 @dataclass(frozen=True, slots=True)
+class ParkedMutation:
+    """The mutation a Run is parked at while it waits for a continuation.
+
+    It is recorded on the :class:`RunnerCursor` so the *same* Run can be resumed
+    at exactly that mutation without re-dispatching it: the cursor already holds
+    the ``dispatched_invocations`` attempt record and the Journal holds the
+    original invocation; this value names that original invocation and the stage
+    facts needed to re-read its Owner outcome.
+    """
+
+    node_id: str
+    stage: str
+    capability_id: str
+    original_invocation_id: str
+    code: str
+    detail: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class RunnerCursor:
     """Durable position of one Run: node + next stage index + consumed nodes."""
 
@@ -415,6 +451,9 @@ class RunnerCursor:
     #: different stages cannot overwrite or leak each other's evidence. Each
     #: record also carries the capability id for lookup convenience.
     observations: tuple[tuple[str, Mapping[str, Any]], ...] = ()
+    #: Set when the Run is WAITING on a parked MUTATION; the cursor then sits at
+    #: that operation stage and a continuation resumes it in place.
+    parked: ParkedMutation | None = None
 
     def signature(self) -> tuple[Any, ...]:
         return (
@@ -423,6 +462,7 @@ class RunnerCursor:
             self.consumed_nodes,
             self.dispatched_invocations,
             self.observations,
+            self.parked,
         )
 
     def with_observation(
@@ -452,6 +492,7 @@ class RunnerCursor:
             consumed_nodes=self.consumed_nodes,
             dispatched_invocations=self.dispatched_invocations,
             observations=tuple(sorted(merged.items())),
+            parked=self.parked,
         )
 
     def observations_key_stage(self) -> str:
@@ -542,6 +583,7 @@ class ProcedureRunner:
         "_correlation_id",
         "_gateway",
         "_mutation_identity",
+        "_observation_materials",
         "_predicates",
         "_procedure",
         "_scope",
@@ -559,6 +601,7 @@ class ProcedureRunner:
         mutation_gateway: object | None = None,
         mutation_identity: object | None = None,
         max_actions: int | None = None,
+        observation_materials: object | None = None,
     ) -> None:
         if type(procedure) is not CompiledProcedure:
             _fail(ProcedureRunnerCode.PROCEDURE_INVALID, "runner requires a compiled Procedure")
@@ -607,6 +650,16 @@ class ProcedureRunner:
                 )
         self._gateway = mutation_gateway
         self._mutation_identity = mutation_identity
+        # Optional Host-owned READ material seam (SR-010 M2). Absent/None means
+        # "no private material", so every existing composition is unchanged.
+        if observation_materials is not None:
+            materials_for = getattr(observation_materials, "materials_for", None)
+            if not callable(materials_for):
+                _fail(
+                    ProcedureRunnerCode.PROCEDURE_INVALID,
+                    "observation materials source does not implement materials_for",
+                )
+        self._observation_materials = observation_materials
         self._budget = max_actions
 
     @property
@@ -685,6 +738,29 @@ class ProcedureRunner:
                 details={"node": cursor.node_id, "stageIndex": cursor.stage_index},
             )
         stage = node.stages[cursor.stage_index]
+        if cursor.parked is not None:
+            parked = cursor.parked
+            if (
+                parked.node_id != cursor.node_id
+                or parked.stage != stage.kind
+                or parked.capability_id != (stage.capability_id or "")
+            ):
+                _fail(
+                    ProcedureRunnerCode.CURSOR_INVALID,
+                    "the parked mutation does not match the cursor position",
+                    details={"node": cursor.node_id, "stage": stage.kind},
+                )
+            # Re-entering a parked cursor without a continuation is idempotent:
+            # it must never re-dispatch the parked mutation.
+            return RunnerOutcome(
+                status=RunnerStatus.WAITING,
+                code=ProcedureRunnerCode.MUTATION_PARKED,
+                cursor=cursor,
+                stage=StageOutcome(
+                    kind=stage.kind, passed=False, code=parked.code
+                ),
+                detail=parked.detail,
+            )
         evidence = dict(stage_evidence or {})
         observations = dict(action_observations or {})
 
@@ -722,10 +798,17 @@ class ProcedureRunner:
             if outcome.status != RunnerStatus.ADVANCED:
                 # The cursor still carries the attempt, so a caller that persists
                 # the returned cursor cannot silently re-dispatch this mutation.
+                # A WAITING outcome additionally carries the parked record that the
+                # same-Run continuation must resume from.
+                delivered = (
+                    outcome.cursor
+                    if outcome.status == RunnerStatus.WAITING
+                    else attempted
+                )
                 return RunnerOutcome(
                     status=outcome.status,
                     code=outcome.code,
-                    cursor=attempted,
+                    cursor=delivered,
                     stage=outcome.stage,
                     action=outcome.action,
                     detail=outcome.detail,
@@ -823,6 +906,55 @@ class ProcedureRunner:
         original_invocation_id = getattr(
             journal_entry, "original_invocation_id", None
         )
+        if bool(getattr(result, "parked", False)) or status == "PARKED":
+            # The Owner accepted this invocation but has not terminalised it: it
+            # is parked awaiting an external SBI continuation. This is NOT a
+            # failure and NOT a commit. Keep the cursor (and its ATTEMPTED record)
+            # at the same mutation and hand the Run to the WAITING state so the
+            # same Run can be resumed without re-dispatching.
+            if not isinstance(original_invocation_id, str) or not original_invocation_id:
+                return RunnerOutcome(
+                    status=RunnerStatus.FAILED,
+                    code=ProcedureRunnerCode.MUTATION_UNKNOWN,
+                    cursor=cursor,
+                    stage=StageOutcome(
+                        kind=stage.kind, passed=False, unknown=True, code=str(status)
+                    ),
+                    detail=(
+                        "a parked mutation must name the journaled original "
+                        "invocation; none was recorded"
+                    ),
+                )
+            parked_cursor = RunnerCursor(
+                node_id=cursor.node_id,
+                stage_index=cursor.stage_index,
+                consumed_nodes=cursor.consumed_nodes,
+                dispatched_invocations=cursor.dispatched_invocations,
+                observations=cursor.observations,
+                parked=ParkedMutation(
+                    node_id=cursor.node_id,
+                    stage=stage.kind,
+                    capability_id=capability_id,
+                    original_invocation_id=original_invocation_id,
+                    code=ProcedureRunnerCode.MUTATION_PARKED,
+                    detail=getattr(result, "detail", None),
+                ),
+            )
+            return RunnerOutcome(
+                status=RunnerStatus.WAITING,
+                code=ProcedureRunnerCode.MUTATION_PARKED,
+                cursor=parked_cursor,
+                stage=StageOutcome(
+                    kind=stage.kind,
+                    passed=False,
+                    code=ProcedureRunnerCode.MUTATION_PARKED,
+                ),
+                action=getattr(result, "outcome", None),
+                detail=(
+                    "the Owner outcome is parked awaiting an external "
+                    "continuation; the Run waits at this mutation"
+                ),
+            )
         if status == "COMMITTED":
             outcome = ActionOutcome(
                 status=ActionStatus.OBSERVATION,
@@ -878,6 +1010,194 @@ class ProcedureRunner:
             detail=(
                 "the Owner outcome is UNKNOWN; the Run stops and must not be "
                 "blindly retried or advanced"
+            ),
+        )
+
+    def _resolve_observation_materials(
+        self,
+        cursor: RunnerCursor,
+        stage: CompiledStage,
+    ) -> RunnerOutcome | tuple[ArtifactInput, ...]:
+        """Resolve the Host-owned private material a READ stage needs.
+
+        Returns either the validated material tuple (possibly empty) or a
+        fail-closed :class:`RunnerOutcome` that the caller returns *before* any
+        dispatch. The Runner itself never reads files or paths: it asks the
+        injected Host-owned source only with Host facts.
+        """
+        source = self._observation_materials
+        if source is None:
+            return ()
+        capability_id = stage.capability_id or ""
+        try:
+            resolved = source.materials_for(  # type: ignore[union-attr]
+                capability_id=capability_id,
+                run_id=self._scope.run_id,
+                skill_id=self._scope.skill_id,
+                node_id=cursor.node_id,
+                stage=stage.kind,
+                catalog_generation=self._scope.catalog_generation,
+                correlation_id=self._correlation_id,
+            )
+        except ObservationMaterialError as exc:
+            code = (
+                ProcedureRunnerCode.OBSERVATION_MATERIAL_MISSING
+                if exc.code == ObservationMaterialCode.MISSING
+                else ProcedureRunnerCode.OBSERVATION_MATERIAL_INVALID
+            )
+            return RunnerOutcome(
+                status=RunnerStatus.REJECTED,
+                code=code,
+                cursor=cursor,
+                stage=StageOutcome(
+                    kind=stage.kind, passed=False, code=exc.code
+                ),
+                detail=f"{exc.code}: no dispatch was attempted",
+            )
+        except Exception as exc:  # noqa: BLE001 - source defects fail closed
+            return RunnerOutcome(
+                status=RunnerStatus.REJECTED,
+                code=ProcedureRunnerCode.OBSERVATION_MATERIAL_INVALID,
+                cursor=cursor,
+                stage=StageOutcome(kind=stage.kind, passed=False),
+                detail=(
+                    "the observation materials source failed: "
+                    f"{type(exc).__name__}"
+                ),
+            )
+        if resolved is None:
+            return ()
+        if not isinstance(resolved, Mapping):
+            return RunnerOutcome(
+                status=RunnerStatus.REJECTED,
+                code=ProcedureRunnerCode.OBSERVATION_MATERIAL_INVALID,
+                cursor=cursor,
+                stage=StageOutcome(kind=stage.kind, passed=False),
+                detail="observation materials must be a slot -> ArtifactInput mapping",
+            )
+        materials: list[ArtifactInput] = []
+        seen: set[str] = set()
+        for slot, material in resolved.items():
+            if (
+                not isinstance(slot, str)
+                or not slot.strip()
+                or type(material) is not ArtifactInput
+                or material.slot != slot
+                or not isinstance(material.media_type, str)
+                or not material.media_type.strip()
+                or not isinstance(material.data, (bytes, bytearray, memoryview))
+            ):
+                return RunnerOutcome(
+                    status=RunnerStatus.REJECTED,
+                    code=ProcedureRunnerCode.OBSERVATION_MATERIAL_INVALID,
+                    cursor=cursor,
+                    stage=StageOutcome(kind=stage.kind, passed=False),
+                    detail="an observation material value is malformed",
+                )
+            if slot in seen:
+                return RunnerOutcome(
+                    status=RunnerStatus.REJECTED,
+                    code=ProcedureRunnerCode.OBSERVATION_MATERIAL_INVALID,
+                    cursor=cursor,
+                    stage=StageOutcome(kind=stage.kind, passed=False),
+                    detail="an observation material slot appears more than once",
+                )
+            seen.add(slot)
+            materials.append(material)
+        return tuple(sorted(materials, key=lambda item: item.slot))
+
+    def resume_parked(
+        self,
+        cursor: RunnerCursor,
+        *,
+        owner_outcome_status: str,
+    ) -> RunnerOutcome:
+        """Terminalise a parked MUTATION with its re-read Owner outcome.
+
+        This is the same-Run continuation: the cursor must still point at the
+        mutation the Run parked on, the Journal already holds the ATTEMPTED
+        original invocation, and nothing is re-dispatched. ``COMMITTED`` advances
+        through the normal stage machine; ``NOT_COMMITTED`` is rejected;
+        anything still not terminal fails closed with its own code.
+        """
+        if type(cursor) is not RunnerCursor:
+            _fail(ProcedureRunnerCode.CURSOR_INVALID, "runner requires a RunnerCursor")
+        parked = cursor.parked
+        if type(parked) is not ParkedMutation:
+            _fail(
+                ProcedureRunnerCode.CURSOR_INVALID,
+                "resume_parked requires a cursor parked at a mutation",
+            )
+        node = self._procedure.node(parked.node_id)
+        if node is None or node.node_id != cursor.node_id:
+            _fail(
+                ProcedureRunnerCode.CURSOR_INVALID,
+                "the parked mutation does not match a declared node",
+                details={"node": parked.node_id},
+            )
+        if not 0 <= cursor.stage_index < len(node.stages):
+            _fail(
+                ProcedureRunnerCode.CURSOR_INVALID,
+                "the parked cursor stage index is outside the node",
+            )
+        stage = node.stages[cursor.stage_index]
+        if (
+            stage.kind != "operation"
+            or stage.kind != parked.stage
+            or (stage.capability_id or "") != parked.capability_id
+        ):
+            _fail(
+                ProcedureRunnerCode.CURSOR_INVALID,
+                "the cursor is not parked at the recorded mutation stage",
+                details={"node": parked.node_id},
+            )
+        cleared = RunnerCursor(
+            node_id=cursor.node_id,
+            stage_index=cursor.stage_index,
+            consumed_nodes=cursor.consumed_nodes,
+            dispatched_invocations=cursor.dispatched_invocations,
+            observations=cursor.observations,
+            parked=None,
+        )
+        if owner_outcome_status == "COMMITTED":
+            outcome = ActionOutcome(
+                status=ActionStatus.OBSERVATION,
+                code=ProcedureRunnerCode.MUTATION_COMMITTED,
+                capability_id=parked.capability_id,
+                invocation_id=parked.original_invocation_id,
+            )
+            return self._advance_after_action(
+                cleared,
+                stage,
+                outcome,
+                passed_code=ProcedureRunnerCode.MUTATION_COMMITTED,
+            )
+        if owner_outcome_status == "NOT_COMMITTED":
+            return RunnerOutcome(
+                status=RunnerStatus.REJECTED,
+                code=ProcedureRunnerCode.MUTATION_NOT_COMMITTED,
+                cursor=cleared,
+                stage=StageOutcome(
+                    kind=stage.kind, passed=False, code="NOT_COMMITTED"
+                ),
+                detail=(
+                    "the Owner proved the parked mutation was not committed; the "
+                    "Run fails closed"
+                ),
+            )
+        return RunnerOutcome(
+            status=RunnerStatus.FAILED,
+            code=ProcedureRunnerCode.MUTATION_PARKED_UNRESOLVED,
+            cursor=cursor,
+            stage=StageOutcome(
+                kind=stage.kind,
+                passed=False,
+                unknown=True,
+                code=str(owner_outcome_status),
+            ),
+            detail=(
+                "the continuation resumed the parked mutation but its re-read "
+                "Owner outcome is still not terminal; the Run fails closed"
             ),
         )
 
@@ -978,6 +1298,10 @@ class ProcedureRunner:
         # An observation stage is a READ. The request states that Effect and the
         # boundary enforces it against the validated Assurance binding; a binding
         # whose Effect is MUTATION is refused before Plugin IPC.
+        material_outcome = self._resolve_observation_materials(cursor, stage)
+        if isinstance(material_outcome, RunnerOutcome):
+            return material_outcome
+        artifact_inputs = material_outcome
         request = ActionRequest(
             run_id=self._scope.run_id,
             catalog_generation=self._scope.catalog_generation,
@@ -986,6 +1310,7 @@ class ProcedureRunner:
             effect=ActionEffect.READ,
             arguments=arguments,
             correlation_id=self._correlation_id,
+            artifact_inputs=artifact_inputs,
         )
         try:
             action = self._boundary.dispatch(request, self._scope)

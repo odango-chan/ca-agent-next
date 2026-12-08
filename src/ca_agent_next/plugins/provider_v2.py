@@ -42,6 +42,7 @@ from ..artifacts import (
     ArtifactChannelServer,
     ArtifactDirection,
     ArtifactError,
+    ArtifactInput,
     ArtifactLimits,
     ArtifactStore,
 )
@@ -579,6 +580,7 @@ class StdioProviderV2Driver(ProviderV2ToolsExtensionDriver):
         invocation_id: str,
         timeout: float,
         host_invocation: Mapping[str, Any] | None = None,
+        artifact_inputs: tuple[Any, ...] | None = None,
     ) -> ToolInvocationHandle:
         if not isinstance(invocation_id, str) or not invocation_id.strip():
             raise PluginError(
@@ -670,8 +672,16 @@ class StdioProviderV2Driver(ProviderV2ToolsExtensionDriver):
             self._reserving.add(invocation_id)
         self._sweep()
         try:
-            prepared = self._prepare_arguments(binding, arguments, invocation_id)
+            prepared = self._prepare_arguments(
+                binding, arguments, invocation_id, artifact_inputs
+            )
         except BaseException:
+            if artifact_inputs:
+                # A failed preparation must not leave already published private
+                # bytes attachable to a later retry of the same invocation id.
+                self._release_invocation(
+                    invocation_id, "observation material preparation failed"
+                )
             # 预派发失败不终结 invocationId：修正输入后可用同一 ID 重试。
             with self._lock:
                 self._reserving.discard(invocation_id)
@@ -1253,11 +1263,68 @@ class StdioProviderV2Driver(ProviderV2ToolsExtensionDriver):
 
     # -- private: invocation ------------------------------------------
 
+    def _validate_supplied_inputs(
+        self,
+        binding: ProviderBindingSpec,
+        artifact_inputs: tuple[Any, ...] | None,
+    ) -> dict[str, ArtifactInput]:
+        """Validate Host-supplied READ material against this binding's slots.
+
+        Fail closed: a material for a slot this binding does not declare, a media
+        type disagreement, or a duplicate slot is refused before anything is
+        published. Empty/None means "no private material" (the plain READ frame).
+        """
+        if artifact_inputs is None:
+            return {}
+        if not isinstance(artifact_inputs, tuple) or not artifact_inputs:
+            raise PluginError(
+                PluginErrorCode.INVALID_ARGUMENT,
+                "artifactInputs must be a non-empty tuple",
+            )
+        declared = {spec.slot: spec for spec in binding.input_slots}
+        supplied: dict[str, ArtifactInput] = {}
+        for material in artifact_inputs:
+            if type(material) is not ArtifactInput:
+                raise PluginError(
+                    PluginErrorCode.INVALID_ARGUMENT,
+                    "artifactInputs entries must be ArtifactInput values",
+                )
+            if material.slot in supplied:
+                raise PluginError(
+                    PluginErrorCode.ARTIFACT_REFERENCE_INVALID,
+                    "duplicate Host observation material slot",
+                    details={"slot": material.slot},
+                )
+            spec = declared.get(material.slot)
+            if spec is None:
+                raise PluginError(
+                    PluginErrorCode.ARTIFACT_REFERENCE_INVALID,
+                    "Host observation material names a slot this binding does not "
+                    "declare",
+                    details={"slot": material.slot},
+                )
+            if spec.media_type != material.media_type:
+                raise PluginError(
+                    PluginErrorCode.ARTIFACT_REFERENCE_INVALID,
+                    "Host observation material mediaType does not match the "
+                    "declared slot",
+                    details={"slot": material.slot},
+                )
+            if not isinstance(material.data, (bytes, bytearray, memoryview)):
+                raise PluginError(
+                    PluginErrorCode.ARTIFACT_REFERENCE_INVALID,
+                    "Host observation material must be bytes",
+                    details={"slot": material.slot},
+                )
+            supplied[material.slot] = material
+        return supplied
+
     def _prepare_arguments(
         self,
         binding: ProviderBindingSpec,
         arguments: Mapping[str, Any],
         invocation_id: str,
+        artifact_inputs: tuple[Any, ...] | None = None,
     ) -> dict[str, Any]:
         if not isinstance(arguments, Mapping):
             raise PluginError(
@@ -1268,7 +1335,14 @@ class StdioProviderV2Driver(ProviderV2ToolsExtensionDriver):
         # 模型不可自行构造 artifactRef：所有调用参数中的该字段一律移除，
         # 只有 Host 在声明的私有 slot 上重新注入当前 Invocation 的授权引用。
         _strip_artifact_refs(prepared)
+        supplied = self._validate_supplied_inputs(binding, artifact_inputs)
         if not binding.artifact_bearing:
+            if supplied:
+                raise PluginError(
+                    PluginErrorCode.BACKEND_OPERATION_UNSUPPORTED,
+                    "this binding declares no private input artifact slot",
+                    details={"callableId": binding.callable_id},
+                )
             return prepared
         store = self._store
         if store is None:  # pragma: no cover - 由 available 状态先行拦截
@@ -1285,6 +1359,34 @@ class StdioProviderV2Driver(ProviderV2ToolsExtensionDriver):
             )
         except ArtifactError as error:
             raise PluginError(error.code, error.message) from None
+        if supplied:
+            # Host-owned READ material: publish the exact bytes into THIS
+            # invocation's declared private input slot. No path, no digest, no
+            # Plugin-supplied reference is involved; the Provider later fetches the
+            # bytes through the same Host artifact channel a MUTATION output uses.
+            try:
+                for slot, material in supplied.items():
+                    store.publish_input(
+                        invocation_id,
+                        slot,
+                        material.media_type,
+                        bytes(material.data),
+                    )
+            except ArtifactError as error:
+                # Do not retain partially published input bytes for a failed
+                # dispatch: release the whole invocation state before the frame is
+                # emitted.
+                try:
+                    store.release(invocation_id, reason="observation material rejected")
+                except ArtifactError:  # pragma: no cover - store already gone
+                    pass
+                raise PluginError(error.code, error.message) from None
+            except BaseException:
+                try:
+                    store.release(invocation_id, reason="observation material failed")
+                except ArtifactError:  # pragma: no cover - store already gone
+                    pass
+                raise
         available = {
             item.slot: item for item in store.inputs_for(invocation_id)
         }

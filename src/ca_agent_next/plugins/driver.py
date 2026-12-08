@@ -106,6 +106,12 @@ class ToolsExtensionDriver(ABC):
     #: private Provider v2 dispatch path, never a generic tool argument.
     supports_typed_host_invocation: bool = False
 
+    #: Whether this driver can receive Host-owned observation material
+    #: (``ArtifactInput`` values) for a READ invocation. Only the Provider v2
+    #: driver can publish them into its private artifact channel; any other driver
+    #: fails closed instead of silently dropping private READ input.
+    supports_artifact_inputs: bool = False
+
     @property
     @abstractmethod
     def state(self) -> str:
@@ -129,11 +135,16 @@ class ToolsExtensionDriver(ABC):
         invocation_id: str,
         timeout: float,
         host_invocation: Mapping[str, Any] | None = None,
+        artifact_inputs: tuple[Any, ...] | None = None,
     ) -> ToolInvocationHandle:
         """发起一次 Tools Extension 调用；callableId 与 backend ID 的映射由 Driver 内部决定。
 
         ``host_invocation`` 只由 Provider v2 的 typed-MAS 路径提供，且必须原样
         进入 ``invoke`` 帧的私有 ``hostInvocation``；普通 Driver 忽略/拒绝它。
+
+        ``artifact_inputs`` 是 Host 拥有的 READ 私有材料（``ArtifactInput`` 元组），
+        只有声明 ``supports_artifact_inputs`` 的 Provider v2 Driver 才能接收；它
+        必须发布进该 Invocation 的私有 artifact slot，再从绑定声明的指针注入。
         """
 
     @abstractmethod
@@ -188,6 +199,10 @@ class ProviderV2ToolsExtensionDriver(ToolsExtensionDriver):
     """
 
     supports_typed_host_invocation = True
+
+    #: Provider v2 owns the private artifact channel, so it can publish Host
+    #: observation material into the invocation the Provider will read.
+    supports_artifact_inputs = True
 
     @property
     def protocol(self) -> str:

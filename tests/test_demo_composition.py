@@ -425,7 +425,7 @@ class OwnerOutcomeClosureTests(unittest.TestCase):
         )
         self.assertEqual(OwnerOutcomeStatus.COMMITTED, outcome.status)
 
-    def test_unknown_receipt_never_commits(self) -> None:
+    def test_prepared_receipt_is_parked_not_committed(self) -> None:
         coordinator = OwnerOutcomeCoordinator()
         from ca_agent_next.runtime import InvocationJournalEntry, OwnerEvidence, TransactionIdentity
 
@@ -468,7 +468,9 @@ class OwnerOutcomeClosureTests(unittest.TestCase):
             "transaction": {"correlationId": "corr-pdu-1"},
         }
         outcome = coordinator.evaluate(entry, OwnerEvidence(receipt=receipt))
-        self.assertEqual(OwnerOutcomeStatus.UNKNOWN, outcome.status)
+        # A PREPARED (non-TERMINAL) receipt is a parked frame, not a commit.
+        self.assertEqual(OwnerOutcomeStatus.PARKED, outcome.status)
+        self.assertNotEqual(OwnerOutcomeStatus.COMMITTED, outcome.status)
 
 
 class AssemblyGuardTests(unittest.TestCase):

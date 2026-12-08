@@ -43,6 +43,7 @@ from ca_agent_next.runtime import (  # noqa: E402
     AgentHostError,
     AgentHostResultKind,
     AgentHostRunStatus,
+    ObservationMaterialBinding,
     PendingDelivery,
     PluginDeliveryTransport,
     PluginEventContract,
@@ -50,6 +51,8 @@ from ca_agent_next.runtime import (  # noqa: E402
     ResponseArtifact,
     RunPlan,
     RunResponse,
+    RuntimeBinding,
+    RuntimeBindingsPackage,
 )
 from ca_agent_next.runtime import host_ingress as host_ingress_module  # noqa: E402
 from ca_agent_next.plugins import (  # noqa: E402
@@ -71,6 +74,7 @@ from ca_agent_next.plugins.manager import (  # noqa: E402
 )
 from ca_agent_next.artifacts import (  # noqa: E402
     ArtifactDirection,
+    ArtifactInput,
     ArtifactLimits,
     ArtifactStore,
 )
@@ -370,6 +374,31 @@ UNKNOWN_PROCEDURE = {
 
 RUN_CONTEXT = {"psi": 6}
 
+#: A Procedure whose only action is a MUTATION; used by the wait/continuation
+#: tests (parked Owner outcome -> WAITING -> same-Run continuation).
+MUTATION_PROCEDURE = {
+    "start": "mutate",
+    "nodes": {
+        "mutate": {
+            "operation": {"capability": "urn:example:run", "arguments": {"psi": 6}},
+        }
+    },
+}
+
+#: A Procedure whose only action is a READ; used by the Host observation-material
+#: tests (the private material must reach the READ dispatch).
+MATERIAL_OBSERVATION_PROCEDURE = {
+    "start": "decode",
+    "nodes": {
+        "decode": {
+            "observation": {
+                "capability": "urn:example:observe",
+                "arguments": {},
+            }
+        }
+    },
+}
+
 CREATE_PAYLOAD = {
     "operationId": "PostSmContexts",
     "request": {
@@ -568,6 +597,9 @@ class _StaticProcedures:
 class _RecordingProviderDriver(ToolsExtensionDriver):
     """A fake Provider tools driver managed by the one real PluginManager."""
 
+    supports_artifact_inputs = True
+    supports_typed_host_invocation = True
+
     def __init__(self) -> None:
         self.calls: list[dict[str, object]] = []
         self._state = PluginState.READY.value
@@ -603,6 +635,7 @@ class _RecordingProviderDriver(ToolsExtensionDriver):
         invocation_id,
         timeout,
         host_invocation=None,
+        artifact_inputs=None,
     ):
         del timeout
         self.calls.append(
@@ -611,6 +644,7 @@ class _RecordingProviderDriver(ToolsExtensionDriver):
                 "arguments": dict(arguments),
                 "invocationId": invocation_id,
                 "hostInvocation": host_invocation,
+                "artifactInputs": artifact_inputs,
             }
         )
         outcome = ToolOutcome(
@@ -806,6 +840,141 @@ class _FailingContinuationPolicy(_Policy):
         return super().plan(**kwargs)
 
 
+class _ParkedTypedProviderResponses:
+    """Typed Provider response transport that can return a parked Owner receipt.
+
+    The receipt names the exact journaled invocation and identity fields, so the
+    real ``ProviderOwnerEvidenceSource``/``OwnerOutcomeCoordinator`` classify it.
+    ``phase``/``state`` are flipped by a test to simulate the Owner terminalising
+    the frame between dispatch and continuation.
+    """
+
+    def __init__(self) -> None:
+        self.event = None
+        self.phase = "PREPARED"
+        self.state = "UNKNOWN"
+        self.return_none = False
+        self.fetches: list[str] = []
+
+    def fetch_response(self, original_invocation_id: str) -> object:
+        self.fetches.append(original_invocation_id)
+        if self.return_none:
+            return None
+        correlation_id = (
+            self.event.external_request_id or self.event.event_id
+        )
+        receipt = {
+            "schemaVersion": "openamsm.mas-mutation-receipt/v1",
+            "receiptId": "receipt-" + original_invocation_id,
+            "phase": self.phase,
+            "state": self.state,
+            "owner": {
+                "id": OWNER_CONTEXT.owner.owner_id,
+                "instanceId": OWNER_CONTEXT.owner.instance_id,
+                "buildIdentity": OWNER_CONTEXT.owner.build_identity,
+                "deploymentId": OWNER_CONTEXT.owner.deployment_id,
+            },
+            "originalInvocationId": original_invocation_id,
+            "operation": {"callable": "EXAMPLE.RUN", "effect": "MUTATION"},
+            "scope": {
+                "supi": OWNER_CONTEXT.scope.supi,
+                "psi": OWNER_CONTEXT.scope.psi,
+                "sessionRef": OWNER_CONTEXT.scope.session_ref,
+                "sessionGeneration": OWNER_CONTEXT.scope.session_generation,
+            },
+            "transaction": {"correlationId": correlation_id},
+            "resultDigest": "sha256:result",
+        }
+        response: dict = {"observation": {"receipt": receipt}}
+        if self.state == "COMMITTED":
+            response["commit"] = {
+                "originalInvocationId": original_invocation_id,
+                "commitState": "COMMITTED",
+            }
+        return response
+
+
+class _ParkedPolicy(_Policy):
+    """Deployment policy whose Owner evidence starts as a parked (PREPARED) frame.
+
+    The fixture Skill's MUTATION Capability is ``urn:example:run`` with Owner
+    Callable ``EXAMPLE.RUN``; this policy supplies the published binding the
+    Mutation Gateway needs to project the typed-MAS hostInvocation (the same
+    deployment wiring the real-lab harness passes from the Provider sidecar).
+    """
+
+    def __init__(self, *, response: RunResponse | None = None) -> None:
+        super().__init__(response=response)
+        self.parked = _ParkedTypedProviderResponses()
+
+    def provider_evidence(self):
+        from ca_agent_next.runtime import ProviderOwnerEvidenceSource
+
+        return ProviderOwnerEvidenceSource(self.parked)
+
+    def plan(self, **kwargs: object) -> RunPlan:
+        plan = super().plan(**kwargs)
+        self.parked.event = kwargs["event"]
+        return dataclasses.replace(
+            plan,
+            owner_context=_PARKED_OWNER_CONTEXT,
+            bindings=_fixture_mutation_bindings(),
+        )
+
+
+def _fixture_mutation_bindings() -> RuntimeBindingsPackage:
+    binding = RuntimeBinding(
+        runtime_binding_id="example-run",
+        runtime_operation_id="EXAMPLE.RUN",
+        backend_operation_id="example.run",
+        owner_callable_id="EXAMPLE.RUN",
+        effect="MUTATION",
+        capability_id="urn:example:run",
+        input_schema_ref="runtime/schemas/example-run.input.schema.json",
+        output_schema_ref="runtime/schemas/example-run.output.schema.json",
+        host_fields=(
+            "deploymentId",
+            "ownerInstanceId",
+            "originalInvocationId",
+            "sessionRef",
+            "supi",
+            "psi",
+        ),
+        required_host_fields=(
+            "deploymentId",
+            "ownerInstanceId",
+            "originalInvocationId",
+            "sessionRef",
+            "supi",
+            "psi",
+        ),
+        host_invocation_version="openamsm.mas-host-invocation/v1",
+        commit_proof_mode="OWNER_RECEIPT",
+    )
+    return RuntimeBindingsPackage(
+        api_version="connectionagent.io/provider-runtime-bindings/v1",
+        provider_id="fixture.provider",
+        provider_version="1.0.0",
+        owner_stable_id=OWNER_CONTEXT.owner.owner_id,
+        owner_version="1.6.0",
+        owner_publication_digest="sha256:publication",
+        owner_manifest_digest="sha256:manifest",
+        owner_operation_count=1,
+        bindings={"EXAMPLE.RUN": binding},
+        files={},
+        raw={},
+    )
+
+
+_PARKED_OWNER_CONTEXT = dataclasses.replace(
+    OWNER_CONTEXT,
+    callable_by_capability={
+        **dict(OWNER_CONTEXT.callable_by_capability),
+        "urn:example:run": "EXAMPLE.RUN",
+    },
+)
+
+
 # ---------------------------------------------------------------------------
 # Host composition helper
 # ---------------------------------------------------------------------------
@@ -843,6 +1012,8 @@ class _HostTests(unittest.TestCase):
         assurance: object | None = None,
         context_projections: dict | None = None,
         when_evaluator: object | None = None,
+        observation_materials: dict | None = None,
+        mutation_continuation_event_types: dict | None = None,
     ) -> _Composed:
         document = procedure if procedure is not None else ESTABLISH_PROCEDURE
         catalog = SkillCatalog()
@@ -854,7 +1025,10 @@ class _HostTests(unittest.TestCase):
         boundary = ActionBoundary(
             manager,
             plugin_id=driver.plugin_id,
-            capability_bindings={"urn:example:observe": "EXAMPLE.OBSERVE"},
+            capability_bindings={
+                "urn:example:observe": "EXAMPLE.OBSERVE",
+                "urn:example:run": "EXAMPLE.RUN",
+            },
         )
         policy = policy or _Policy(
             response=RunResponse(
@@ -878,6 +1052,8 @@ class _HostTests(unittest.TestCase):
             continuation_event_types=continuation_event_types,
             artifact_store=artifact_store,
             context_projections=context_projections,
+            observation_materials=observation_materials,
+            mutation_continuation_event_types=mutation_continuation_event_types,
         )
         return _Composed(
             host=host,
@@ -3322,6 +3498,277 @@ class _ContinuationTests(_HostTests):
             "RESOLVER_CONTINUATION_MESSAGE_CONFLICT",
             caught.exception.resolver_code,
         )
+
+
+class HostObservationMaterialTests(_HostTests):
+    """SR-010 M2 gap 1: a READ receives its Host-private material at dispatch."""
+
+    def _material_binding(self, *, required: bool = True) -> ObservationMaterialBinding:
+        return ObservationMaterialBinding(
+            source_slot="n1.request",
+            slot="n1Message",
+            media_type=NAS_MEDIA,
+            required=required,
+        )
+
+    def _compose_material_host(self, store, *, required: bool = True) -> _Composed:
+        return self._compose(
+            procedure=MATERIAL_OBSERVATION_PROCEDURE,
+            artifact_store=store,
+            observation_materials={
+                "urn:example:observe": (self._material_binding(required=required),)
+            },
+        )
+
+    def test_read_dispatches_with_the_store_backed_material(self) -> None:
+        store, _staging, _inbound = self._artifact_channel()
+        refs = self._input_refs(
+            store, {"n1.request": (NAS_MEDIA, NAS_BYTES)}
+        )
+        composed = self._compose_material_host(store)
+        result = composed.host.handle_event(self._event(artifact_refs=refs))
+        self.assertEqual(AgentHostResultKind.SUCCEEDED, result.proposal.kind)
+        self.assertEqual(1, len(composed.driver.calls))
+        dispatch = composed.driver.calls[0]
+        material = ArtifactInput(
+            slot="n1Message",
+            media_type=NAS_MEDIA,
+            data=NAS_BYTES,
+            source_artifact_ref=refs[0],
+        )
+        self.assertEqual((material,), dispatch["artifactInputs"])
+
+    def test_missing_required_material_fails_closed_before_dispatch(self) -> None:
+        store, _staging, _inbound = self._artifact_channel()
+        composed = self._compose_material_host(store)
+        result = composed.host.handle_event(self._event(artifact_refs=()))
+        self.assertEqual(AgentHostResultKind.REJECTED, result.proposal.kind)
+        self.assertEqual(
+            "RUNNER_OBSERVATION_MATERIAL_MISSING", result.proposal.payload["code"]
+        )
+        self.assertEqual([], composed.driver.calls)
+
+    def test_optional_absent_material_ignores_the_read(self) -> None:
+        store, _staging, _inbound = self._artifact_channel()
+        composed = self._compose_material_host(store, required=False)
+        result = composed.host.handle_event(self._event(artifact_refs=()))
+        self.assertEqual(AgentHostResultKind.SUCCEEDED, result.proposal.kind)
+        self.assertIsNone(composed.driver.calls[0]["artifactInputs"])
+
+    def test_material_declaration_requires_the_host_artifact_store(self) -> None:
+        with self.assertRaises(ValueError):
+            self._compose(
+                procedure=MATERIAL_OBSERVATION_PROCEDURE,
+                observation_materials={
+                    "urn:example:observe": (self._material_binding(),)
+                },
+            )
+
+    def test_malformed_material_declaration_is_refused(self) -> None:
+        store, _staging, _inbound = self._artifact_channel()
+        with self.assertRaises(ValueError):
+            self._compose(
+                procedure=MATERIAL_OBSERVATION_PROCEDURE,
+                artifact_store=store,
+                observation_materials={
+                    "urn:example:observe": (object(),),
+                },
+            )
+
+
+class MutationWaitContinuationTests(_HostTests):
+    """SR-010 M2 gap 2: a parked MUTATION waits and its continuation resumes it."""
+
+    def _parked_composition(self) -> tuple[_Composed, _ParkedPolicy]:
+        policy = _ParkedPolicy(
+            response=RunResponse(
+                status_code=201,
+                body={"statusCode": 201, "runId": "parked"},
+                headers={"Location": "/sm-contexts/1"},
+            )
+        )
+        composed = self._compose(
+            procedure=MUTATION_PROCEDURE,
+            policy=policy,
+            continuation_event_types=(CONTINUATION_EVENT,),
+            mutation_continuation_event_types={CREATE_EVENT: CONTINUATION_EVENT},
+        )
+        return composed, policy
+
+    def _park(self, composed: _Composed) -> tuple[str, object]:
+        result = composed.host.handle_event(self._event())
+        self.assertEqual(AgentHostResultKind.WAITING, result.proposal.kind)
+        self.assertEqual(AgentHostRunStatus.WAITING, result.proposal.payload["status"])
+        self.assertEqual(1, len(composed.host.waiting_run_ids))
+        self.assertEqual(1, len(composed.driver.calls))
+        self.assertEqual(1, len(composed.host.executions))
+        self.assertEqual(
+            AgentHostRunStatus.WAITING, composed.host.executions[0].status
+        )
+        entry = composed.host._journal.lookup("host-orig-1")
+        self.assertIsNotNone(entry)
+        # The journal entry stays at the ATTEMPTED phase: no terminal commit.
+        self.assertEqual("attempted", entry.dispatch_phase)
+        return composed.host.waiting_run_ids[0], result
+
+    def _continuation(self, **overrides) -> Event:
+        defaults = dict(
+            event_id="evt-cont-1",
+            event_type=CONTINUATION_EVENT,
+            external_request_id="req-1",
+            response_channel_id="ch-cont-1",
+        )
+        defaults.update(overrides)
+        return self._event(**defaults)
+
+    def test_parked_mutation_moves_the_run_to_waiting_not_failed(self) -> None:
+        composed, _policy = self._parked_composition()
+        self._park(composed)
+        # No terminal classification, no delivery, no second Run.
+        self.assertEqual(tuple(), composed.host.pending_deliveries())
+        self.assertEqual(1, len(composed.host.executions))
+
+    def test_continuation_resumes_the_same_run_and_commits_the_receipt(self) -> None:
+        composed, policy = self._parked_composition()
+        run_id, _result = self._park(composed)
+        step = composed.host.executions[0].terminal.cursor.parked
+        self.assertEqual("host-orig-1", step.original_invocation_id)
+
+        policy.parked.phase = "TERMINAL"
+        policy.parked.state = "COMMITTED"
+        resumed = composed.host.handle_event(self._continuation())
+
+        self.assertEqual(AgentHostResultKind.SUCCEEDED, resumed.proposal.kind)
+        self.assertEqual((), composed.host.waiting_run_ids)
+        execution = composed.host.executions[0]
+        self.assertEqual(run_id, execution.run.run_id)
+        self.assertEqual(AgentHostRunStatus.SUCCEEDED, execution.status)
+        self.assertEqual(1, len(composed.host.executions))
+        # Replay-safe: exactly one dispatch and one journal entry.
+        self.assertEqual(1, len(composed.driver.calls))
+        entries = dict(getattr(composed.host._journal, "_entries", {}))
+        self.assertEqual(1, len(entries))
+        # The Owner outcome was re-read for the parked invocation.
+        self.assertEqual(
+            ["host-orig-1", "host-orig-1"], policy.parked.fetches
+        )
+        deliveries = composed.host.pending_deliveries()
+        self.assertEqual(1, len(deliveries))
+        self.assertEqual("ch-cont-1", deliveries[0].response_channel_id)
+
+        # A replay of the same continuation is idempotent: same recorded result,
+        # no second dispatch and no second journal entry.
+        replay = composed.host.handle_event(self._continuation())
+        self.assertEqual(resumed, replay)
+        self.assertEqual(1, len(composed.driver.calls))
+        self.assertEqual(1, len(dict(getattr(composed.host._journal, "_entries", {}))))
+        self.assertEqual(1, len(composed.host.pending_deliveries()))
+
+    def test_continuation_evidence_still_parked_fails_closed(self) -> None:
+        composed, _policy = self._parked_composition()
+        self._park(composed)
+        with self.assertRaises(AgentHostError) as caught:
+            composed.host.handle_event(self._continuation())
+        self.assertEqual(
+            AgentHostCode.MUTATION_WAIT_CONTINUATION_UNRESOLVED,
+            caught.exception.diagnostic_code,
+        )
+        self.assertEqual((), composed.host.waiting_run_ids)
+        self.assertEqual(1, len(composed.driver.calls))
+
+    def test_continuation_without_owner_evidence_fails_closed(self) -> None:
+        composed, policy = self._parked_composition()
+        self._park(composed)
+        policy.parked.return_none = True
+        with self.assertRaises(AgentHostError) as caught:
+            composed.host.handle_event(self._continuation())
+        self.assertEqual(
+            AgentHostCode.MUTATION_WAIT_EVIDENCE_MISSING,
+            caught.exception.diagnostic_code,
+        )
+        self.assertEqual((), composed.host.waiting_run_ids)
+        self.assertEqual(1, len(composed.driver.calls))
+
+    def test_continuation_with_not_committed_owner_outcome_fails_closed(self) -> None:
+        composed, policy = self._parked_composition()
+        self._park(composed)
+        policy.parked.phase = "TERMINAL"
+        policy.parked.state = "NOT_COMMITTED"
+        result = composed.host.handle_event(self._continuation())
+        self.assertEqual(AgentHostResultKind.REJECTED, result.proposal.kind)
+        self.assertEqual(
+            "RUNNER_MUTATION_NOT_COMMITTED", result.proposal.payload["code"]
+        )
+        self.assertEqual((), composed.host.waiting_run_ids)
+        self.assertEqual(1, len(composed.driver.calls))
+
+    def test_continuation_for_an_unknown_run_still_fails_closed(self) -> None:
+        composed, _policy = self._parked_composition()
+        self._park(composed)
+        with self.assertRaises(AgentHostError) as caught:
+            composed.host.handle_event(
+                self._continuation(
+                    event_id="evt-cont-unknown",
+                    external_request_id="corr-unknown",
+                )
+            )
+        self.assertEqual(
+            AgentHostCode.CONTINUATION_REJECTED, caught.exception.diagnostic_code
+        )
+        self.assertEqual(
+            "RESOLVER_CONTINUATION_NOT_FOUND", caught.exception.resolver_code
+        )
+
+    def test_no_continuation_arrived_fails_closed_on_the_bounded_ttl(self) -> None:
+        composed, _policy = self._parked_composition()
+        self._park(composed)
+        run_id = composed.host.waiting_run_ids[0]
+        with mock.patch.object(
+            host_ingress_module, "_WAITING_RUN_TTL_SECONDS", -1.0
+        ):
+            with self.assertRaises(AgentHostError) as caught:
+                composed.host.handle_event(self._continuation())
+        # The late continuation is isolated as an ended Run...
+        self.assertEqual(
+            "RESOLVER_CONTINUATION_RUN_ENDED", caught.exception.resolver_code
+        )
+        # ...and the timeout path recorded its own distinct fail-closed terminal.
+        self.assertEqual((), composed.host.waiting_run_ids)
+        expired = composed.host.executions[0]
+        self.assertEqual(run_id, expired.run.run_id)
+        self.assertEqual(AgentHostRunStatus.FAILED, expired.status)
+        self.assertEqual(
+            AgentHostCode.MUTATION_PARKED_TIMEOUT, expired.code
+        )
+        self.assertEqual(1, len(composed.driver.calls))
+
+    def test_parked_wait_is_bounded_by_the_existing_cap(self) -> None:
+        composed, policy = self._parked_composition()
+        with mock.patch.object(host_ingress_module, "_MAX_WAITING_RUNS", 0):
+            with self.assertRaises(AgentHostError) as caught:
+                composed.host.handle_event(self._event())
+        self.assertEqual(
+            AgentHostCode.WAITING_RUNS_EXHAUSTED,
+            caught.exception.diagnostic_code,
+        )
+        self.assertEqual((), composed.host.waiting_run_ids)
+        # The mutation was dispatched exactly once before the cap refused the
+        # wait; the Host did not re-dispatch or claim a commit.
+        self.assertEqual(1, len(composed.driver.calls))
+
+    def test_mutation_continuation_link_is_validated_closed(self) -> None:
+        with self.assertRaises(ValueError):
+            self._compose(
+                procedure=MUTATION_PROCEDURE,
+                continuation_event_types=(CONTINUATION_EVENT,),
+                mutation_continuation_event_types={CREATE_EVENT: "not.declared"},
+            )
+        with self.assertRaises(ValueError):
+            self._compose(
+                procedure=MUTATION_PROCEDURE,
+                continuation_event_types=(CONTINUATION_EVENT,),
+                mutation_continuation_event_types={"not.declared": CONTINUATION_EVENT},
+            )
 
 
 if __name__ == "__main__":

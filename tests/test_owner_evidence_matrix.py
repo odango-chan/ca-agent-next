@@ -84,8 +84,11 @@ class FailsClosedTests(unittest.TestCase):
         unknown["phase"] = "PREPARED"
         source.set("demo-orig-1", OwnerEvidence(receipt=unknown))
         final, trace = _drive(_build(source))
-        self.assertEqual(RunnerStatus.FAILED, final.status)
-        self.assertEqual(ProcedureRunnerCode.MUTATION_UNKNOWN, final.code)
+        # A PREPARED (non-TERMINAL) receipt is an Owner-parked frame, not a hard
+        # UNKNOWN: the Runner WAITs at that mutation for an external continuation
+        # and never advances past it.
+        self.assertEqual(RunnerStatus.WAITING, final.status)
+        self.assertEqual(ProcedureRunnerCode.MUTATION_PARKED, final.code)
         self.assert_stopped(final, trace)
 
     def test_receipt_state_not_committed(self) -> None:

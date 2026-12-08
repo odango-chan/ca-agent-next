@@ -114,6 +114,7 @@ def _drive(composition, *, max_steps: int = 20):
         step = runner.advance(cursor, bound_inputs=bound)
         trace.append(step)
         if step.status in (
+            RunnerStatus.WAITING,
             RunnerStatus.GOAL_PASS,
             RunnerStatus.FAILED,
             RunnerStatus.REJECTED,

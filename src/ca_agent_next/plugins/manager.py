@@ -57,6 +57,7 @@ from typing import Any
 
 from ..artifacts import (
     ArtifactError,
+    ArtifactInput,
     ArtifactLimits,
     ArtifactStore,
 )
@@ -2910,6 +2911,7 @@ class PluginManager:
         invocation_id: str | None = None,
         timeout: float | None = None,
         host_invocation: Mapping[str, Any] | None = None,
+        artifact_inputs: tuple[ArtifactInput, ...] | None = None,
     ) -> ToolInvocation | ToolInvocationHandle:
         process = self.process(plugin_id)
         driver = None if process is not None else self.driver(plugin_id)
@@ -2937,6 +2939,12 @@ class PluginManager:
                     PluginErrorCode.INVALID_ARGUMENT,
                     "hostInvocation must be a JSON object",
                 )
+        materials = self._validate_artifact_inputs(artifact_inputs)
+        if materials and host_invocation is not None:
+            raise PluginError(
+                PluginErrorCode.INVALID_ARGUMENT,
+                "Host observation material is only valid for a READ dispatch",
+            )
         if invocation_id is None:
             invocation_id = uuid.uuid4().hex
         elif not _non_blank_str(invocation_id):
@@ -2966,7 +2974,28 @@ class PluginManager:
                     "this driver does not support the typed hostInvocation",
                     details={"pluginId": plugin_id},
                 )
+            supports_materials = getattr(
+                driver, "supports_artifact_inputs", False
+            )
+            if materials and not supports_materials:
+                # A READ privately needs Host material the deployed driver cannot
+                # receive. Refuse here, before any invoke frame is emitted.
+                raise PluginError(
+                    PluginErrorCode.BACKEND_OPERATION_UNSUPPORTED,
+                    "this driver does not support Host observation material",
+                    details={"pluginId": plugin_id},
+                )
             if host_invocation is None:
+                if materials:
+                    return driver.invoke_tool_async(
+                        callable_id,
+                        arguments,
+                        invocation_id=invocation_id,
+                        timeout=(
+                            self._timeouts.request if timeout is None else timeout
+                        ),
+                        artifact_inputs=materials,
+                    )
                 return driver.invoke_tool_async(
                     callable_id,
                     arguments,
@@ -2981,6 +3010,14 @@ class PluginManager:
                 host_invocation=host_invocation,
             )
         assert process is not None
+        if materials:
+            # A native Plugin process has no private Provider artifact channel: it
+            # must never receive Host private READ material.
+            raise PluginError(
+                PluginErrorCode.BACKEND_OPERATION_UNSUPPORTED,
+                "native plugins cannot receive Host observation material",
+                details={"pluginId": plugin_id},
+            )
         if host_invocation is not None:
             raise PluginError(
                 PluginErrorCode.INVALID_ARGUMENT,
@@ -3005,6 +3042,7 @@ class PluginManager:
         invocation_id: str | None = None,
         timeout: float | None = None,
         host_invocation: Mapping[str, Any] | None = None,
+        artifact_inputs: tuple[ArtifactInput, ...] | None = None,
     ) -> ToolOutcome:
         handle = self.invoke_tool_async(
             plugin_id,
@@ -3013,8 +3051,51 @@ class PluginManager:
             invocation_id=invocation_id,
             timeout=timeout,
             host_invocation=host_invocation,
+            artifact_inputs=artifact_inputs,
         )
         return handle.wait(timeout)
+
+    @staticmethod
+    def _validate_artifact_inputs(
+        artifact_inputs: tuple[ArtifactInput, ...] | None,
+    ) -> tuple[ArtifactInput, ...]:
+        """Validate the Host-owned READ material a dispatch is carrying.
+
+        The Manager forwards the bytes to the Provider driver untouched; it only
+        proves the call site supplied a well-formed, non-empty, duplicate-free set
+        of Host :class:`ArtifactInput` values.
+        """
+        if artifact_inputs is None:
+            return ()
+        if not isinstance(artifact_inputs, tuple) or not artifact_inputs:
+            raise PluginError(
+                PluginErrorCode.INVALID_ARGUMENT,
+                "artifact_inputs must be a non-empty tuple",
+            )
+        seen: set[str] = set()
+        for material in artifact_inputs:
+            if type(material) is not ArtifactInput:
+                raise PluginError(
+                    PluginErrorCode.INVALID_ARGUMENT,
+                    "artifact_inputs entries must be ArtifactInput values",
+                )
+            if (
+                not _non_blank_str(material.slot)
+                or not _non_blank_str(material.media_type)
+                or not isinstance(material.data, (bytes, bytearray, memoryview))
+            ):
+                raise PluginError(
+                    PluginErrorCode.INVALID_ARGUMENT,
+                    "an artifact input requires a slot, media type and bytes",
+                )
+            if material.slot in seen:
+                raise PluginError(
+                    PluginErrorCode.INVALID_ARGUMENT,
+                    "artifact input slots must be unique per dispatch",
+                    details={"slot": material.slot},
+                )
+            seen.add(material.slot)
+        return artifact_inputs
 
     def dispatch_delivery(
         self,

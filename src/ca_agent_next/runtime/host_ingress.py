@@ -116,6 +116,7 @@ from ..skills import (
 )
 from .action import ActionBoundary
 from .demo_composition import (
+    DemoComposition,
     DemoCompositionError,
     DemoOwnerContext,
     DemoOwnerEvidenceSource,
@@ -124,10 +125,18 @@ from .demo_composition import (
 from .invocation_journal import (
     InMemoryInvocationJournal,
     InvocationJournal,
+    InvocationJournalError,
 )
 from .mutation_gateway import OriginalInvocationIds
+from .observation_materials import (
+    HostObservationMaterials,
+    ObservationMaterialBinding,
+    validate_observation_material_bindings,
+)
 from .procedure import (
+    ParkedMutation,
     ProcedureRunner,
+    ProcedureRunnerCode,
     ProcedureRunnerError,
     RunnerCursor,
     RunnerOutcome,
@@ -184,6 +193,22 @@ class AgentHostCode:
     CONTINUATION_REJECTED = "AGENT_HOST_CONTINUATION_REJECTED"
     CONTINUATION_RECEIPT_EXPIRED = "AGENT_HOST_CONTINUATION_RECEIPT_EXPIRED"
     WAITING_RUNS_EXHAUSTED = "AGENT_HOST_WAITING_RUNS_EXHAUSTED"
+    #: A parked MUTATION Run's continuation woke it but the re-read Owner outcome
+    #: is still not terminal: fail closed, never advance on an unknown commit.
+    MUTATION_WAIT_CONTINUATION_UNRESOLVED = (
+        "AGENT_HOST_MUTATION_WAIT_CONTINUATION_UNRESOLVED"
+    )
+    #: No Owner evidence exists yet for the parked invocation at resume time.
+    MUTATION_WAIT_EVIDENCE_MISSING = "AGENT_HOST_MUTATION_WAIT_EVIDENCE_MISSING"
+    #: The Owner evidence fetched at resume time is unusable/mismatched.
+    MUTATION_WAIT_EVIDENCE_INVALID = "AGENT_HOST_MUTATION_WAIT_EVIDENCE_INVALID"
+    #: The bounded wait expired before any continuation arrived. Distinct from a
+    #: hard Owner failure: the Run's fate is unknown and nothing was re-dispatched.
+    MUTATION_PARKED_TIMEOUT = "AGENT_HOST_MUTATION_PARKED_TIMEOUT"
+    #: Host observation material is declared but the Host cannot resolve it.
+    OBSERVATION_MATERIAL_UNAVAILABLE = (
+        "AGENT_HOST_OBSERVATION_MATERIAL_UNAVAILABLE"
+    )
     # Artifact staging
     INPUT_ARTIFACT_MISSING = "AGENT_HOST_INPUT_ARTIFACT_MISSING"
     INPUT_ARTIFACT_UNSUPPORTED = "AGENT_HOST_INPUT_ARTIFACT_UNSUPPORTED"
@@ -683,6 +708,53 @@ _CONTINUATION_WAIT_POSITION = "host:continuation"
 _CONTINUATION_SUFFIX = ".continuation"
 
 
+def _validate_mutation_continuation_event_types(
+    contract: PluginEventContract,
+    declared_continuations: Iterable[str],
+    declared: Mapping[str, str] | None,
+) -> dict[str, str]:
+    """Validate the deployment link used by the MUTATION wait model.
+
+    Keys are base Event types whose Run may park at a MUTATION; values are the
+    **declared continuation Event types** that resume that same Run. Both must be
+    manifest-declared, the value must be a declared continuation type, and the
+    link itself is data only (no Capability / business keyword is consulted).
+    """
+    if declared is None:
+        return {}
+    if not isinstance(declared, Mapping):
+        raise ValueError(
+            "mutation continuation event types must be a mapping"
+        )
+    declared_continuation_set = frozenset(declared_continuations)
+    normalized: dict[str, str] = {}
+    for base_event_type, continuation_event_type in declared.items():
+        for name, value in (
+            ("base event type", base_event_type),
+            ("continuation event type", continuation_event_type),
+        ):
+            if not isinstance(value, str) or not value.strip():
+                raise ValueError(
+                    f"mutation continuation {name} must be a non-empty string"
+                )
+        if base_event_type not in contract.events:
+            raise ValueError(
+                "mutation continuation base event type is not declared by the "
+                "manifest"
+            )
+        if continuation_event_type not in contract.events:
+            raise ValueError(
+                "mutation continuation event type is not declared by the manifest"
+            )
+        if continuation_event_type not in declared_continuation_set:
+            raise ValueError(
+                "mutation continuation event type is not declared as a "
+                "continuation Event type"
+            )
+        normalized[base_event_type] = continuation_event_type
+    return normalized
+
+
 class _AssuranceRunFacts(RunFactSource):
     """Run initial position facts derived from the pinned procedure/assurance.
 
@@ -799,6 +871,32 @@ class AgentHostResultKind:
 
 
 @dataclass(frozen=True)
+class _ParkedExecution:
+    """Everything the same-Run continuation needs to finish a parked MUTATION.
+
+    The Run stays owned by the Resolver; the Host keeps the assembled composition,
+    the Runner cursor (which retains the ATTEMPTED mutation record and the corridor
+    observation history), the bound Procedure inputs and the deployment plan facts
+    needed to re-read the parked invocation's Owner outcome and to project the
+    response. Nothing here is a second Run or a second dispatch path.
+    """
+
+    event: Event
+    envelope: EventEnvelope
+    run: ResolverRun
+    resolution: ResolutionOutcome
+    skill: SkillImportCandidate
+    assurance: ValidatedAssurance
+    procedure_document: object
+    composition: DemoComposition
+    runner: ProcedureRunner
+    cursor: RunnerCursor
+    bound_inputs: Mapping[str, Any]
+    owner_evidence: object
+    parked: ParkedMutation
+
+
+@dataclass(frozen=True)
 class _WaitingRun:
     """A Run opened by an ingress Event and waiting for its continuation.
 
@@ -806,11 +904,17 @@ class _WaitingRun:
     only Run owner and the only continuation lookup authority. The Host's index
     is keyed by the same ``(protocol_identity, correlation_id)`` pair so the
     ContinuationRequest facts always come from the Host, never from the Plugin.
+
+    ``parked`` is set when the Run is WAITING at a MUTATION whose Owner frame is
+    parked; the continuation then resumes that same cursor instead of opening a
+    new execution. An empty ``parked`` is the pre-execution wait (the Run has not
+    dispatched anything yet).
     """
 
     run: ResolverRun
     host_result: HostResult
     created_at: float = 0.0
+    parked: "_ParkedExecution | None" = None
 
 
 @dataclass(frozen=True)
@@ -825,6 +929,8 @@ class HostExecution:
     code: str
     host_result: HostResult
     response: "PendingDelivery | None"
+    #: Non-None when the execution stopped WAITING at a parked MUTATION.
+    parked: "_ParkedExecution | None" = None
 
 
 @dataclass(frozen=True)
@@ -1010,6 +1116,11 @@ class AgentHost:
         enable_schema_qualification: bool = True,
         artifact_store: ArtifactStore | None = None,
         context_projections: Mapping[str, Mapping[str, Any]] | None = None,
+        observation_materials: Mapping[
+            str, Iterable[ObservationMaterialBinding]
+        ]
+        | None = None,
+        mutation_continuation_event_types: Mapping[str, str] | None = None,
     ) -> None:
         if type(catalog) is not SkillCatalog:
             raise ValueError("AgentHost requires the one SkillCatalog")
@@ -1021,6 +1132,16 @@ class AgentHost:
             raise ValueError("AgentHost requires the one ActionBoundary")
         if artifact_store is not None and type(artifact_store) is not ArtifactStore:
             raise ValueError("AgentHost requires the one Host ArtifactStore")
+        # Host-owned READ material source declaration (SR-010 M2 gap 1). Closed
+        # validation at construction: a malformed mapping is a deployment error,
+        # and declared material without the one ArtifactStore cannot be resolved.
+        declared_observation_materials = validate_observation_material_bindings(
+            observation_materials
+        )
+        if declared_observation_materials and artifact_store is None:
+            raise ValueError(
+                "AgentHost observation material requires the one Host ArtifactStore"
+            )
         for name, provider, method in (
             ("selection_model", selection_model, "select"),
             ("when_evaluator", when_evaluator, "evaluate"),
@@ -1058,6 +1179,13 @@ class AgentHost:
             if event_type.endswith(_CONTINUATION_SUFFIX)
             and event_type[: -len(_CONTINUATION_SUFFIX)] in contract.events
         )
+        # Deployment link for the MUTATION wait model (SR-010 M2 gap 2): a base
+        # Event type whose Run may park at a MUTATION is resumed by the declared
+        # continuation Event type named here. Business-agnostic data: no
+        # capability id, no Create/5GSM knowledge.
+        mutation_continuations = _validate_mutation_continuation_event_types(
+            contract, declared_continuations, mutation_continuation_event_types
+        )
 
         self._catalog = catalog
         self._contract = contract
@@ -1088,6 +1216,10 @@ class AgentHost:
         )
         self._continuation_event_types = frozenset(declared_continuations)
         self._continuable_event_types = continuable_event_types
+        self._mutation_continuation_event_types = MappingProxyType(
+            mutation_continuations
+        )
+        self._observation_material_bindings = declared_observation_materials
         self._run_ids = _SequentialRunIds(run_id_prefix)
         self._lock = threading.RLock()
         self._executions: dict[str, HostExecution] = {}
@@ -1123,7 +1255,11 @@ class AgentHost:
             schema_qualifier=qualifier,
             when_evaluator=when_evaluator,
             selection_model=selection_model,
-            run_facts=_AssuranceRunFacts(procedures, continuable_event_types),
+            run_facts=_AssuranceRunFacts(
+                procedures,
+                continuable_event_types
+                | frozenset(self._mutation_continuation_event_types),
+            ),
             run_ids=self._run_ids,
         )
 
@@ -1154,7 +1290,12 @@ class AgentHost:
 
     @property
     def waiting_run_ids(self) -> tuple[str, ...]:
-        """Run IDs opened at ingress and waiting for a declared continuation."""
+        """Run IDs held in the bounded waiting index.
+
+        A Run is here either because it opened at ingress and waits for its
+        declared continuation, or because it parked at a MUTATION whose Owner
+        frame awaits the external SBI continuation.
+        """
         with self._lock:
             return tuple(self._waiting)
 
@@ -1350,6 +1491,17 @@ class AgentHost:
             run=run,
             skill=skill,
         )
+        with self._lock:
+            waiting = self._waiting.get(run.run_id)
+        if waiting is not None and waiting.parked is not None:
+            # Same-Run MUTATION continuation: the continuation Event that resumes
+            # the parked Owner frame resumes THIS Run at its waiting mutation.
+            return self._resume_parked_run(
+                event=event,
+                resolution=resolution,
+                run=run,
+                waiting=waiting,
+            )
         return self._run_bound_event(
             event=event,
             envelope=self._envelope(event),
@@ -1357,6 +1509,162 @@ class AgentHost:
             run=run,
             skill=skill,
         )
+
+    def _resume_parked_run(
+        self,
+        *,
+        event: Event,
+        resolution: ResolutionOutcome,
+        run: ResolverRun,
+        waiting: _WaitingRun,
+    ) -> HostResult:
+        """Resume the same parked Run and terminalise its MUTATION.
+
+        The Resolver has already consumed the Wait and resolved the original Run.
+        The Host re-reads the Owner outcome for the Journal's parked original
+        invocation (receipt query / evidence source), clears the parked cursor
+        and advances the Procedure from it. Nothing is re-dispatched and no second
+        Journal entry is created.
+        """
+        parked = waiting.parked
+        assert parked is not None
+        # The Wait is consumed: release the Host waiting entry immediately so a
+        # post-resume failure cannot retain it (the Resolver remains the Run owner).
+        with self._lock:
+            self._discard_waiting_locked(run)
+            self._started.discard(run.run_id)
+        if run.run_id != parked.run.run_id:  # pragma: no cover - resolver invariant
+            _internal(
+                AgentHostCode.CONTINUATION_REJECTED,
+                "the continuation resolved a different parked Run",
+                details={"runId": run.run_id},
+            )
+        parked_mutation = parked.parked
+        invocation_id = parked_mutation.original_invocation_id
+        try:
+            evidence = parked.owner_evidence.fetch(invocation_id)
+        except AgentHostError:
+            raise
+        except Exception as exc:  # noqa: BLE001 - transport defects fail closed
+            _fail(
+                AgentHostCode.MUTATION_WAIT_EVIDENCE_INVALID,
+                "the parked invocation's Owner evidence could not be re-read",
+                details={
+                    "originalInvocationId": invocation_id,
+                    "reason": type(exc).__name__,
+                },
+            )
+        if evidence is None:
+            _fail(
+                AgentHostCode.MUTATION_WAIT_EVIDENCE_MISSING,
+                "no Owner outcome exists yet for the parked invocation",
+                details={"originalInvocationId": invocation_id},
+            )
+        try:
+            owner_outcome = parked.composition.gateway.resolve_owner_outcome(
+                invocation_id, evidence
+            )
+        except InvocationJournalError as exc:
+            _fail(
+                AgentHostCode.MUTATION_WAIT_EVIDENCE_INVALID,
+                "the parked invocation's Owner evidence is unusable",
+                details={
+                    "originalInvocationId": invocation_id,
+                    "reason": exc.code,
+                },
+            )
+        except AgentHostError:
+            raise
+        except Exception as exc:  # noqa: BLE001 - evidence defects fail closed
+            _fail(
+                AgentHostCode.MUTATION_WAIT_EVIDENCE_INVALID,
+                "the parked invocation's Owner evidence could not be evaluated",
+                details={
+                    "originalInvocationId": invocation_id,
+                    "reason": type(exc).__name__,
+                },
+            )
+        try:
+            step = parked.runner.resume_parked(
+                parked.cursor,
+                owner_outcome_status=owner_outcome.status,
+            )
+        except ProcedureRunnerError as exc:
+            _internal(
+                AgentHostCode.RUN_EXECUTION_FAILED,
+                "the parked Run could not be resumed",
+                details={"code": exc.code},
+            )
+        if step.status == RunnerStatus.WAITING or (
+            step.code == ProcedureRunnerCode.MUTATION_PARKED_UNRESOLVED
+        ):
+            _fail(
+                AgentHostCode.MUTATION_WAIT_CONTINUATION_UNRESOLVED,
+                "the continuation arrived but the Owner outcome is still parked",
+                details={"originalInvocationId": invocation_id},
+            )
+        terminal = step
+        if step.status == RunnerStatus.ADVANCED:
+            terminal = self._drive(
+                parked.runner, step.cursor, parked.bound_inputs
+            )
+        if terminal.status == RunnerStatus.WAITING:  # pragma: no cover - same Drive
+            _fail(
+                AgentHostCode.MUTATION_WAIT_CONTINUATION_UNRESOLVED,
+                "the resumed Run parked again before reaching a terminal",
+                details={"originalInvocationId": invocation_id},
+            )
+        status, code = self._classify_terminal(terminal)
+        host_result = HostResult(
+            run=Run(run_id=run.run_id, event_id=event.event_id),
+            proposal=ModelProposal(
+                kind=_RESULT_KIND_BY_STATUS[status],
+                payload={
+                    "runId": run.run_id,
+                    "status": status,
+                    "code": code,
+                },
+            ),
+        )
+        execution = RunExecution(
+            run=run,
+            assurance=parked.assurance,
+            procedure_document=parked.procedure_document,
+            terminal=terminal,
+            cursor=terminal.cursor,
+            status=status,
+            code=code,
+        )
+        response: PendingDelivery | None = None
+        response_error: AgentHostError | None = None
+        if status == AgentHostRunStatus.SUCCEEDED:
+            try:
+                response = self._response_for(event=event, execution=execution)
+            except AgentHostError as exc:
+                response_error = exc
+        recorded = HostExecution(
+            event_id=event.event_id,
+            run=run,
+            resolution=resolution,
+            terminal=terminal,
+            status=status,
+            code=code,
+            host_result=host_result,
+            response=response,
+        )
+        with self._lock:
+            self._executions[run.run_id] = recorded
+            self._last = recorded
+            if response is not None:
+                self._pending.append(response)
+        try:
+            self._resolver.complete_run(run.run_id)
+        except ResolverError:  # pragma: no cover - Run was just resumed
+            pass
+        if response_error is not None:
+            raise response_error
+        return host_result
+
 
     def _continuation_request(
         self,
@@ -1455,17 +1763,32 @@ class AgentHost:
         can wake with unknown facts, so the Run is completed at the Resolver:
         any late continuation then fails closed with the Resolver's stable
         ``CONTINUATION_RUN_ENDED`` instead of an identity-mismatch guess.
+
+        A *parked mutation* wait is different from the pre-execution wait: the
+        MUTATION has already reached the Owner and its outcome is still unknown.
+        Expiring it records a distinct fail-closed terminal
+        (``AGENT_HOST_MUTATION_PARKED_TIMEOUT``) so the "no continuation arrived"
+        path can never be mistaken for an Owner failure, and ends the Resolver Run
+        so the late continuation is isolated. Nothing is re-dispatched.
         """
         cutoff = time.monotonic() - _WAITING_RUN_TTL_SECONDS
-        expired: list[ResolverRun] = []
+        expired: list[_WaitingRun] = []
         with self._lock:
             for waiting in list(self._waiting.values()):
                 if waiting.created_at <= cutoff:
                     self._discard_waiting_locked(waiting.run)
-                    expired.append(waiting.run)
-        for run in expired:
+                    expired.append(waiting)
+        for waiting in expired:
+            if waiting.parked is not None:
+                timed_out = self._parked_terminal_execution(
+                    waiting.parked, AgentHostCode.MUTATION_PARKED_TIMEOUT
+                )
+                with self._lock:
+                    self._executions[waiting.run.run_id] = timed_out
+                    self._last = timed_out
+                    self._started.discard(waiting.run.run_id)
             try:
-                self._resolver.complete_run(run.run_id)
+                self._resolver.complete_run(waiting.run.run_id)
             except ResolverError:  # pragma: no cover - the Run was just bound
                 pass
 
@@ -1560,6 +1883,12 @@ class AgentHost:
         # Record the execution BEFORE raising a post-execution composition error:
         # the Run may already have dispatched mutations, so a duplicate Event must
         # replay the recorded result instead of executing the Run a second time.
+        if execution.parked is not None:
+            # The Run is WAITING, not terminal: keep the Resolver Run open (the
+            # continuation resolves it) and park it in the same bounded waiting
+            # index the pre-execution waits use. No delivery obligation exists yet.
+            self._open_parked_run(run=run, execution=execution)
+            return execution.host_result
         with self._lock:
             self._executions[run.run_id] = execution
             self._last = execution
@@ -1576,6 +1905,97 @@ class AgentHost:
         if response_error is not None:
             raise response_error
         return execution.host_result
+
+    def _open_parked_run(
+        self, *, run: ResolverRun, execution: HostExecution
+    ) -> None:
+        """Park one WAITING Run at its mutation in the bounded waiting index."""
+        parked = execution.parked
+        assert parked is not None
+        with self._lock:
+            previous = self._executions.get(run.run_id)
+            if previous is not None:  # pragma: no cover - caller dedupes
+                return
+            if len(self._waiting) >= _MAX_WAITING_RUNS:
+                # The mutation was already dispatched and journaled, so the Run
+                # cannot be resumed by a continuation the Host refuses to hold.
+                # Fail closed with the stable resource code and end the Resolver
+                # Run so a late continuation gets CONTINUATION_RUN_ENDED.
+                timed_out = self._parked_terminal_execution(
+                    parked, AgentHostCode.WAITING_RUNS_EXHAUSTED
+                )
+                self._executions[run.run_id] = timed_out
+                self._last = timed_out
+                self._started.discard(run.run_id)
+                should_end = True
+            else:
+                self._executions[run.run_id] = execution
+                self._last = execution
+                self._waiting[run.run_id] = _WaitingRun(
+                    run=run,
+                    host_result=execution.host_result,
+                    created_at=time.monotonic(),
+                    parked=parked,
+                )
+                self._waiting_by_correlation[
+                    (run.protocol_identity, run.correlation_id)
+                ] = run.run_id
+                should_end = False
+        if should_end:
+            try:
+                self._resolver.complete_run(run.run_id)
+            except ResolverError:  # pragma: no cover - Run was just bound
+                pass
+            _fail(
+                AgentHostCode.WAITING_RUNS_EXHAUSTED,
+                "the Host is already holding the maximum number of "
+                "continuation waits",
+                details={
+                    "maxWaitingRuns": _MAX_WAITING_RUNS,
+                    "runId": run.run_id,
+                },
+            )
+
+    def _parked_terminal_execution(
+        self, parked: _ParkedExecution, code: str
+    ) -> HostExecution:
+        """Build the fail-closed terminal execution of an expired/refused parked Run.
+
+        Distinct from a hard Owner failure: nothing was re-dispatched and the
+        Owner outcome for the parked original invocation remains unknown; the Run
+        is only reported as no-longer-waiting so it cannot be resumed later.
+        """
+        terminal = RunnerOutcome(
+            status=RunnerStatus.FAILED,
+            code=code,
+            cursor=parked.cursor,
+            stage=None,
+            detail=(
+                "the parked mutation's bounded wait ended before a continuation "
+                "terminalised the Owner outcome"
+            ),
+        )
+        host_result = HostResult(
+            run=Run(run_id=parked.run.run_id, event_id=parked.event.event_id),
+            proposal=ModelProposal(
+                kind=AgentHostResultKind.FAILED,
+                payload={
+                    "runId": parked.run.run_id,
+                    "status": AgentHostRunStatus.FAILED,
+                    "code": code,
+                },
+            ),
+        )
+        return HostExecution(
+            event_id=parked.event.event_id,
+            run=parked.run,
+            resolution=parked.resolution,
+            terminal=terminal,
+            status=AgentHostRunStatus.FAILED,
+            code=code,
+            host_result=host_result,
+            response=None,
+        )
 
     def _envelope(self, event: Event) -> EventEnvelope:
         return EventEnvelope(
@@ -1920,6 +2340,22 @@ class AgentHost:
             assurance=assurance,
             procedure_document=procedure_document,
         )
+        # Host-owned READ material (gap 1): resolved from this Event's verified
+        # inbound artifact refs through the one ArtifactStore. The port is handed
+        # to the Runner, which asks it once per observation stage; [] is the
+        # default ("no private material") and keeps every existing demo unchanged.
+        observation_materials: HostObservationMaterials | None = None
+        if self._observation_material_bindings:
+            if self._artifact_store is None:  # pragma: no cover - ctor refuses
+                _fail(
+                    AgentHostCode.OBSERVATION_MATERIAL_UNAVAILABLE,
+                    "Host observation material requires the one Host ArtifactStore",
+                )
+            observation_materials = HostObservationMaterials(
+                store=self._artifact_store,
+                artifact_refs=event.artifact_refs,
+                bindings=self._observation_material_bindings,
+            )
 
         try:
             composition = assemble_demo_path_from_run(
@@ -1934,6 +2370,7 @@ class AgentHost:
                 invocation_ids=self._invocation_ids,
                 owner_evidence=plan.owner_evidence,
                 bindings=plan.bindings,
+                observation_materials=observation_materials,
             )
         except DemoCompositionError as exc:
             _fail(
@@ -1967,6 +2404,57 @@ class AgentHost:
             )
         cursor = runner.initial_cursor()
         terminal = self._drive(runner, cursor, bound_inputs)
+        if terminal.status == RunnerStatus.WAITING:
+            # The Run parked at a MUTATION whose Owner frame awaits an external
+            # SBI continuation. It is not terminal: keep the same Run, its cursor
+            # and the journaled original invocation, and wait in the Host's
+            # bounded waiting index for the continuation.
+            parked_mutation = terminal.cursor.parked
+            if type(parked_mutation) is not ParkedMutation:  # pragma: no cover
+                _internal(
+                    AgentHostCode.RUN_NOT_TERMINAL,
+                    "a WAITING Run carries no parked mutation",
+                )
+            host_result = HostResult(
+                run=Run(run_id=run.run_id, event_id=event.event_id),
+                proposal=ModelProposal(
+                    kind=AgentHostResultKind.WAITING,
+                    payload={
+                        "runId": run.run_id,
+                        "status": AgentHostRunStatus.WAITING,
+                        "code": terminal.code,
+                    },
+                ),
+            )
+            parked = _ParkedExecution(
+                event=event,
+                envelope=envelope,
+                run=run,
+                resolution=resolution,
+                skill=skill,
+                assurance=assurance,
+                procedure_document=procedure_document,
+                composition=composition,
+                runner=runner,
+                cursor=terminal.cursor,
+                bound_inputs=bound_inputs,
+                owner_evidence=plan.owner_evidence,
+                parked=parked_mutation,
+            )
+            return (
+                HostExecution(
+                    event_id=event.event_id,
+                    run=run,
+                    resolution=resolution,
+                    terminal=terminal,
+                    status=AgentHostRunStatus.WAITING,
+                    code=terminal.code,
+                    host_result=host_result,
+                    response=None,
+                    parked=parked,
+                ),
+                None,
+            )
         status, code = self._classify_terminal(terminal)
         host_result = HostResult(
             run=Run(run_id=run.run_id, event_id=event.event_id),
@@ -2018,6 +2506,7 @@ class AgentHost:
         bound_inputs: Mapping[str, Any],
     ) -> RunnerOutcome:
         terminal_statuses = (
+            RunnerStatus.WAITING,
             RunnerStatus.GOAL_PASS,
             RunnerStatus.FAILED,
             RunnerStatus.REJECTED,
@@ -2055,6 +2544,14 @@ class AgentHost:
 
     def _classify_terminal(self, terminal: RunnerOutcome) -> tuple[str, str]:
         stage = terminal.stage
+        if terminal.status == RunnerStatus.WAITING:
+            # WAITING is not a terminal: the caller must park the Run and record a
+            # waiting entry. Reaching the terminal classifier is a composition bug.
+            _fail(
+                AgentHostCode.RUN_NOT_TERMINAL,
+                "a WAITING Run cannot be classified as a terminal",
+                details={"code": terminal.code},
+            )
         if stage is not None and stage.unknown:
             # MUTATION_UNKNOWN / predicate UNKNOWN: never a pass and never a
             # failure claim either. Fail closed and leave recovery to Reconcile.

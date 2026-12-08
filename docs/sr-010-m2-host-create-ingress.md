@@ -394,6 +394,151 @@ are unreachable, so no PFCP N4 Session Establishment (50/51) or `/pdu-info` chan
 this path. That is why this run claims real Owner receipts for 10 mutations and **not** a
 lifecycle PASS.
 
+## M2 gap closure: Host observation material + MUTATION wait/continuation
+
+The 2026-12-09 real-lab create run (above) proved two Host product blockers. Both
+are now implemented generically on `feat/sr-010-create-ingress-e2e`; **no real
+Create run is claimed for this closure** — the evidence is unit/integration tests
+only.
+
+### Gap 1 — Host-owned READ material reaches an observation dispatch
+
+The ingress Event already carries only Host-owned opaque `artifactRef` values; the
+Plugin's `n1.request`/`n2.request` bytes are imported into the one
+`ArtifactStore` by the real `PluginManager`. The Host now resolves a READ stage's
+private material from those refs and threads it through the normal dispatch path.
+
+Interfaces (business-agnostic; all optional with a "none" default):
+
+| layer | interface |
+| --- | --- |
+| artifact value | `artifacts.ArtifactInput(slot, media_type, data, source_artifact_ref=None)` — bytes only, never a path |
+| deployment declaration | `ObservationMaterialBinding(source_slot, slot, media_type, required=True)`; `AgentHost(observation_materials={capability_id: (binding, ...)})`, closed-validated by `validate_observation_material_bindings` (`runtime/observation_materials.py`) |
+| port | `ObservationMaterialSource.materials_for(capability_id, run_id, skill_id, node_id, stage, catalog_generation, correlation_id)`; `NoObservationMaterials` is the default |
+| Host implementation | `HostObservationMaterials(store, artifact_refs, bindings)` reads the bytes **only** through the one `ArtifactStore` (`store.binding` + `store.read_input` on the verified inbound binding's own invocation/slot) and never from a Plugin/staging path |
+| Runner | `ProcedureRunner(observation_materials=...)` asks the port once per observation stage and puts the material on `ActionRequest.artifact_inputs`; `assemble_demo_path[_from_run](observation_materials=...)` passes it through |
+| boundary | `ActionBoundary.dispatch` rejects material on a non-READ request/effect and forwards it only for a READ; a driver without `supports_artifact_inputs` is refused before IPC |
+| Provider | `PluginManager.invoke_tool(artifact_inputs=...)` → `StdioProviderV2Driver._prepare_arguments` publishes the bytes into **that invocation's** declared private input slot and injects only `{"artifactRef": ...}` at the binding pointer (`/n1_sm` for `n1Message`) |
+
+Stable fail-closed codes:
+
+* `AGENT_HOST_OBSERVATION_MATERIAL_UNAVAILABLE` — declarations exist but the one
+  Host `ArtifactStore` is missing (constructing the Host refuses this).
+* `OBSERVATION_MATERIAL_MISSING` / `OBSERVATION_MATERIAL_INVALID` — the source
+  cannot resolve a **required** declared material (missing ingress slot, direction
+  or media-type mismatch, unreadable/released ref). The Runner turns these into
+  `RUNNER_OBSERVATION_MATERIAL_MISSING` / `RUNNER_OBSERVATION_MATERIAL_INVALID`
+  **before any dispatch** (dispatch count 0).
+* `ACTION_OBSERVATION_MATERIAL_UNSUPPORTED` (boundary) /
+  `BACKEND_OPERATION_UNSUPPORTED` (Manager) / `ARTIFACT_REFERENCE_INVALID`
+  (Provider driver) — the deployed binding/driver cannot take the material. All
+  are pre-dispatch refusals; the bytes are never fabricated from an argument.
+
+### Gap 2 — MUTATION wait/continuation in the same Run
+
+A MUTATION whose Owner frame is **parked** is no longer terminalised as
+`RUNNER_MUTATION_UNKNOWN`. The Run moves to WAITING at that mutation, and the
+external SBI continuation resumes **that same Run**.
+
+Parked detection is contract-driven (no Capability check):
+
+* the Owner evidence for the journaled invocation is a **non-TERMINAL receipt**
+  (`phase != "TERMINAL"`, e.g. the real `PREPARED / UNKNOWN` receipt) → the
+  `OwnerOutcomeCoordinator` returns `OwnerOutcomeStatus.PARKED` /
+  `OWNER_OUTCOME_PARKED`; a *TERMINAL* `UNKNOWN` receipt stays the hard UNKNOWN;
+* or the Provider's own observation explicitly reports `PENDING`/`PARKED`
+  (`_provider_reports_parked`). A positive IPC observation with no evidence is
+  still UNKNOWN, and a pre-dispatch rejection/`NOT_COMMITTED` is still a hard
+  rejection.
+
+Interfaces / state:
+
+| layer | interface |
+| --- | --- |
+| Owner outcome | `OwnerOutcomeStatus.PARKED`; `MutationGatewayCode.PARKED` / `MUTATION_GATEWAY_CODES`; `MutationResult.parked` |
+| gateway | evidence is now consulted even when the invoke returned no positive observation (a timed-out Provider call may still have parked an Owner frame); a terminal receipt on that path is authoritative recovery |
+| Runner | `ParkedMutation(node_id, stage, capability_id, original_invocation_id, code, detail)`; `RunnerCursor.parked`; `RunnerStatus.WAITING` + `RUNNER_MUTATION_PARKED`; re-entering a parked cursor is idempotent and never re-dispatches; `ProcedureRunner.resume_parked(cursor, owner_outcome_status=...)` terminalises with the re-read outcome (`COMMITTED` → normal advance; `NOT_COMMITTED` → rejected; still not terminal → `RUNNER_MUTATION_PARKED_UNRESOLVED`) |
+| Host | `AgentHost(mutation_continuation_event_types={base_event_type: continuation_event_type})` (data, validated closed against the manifest); the base Run is bound with a Host-owned wait position, executes normally and parks; `_handle_continuation` detects the parked waiting entry and calls `_resume_parked_run`, which re-reads the Owner outcome, resumes the stored cursor and completes the Resolver Run without a second dispatch/journal entry |
+
+Stable fail-closed codes:
+
+* `AGENT_HOST_MUTATION_WAIT_EVIDENCE_MISSING` / `..._EVIDENCE_INVALID` — the
+  continuation arrived but the parked invocation's Owner outcome cannot be
+  re-read/evaluated (nothing re-dispatched).
+* `AGENT_HOST_MUTATION_WAIT_CONTINUATION_UNRESOLVED` — the continuation arrived
+  but the re-read outcome is still parked/not terminal.
+* `AGENT_HOST_MUTATION_PARKED_TIMEOUT` — the bounded wait TTL expired before any
+  continuation; the timeout records this distinct fail-closed terminal and ends
+  the Resolver Run, so a late continuation is isolated (`CONTINUATION_RUN_ENDED`).
+  It is explicitly **not** an Owner failure claim.
+* Waiting runs reuse the existing bounds (`_MAX_WAITING_RUNS`,
+  `_WAITING_RUN_TTL_SECONDS`); a park that cannot be held fails closed with
+  `AGENT_HOST_WAITING_RUNS_EXHAUSTED`.
+
+Operational note: the Resolver consumes the Wait when it accepts the continuation,
+so a continuation that arrives **before** the Owner has terminalised the parked
+invocation fails closed with `AGENT_HOST_MUTATION_WAIT_CONTINUATION_UNRESOLVED` and
+cannot be retried on the same Run. The external SBI completion that terminalises
+the Owner frame must therefore be the continuation the Host receives.
+
+Tests: `tests/test_host_ingress.py` (+14 Host-level cases: material reaching the
+READ dispatch, missing/optional/malformed material, ATTEMPTED journal retained,
+same-Run resume with COMMITTED receipt, no re-dispatch, idempotent replay,
+still-parked/evidence-missing/not-committed failure codes, unknown-run
+continuation, TTL timeout, waiting cap, closed link validation),
+`tests/test_runtime_wait_and_materials.py` (19: Runner/gateway/coordinator/
+`HostObservationMaterials`), `tests/test_provider_artifact_inputs.py` (10:
+Manager forwarding + Driver slot publication/injection).
+
+Gates on this head (2026-12-09):
+
+* full suite `python -m unittest discover -s tests` with `PYTHONPATH=src;.` and
+  `TMP/TEMP/GOTMPDIR/GOCACHE` redirected into the workspace:
+  **1279 tests, 0 failures, 3 errors** — all three are the known Windows
+  environment errors (`test_importer.PathSafetyTests` symlink creation,
+  `WinError 1314`: the account lacks the symlink privilege), not product
+  failures;
+* `scripts/e2e/m2_host_create_ingress.ps1` with the documented args:
+  **64/64 acceptance checks, `passed=true`, exit 0**.
+
+### How the real-lab harness (`scripts/e2e/m2_host_create_live.py`) would be wired now
+
+The scratch driver's workarounds and what changes:
+
+1. **Start-node slice — removed.** The formal start (`admit_request` →
+   `decode_n1`) can now run: the harness declares
+   `observation_materials={"protocol.nas.5gsm.decode": (ObservationMaterialBinding(
+   source_slot="n1.request", slot="n1Message",
+   media_type="application/vnd.3gpp.5gnas"),)}` on the Host composition and
+   deploys the Provider READ binding with the `n1Message`/`/n1_sm` input slot.
+   The N1 bytes come from the real plugin ingress Event (the plugin stages
+   `n1.request`; the Manager imports it; the Host reads it via the ArtifactStore).
+   The harness must no longer start at `validate_subscription` nor fake the
+   decoded N1.
+2. **Per-mutation identity — already product pass-through.** The released
+   `assemble_demo_path_from_run(..., mutation_identity=...)` seam (committed at
+   `d900becc`) replaces the run's local scratch change; the harness keeps passing
+   its `ProviderCorrelationIdentity`.
+3. **Parked SIGNAL wait — wired, not sliced.** The harness declares
+   `continuation_event_types=("nsmf.update-sm-context.continuation",)` and
+   `mutation_continuation_event_types={"nsmf.create-sm-context":
+   "nsmf.update-sm-context.continuation"}`, and the continuation Event must carry
+   the create Event's correlation id so the Resolver resolves the same Run. The
+   Owner-evidence port must be able to **re-query the Owner receipt for the parked
+   original invocation** (the Provider `TIMEOUT` response itself carries no
+   receipt), which the run's receipt snapshots already provide; the snapshot can
+   then serve the PREPARED receipt at dispatch and the terminal receipt on resume.
+   `SSM.SIGNAL_UE_AN` no longer ends the Run as `RUNNER_MUTATION_UNKNOWN`.
+4. **Still deferred (unchanged by this closure):** compiled
+   `inputs.*`/`<node>.operation.output.*` argument resolution remains a harness
+   adapter (README gap 2); for the parked mutation its outputs are not available
+   from a receipt, so an Owner output-evidence source would be needed; the
+   official CEL runtime, real Model port, real predicate evaluator and the real
+   Provider/Owner transport remain outside this slice; the real plugin +
+   Mock-AMF ingress leg and the N1/N2 round trip are still NOT RUN. No real
+   Create result is claimed.
+
+
 ## Known limitations / follow-ups
 
 These items from the independent review of PR #221 remain **tracked, not fixed**

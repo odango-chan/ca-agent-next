@@ -82,6 +82,7 @@ class InvocationJournalCode:
     PROOF_IDENTITY_MISMATCH = "OWNER_COMMIT_PROOF_IDENTITY_MISMATCH"
     PROOF_DISAGREES = "OWNER_COMMIT_PROOF_DISAGREES"
     NOT_COMMITTED = "OWNER_OUTCOME_NOT_COMMITTED"
+    PARKED = "OWNER_OUTCOME_PARKED"
     UNKNOWN = "OWNER_OUTCOME_UNKNOWN"
 
 
@@ -124,6 +125,10 @@ class OwnerOutcomeStatus:
 
     COMMITTED = "COMMITTED"
     NOT_COMMITTED = "NOT_COMMITTED"
+    #: The Owner accepted the original invocation but has not terminalised it:
+    #: the frame is **parked** awaiting an external SBI continuation. Distinct
+    #: from a terminal UNKNOWN (a hard, decided failure state).
+    PARKED = "PARKED"
     UNKNOWN = "UNKNOWN"
 
 
@@ -501,6 +506,32 @@ class OwnerOutcomeCoordinator:
         receipt_id = receipt.get("receiptId")
         result_digest = receipt.get("resultDigest")
         result_digest = result_digest if type(result_digest) is str else None
+        phase = receipt.get("phase")
+        if phase != "TERMINAL":
+            if state == OwnerOutcomeStatus.COMMITTED:
+                # A receipt that claims COMMITTED must be TERMINAL. This is an
+                # inconsistent receipt, not a parked frame.
+                _fail(
+                    InvocationJournalCode.RECEIPT_NOT_TERMINAL,
+                    "a COMMITTED receipt must be in the TERMINAL phase",
+                    details={"phase": str(phase)},
+                )
+            # The Owner contract records an accepted-but-not-finished frame as a
+            # non-TERMINAL receipt (PREPARED). That is a *parked* invocation
+            # awaiting an external continuation, NOT a terminal UNKNOWN: the Run
+            # must wait for that continuation instead of failing.
+            return OwnerOutcome(
+                status=OwnerOutcomeStatus.PARKED,
+                code=InvocationJournalCode.PARKED,
+                original_invocation_id=entry.original_invocation_id,
+                receipt_state=state,
+                receipt_id=receipt_id if type(receipt_id) is str else None,
+                result_digest=result_digest,
+                detail=(
+                    "Owner receipt is not TERMINAL; the invocation is parked "
+                    "awaiting an external continuation"
+                ),
+            )
         if state == OwnerOutcomeStatus.UNKNOWN:
             return OwnerOutcome(
                 status=OwnerOutcomeStatus.UNKNOWN,

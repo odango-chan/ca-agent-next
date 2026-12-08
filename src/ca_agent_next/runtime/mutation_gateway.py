@@ -82,6 +82,9 @@ class MutationGatewayCode:
     DISPATCH_FAILED = "MUTATION_DISPATCH_FAILED"
     REJECTED = "MUTATION_REJECTED"
     UNKNOWN = "MUTATION_UNKNOWN"
+    #: The Owner accepted the invocation but has not terminalised it: the frame is
+    #: parked awaiting an external SBI continuation. The Run must WAIT, not fail.
+    PARKED = "MUTATION_PARKED"
     COMMITTED = "MUTATION_COMMITTED"
     NOT_COMMITTED = "MUTATION_NOT_COMMITTED"
     OWNER_INVOCATION_BINDING_MISSING = "OWNER_INVOCATION_BINDING_MISSING"
@@ -132,6 +135,25 @@ def _canonical_arguments(arguments: Mapping[str, Any]) -> bytes:
             MutationGatewayCode.IDENTITY_INVALID,
             "mutation arguments are not canonicalizable JSON",
         )
+
+
+#: The Provider's own parked/pending vocabulary. A Provider that accepted a
+#: frame the Owner will finish out of band reports it this way instead of a hard
+#: failure; the value is only a *signal* to consult the Owner evidence, never a
+#: commit claim.
+_PARKED_SIGNALS = frozenset({"PENDING", "PARKED"})
+
+
+def _provider_reports_parked(outcome: ActionOutcome) -> bool:
+    """True when the Provider's own outcome explicitly names a parked invocation."""
+    observation = getattr(outcome, "observation", None)
+    if not isinstance(observation, Mapping):
+        return False
+    for key in ("status", "code", "state"):
+        value = observation.get(key)
+        if isinstance(value, str) and value.strip().upper() in _PARKED_SIGNALS:
+            return True
+    return False
 
 
 def _owner_invocation_scope(identity: MutationIdentity) -> OwnerInvocationScope:
@@ -215,6 +237,9 @@ class MutationResult:
     journal_entry: InvocationJournalEntry
     owner_outcome: OwnerOutcome | None = None
     detail: str | None = None
+    #: True when the Owner parked the invocation and the Run must WAIT for its
+    #: external continuation instead of being terminalised.
+    parked: bool = False
 
     @property
     def observation(self) -> Mapping[str, Any] | None:
@@ -536,73 +561,96 @@ class MutationGateway:
                 outcome=outcome,
                 journal_entry=entry,
             )
-        if outcome.status != ActionStatus.OBSERVATION:
-            return MutationResult(
-                code=MutationGatewayCode.UNKNOWN,
-                outcome=outcome,
-                journal_entry=entry,
-            )
-        # A successful IPC/Observation is NOT a commit. The Owner outcome is
-        # resolved only from authoritative evidence for THIS original invocation.
-        if self._owner_evidence is None:
-            return MutationResult(
-                code=MutationGatewayCode.UNKNOWN,
-                outcome=outcome,
-                journal_entry=entry,
-            )
-        try:
-            raw = self._owner_evidence.fetch(original_invocation_id)
-        except Exception as exc:  # noqa: BLE001 - transport defects stay UNKNOWN
-            return MutationResult(
-                code=MutationGatewayCode.UNKNOWN,
-                outcome=outcome,
-                journal_entry=entry,
-                detail=f"Owner evidence fetch failed: {type(exc).__name__}",
-            )
-        if raw is None:
-            # No evidence yet: UNKNOWN, never COMMITTED.
-            return MutationResult(
-                code=MutationGatewayCode.UNKNOWN,
-                outcome=outcome,
-                journal_entry=entry,
-            )
-        if type(raw) is not OwnerEvidence:
+        # A successful IPC response is NOT a commit; the Owner outcome is resolved
+        # only from authoritative evidence for THIS original invocation. The
+        # evidence is consulted even when the invoke itself did not produce a
+        # positive observation: the Provider's call may have timed out while the
+        # Owner already accepted (and parked) the frame.
+        raw: object | None = None
+        evidence_failure: str | None = None
+        if self._owner_evidence is not None:
+            try:
+                raw = self._owner_evidence.fetch(original_invocation_id)
+            except Exception as exc:  # noqa: BLE001 - transport defects stay UNKNOWN
+                evidence_failure = type(exc).__name__
+        if raw is not None and type(raw) is OwnerEvidence:
+            try:
+                owner_outcome = self._coordinator.evaluate(entry, raw)
+            except Exception as exc:  # noqa: BLE001 - mismatched evidence fails closed
+                owner_outcome = None
+                evidence_failure = type(exc).__name__
+            if owner_outcome is not None:
+                if owner_outcome.status == OwnerOutcomeStatus.PARKED:
+                    # The Owner accepted the invocation but has not terminalised
+                    # it: the Run waits for the external continuation. No retry,
+                    # no second journal entry, no claim of failure or commit.
+                    return MutationResult(
+                        code=MutationGatewayCode.PARKED,
+                        outcome=outcome,
+                        journal_entry=entry,
+                        owner_outcome=owner_outcome,
+                        detail=owner_outcome.detail,
+                        parked=True,
+                    )
+                if owner_outcome.status == OwnerOutcomeStatus.COMMITTED:
+                    code = MutationGatewayCode.COMMITTED
+                elif owner_outcome.status == OwnerOutcomeStatus.NOT_COMMITTED:
+                    code = MutationGatewayCode.NOT_COMMITTED
+                else:
+                    code = MutationGatewayCode.UNKNOWN
+                return MutationResult(
+                    code=code,
+                    outcome=outcome,
+                    journal_entry=entry,
+                    owner_outcome=owner_outcome,
+                    detail=None,
+                )
+        elif raw is not None:
             return MutationResult(
                 code=MutationGatewayCode.UNKNOWN,
                 outcome=outcome,
                 journal_entry=entry,
                 detail="Owner evidence source returned an unusable value",
             )
-        try:
-            owner_outcome = self._coordinator.evaluate(entry, raw)
-        except Exception as exc:  # noqa: BLE001 - mismatched evidence fails closed
+        if _provider_reports_parked(outcome):
+            # An explicit Provider parked signal is contract evidence even before
+            # the Owner receipt is queryable.
+            return MutationResult(
+                code=MutationGatewayCode.PARKED,
+                outcome=outcome,
+                journal_entry=entry,
+                detail="the Provider reported the invocation as parked",
+                parked=True,
+            )
+        if outcome.status != ActionStatus.OBSERVATION:
             return MutationResult(
                 code=MutationGatewayCode.UNKNOWN,
                 outcome=outcome,
                 journal_entry=entry,
                 detail=(
-                    "Owner evidence does not match the original invocation: "
-                    f"{type(exc).__name__}"
+                    "the Provider dispatch did not observe a result; the Owner "
+                    "outcome is UNKNOWN"
+                    + (
+                        f" (evidence unavailable: {evidence_failure})"
+                        if evidence_failure is not None
+                        else ""
+                    )
                 ),
             )
-        # Map the Owner outcome onto the gateway's stable codes.
-        if owner_outcome.status == OwnerOutcomeStatus.COMMITTED:
-            code = MutationGatewayCode.COMMITTED
-        elif owner_outcome.status == OwnerOutcomeStatus.NOT_COMMITTED:
-            code = MutationGatewayCode.NOT_COMMITTED
-        else:
-            code = MutationGatewayCode.UNKNOWN
-        committed_observation = None
-        if owner_outcome.status == OwnerOutcomeStatus.COMMITTED:
-            # Preserve the dispatch observation; the COMMIT evidence is the
-            # Owner outcome, not the IPC payload.
-            committed_observation = getattr(outcome, "observation", None)
+        # Positive IPC observation with no usable Owner evidence is UNKNOWN: an
+        # observation is not a commit.
         return MutationResult(
-            code=code,
+            code=MutationGatewayCode.UNKNOWN,
             outcome=outcome,
             journal_entry=entry,
-            owner_outcome=owner_outcome,
-            detail=None,
+            detail=(
+                "no authoritative Owner evidence was available"
+                + (
+                    f" (evidence unavailable: {evidence_failure})"
+                    if evidence_failure is not None
+                    else ""
+                )
+            ),
         )
 
     def resolve_owner_outcome(
