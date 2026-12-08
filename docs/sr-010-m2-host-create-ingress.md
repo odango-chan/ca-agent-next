@@ -248,7 +248,7 @@ the schema allows that reference.
 ## Tests
 
 - `uv run --no-sync --locked python -m unittest tests.test_m2_host_create_ingress`:
-  8 tests pass (multipart wire shapes incl. decoded `Content-ID`, the harness
+  7 tests pass (multipart wire shapes incl. decoded `Content-ID`, the harness
   projection declaration, fake Owner evidence, fixture admission).
   The full-subprocess E2E is the harness itself (not a unittest), because it
   needs a built Go plugin binary and external Provider bindings.
