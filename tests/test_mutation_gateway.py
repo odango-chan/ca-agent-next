@@ -35,6 +35,7 @@ SCOPE = ActionScope(
     catalog_generation=3,
     business_capabilities=frozenset({"urn:cap:run"}),
     system_capabilities=frozenset(),
+    capability_effects={"urn:cap:run": "MUTATION"},
 )
 
 
@@ -203,7 +204,33 @@ class OrderingTests(unittest.TestCase):
 
 
 class EffectGateTests(unittest.TestCase):
-    def test_read_is_not_journaled(self) -> None:
+    """The gateway takes the Effect from the Scope binding, never from a caller."""
+
+    def test_read_capability_is_not_journaled(self) -> None:
+        boundary = CountingBoundary()
+        journal = InMemoryInvocationJournal()
+        gateway = MutationGateway(
+            boundary=boundary, journal=journal, invocation_ids=SequenceIds()
+        )
+        read_scope = ActionScope(
+            run_id="run-1",
+            skill_id="example-skill",
+            catalog_generation=3,
+            business_capabilities=frozenset({"urn:cap:run"}),
+            system_capabilities=frozenset(),
+            capability_effects={"urn:cap:run": "READ"},
+        )
+        with self.assertRaises(MutationGatewayError) as caught:
+            gateway.dispatch_mutation(
+                identity=identity(), scope=read_scope, arguments={}
+            )
+        self.assertEqual(
+            MutationGatewayCode.READ_NOT_JOURNALED, caught.exception.code
+        )
+        self.assertEqual([], boundary.calls)
+        self.assertIsNone(journal.lookup("inv-1"))
+
+    def test_observation_stage_identity_is_refused(self) -> None:
         boundary = CountingBoundary()
         journal = InMemoryInvocationJournal()
         gateway = MutationGateway(
@@ -211,13 +238,31 @@ class EffectGateTests(unittest.TestCase):
         )
         with self.assertRaises(MutationGatewayError) as caught:
             gateway.dispatch_mutation(
-                identity=identity(), scope=SCOPE, arguments={}, effect="READ"
+                identity=identity(stage="observation"),
+                scope=SCOPE,
+                arguments={},
             )
         self.assertEqual(
-            MutationGatewayCode.READ_NOT_JOURNALED, caught.exception.code
+            MutationGatewayCode.IDENTITY_INVALID, caught.exception.code
         )
         self.assertEqual([], boundary.calls)
         self.assertIsNone(journal.lookup("inv-1"))
+
+    def test_dispatch_request_carries_the_journaled_invocation_id(self) -> None:
+        """F4: the journaled id and the IPC identity are the same value."""
+        boundary = CountingBoundary()
+        journal = InMemoryInvocationJournal()
+        gateway = MutationGateway(
+            boundary=boundary, journal=journal, invocation_ids=SequenceIds()
+        )
+        result = gateway.dispatch_mutation(
+            identity=identity(), scope=SCOPE, arguments={}
+        )
+        request = boundary.calls[0][0]
+        self.assertEqual(
+            result.journal_entry.original_invocation_id, request.invocation_id
+        )
+        self.assertEqual("MUTATION", request.effect)
 
 
 class ScopeAuthorizationTests(unittest.TestCase):
@@ -255,6 +300,7 @@ class ScopeAuthorizationTests(unittest.TestCase):
             catalog_generation=3,
             business_capabilities=frozenset({"urn:cap:run"}),
             system_capabilities=frozenset(),
+            capability_effects={"urn:cap:run": "MUTATION"},
         )
         with self.assertRaises(MutationGatewayError):
             self.gateway.dispatch_mutation(

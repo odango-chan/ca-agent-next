@@ -31,6 +31,7 @@ from typing import Any, Protocol
 
 from .action import (
     ActionBoundary,
+    ActionEffect,
     ActionOutcome,
     ActionRequest,
     ActionScope,
@@ -88,6 +89,7 @@ class ProcedureRunnerCode:
     DUPLICATE_MUTATION = "RUNNER_DUPLICATE_MUTATION"
     BUDGET_EXHAUSTED = "RUNNER_BUDGET_EXHAUSTED"
     INPUT_UNBOUND = "RUNNER_INPUT_UNBOUND"
+    MUTATION_GATEWAY_REQUIRED = "RUNNER_MUTATION_GATEWAY_REQUIRED"
     MUTATION_UNKNOWN = "RUNNER_MUTATION_UNKNOWN"
     MUTATION_NOT_COMMITTED = "RUNNER_MUTATION_NOT_COMMITTED"
     MUTATION_COMMITTED = "RUNNER_MUTATION_COMMITTED"
@@ -775,11 +777,19 @@ class ProcedureRunner:
             self._budget -= 1
         owner_outcome = getattr(result, "owner_outcome", None)
         status = getattr(owner_outcome, "status", None)
+        journal_entry = getattr(result, "journal_entry", None)
+        original_invocation_id = getattr(
+            journal_entry, "original_invocation_id", None
+        )
         if status == "COMMITTED":
             outcome = ActionOutcome(
                 status=ActionStatus.OBSERVATION,
                 code=ProcedureRunnerCode.MUTATION_COMMITTED,
                 capability_id=capability_id,
+                # The Journal's original invocation is the ONLY id this mutation
+                # was dispatched under; keep it on the observation so later
+                # stages/recovery can trace the exact Owner receipt.
+                invocation_id=original_invocation_id,
                 observation=getattr(result, "observation", None),
             )
             # Continue through the normal stage machine so routing/terminal
@@ -889,16 +899,33 @@ class ProcedureRunner:
         capability_id = stage.capability_id
         assert capability_id is not None
         arguments = dict(stage.arguments)
-        if stage.kind == "operation" and self._gateway is not None:
+        if stage.kind == "operation":
+            # F1: a MUTATION stage has exactly one legal path — the Mutation
+            # Gateway (journal-before-dispatch + Owner evidence). There is NO
+            # fallback to a plain ActionBoundary dispatch: doing that would report
+            # Provider IPC success as if it were a commit and would advance the
+            # Run without a journaled original invocation.
+            if self._gateway is None:
+                return RunnerOutcome(
+                    status=RunnerStatus.REJECTED,
+                    code=ProcedureRunnerCode.MUTATION_GATEWAY_REQUIRED,
+                    cursor=cursor,
+                    stage=StageOutcome(kind=stage.kind, passed=False),
+                    detail=(
+                        "a MUTATION stage requires the MutationGateway; the Runner "
+                        "never falls back to a plain Action dispatch"
+                    ),
+                )
             return self._run_mutation_stage(cursor, stage, arguments)
-        # Observation stages must never smuggle a mutation: the boundary already
-        # enforces kind/Effect from the compiled binding, and the Runner passes
-        # the compiled Capability ID only (never a Callable or backend ID).
+        # An observation stage is a READ. The request states that Effect and the
+        # boundary enforces it against the validated Assurance binding; a binding
+        # whose Effect is MUTATION is refused before Plugin IPC.
         request = ActionRequest(
             run_id=self._scope.run_id,
             catalog_generation=self._scope.catalog_generation,
             skill_id=self._scope.skill_id,
             capability_id=capability_id,
+            effect=ActionEffect.READ,
             arguments=arguments,
             correlation_id=self._correlation_id,
         )

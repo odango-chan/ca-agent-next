@@ -197,7 +197,14 @@ class RealSidecarTests(unittest.TestCase):
     def test_observation_capability_does_not_require_a_mutation_binding(
         self,
     ) -> None:
-        """A READ-only Procedure must assemble without any mutation binding."""
+        """A READ observation must assemble without any mutation binding.
+
+        The Capability used here is the published READ binding
+        (``mas.receipt.query``); an observation stage is a READ, so it is not a
+        mutation requirement. A MUTATION capability placed in an observation
+        stage is refused by the ActionBoundary's Effect check at dispatch time
+        (see ``test_mutation_effect_closure``), never advanced on IPC success.
+        """
         package = _load_package()
         context = _owner_context_with_real_callables()
         procedure = {
@@ -205,15 +212,12 @@ class RealSidecarTests(unittest.TestCase):
             "nodes": {
                 "watch": {
                     "observation": {
-                        "capability": "mas.upn.up.qos.delta",
+                        "capability": "mas.receipt.query",
                         "arguments": {"psi": 1},
                     }
                 }
             },
         }
-        # The capability has a binding, but the point is that an observation stage
-        # is not treated as a mutation requirement. A truly unpublished READ would
-        # still be caught by the boundary at dispatch time.
         resolved = verify_procedure_bindings(
             procedure_document=procedure,
             package=package,

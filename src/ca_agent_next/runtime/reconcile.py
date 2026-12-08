@@ -17,6 +17,21 @@ Contract source: the published Owner MAS 1.6.0 ``reconcile-decision.schema.json`
 (``urn:openamsm:mas:v2:reconcile-decision``), whose required fields are
 ``resolved`` and ``reDispatched`` and whose optional ``state``/``receipt`` reuse
 the mutation receipt vocabulary.
+
+Production call point (F6, deliberately not faked here): this reconciler is
+*not* wired to a Run supervisor yet. A production call point needs two ports
+that do not exist in this PR and must not be invented as stubs:
+
+1. a production :class:`ReconcileFetcher` — the private typed MAS handler that
+   performs the exact-original Reconcile exchange (the scripted test double is
+   not a transport); and
+2. a recovery entry point that can enumerate journaled invocations still in the
+   ``attempted`` dispatch phase across a process restart. ``InvocationJournal``
+   currently exposes ``record`` / ``lookup`` / ``advance_phase`` only, so there
+   is no durable "list unresolved originals" surface to drive reconciliation.
+
+Until both exist, an UNKNOWN mutation correctly stops the Run; nothing here
+auto-retries or fakes a reconcile.
 """
 
 from __future__ import annotations

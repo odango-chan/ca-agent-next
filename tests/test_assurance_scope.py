@@ -57,6 +57,27 @@ class ScopeFromAssuranceTests(unittest.TestCase):
         self.assertNotIn("urn:not:compiled", scope.business_capabilities)
         self.assertIsInstance(scope.business_capabilities, frozenset)
 
+    def test_scope_preserves_each_binding_effect(self) -> None:
+        """F2: the Scope carries the Assurance Effect, not just the Capability."""
+        scope = ActionScope.for_assurance(run_for(self.assurance), self.assurance)
+        self.assertEqual(
+            {"urn:example:run": "MUTATION", "urn:example:observe": "READ"},
+            dict(scope.capability_effects),
+        )
+        self.assertEqual("MUTATION", scope.effect_for("urn:example:run"))
+        self.assertEqual("READ", scope.effect_for("urn:example:observe"))
+        self.assertIsNone(scope.effect_for("urn:not:compiled"))
+
+    def test_scope_refuses_a_binding_whose_kind_and_effect_conflict(self) -> None:
+        """A READ Effect on an ``operation`` binding must not be silently kept."""
+        # The Compiler enforces observation=>READ but not operation=>MUTATION, so
+        # the Scope is the last place this contradiction can be refused.
+        self.fixture.manifest["skills"][0]["capabilityBindings"][0]["effect"] = "READ"
+        assurance = self.fixture.validate()
+        with self.assertRaises(ValueError) as caught:
+            ActionScope.for_assurance(run_for(assurance), assurance)
+        self.assertIn("conflict", str(caught.exception))
+
     def test_system_capabilities_are_the_host_owned_pair_only(self) -> None:
         scope = ActionScope.for_assurance(run_for(self.assurance), self.assurance)
         self.assertEqual(

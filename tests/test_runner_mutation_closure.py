@@ -43,6 +43,7 @@ SCOPE = ActionScope(
     catalog_generation=1,
     business_capabilities=frozenset({"urn:cap:run", "urn:cap:watch"}),
     system_capabilities=frozenset(),
+    capability_effects={"urn:cap:run": "MUTATION", "urn:cap:watch": "READ"},
 )
 
 MIXED_PROCEDURE = {
@@ -286,15 +287,21 @@ class MutationPathTests(unittest.TestCase):
         self.assertEqual(RunnerStatus.REJECTED, step.status)
         self.assertEqual(ProcedureRunnerCode.MUTATION_NOT_COMMITTED, step.code)
 
-    def test_mutation_without_gateway_never_falls_back_to_plain_dispatch(self) -> None:
-        # A MUTATION must not be dispatched as if IPC success were a commit.
+    def test_mutation_without_gateway_fails_closed_without_dispatch(self) -> None:
+        # F1: a MUTATION stage has no plain-dispatch fallback. Without the
+        # gateway the Runner must not dispatch, must not advance and must not
+        # pretend IPC success was progress.
         boundary = CountingBoundary()
         runner = engine(gateway=None, boundary=boundary)
         step = runner.advance(runner.initial_cursor())
-        # Without a gateway the plain boundary path is used, but the result is an
-        # Observation, never MUTATION_COMMITTED.
-        self.assertNotEqual(ProcedureRunnerCode.MUTATION_COMMITTED, step.code)
-        self.assertEqual(1, len(boundary.calls))
+        self.assertEqual(RunnerStatus.REJECTED, step.status)
+        self.assertEqual(
+            ProcedureRunnerCode.MUTATION_GATEWAY_REQUIRED, step.code
+        )
+        self.assertFalse(step.stage.passed)
+        self.assertEqual(0, len(boundary.calls))
+        # The cursor stays on the same node/stage: nothing advanced.
+        self.assertEqual(("mutate", 0), (step.cursor.node_id, step.cursor.stage_index))
 
     def test_mutation_with_gateway_requires_an_identity_source(self) -> None:
         runner = ProcedureRunner(

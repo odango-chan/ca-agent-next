@@ -25,6 +25,7 @@ from dataclasses import dataclass
 from typing import Any, Protocol
 
 from .action import (
+    ActionEffect,
     ActionOutcome,
     ActionRequest,
     ActionScope,
@@ -271,7 +272,6 @@ class MutationGateway:
         identity: MutationIdentity,
         scope: ActionScope,
         arguments: Mapping[str, Any],
-        effect: str = "MUTATION",
     ) -> MutationResult:
         """Journal the original invocation, then dispatch it exactly once.
 
@@ -280,19 +280,24 @@ class MutationGateway:
         model output). The gateway never builds a scope of its own: fabricating
         one would authorize exactly the Capability it was asked to dispatch and
         make the boundary's own scope check vacuous.
+
+        The Effect is **not** a caller argument: it is read from the Scope's
+        validated binding. Only a Capability whose binding Effect is ``MUTATION``
+        may take this path; a READ fails closed before anything is journaled.
         """
         if type(identity) is not MutationIdentity:
             _fail(
                 MutationGatewayCode.IDENTITY_INVALID,
                 "dispatch_mutation requires a MutationIdentity",
             )
-        if effect != "MUTATION":
-            # A READ must never consume this path: it has an Observation, not a
-            # commit, and must not allocate a mutation invocation identity.
+        if identity.stage != "operation":
+            # A MUTATION identity must describe the operation stage it journals.
+            # An observation stage is a READ and can never become a journaled
+            # mutation, whatever the caller claims.
             _fail(
-                MutationGatewayCode.READ_NOT_JOURNALED,
-                "the mutation gateway only dispatches MUTATION capabilities",
-                details={"effect": effect},
+                MutationGatewayCode.IDENTITY_INVALID,
+                "a journaled mutation must be dispatched from an operation stage",
+                details={"stage": identity.stage},
             )
         if type(scope) is not ActionScope:
             _fail(
@@ -317,6 +322,21 @@ class MutationGateway:
                 MutationGatewayCode.IDENTITY_INVALID,
                 "the Run's ActionScope does not authorize this Capability",
                 details={"capabilityId": identity.capability_id},
+            )
+        effect = scope.effect_for(identity.capability_id)
+        if effect is None:
+            _fail(
+                MutationGatewayCode.IDENTITY_INVALID,
+                "the Run's ActionScope declares no binding Effect for this Capability",
+                details={"capabilityId": identity.capability_id},
+            )
+        if effect != ActionEffect.MUTATION:
+            # A READ must never consume this path: it has an Observation, not a
+            # commit, and must not allocate a mutation invocation identity.
+            _fail(
+                MutationGatewayCode.READ_NOT_JOURNALED,
+                "the mutation gateway only dispatches MUTATION capabilities",
+                details={"effect": effect},
             )
         arguments = dict(arguments)
         original_invocation_id = self._ids.allocate()
@@ -367,8 +387,13 @@ class MutationGateway:
             catalog_generation=identity.catalog_generation,
             skill_id=identity.skill_id,
             capability_id=identity.capability_id,
+            effect=effect,
             arguments=arguments,
             correlation_id=identity.transaction.correlation_id,
+            # F4: the SAME original invocation id the journal just recorded is
+            # what the Provider/Owner must see, so the Owner Receipt's
+            # ``originalInvocationId`` can match this journal entry.
+            invocation_id=original_invocation_id,
         )
         # Advance the phase BEFORE the boundary call: from this point the request
         # may reach the Owner, so recovery must reconcile rather than re-send.

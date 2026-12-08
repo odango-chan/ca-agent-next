@@ -46,6 +46,12 @@ SCOPE = ActionScope(
          "urn:cap:mas.context"}
     ),
     system_capabilities=frozenset(),
+    capability_effects={
+        "urn:cap:sc.create": "MUTATION",
+        "urn:cap:upn.modify": "MUTATION",
+        "urn:cap:sc.release": "MUTATION",
+        "urn:cap:mas.context": "READ",
+    },
 )
 
 OWNER_CONTEXT = DemoOwnerContext(
@@ -472,6 +478,7 @@ class AssemblyGuardTests(unittest.TestCase):
             catalog_generation=1,
             business_capabilities=frozenset(),
             system_capabilities=frozenset(),
+            capability_effects={},
         )
         with self.assertRaises(DemoCompositionError) as caught:
             assemble_demo_path(

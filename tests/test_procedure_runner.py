@@ -7,19 +7,26 @@ zero new mutations. Mock PASS here is NOT Owner/E2E PASS.
 
 from __future__ import annotations
 
+import itertools
 import unittest
+from types import SimpleNamespace
 
 from ca_agent_next.plugins import PluginManager
 from ca_agent_next.runtime import (
     ActionBoundary,
     ActionRequest,
     ActionScope,
+    ActionStatus,
+    MutationIdentity,
+    OwnerIdentity,
+    OwnerScope,
     RunnerCursor,
     RunnerStatus,
     ProcedureRunner,
     PROCEDURE_RUNNER_CODES,
     ProcedureRunnerCode,
     ProcedureRunnerError,
+    TransactionIdentity,
     parse_procedure,
 )
 
@@ -119,7 +126,92 @@ def scope(run_id: str = "run-1") -> ActionScope:
         catalog_generation=1,
         business_capabilities=frozenset({"urn:cap:run", "urn:cap:watch"}),
         system_capabilities=frozenset(),
+        capability_effects={"urn:cap:run": "MUTATION", "urn:cap:watch": "READ"},
     )
+
+
+class _StageIdentitySource:
+    """Builds the MutationIdentity for the Runner's stage facts."""
+
+    def for_stage(self, **kwargs) -> MutationIdentity:
+        return MutationIdentity(
+            run_id=kwargs["run_id"],
+            skill_id=kwargs["skill_id"],
+            node_id=kwargs["node_id"],
+            stage=kwargs["stage"],
+            capability_id=kwargs["capability_id"],
+            callable_id="EXAMPLE." + str(kwargs["capability_id"]).split(":")[-1].upper(),
+            binding_dependency_id="mas",
+            binding_stable_package_id="urn:owner:example",
+            assurance_digest="sha256:assurance",
+            catalog_generation=kwargs["catalog_generation"],
+            scope=OwnerScope(
+                supi="imsi-001010000000001",
+                psi=1,
+                session_ref="smf-session-1",
+                session_generation="1",
+            ),
+            transaction=TransactionIdentity(
+                correlation_id=kwargs["correlation_id"]
+            ),
+            owner=OwnerIdentity(
+                owner_id="openamsm.smf.mas",
+                instance_id="mas-1",
+                build_identity="openamsm-1.6.0+build7",
+                deployment_id="deploy-1",
+            ),
+        )
+
+
+class _CommittedGatewayStub:
+    """Gateway double that still dispatches through the single ActionBoundary.
+
+    These tests exercise the stage machine, not the Owner-evidence closure (which
+    ``test_runner_mutation_closure`` and ``test_mutation_effect_closure`` cover).
+    The double keeps the old observable behaviour: it goes through the injected
+    boundary, forwards the declared arguments and the original event correlation,
+    and reports a scripted COMMITTED outcome for an Observation.
+    """
+
+    def __init__(self, boundary) -> None:
+        self._boundary = boundary
+        self._counter = itertools.count(1)
+
+    def dispatch_mutation(self, *, identity, scope, arguments):
+        invocation_id = f"inv-{next(self._counter)}"
+        request = ActionRequest(
+            run_id=identity.run_id,
+            catalog_generation=identity.catalog_generation,
+            skill_id=identity.skill_id,
+            capability_id=identity.capability_id,
+            effect="MUTATION",
+            arguments=dict(arguments),
+            correlation_id=identity.transaction.correlation_id,
+            invocation_id=invocation_id,
+        )
+        outcome = self._boundary.dispatch(request, scope)
+        entry = SimpleNamespace(original_invocation_id=invocation_id)
+        if outcome.status == ActionStatus.REJECTED:
+            return SimpleNamespace(
+                code="MUTATION_REJECTED", outcome=outcome, journal_entry=entry
+            )
+        if outcome.status != ActionStatus.OBSERVATION:
+            return SimpleNamespace(
+                code="MUTATION_UNKNOWN",
+                outcome=outcome,
+                journal_entry=entry,
+                owner_outcome=SimpleNamespace(status="UNKNOWN"),
+            )
+        return SimpleNamespace(
+            code="MUTATION_COMMITTED",
+            outcome=outcome,
+            journal_entry=entry,
+            owner_outcome=SimpleNamespace(status="COMMITTED"),
+            observation=getattr(outcome, "observation", None),
+        )
+
+
+_DEFAULT_GATEWAY = object()
 
 
 def runner(
@@ -128,13 +220,20 @@ def runner(
     boundary=None,
     predicates=None,
     max_actions=None,
+    gateway=_DEFAULT_GATEWAY,
 ):
+    boundary = boundary or RecordingBoundary()
+    if gateway is _DEFAULT_GATEWAY:
+        gateway = _CommittedGatewayStub(boundary)
+    mutation_identity = None if gateway is None else _StageIdentitySource()
     return ProcedureRunner(
         procedure=parse_procedure(PROCEDURE if procedure is None else procedure),
         scope=scope(),
-        boundary=boundary or RecordingBoundary(),
+        boundary=boundary,
         predicates=predicates or RecordingPredicates(),
         correlation_id="corr-1",
+        mutation_gateway=gateway,
+        mutation_identity=mutation_identity,
         max_actions=max_actions,
     )
 
@@ -305,6 +404,19 @@ class StageMachineTests(unittest.TestCase):
         self.assertEqual(ProcedureRunnerCode.ACTION_REJECTED, step.code)
         self.assertFalse(step.stage.passed)
 
+    def test_mutation_without_a_gateway_fails_closed(self) -> None:
+        # F1: no plain-dispatch fallback exists for a MUTATION stage.
+        boundary = RecordingBoundary()
+        engine = runner(gateway=None, boundary=boundary)
+        cursor = engine.advance(engine.initial_cursor()).cursor  # at mutation
+        before = len(boundary.requests)
+        step = engine.advance(cursor)
+        self.assertEqual(RunnerStatus.REJECTED, step.status)
+        self.assertEqual(
+            ProcedureRunnerCode.MUTATION_GATEWAY_REQUIRED, step.code
+        )
+        self.assertEqual(before, len(boundary.requests))
+
     def test_replay_does_not_redispatch_a_mutation(self) -> None:
         boundary = RecordingBoundary()
         engine = runner(boundary=boundary)
@@ -384,7 +496,9 @@ class UnknownRecoveryTests(unittest.TestCase):
     def test_unknown_result_records_the_attempt_on_the_cursor(self) -> None:
         step = self.engine.advance(self.at_mutation)
         self.assertEqual(RunnerStatus.FAILED, step.status)
-        self.assertEqual(ProcedureRunnerCode.ACTION_FAILED, step.code)
+        # A non-Observation dispatch is UNKNOWN at the gateway boundary: the
+        # Runner reports MUTATION_UNKNOWN, never a pass.
+        self.assertEqual(ProcedureRunnerCode.MUTATION_UNKNOWN, step.code)
         self.assertTrue(step.stage.unknown)
         # The returned cursor must carry the attempt even though it failed.
         self.assertIn(("mutate", "operation"), step.cursor.dispatched_invocations)

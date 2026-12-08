@@ -5,12 +5,18 @@
 - 由唯一 Plugin Manager 派发的业务 Capability Action；
 - 授权检查（当前 Run 的 Capability Scope）与 Capability → Callable 绑定查找
   都在 Plugin IPC 之前完成；
+- Effect 强制：请求声明的 Effect 必须与 Assurance 绑定声明的 Effect 一致
+  （``operation`` 阶段只能派发 ``MUTATION``，``observation`` 阶段只能派发
+  ``READ``），不一致时在 Plugin IPC 之前拒绝；
+- 原始 Invocation ID 传播：``ActionRequest.invocation_id`` 会原样传给唯一
+  ``PluginManager.invoke_tool``，因此 Provider/Owner 看到的是 Journal 记录的
+  同一个 Original Invocation，而不是一个随机新 ID；
 - 拒绝是稳定结果对象，不抛异常、不派发、不改变任何 Run。
 
 明确不在本模块内（属于 SR-007，仍为 DRAFT，未在此实施）：
 
 - Deterministic Procedure Engine 与 LLM-guided 的统一完整 Action Request DTO；
-- kind / Effect / Owner Receipt / Commit Proof / UNKNOWN / Reconcile；
+- Owner Receipt / Commit Proof / UNKNOWN / Reconcile；
 - Host ``host.skill-resource.read`` / ``host.skill-script.execute`` system
   Capability 的 Host-owned 执行；
 - Artifact、deadline、预算、Invocation 私有 backend ID 的完整语义。
@@ -38,15 +44,47 @@ from ..skills import (
 )
 
 __all__ = [
+    "ACTION_EFFECTS",
     "ACTION_REJECTION_CODES",
     "ACTION_STATUSES",
+    "STAGE_EFFECTS",
     "ActionBoundary",
+    "ActionEffect",
     "ActionOutcome",
     "ActionRejectionCode",
     "ActionRequest",
     "ActionScope",
     "ActionStatus",
 ]
+
+
+class ActionEffect:
+    """The two binding Effects the Runtime enforces.
+
+    ``READ`` / ``MUTATION`` are the Compiler/Assurance/Provider vocabulary, not a
+    Runtime invention. The stage kind fixes which one is required: an
+    ``operation`` stage dispatches a MUTATION and an ``observation`` stage
+    dispatches a READ. Anything that disagrees with the validated Assurance
+    binding is refused before Plugin IPC.
+    """
+
+    READ = "READ"
+    MUTATION = "MUTATION"
+
+
+ACTION_EFFECTS = frozenset(
+    value
+    for name, value in vars(ActionEffect).items()
+    if name.isupper() and isinstance(value, str)
+)
+
+#: The Effect each compiled action stage kind requires.
+STAGE_EFFECTS: Mapping[str, str] = MappingProxyType(
+    {
+        "operation": ActionEffect.MUTATION,
+        "observation": ActionEffect.READ,
+    }
+)
 
 
 class ActionStatus:
@@ -72,6 +110,8 @@ class ActionRejectionCode:
     SCOPE_MISMATCH = "ACTION_SCOPE_MISMATCH"
     CAPABILITY_OUT_OF_SCOPE = "CAPABILITY_OUT_OF_SCOPE"
     CAPABILITY_NOT_BOUND = "CAPABILITY_NOT_BOUND"
+    EFFECT_NOT_BOUND = "ACTION_EFFECT_NOT_BOUND"
+    EFFECT_MISMATCH = "ACTION_EFFECT_MISMATCH"
     SYSTEM_CAPABILITY_NOT_ROUTED = "SYSTEM_CAPABILITY_NOT_ROUTED"
     PROVIDER_NOT_READY = "ACTION_PROVIDER_NOT_READY"
     PROVIDER_UNAVAILABLE = "ACTION_PROVIDER_UNAVAILABLE"
@@ -95,14 +135,67 @@ class ActionRequest:
     字段含义是 F04 §3 的概念子集：``run_id`` / ``catalog_generation`` /
     ``skill_id`` 固定本次 Run，``capability_id`` 是模型可见的 Skill-facing
     Capability ID；``arguments`` 只接受 JSON object。模型不能提供 Callable ID。
+
+    ``effect`` 是请求者声明的阶段 Effect（``operation`` → ``MUTATION``，
+    ``observation`` → ``READ``）；Boundary 只把它与已校验绑定的 Effect 比对，
+    不信任调用方。
+
+    ``invocation_id`` 是 Journal 在派发前分配的 **original invocation ID**。
+    它由 :class:`~ca_agent_next.runtime.mutation_gateway.MutationGateway` 填
+    入并原样传给唯一的 ``PluginManager.invoke_tool``，因此 Owner Receipt 的
+    ``originalInvocationId`` 能对上 Journal 条目。READ 请求可以为 ``None``
+    （没有 Mutation Journal 条目），此时 Plugin Manager 自行分配 IPC 身份。
     """
 
     run_id: str
     catalog_generation: int
     skill_id: str
     capability_id: str
+    effect: str
     arguments: Mapping[str, JSONValue]
     correlation_id: str
+    invocation_id: str | None = None
+
+
+def _normalize_capability_effects(
+    capabilities: frozenset[str], effects: object
+) -> Mapping[str, str]:
+    """Validate the per-Capability Binding Effect map of one Scope.
+
+    Fail-closed rules:
+
+    * an Effect must be one of :data:`ACTION_EFFECTS`;
+    * an Effect may only be declared for a Capability the Scope authorizes (an
+      Effect for an unauthorized Capability is a Scope/Assurance disagreement,
+      not something to drop silently);
+    * every authorized Capability must declare its Effect, so a missing Effect
+      can never become an accidental authorization.
+    """
+    if type(capabilities) is not frozenset:
+        raise ValueError("business_capabilities must be a frozenset")
+    if not isinstance(effects, Mapping):
+        raise ValueError("capability_effects must be a mapping")
+    normalized: dict[str, str] = {}
+    for capability_id, effect in effects.items():
+        if not _non_blank(capability_id):
+            raise ValueError("capability_effects keys must be non-empty Capability IDs")
+        if effect not in ACTION_EFFECTS:
+            raise ValueError(
+                f"unsupported Effect {effect!r} for Capability {capability_id}"
+            )
+        if capability_id not in capabilities:
+            raise ValueError(
+                "capability_effects declares an Effect for a Capability the Scope "
+                "does not authorize"
+            )
+        normalized[capability_id] = effect
+    missing = capabilities - set(normalized)
+    if missing:
+        raise ValueError(
+            "every authorized Capability must declare its binding Effect: "
+            f"{sorted(missing)}"
+        )
+    return MappingProxyType(normalized)
 
 
 @dataclass(frozen=True)
@@ -113,6 +206,9 @@ class ActionScope:
     SKILL.md-only Package 没有 Assurance Artifact，因此该集合恒为空。
     ``system_capabilities`` 是 Host-owned system Capability 集合；本切片不执行
     它们，只用于把该请求与业务 Capability 明确区分后拒绝。
+    ``capability_effects`` 是 Assurance 绑定声明的 Effect（``READ`` /
+    ``MUTATION``），是 Boundary 做 Effect 强制的唯一依据；它必须与
+    ``business_capabilities`` 一一对应。
     """
 
     run_id: str
@@ -120,6 +216,20 @@ class ActionScope:
     catalog_generation: int
     business_capabilities: frozenset[str]
     system_capabilities: frozenset[str]
+    capability_effects: Mapping[str, str]
+
+    def __post_init__(self) -> None:
+        object.__setattr__(
+            self,
+            "capability_effects",
+            _normalize_capability_effects(
+                self.business_capabilities, self.capability_effects
+            ),
+        )
+
+    def effect_for(self, capability_id: str) -> str | None:
+        """Return the validated binding Effect for one Capability, if declared."""
+        return self.capability_effects.get(capability_id)
 
     @classmethod
     def for_skill(
@@ -148,6 +258,7 @@ class ActionScope:
             catalog_generation=run.catalog_generation,
             business_capabilities=frozenset(),
             system_capabilities=frozenset(candidate.exposed_system_capabilities),
+            capability_effects=MappingProxyType({}),
         )
 
     @classmethod
@@ -160,11 +271,12 @@ class ActionScope:
 
         This is the ONLY way an assured Skill receives a business Capability
         Scope. The projection is the authority: the Scope is exactly its compiled
-        binding set, so neither a Skill, a model, nor the Mutation Gateway can
-        widen it.
+        binding set **with each binding's Effect**, so neither a Skill, a model,
+        nor the Mutation Gateway can widen it or relabel a READ as a MUTATION.
 
         Fail-closed on any inconsistency: a Run that did not pin this exact
-        Assurance (by digest), a Skill mismatch, or an empty Capability Scope.
+        Assurance (by digest), a Skill mismatch, an empty Capability Scope, or a
+        binding whose declared ``kind`` and ``effect`` disagree.
         """
         if type(run) is not ResolverRun:
             raise ValueError("action scope requires a ResolverRun")
@@ -190,6 +302,25 @@ class ActionScope:
             raise ValueError(
                 "validated Assurance grants no business Capability Scope"
             )
+        effects: dict[str, str] = {}
+        for capability_id, binding in assurance.capability_bindings.items():
+            kind = getattr(binding, "kind", None)
+            effect = getattr(binding, "effect", None)
+            required_effect = STAGE_EFFECTS.get(kind) if isinstance(kind, str) else None
+            if required_effect is None:
+                raise ValueError(
+                    "Assurance binding declares an unsupported stage kind; "
+                    "refusing to derive a scope"
+                )
+            if effect != required_effect:
+                # Never silently keep one of the two values: using ``kind`` would
+                # let a READ binding authorize an operation stage, and using
+                # ``effect`` would let a MUTATION binding look like an observation.
+                raise ValueError(
+                    "Assurance binding kind and effect conflict; refusing to "
+                    "derive a scope"
+                )
+            effects[capability_id] = effect
         return cls(
             run_id=run.run_id,
             skill_id=run.skill_id,
@@ -198,6 +329,7 @@ class ActionScope:
             system_capabilities=frozenset(
                 (SYSTEM_CAPABILITY_RESOURCE_READ, SYSTEM_CAPABILITY_SCRIPT_EXECUTE)
             ),
+            capability_effects=MappingProxyType(effects),
         )
 
 
@@ -315,6 +447,26 @@ class ActionBoundary:
                 detail="capability is not authorized for this run's skill scope",
             )
 
+        # Effect enforcement happens before any Plugin look-up, readiness check or
+        # IPC: the requested stage Effect must equal the validated binding Effect.
+        # There is no "provider success" fall-through for a mismatched stage.
+        binding_effect = scope.effect_for(capability_id)
+        if binding_effect is None:
+            return _rejected(
+                ActionRejectionCode.EFFECT_NOT_BOUND,
+                capability_id=capability_id,
+                detail="the action scope declares no binding Effect for this capability",
+            )
+        if request.effect != binding_effect:
+            return _rejected(
+                ActionRejectionCode.EFFECT_MISMATCH,
+                capability_id=capability_id,
+                detail=(
+                    f"requested Effect {request.effect} does not match the binding "
+                    f"Effect {binding_effect}"
+                ),
+            )
+
         callable_id = self._capability_bindings.get(capability_id)
         if callable_id is None:
             return _rejected(
@@ -343,6 +495,7 @@ class ActionBoundary:
                 self._plugin_id,
                 callable_id,
                 request.arguments,
+                invocation_id=request.invocation_id,
             )
         except PluginError as exc:
             return _rejected(
@@ -407,6 +560,18 @@ def _validate_request(request: object) -> ActionOutcome | None:
             ActionRejectionCode.REQUEST_INVALID,
             detail="catalog_generation must be a non-negative integer",
         )
+    if request.effect not in ACTION_EFFECTS:
+        return _rejected(
+            ActionRejectionCode.REQUEST_INVALID,
+            capability_id=request.capability_id,
+            detail="effect must be READ or MUTATION",
+        )
+    if request.invocation_id is not None and not _non_blank(request.invocation_id):
+        return _rejected(
+            ActionRejectionCode.REQUEST_INVALID,
+            capability_id=request.capability_id,
+            detail="invocation_id must be a non-empty string when provided",
+        )
     if not isinstance(request.arguments, Mapping):
         return _rejected(
             ActionRejectionCode.REQUEST_INVALID,
@@ -460,4 +625,30 @@ def _validate_scope(scope: object) -> ActionOutcome | None:
                     ActionRejectionCode.SCOPE_INVALID,
                     detail=f"{field_name} entries must be non-empty strings",
                 )
+    effects = scope.capability_effects
+    if not isinstance(effects, Mapping):
+        return _rejected(
+            ActionRejectionCode.SCOPE_INVALID,
+            detail="capability_effects must be a mapping",
+        )
+    for capability_id, effect in effects.items():
+        if not _non_blank(capability_id) or effect not in ACTION_EFFECTS:
+            return _rejected(
+                ActionRejectionCode.SCOPE_INVALID,
+                detail="capability_effects entries are invalid",
+            )
+        if capability_id not in scope.business_capabilities:
+            return _rejected(
+                ActionRejectionCode.SCOPE_INVALID,
+                detail=(
+                    "capability_effects declares an Effect for a Capability the "
+                    "Scope does not authorize"
+                ),
+            )
+    missing = scope.business_capabilities - set(effects)
+    if missing:
+        return _rejected(
+            ActionRejectionCode.SCOPE_INVALID,
+            detail="every business Capability must declare its binding Effect",
+        )
     return None
