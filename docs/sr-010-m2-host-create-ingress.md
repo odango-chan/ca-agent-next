@@ -286,24 +286,66 @@ limitations), so this is a plumbing check, not an Owner-projection check.
   pre-existing Windows environment errors (symlink privilege, `TEMP`-path Go
   build), not product failures.
 
+## Independent-review hardening (P2 items closed in the #220 ingress layer)
+
+The independent review of PR #221 recorded P2 items against the #220 ingress
+layer. The highest-risk ones are now closed in `feat/sr-010-plugin-event-run-
+composition` (the branch this PR stacks on), with the same evidence gates re-run
+on the rebased #221 head:
+
+- **Inbound `ArtifactStore` lifecycle (P2-5, `plugins/manager.py`).** Every
+  ingress import publishes under a fresh invocation and that invocation is
+  **sealed as soon as the Event has been handed to the Host** — accepted,
+  Host-rejected or unexpected-failure paths alike — and the now-empty invocation
+  state is reclaimed immediately (`seal_invocation` + `expire`), so N accepted
+  Events cannot grow retained invocations until `store.close()`. A continuation
+  does **not** need the original Event's N1 refs: the Host waiting-Run snapshot
+  keeps only the Resolver-bound facts (the envelope carries no artifact bytes or
+  refs) and the continuation Event carries its own verified refs, which are
+  released the same way when its Run reaches its terminal. Tests: 25 accepted
+  Events keep zero retained artifacts/invocations; a rejected Event still shows
+  the real bytes inside the hand-off and releases them; a continuation keeps its
+  own refs readable exactly during the hand-off and then releases on terminal.
+- **Inbound verification TOCTOU / unbounded read (P2-6, `plugins/manager.py`).**
+  `_verify_ingress_artifacts` no longer does `lstat` → `resolve` → `read_bytes`
+  as separate path operations. It opens the staged file once with
+  `O_RDONLY|O_NOFOLLOW` where the platform has it (and keeps the handle checks
+  on platforms that do not), `fstat`s the opened handle for regular-file type
+  and declared size, verifies containment on the opened handle's real path
+  (`/proc/self/fd` or `/dev/fd`) or on the Windows fallback file identity, and
+  reads at most `byteLength + 1` so a write racing the read fails closed. Error
+  codes are unchanged. Tests: injected symlink swap at open time, `O_NOFOLLOW`
+  final-component rejection (skipped where unavailable), file growth between
+  the size check and the read.
+- **Continuation waiting-state lifecycle (P2-4, `runtime/host_ingress.py`).** The
+  waiting index is bounded (`_MAX_WAITING_RUNS`, fail closed with
+  `AGENT_HOST_WAITING_RUNS_EXHAUSTED` on a new wait) and TTL-expired; an expired
+  waiting entry also ends its Resolver Run, so a late continuation gets the
+  stable `RESOLVER_CONTINUATION_RUN_ENDED` instead of waking a Run with unknown
+  facts. Waiting entries are released on **every** terminal path, including a
+  failure after the Resolver consumed the Wait (previously only success cleared
+  them). The accepted-continuation receipt cache is a bounded LRU plus a bounded
+  evicted-key window: a replay that can no longer be rebuilt exactly fails
+  closed with `AGENT_HOST_CONTINUATION_RECEIPT_EXPIRED` rather than being
+  mistaken for a message conflict/ended Run. Tests: wait cap, TTL expiry,
+  post-resolver-failure cleanup, eviction replay.
+- **Response header CR/LF/NUL validation (P2-12, `runtime/host_ingress.py`).**
+  A response header value containing CR, LF or NUL is rejected with
+  `AGENT_HOST_RESPONSE_INVALID` before any delivery obligation is recorded, so a
+  hostile/defective deployment policy cannot smuggle an extra header line
+  through the Plugin. Test covers CRLF injection, bare CR, bare LF and NUL.
+
 ## Known limitations / follow-ups
 
-The independent review of PR #221 recorded these P2 items; they are **tracked,
-not fixed** in this slice (no behaviour below is claimed as closed):
+These items from the independent review of PR #221 remain **tracked, not fixed**
+in this slice (no behaviour below is claimed as closed):
 
 - **Content-ID JSON body reference is not Host-correlated.** The
   `n1SmMsg.contentId` in the `201` body is authored by the deployment
   `RunPolicy` double; the Host neither derives nor validates the reference
   against `ResponseArtifact.contentId` — the check only string-compares the two.
-- **Inbound staging/ingest hardening.** The `_waiting` continuation map has no
-  bound or expiry; a waiting entry is not cleaned up when the Run fails after
-  resolution; and a resumed Run sees only the continuation payload (not the
-  original Event payload). The inbound `ArtifactStore` lifecycle is never
-  sealed/expired on the Host side. Inbound verification has a TOCTOU window
-  (`lstat` → `resolve` → `read`) and an unbounded `read_bytes()` of the staged
-  file.
-- **Response headers are forwarded without CR/LF validation** (the `Location`
-  and other headers come from the deployment policy double).
+- **A resumed Run sees only the continuation payload**, not the original Event
+  payload (the waiting-Run snapshot carries Resolver facts, not payload).
 - **`--expected-plugin-commit` is inert for the `git archive` wrapper**: it is
   neither checked against the extracted tree nor recorded as a digest. Record a
   tree digest (or verify the extracted `plugin.yaml`/binary provenance) instead.
