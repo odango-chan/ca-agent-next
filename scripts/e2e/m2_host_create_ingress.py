@@ -204,17 +204,51 @@ class TestDoubleCaptureProxyHost:
     wiring constructs the Manager last/with a mutable host holder; this proxy is
     only that holder. It forwards ``handle_event`` to the real AgentHost and
     labels the ingress host as a test composition shim.
+
+    It also snapshots the Host-owned inbound refs *during* the hand-off: the
+    Manager seals the ingress ArtifactStore invocation as soon as
+    ``handle_event`` returns (P2-5), so the imported binding and bytes can only
+    be observed inside this call, not read back from the Store afterwards.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, store=None) -> None:
         self.target = None
         self.calls = 0
+        self.store = store
+        self.observed_artifacts: list[list[dict]] = []
 
     def handle_event(self, event):
         self.calls += 1
+        self.observed_artifacts.append(self._observe(event))
         if self.target is None:
             raise RuntimeError("AgentHost is not composed yet")
         return self.target.handle_event(event)
+
+    def _observe(self, event) -> list[dict]:
+        observed: list[dict] = []
+        if self.store is None:
+            return observed
+        for ref in event.artifact_refs:
+            binding = self.store.binding(ref)
+            if binding is None:
+                observed.append({"artifactRef": ref, "present": False})
+                continue
+            data = self.store.read_input(
+                ref, invocation_id=binding.invocation_id, slot=binding.slot
+            )
+            observed.append(
+                {
+                    "artifactRef": ref,
+                    "present": True,
+                    "slot": binding.slot,
+                    "mediaType": binding.media_type,
+                    "byteLength": binding.byte_length,
+                    "sha256": hashlib.sha256(data).hexdigest(),
+                    "hex": data.hex(),
+                    "direction": binding.direction.value,
+                }
+            )
+        return observed
 
 
 class DeterministicSelectionModel:
@@ -1215,7 +1249,7 @@ def run_create_ingress(
         "fixtureLabel": "TEST-FIXTURE Skill package (not the real establish artifact)",
     }
 
-    proxy_host = TestDoubleCaptureProxyHost()
+    proxy_host = TestDoubleCaptureProxyHost(store=store)
     manager = PluginManager(
         host=proxy_host,
         timeouts=PluginTimeouts(),
@@ -1480,24 +1514,42 @@ def run_create_ingress(
             ("PostSmContexts", CREATE_REQUEST_JSON),
         )
         checks.equal("manager imported exactly one inbound N1 artifact", len(event.artifact_refs), 1)
-        binding = store.binding(event.artifact_refs[0])
-        checks.check("agent host received a Host-owned artifactRef", binding is not None)
-        checks.equal("inbound slot is n1.request", binding.slot, "n1.request")
+        # P2-5: the Manager seals the ingress ArtifactStore invocation as soon as
+        # the Host hand-off returns, so the imported binding and bytes are
+        # observed *inside* that hand-off instead of read back from the Store.
+        observed_inbounds = (
+            proxy_host.observed_artifacts[-1]
+            if proxy_host.observed_artifacts
+            else []
+        )
+        inbound_import = observed_inbounds[0] if observed_inbounds else {}
+        checks.check(
+            "agent host received a Host-owned artifactRef",
+            bool(inbound_import.get("present")),
+        )
+        checks.equal("inbound slot is n1.request", inbound_import.get("slot"), "n1.request")
         checks.equal(
             "inbound media type matches the manifest",
-            binding.media_type,
+            inbound_import.get("mediaType"),
             "application/vnd.3gpp.5gnas",
         )
-        n1_imported = store.read_input(
-            event.artifact_refs[0], invocation_id=binding.invocation_id, slot=binding.slot
+        checks.equal(
+            "inbound N1 bytes round-trip exactly",
+            inbound_import.get("hex"),
+            N1_CREATE_REQUEST_HEX,
         )
-        checks.equal("inbound N1 bytes round-trip exactly", n1_imported.hex(), N1_CREATE_REQUEST_HEX)
         trace["artifactImport"] = {
-            "artifactRef": event.artifact_refs[0],
-            "slot": binding.slot,
-            "mediaType": binding.media_type,
-            "byteLength": binding.byte_length,
-            "sha256": hashlib.sha256(n1_imported).hexdigest(),
+            "artifactRef": inbound_import.get("artifactRef"),
+            "slot": inbound_import.get("slot"),
+            "mediaType": inbound_import.get("mediaType"),
+            "byteLength": inbound_import.get("byteLength"),
+            "sha256": inbound_import.get("sha256"),
+            "observedDuringHostHandOff": True,
+            "releasedAfterHandOff": store.binding(event.artifact_refs[0]) is None,
+            "retainedStoreState": {
+                "artifacts": store.stats()["artifacts"],
+                "invocations": store.stats()["invocations"],
+            },
         }
         checks.equal(
             "host RunPolicy saw the same Host-owned artifactRefs",
@@ -1927,9 +1979,10 @@ def _resolve_real_artifact_create(
     if real_event is not None:
         # The live Event the real plugin published: reuse its routing/protocol
         # facts and its verbatim SBI payload. Only the Host-owned inbound
-        # artifactRefs are dropped (this probe composes no ArtifactStore; the
-        # Phase-1 store's lifetime ended); the payload/Event identity is the real
-        # one, not a synthetic reconstruction.
+        # artifactRefs are dropped (this probe composes no ArtifactStore, and the
+        # Phase-1 ingress invocation was already sealed when the Host hand-off
+        # returned); the payload/Event identity is the real one, not a synthetic
+        # reconstruction.
         from dataclasses import replace as dataclass_replace_event
 
         event = dataclass_replace_event(real_event, artifact_refs=())
@@ -1945,7 +1998,8 @@ def _resolve_real_artifact_create(
             "note": (
                 "the live Event the real ca-openamsm-plugin published in the "
                 "Phase-1 run; inbound artifactRefs are Host-owned opaque "
-                "identities whose Phase-1 ArtifactStore lifetime ended"
+                "identities whose ingress invocation was sealed at the Host "
+                "hand-off, so this probe carries no Store-bound refs"
             ),
         }
     else:
