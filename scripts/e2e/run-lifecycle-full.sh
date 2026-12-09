@@ -69,7 +69,10 @@ done
 # Earlier legs run as root (the Owner receipt store is root-only), so leftover
 # work dirs and daemons must be reclaimed with sudo before a fresh run.
 sudo rm -rf "$WORK" 2>/dev/null || true
-rm -rf "$OUT"; mkdir -p "$OUT" "$WORK" "$WORK/create" "$WORK/modify" "$WORK/release"
+# The evidence directory may itself be committed by a previous run. It is NOT
+# deleted here: provenance capture must first observe the committed worktree,
+# then the directory is reset for the new package (see preflight).
+mkdir -p "$OUT" "$WORK" "$WORK/create" "$WORK/modify" "$WORK/release"
 sudo pkill -f 'mock-amf run --config' 2>/dev/null || true
 sudo pkill -f 'tcpdump -i lo .*udp port 8805' 2>/dev/null || true
 for port in 18091 18094; do
@@ -79,7 +82,7 @@ done
 sleep 0.5
 sudo ss -lnt 2>/dev/null | grep -qE ':18091|:18094' && { echo "STALE_LISTENER_ON_LIFECYCLE_PORT"; exit 1; }
 mkdir -p "$RECEIPTS_DIR"; chmod 777 "$RECEIPTS_DIR" 2>/dev/null || true
-RUNLOG="$OUT/run.log"; : > "$RUNLOG"
+RUNLOG="$OUT/run.log"
 say() { printf '%s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*" | tee -a "$RUNLOG"; }
 fail() {
   say "FAIL: $*"
@@ -196,8 +199,36 @@ wsl_git() {
 }
 
 PROVENANCE_DIR="$OUT/provenance"
-HOST_DIR="$PROVENANCE_DIR/host"
-PROVENANCE_PROBLEMS="$PROVENANCE_DIR/problems.txt"
+# Host provenance is captured into an untracked WSL path first, so writing it
+# cannot dirty the very worktree state being measured.
+HOST_CAPTURE_DIR="$WORK/host-provenance"
+HOST_DIR="$HOST_CAPTURE_DIR"
+PROVENANCE_PROBLEMS="$HOST_CAPTURE_DIR/problems.txt"
+
+restore_tracked_evidence() {
+  # A previous evidence package may be committed and thus part of the worktree
+  # state this run must measure. Restore it from HEAD before capturing, so the
+  # capture observes the committed tree rather than our own cleanup step.
+  local out_rel="${OUT#"$REPO"/}"
+  if [ "$out_rel" != "$OUT" ] && win_git ls-files --error-unmatch "$out_rel" >/dev/null 2>&1; then
+    win_git restore -- "$out_rel" >/dev/null 2>&1 || win_git checkout -- "$out_rel" >/dev/null 2>&1 || true
+  fi
+}
+
+install_captured_provenance() {
+  # Start a fresh evidence directory and install the captured host state.
+  rm -rf "$OUT"
+  mkdir -p "$OUT" "$PROVENANCE_DIR" "$PROVENANCE_DIR/host"
+  : > "$RUNLOG"
+  cp -a "$HOST_CAPTURE_DIR/." "$PROVENANCE_DIR/host/"
+  PROVENANCE_PROBLEMS="$PROVENANCE_DIR/problems.txt"
+  if [ -s "$HOST_CAPTURE_DIR/problems.txt" ]; then
+    cp "$HOST_CAPTURE_DIR/problems.txt" "$PROVENANCE_PROBLEMS"
+  else
+    : > "$PROVENANCE_PROBLEMS"
+  fi
+  HOST_DIR="$PROVENANCE_DIR/host"
+}
 
 prov_problem() { printf '%s\n' "$*" >> "$PROVENANCE_PROBLEMS"; say "PROVENANCE: $*"; }
 
@@ -411,6 +442,14 @@ verify_artifact_provenance() {
 }
 
 # ===========================================================================
+# Capture the executed Host checkout/runtime state BEFORE touching our own
+# evidence directory (a previous package may be committed and therefore part of
+# the state being measured). The fresh package directory is installed after.
+restore_tracked_evidence
+capture_host_provenance
+install_captured_provenance
+say "captured host head: $(awk -F= '/^head=/ {print $2}' "$HOST_DIR/summary.txt" 2>/dev/null)"
+
 say "=== 0. preflight / pins ==="
 for cmd in curl jq tshark tcpdump sudo ss python3; do command -v "$cmd" >/dev/null || fail "missing $cmd"; done
 [ -x "$PROVIDER_BIN" ] || fail "Provider binary missing: $PROVIDER_BIN"
