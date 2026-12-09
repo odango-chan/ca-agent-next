@@ -74,7 +74,7 @@
 |---|---|---|
 | checkout identity（Windows git） | `git rev-parse HEAD`、`rev-parse --abbrev-ref HEAD`、`status --porcelain`、`remote get-url origin`、`log -1` | 真实源码提交与工作区状态 |
 | dirty patch | `git diff HEAD --binary` → `provenance/host/worktree.patch`，记录字节数与 SHA-256 | 不干净时必须归档实际执行 patch |
-| runtime view（WSL git） | `status --porcelain --untracked-files=no`、EOL-insensitive diff、`core.autocrlf`/`core.eol` | 证明 drvfs 仅 CRLF 差异、无内容差异 |
+| runtime view（WSL git） | `status --porcelain --untracked-files=no`、EOL-insensitive diff、`core.autocrlf`/`core.eol`、runtime-view diff 的 SHA-256 与字节数 | 证明 drvfs 仅 CRLF 差异、无内容差异（16 MB 级 CRLF diff 只记录 digest/字节数，EOL-insensitive diff 必须为空） |
 
 判定规则：
 

@@ -238,7 +238,13 @@ capture_host_provenance() {
     wsl_git status --porcelain=v1 > "$HOST_DIR/wsl-status.txt" 2>&1 || true
     wsl_git status --porcelain=v1 --untracked-files=no > "$HOST_DIR/wsl-status-tracked.txt" 2>&1 || true
     wsl_git diff --ignore-space-at-eol --binary HEAD > "$HOST_DIR/wsl-diff-ignore-eol.patch" 2>/dev/null || true
-    wsl_git diff HEAD --binary > "$HOST_DIR/wsl-worktree.patch" 2>/dev/null || true
+    # The full runtime-view diff is drvfs-CRLF dominated and can be tens of MB.
+    # It is not archived byte-for-byte: the empty EOL-insensitive diff plus the
+    # recorded digest/byte-count prove that the runtime view differs only by EOL.
+    wsl_git diff HEAD --binary 2>/dev/null | tee "$WORK/wsl-view.patch" \
+      | sha256sum | awk '{print $1}' > "$HOST_DIR/wsl-view-patch.sha256" || true
+    wc -c < "$WORK/wsl-view.patch" > "$HOST_DIR/wsl-view-patch.bytes" 2>/dev/null || true
+    rm -f "$WORK/wsl-view.patch"
     printf 'core.autocrlf=%s\ncore.eol=%s\n' \
       "$(wsl_git config --get core.autocrlf 2>/dev/null || echo unset)" \
       "$(wsl_git config --get core.eol 2>/dev/null || echo unset)" > "$HOST_DIR/wsl-git-config.txt"
@@ -297,6 +303,8 @@ capture_host_provenance() {
     echo "patch_sha256=$patch_sha"
     echo "wsl_tracked_dirty=$wsl_tracked_dirty"
     echo "wsl_eol_only=$wsl_eol_only"
+    echo "wsl_patch_sha256=$(cat "$HOST_DIR/wsl-view-patch.sha256" 2>/dev/null || true)"
+    echo "wsl_patch_bytes=$(cat "$HOST_DIR/wsl-view-patch.bytes" 2>/dev/null || true)"
   } > "$HOST_DIR/summary.txt"
   say "host head: ${head:-<unresolved>} branch: ${branch:-<unresolved>} tracked_dirty=$tracked_dirty patch_sha256=${patch_sha:-<none>}"
 }

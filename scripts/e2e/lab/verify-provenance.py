@@ -266,6 +266,18 @@ def main(argv: list[str]) -> int:
           runtime_view.get("eolOnly") is True
           or runtime_view.get("trackedDirty") == 0,
           runtime_view)
+    if runtime_view.get("eolOnly") is True and runtime_view.get("trackedDirty", 0) > 0:
+        rv_sha = str(runtime_view.get("patchSha256") or "")
+        rv_bytes = runtime_view.get("patchBytes")
+        check("host:runtime-view-eol-diff-digest-recorded",
+              len(rv_sha) == 64 and all(c in "0123456789abcdef" for c in rv_sha),
+              rv_sha)
+        check("host:runtime-view-eol-diff-bytes-recorded",
+              isinstance(rv_bytes, int) and rv_bytes > 0, rv_bytes)
+        eol_patch = evidence / "provenance/host/wsl-diff-ignore-eol.patch"
+        check("host:runtime-view-content-diff-empty",
+              eol_patch.is_file() and eol_patch.stat().st_size == 0,
+              eol_patch.stat().st_size if eol_patch.is_file() else "missing")
     problems_text = ""
     problems_path = evidence / "provenance/problems.txt"
     if problems_path.is_file():

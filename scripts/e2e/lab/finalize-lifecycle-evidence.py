@@ -436,6 +436,8 @@ def main(out_arg: str) -> int:
             "view": host_kv.get("runtime_view") or "wsl-git",
             "trackedDirty": as_int(host_kv.get("wsl_tracked_dirty")),
             "eolOnly": host_kv.get("wsl_eol_only") == "1",
+            "patchSha256": host_kv.get("wsl_patch_sha256") or "",
+            "patchBytes": as_int(host_kv.get("wsl_patch_bytes")),
         },
         "capture": "git rev-parse HEAD / status --porcelain captured before any lab work",
     }
