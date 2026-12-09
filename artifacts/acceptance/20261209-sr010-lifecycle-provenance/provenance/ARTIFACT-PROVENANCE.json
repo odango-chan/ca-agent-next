@@ -1,6 +1,12 @@
 {
   "schemaVersion": 1,
   "purpose": "Issue #224 artifact provenance: source commit -> Compiler /2 build input -> artifact, fully SHA-256 pinned and offline re-checkable.",
+  "generator": {
+    "script": "scripts/e2e/lab/artifact-provenance.py",
+    "sourceContent": "canonical git-blob (LF) bytes of the pinned commit passed as --source-checkout; a CRLF working-tree checkout yields different source digests and must not be used",
+    "buildEvidence": "the Stage-M executed Compiler /2 request/result files; every embedded build input is compared to source.files",
+    "deterministicRebuild": "two independent builds with the pinned Compiler binary; each run digest must equal the archived tree digest"
+  },
   "treeDigestAlgorithm": "sha256(concat(f'{sha256}  {path}\\n' for sorted entries))",
   "languageTarget": "connectionagent.io/v1.6.0",
   "languageRelease": "CA-SL 1.6.0",

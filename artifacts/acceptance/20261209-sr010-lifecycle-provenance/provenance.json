@@ -4,7 +4,7 @@
   "complete": true,
   "incompleteReasons": [],
   "run": {
-    "runUtc": "2026-12-09T05:36:31Z",
+    "runUtc": "2026-12-09T06:07:54Z",
     "session": {
       "supi": "imsi-999700000000001",
       "psi": 6
@@ -12,11 +12,11 @@
     "artifactRoot": "/mnt/c/Users/z00587616/Documents/ConnectionAgent/_wt-create-ingress/tests/e2e/artifacts/ca-sl-1.6.0"
   },
   "host": {
-    "repo": "",
-    "head": "4fa7c63bab10a0c94dea733243a1f60f862908ca",
+    "repo": "/mnt/c/Users/z00587616/Documents/ConnectionAgent/_wt-create-ingress",
+    "head": "96baab0614c5d9a1d3379f600b49c85badf3ad42",
     "branch": "feat/sr-010-create-ingress-e2e",
     "remote": "git@github.com:odango-chan/ca-agent-next.git",
-    "commit": "4fa7c63bab10a0c94dea733243a1f60f862908ca|2026-12-09T13:35:51+08:00|fix(sr-010): record the drvfs runtime-view diff digest instead of 17 MB of bytes|",
+    "commit": "96baab0614c5d9a1d3379f600b49c85badf3ad42|2026-12-09T14:07:06+08:00|fix(sr-010): do not re-capture Host provenance after the evidence reset|",
     "checkoutView": "windows-git",
     "trackedDirty": 0,
     "untrackedCount": 1,
@@ -26,10 +26,10 @@
     "patchSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "runtimeView": {
       "view": "wsl-git",
-      "trackedDirty": 334,
+      "trackedDirty": 395,
       "eolOnly": true,
-      "patchSha256": "0523e3a02cce6c641c20a615030675b47e8029460caf0cef1bf4b07bddbb305c",
-      "patchBytes": 16853390
+      "patchSha256": "1148b8d822d6806a00d5d8ee6b03512c2838d2f640b9c6c72c1e516499676179",
+      "patchBytes": 21024810
     },
     "capture": "git rev-parse HEAD / status --porcelain captured before any lab work"
   },

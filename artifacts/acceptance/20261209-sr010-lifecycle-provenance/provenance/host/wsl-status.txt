@@ -9,6 +9,66 @@
  M .python-version
  M Agent.md
  M README.md
+ M artifacts/acceptance/20261209-sr010-lifecycle-provenance/README.md
+ M artifacts/acceptance/20261209-sr010-lifecycle-provenance/SHA256SUMS
+ M artifacts/acceptance/20261209-sr010-lifecycle-provenance/decode-gate-evaluations.json
+ M artifacts/acceptance/20261209-sr010-lifecycle-provenance/environment.txt
+ M artifacts/acceptance/20261209-sr010-lifecycle-provenance/host-create-full-run.json
+ M artifacts/acceptance/20261209-sr010-lifecycle-provenance/host-run-modify.json
+ M artifacts/acceptance/20261209-sr010-lifecycle-provenance/independent-verification.json
+ M artifacts/acceptance/20261209-sr010-lifecycle-provenance/lifecycle-create-state.json
+ M artifacts/acceptance/20261209-sr010-lifecycle-provenance/log-offsets.txt
+ M artifacts/acceptance/20261209-sr010-lifecycle-provenance/mock-amf-result.json
+ M artifacts/acceptance/20261209-sr010-lifecycle-provenance/modify-facade-events.json
+ M artifacts/acceptance/20261209-sr010-lifecycle-provenance/modify.stdout.json
+ M artifacts/acceptance/20261209-sr010-lifecycle-provenance/n4-association.txt
+ M artifacts/acceptance/20261209-sr010-lifecycle-provenance/owner-process-environment.txt
+ M artifacts/acceptance/20261209-sr010-lifecycle-provenance/owner-receipts-sha256.txt
+ M artifacts/acceptance/20261209-sr010-lifecycle-provenance/pfcp-detail.txt
+ M artifacts/acceptance/20261209-sr010-lifecycle-provenance/pfcp-messages.tsv
+ M artifacts/acceptance/20261209-sr010-lifecycle-provenance/pfcp-summary.txt
+ M artifacts/acceptance/20261209-sr010-lifecycle-provenance/provenance.json
+ M artifacts/acceptance/20261209-sr010-lifecycle-provenance/provenance/ARTIFACT-PROVENANCE.json
+ M artifacts/acceptance/20261209-sr010-lifecycle-provenance/provenance/build-evidence/establish-pdu-session-mas/build-request.json
+ M artifacts/acceptance/20261209-sr010-lifecycle-provenance/provenance/build-evidence/establish-pdu-session-mas/build-result.json
+ M artifacts/acceptance/20261209-sr010-lifecycle-provenance/provenance/build-evidence/establish-pdu-session-mas/check-result.json
+ M artifacts/acceptance/20261209-sr010-lifecycle-provenance/provenance/build-evidence/establish-pdu-session-mas/verify-result.json
+ M artifacts/acceptance/20261209-sr010-lifecycle-provenance/provenance/build-evidence/modify-pdu-session-mas/build-request.json
+ M artifacts/acceptance/20261209-sr010-lifecycle-provenance/provenance/build-evidence/modify-pdu-session-mas/build-result.json
+ M artifacts/acceptance/20261209-sr010-lifecycle-provenance/provenance/build-evidence/modify-pdu-session-mas/check-result.json
+ M artifacts/acceptance/20261209-sr010-lifecycle-provenance/provenance/build-evidence/modify-pdu-session-mas/verify-result.json
+ M artifacts/acceptance/20261209-sr010-lifecycle-provenance/provenance/build-evidence/release-pdu-session-mas/build-request.json
+ M artifacts/acceptance/20261209-sr010-lifecycle-provenance/provenance/build-evidence/release-pdu-session-mas/build-result.json
+ M artifacts/acceptance/20261209-sr010-lifecycle-provenance/provenance/build-evidence/release-pdu-session-mas/check-result.json
+ M artifacts/acceptance/20261209-sr010-lifecycle-provenance/provenance/build-evidence/release-pdu-session-mas/verify-result.json
+ M artifacts/acceptance/20261209-sr010-lifecycle-provenance/provenance/host/commit.txt
+ M artifacts/acceptance/20261209-sr010-lifecycle-provenance/provenance/host/head.txt
+ M artifacts/acceptance/20261209-sr010-lifecycle-provenance/provenance/host/status.txt
+ M artifacts/acceptance/20261209-sr010-lifecycle-provenance/provenance/host/summary.txt
+ M artifacts/acceptance/20261209-sr010-lifecycle-provenance/provenance/host/wsl-status-tracked.txt
+ M artifacts/acceptance/20261209-sr010-lifecycle-provenance/provenance/host/wsl-status.txt
+ M artifacts/acceptance/20261209-sr010-lifecycle-provenance/provenance/host/wsl-view-patch.bytes
+ M artifacts/acceptance/20261209-sr010-lifecycle-provenance/provenance/host/wsl-view-patch.sha256
+ M artifacts/acceptance/20261209-sr010-lifecycle-provenance/provenance/provenance-verification.json
+ M artifacts/acceptance/20261209-sr010-lifecycle-provenance/provenance/status.txt
+ M artifacts/acceptance/20261209-sr010-lifecycle-provenance/provenance/verification-sums.json
+ M artifacts/acceptance/20261209-sr010-lifecycle-provenance/provenance/verification.txt
+ M artifacts/acceptance/20261209-sr010-lifecycle-provenance/provider-frames-modify.json
+ M artifacts/acceptance/20261209-sr010-lifecycle-provenance/receipts-after.sha256
+ M artifacts/acceptance/20261209-sr010-lifecycle-provenance/receipts-after.txt
+ M artifacts/acceptance/20261209-sr010-lifecycle-provenance/receipts-before.sha256
+ M artifacts/acceptance/20261209-sr010-lifecycle-provenance/receipts-before.txt
+ M artifacts/acceptance/20261209-sr010-lifecycle-provenance/release-host-run.json
+ M artifacts/acceptance/20261209-sr010-lifecycle-provenance/run-outcome.txt
+ M artifacts/acceptance/20261209-sr010-lifecycle-provenance/run.log
+ M artifacts/acceptance/20261209-sr010-lifecycle-provenance/semantics-status.json
+ M artifacts/acceptance/20261209-sr010-lifecycle-provenance/smf-key-lines.txt
+ M artifacts/acceptance/20261209-sr010-lifecycle-provenance/smf-window.txt
+ M artifacts/acceptance/20261209-sr010-lifecycle-provenance/upf-metrics-create-post.txt
+ M artifacts/acceptance/20261209-sr010-lifecycle-provenance/upf-metrics-modify-post.txt
+ M artifacts/acceptance/20261209-sr010-lifecycle-provenance/upf-metrics-pre.txt
+ M artifacts/acceptance/20261209-sr010-lifecycle-provenance/upf-metrics-release-post.txt
+ M artifacts/acceptance/20261209-sr010-lifecycle-provenance/upf-window.txt
  M "docs/IR/IR \346\200\273\347\231\273\350\256\260\345\206\214.md"
  M "docs/SR/SR-001-\350\257\204\345\256\241\344\270\212\344\270\213\346\226\207\350\207\252\345\212\250\347\224\237\346\210\220.md"
  M "docs/SR/SR-002-Python \346\240\270\345\277\203\344\270\216\345\256\277\344\270\273\345\237\272\347\241\200\351\252\250\346\236\266.md"
@@ -55,6 +115,7 @@
  M docs/issue-95-fixed-source-handoff/SR-023.md
  M docs/issue-95-fixed-source-handoff/SR-030.md
  M docs/issue-95-remediation/README.md
+ M docs/sr-010-m2-host-create-ingress.md
  M "docs/\345\206\263\347\255\226\350\256\260\345\275\225/EC06-ADR-0001-Source-first-Visual.md"
  M "docs/\345\206\263\347\255\226\350\256\260\345\275\225/EC06-ADR-0002-IDE Host Spike.md"
  M "docs/\345\206\263\347\255\226\350\256\260\345\275\225/EC06-ADR-0003-Theia\345\216\237\347\224\237\345\267\245\344\275\234\345\217\260\344\270\216Markdown.md"

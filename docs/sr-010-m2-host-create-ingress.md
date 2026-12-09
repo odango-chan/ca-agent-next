@@ -583,10 +583,10 @@ the lifecycle evidence runs:
   Create -> QoS Modify -> Release, PFCP 50-55, final cleanup.
 - `artifacts/acceptance/20261209-sr010-lifecycle-provenance/` — the same
   lifecycle re-run with executable provenance (Issue #224): executed Host head
-  `4fa7c63bab10a0c94dea733243a1f60f862908ca`, worktree clean, Skill source
+  `96baab0614c5d9a1d3379f600b49c85badf3ad42`, worktree clean, Skill source
   `ca-skills@41c19872`, deterministic Compiler v3.0.0 `/2` artifacts, Provider /
-  Plugin / Mock-AMF / Owner identities pinned, 54 finalizer checks + 250
-  independent provenance checks + 151 index checks PASS.
+  Plugin / Mock-AMF / Owner identities pinned, 55 finalizer checks + 252
+  independent provenance checks + 154 index checks PASS.
 
 Per-dimension status is reported separately and never derived from the business
 PASS (`semantics-status.json`):
@@ -604,8 +604,8 @@ Design/gap evidence: `docs/issue-222-product-cel-gap-20261209.md`,
 `docs/issue-225-update-sm-context-ingress-20261209.md`,
 `docs/sr-010-stage-m-provenance-20261209.md`.
 
-Boundary: the provenance run head is `4fa7c63b`; the subsequent commit adds only
+Boundary: the provenance run head is `96baab06`; the subsequent commit adds only
 evidence/documentation (no `src/` or `scripts/` change), so the executed Host
 code is identical to the PR head at review time (verifiable with
-`git diff 4fa7c63b..HEAD -- src scripts`). PR #221 stays OPEN / Draft; nothing is
+`git diff 96baab06..HEAD -- src scripts`). PR #221 stays OPEN / Draft; nothing is
 merged, released or tagged.

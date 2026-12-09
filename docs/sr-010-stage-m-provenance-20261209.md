@@ -25,7 +25,8 @@
 
 | 项 | 精确值 |
 |---|---|
-| Next PR #221 受测 Head | `e7806ecd0264f1a93999b09a25086d49b47befaa`（Base main `05319caf36e14f24c170d7a5c960777824f56e1f`） |
+| 执行 Host Head（本次运行，`provenance.json#host.head`） | `96baab0614c5d9a1d3379f600b49c85badf3ad42`（分支 `feat/sr-010-create-ingress-e2e`，Base main `05319caf36e14f24c170d7a5c960777824f56e1f`） |
+| PR #221 review snapshot | 运行后仅新增证据/文档的提交（精确 Head 见 PR 页面与 #197 回填评论） |
 | Skill source | `odango-chan/ca-skills` PR #105（OPEN / Draft）head `41c19872dbc93231bcd31df2e8a509f1eceaf21a`，base `8f5679afe4bc434333ec6e028f7bf7f06b199c1b` |
 | Compiler | `ca-skill-compiler` `v3.0.0`：tag object `8108593e8978aa979a7c86f5cdd8cdf244b47760` → commit `15935d345f153e7898a59089480131145109b27a`；Windows 二进制 `skillc2_v3.0.0_windows_amd64.exe` sha256 `65e9ffd8432339598af09ed31cf442b32bdfb07e44f930c7f1340ff034ca1342` |
 | Provider | `ca-client-tools` PR #59 head `6ac964561406353e4699a0bb6213c998e37c7ea9`，二进制 sha256 `2179833e1270dba4cc447fcf58a2ff405f4871f2ff24430d2254ccc704c7972f` |

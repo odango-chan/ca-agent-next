@@ -1,3 +1,3 @@
-4fa7c63bab10a0c94dea733243a1f60f862908ca
-2026-12-09T13:35:51+08:00
-fix(sr-010): record the drvfs runtime-view diff digest instead of 17 MB of bytes
+96baab0614c5d9a1d3379f600b49c85badf3ad42
+2026-12-09T14:07:06+08:00
+fix(sr-010): do not re-capture Host provenance after the evidence reset

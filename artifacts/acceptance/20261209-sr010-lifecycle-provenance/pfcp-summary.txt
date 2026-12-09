@@ -1,7 +1,7 @@
     Message Type: PFCP Session Establishment Request (50)
     Node ID : IPv4 address: 10.30.20.4
         IE Type: Node ID (60)
-    F-SEID : SEID: 0x00000000000001b6, IPv4 10.30.20.4
+    F-SEID : SEID: 0x00000000000006bd, IPv4 10.30.20.4
         IE Type: F-SEID (57)
     Create PDR : [Grouped IE]: PDR ID: 1
         IE Type: Create PDR (1)
@@ -53,22 +53,22 @@
     Cause : Request accepted(success)
         IE Type: Cause (19)
         Cause: Request accepted(success) (1)
-    F-SEID : SEID: 0x000000000000049c, IPv4 10.30.20.7
+    F-SEID : SEID: 0x0000000000000e4d, IPv4 10.30.20.7
         IE Type: F-SEID (57)
     Created PDR : [Grouped IE]: PDR ID: 2
         PDR ID : 2
             IE Type: PDR ID (56)
-        F-TEID : TEID: 0x0000e741, IPv4 10.30.20.7
+        F-TEID : TEID: 0x00007fb6, IPv4 10.30.20.7
             IE Type: F-TEID (21)
     Created PDR : [Grouped IE]: PDR ID: 3
         PDR ID : 3
             IE Type: PDR ID (56)
-        F-TEID : TEID: 0x000067ce, IPv4 10.30.20.7
+        F-TEID : TEID: 0x00002fca, IPv4 10.30.20.7
             IE Type: F-TEID (21)
     Created PDR : [Grouped IE]: PDR ID: 4
         PDR ID : 4
             IE Type: PDR ID (56)
-        F-TEID : TEID: 0x0000e741, IPv4 10.30.20.7
+        F-TEID : TEID: 0x00007fb6, IPv4 10.30.20.7
             IE Type: F-TEID (21)
     Message Type: PFCP Session Modification Request (52)
     Message Type: PFCP Session Modification Response (53)
