@@ -470,10 +470,9 @@ OWNER_BUILD_IDENTITY="sha256:$OWNER_PATCH_IDENTITY"
   || fail "Owner build identity $OWNER_BUILD_IDENTITY != pinned $EXPECTED_OWNER_BUILD_IDENTITY"
 say "owner build identity: $OWNER_BUILD_IDENTITY"
 
-# Issue #224: capture the exact executed Host checkout/runtime view and the
-# component/build identities before any lab work starts, then verify the
-# Compiler /2 artifact provenance and archive the complete executed trees.
-capture_host_provenance
+# Issue #224: the Host checkout/runtime state was already captured before the
+# fresh evidence directory was installed. Capture only the component identities
+# and verify the Compiler /2 artifact provenance here.
 capture_component_identities
 if ! verify_artifact_provenance; then
   say "artifact provenance verification failed; continuing so the failure is archived"
