@@ -640,6 +640,23 @@ flowchart LR
 
 上表的“0”是**设计保证**；产品级证据状态见 §9.2。
 
+### 7.12 其他备选方案与不选理由（完整方案比较）
+
+第一轮复核曾列出 A–F 多个方向；为避免“只留一个方案、丢失比较”，这里保留完整取舍。所有方案都不得修改冻结契约（CA-SL 1.6.0 / Compiler `/2` / Owner 1.6.0 / Provider v3 / Artifact Store v2）。
+
+| 方案 | 做法 | 优点 | 不选/不批准的理由 | 状态 |
+| --- | --- | --- | --- | --- |
+| **A0. 可选 normalized view**（第一版 §7.4） | 在同一 family Schema 中加可选派生字段 | 改动小 | Compiler required 链直接拒绝；可选字段无法作为 SourcePath（第一轮 P0-1） | **已废弃** |
+| **E-a + E-c**（本轮推荐） | root-required bindingView + scalar predicate args | 编译期类型安全；不改冻结契约；Raw 保留；可验收 | 需要 Provider 新版本 + conformance；运行期依赖 #222 与 Host 投影 | **推荐 / NOT_APPROVED** |
+| **E-b. Host `requireQualified` admission** | Provider per-consumer expectation + Host 强制 qualified | 可让部分 gate 不依赖 CEL | 把业务资格塞回 Provider/Host；不能替代 Predicate；`/2` 无字段；掩盖 Predicate 未执行；解决不了 5QI/Host 校验 | **不批准直接引入** |
+| **B′. Host binding adapter（Host 侧序列化/转换）** | Provider 输出 Raw typed；Host 按正式 mapping 把 int 转 decimal string 再调 Owner | 不要求 Provider 加消费者字段 | Compiler 仍按 Skill 声明类型静态检查，Host 运行期转换对静态类型不可见；产品 Host 无 binder 注入、无 Owner input-schema 校验；容易退化为 harness helper | **不作为主方案**；仅未来 Tool 无法提供 canonical 值时评估 |
+| **C′. Owner 新版本 typed contract** | Owner 新 tag 接受 integer/显式枚举 | Owner 参数更贴近协议类型 | 不能改 1.6.0；需要新 tag + 22 callable 回归；单独不解决数组访问/操作码 gate/产品 CEL | **未来组合项，不充分** |
+| **D′. 版本化 CA-SL / Compiler 能力** | 新语言版本支持数组索引、转换、谓词编译执行 | 根因方案，通用 | 需要新语言/Compiler/Host/Publisher 与全部 Skill 迁移；不能在 1.6.0 或 `/2` 内做 | **长期路线，另立设计门** |
+| **F′. per-message callable / output schema** | 每个 NAS 消息类型一个 callable/Schema，字段全 required | 类型最干净，无需 sentinel | 需要修订 #197 中央设计（family-level codec）；不是 #223 能私自改；Provider catalog/interface 重构面大 | **不在本轮** |
+| **G′. 平台化 Tool Contract Package/Import** | Release Manifest、Registry 索引、Studio ZIP 导入、单一源生成器 | 长期可复用 | 属平台工作，不是 Decode→Owner 字段契约；目标仓库无现成 Registry/loader；不应塞进 #223 AC | **独立平台 Issue** |
+
+**为什么最终选 E-a + E-c：** 在“不改冻结契约”的前提下，它是唯一能同时做到（1）Compiler 静态可证字段存在/类型、（2）Owner 参数直接来自同一次 Decode、（3）operation 等业务条件由 Predicate 表达、（4）Raw 不丢失的方案。E-b 被否不是因为它技术上做不到 admission，而是因为它把业务资格放到了错误的层；B′/C′/D′/F′ 各有不可接受的成本或不可行点；G′ 属于平台，不是本 Issue。
+
 ---
 
 ## 8. 目标字段来源矩阵（现行设计，NOT_APPROVED）
