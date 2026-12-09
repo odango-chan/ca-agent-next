@@ -1139,7 +1139,8 @@ class SbiGateway:
     """
 
     def __init__(self, *, external_request_id: str, receipts_source: LiveProviderResponseSource,
-                 parked_receipt_prefix: str, update_mode: str = "control") -> None:
+                 parked_receipt_prefix: str, update_mode: str = "control",
+                 listen: str = "") -> None:
         self.plugin_address: str | None = None
         self.external_request_id = external_request_id
         self._receipts = receipts_source
@@ -1147,7 +1148,10 @@ class SbiGateway:
         self._update_mode = update_mode
         self.records: list[dict[str, Any]] = []
         self._lock = threading.Lock()
-        self._server = H2Server(self._handle)
+        port = None
+        if listen:
+            port = int(listen.rsplit(":", 1)[1])
+        self._server = H2Server(self._handle, host="127.0.0.1", port=port)
 
     @property
     def address(self) -> str:
@@ -1405,7 +1409,8 @@ def prepare_plugin_package(*, package_dir: Path | None, work_root: Path,
 def write_mock_amf_inputs(work_root: Path, *, listen: str, gateway_address: str,
                           supi: str, psi: int, dnn: str, sst: int, sd: str,
                           n3_address: str, n3_teid: int,
-                          update_mode: str = "control") -> tuple[Path, Path]:
+                          update_mode: str = "control",
+                          lifecycle: bool = False) -> tuple[Path, Path]:
     config = {
         "version": "mock-amf/v1alpha1",
         "listen": listen,
@@ -1419,18 +1424,47 @@ def write_mock_amf_inputs(work_root: Path, *, listen: str, gateway_address: str,
     config_path = work_root / "mock-amf.yaml"
     config_path.write_text(yaml.safe_dump(config, sort_keys=False), encoding="utf-8")
     scenario_steps: list[dict[str, Any]] = [{"action": "create", "ue": 0}]
-    if update_mode == "control":
+    if lifecycle:
+        # One real AMF-side peer drives the whole session lifecycle. The create
+        # leg runs in in-flight completion mode: the AMF's update-setup-response
+        # is posted while the Owner's signal frame orchestration stream is still
+        # open, so the real Owner terminalises the parked frame and replies
+        # COMMITTED (this is the only mode the pinned Owner can terminalise; see
+        # ../20261209-sr010-create-parked-stop/). The following await-control
+        # barrier is released by the modify leg after it binds the same gateway
+        # address; the release barrier is released by the release leg.
+        scenario_steps.extend(
+            [
+                {"action": "await-n1n2", "ue": 0, "timeout": "120s"},
+                {"action": "update-setup-response", "ue": 0, "timeout": "120s"},
+                {"action": "await-control", "ue": 0, "timeout": "1200s"},
+                {"action": "ue-modify-request", "ue": 0, "timeout": "120s"},
+                {"action": "await-modify-command", "ue": 0, "timeout": "120s"},
+                {"action": "ue-modify-complete", "ue": 0, "timeout": "120s"},
+                {"action": "ue-modify-n2-response", "ue": 0, "timeout": "120s"},
+                {"action": "await-control", "ue": 0, "timeout": "1200s"},
+                {"action": "ue-release-request", "ue": 0, "timeout": "120s"},
+                {"action": "ue-release-complete", "ue": 0, "timeout": "120s"},
+                {"action": "ue-release-n2-response", "ue": 0, "timeout": "120s"},
+            ]
+        )
+    elif update_mode == "control":
         scenario_steps.extend(
             [
                 {"action": "await-n1n2", "ue": 0},
                 {"action": "await-control", "ue": 0, "timeout": "240s"},
+                {"action": "update-setup-response", "ue": 0},
             ]
         )
     else:
         # Early mode: the AMF answers N1N2 inside the Provider call window so the
         # Owner terminalises the frame while the orchestration stream is alive.
-        scenario_steps.append({"action": "await-n1n2", "ue": 0})
-    scenario_steps.append({"action": "update-setup-response", "ue": 0})
+        scenario_steps.extend(
+            [
+                {"action": "await-n1n2", "ue": 0},
+                {"action": "update-setup-response", "ue": 0},
+            ]
+        )
     scenario = {
         "version": "mock-amf/v1alpha1",
         "name": "sr010-create-full",
@@ -1447,6 +1481,18 @@ def write_mock_amf_inputs(work_root: Path, *, listen: str, gateway_address: str,
                     "n3Teid": n3_teid,
                     "qosFlowIds": [1],
                 },
+                **(
+                    {
+                        "modify": {
+                            "qfi": 1,
+                            "gfbrUplinkKbps": 200,
+                            "gfbrDownlinkKbps": 400,
+                            "mfbrUplinkKbps": 500,
+                            "mfbrDownlinkKbps": 1000,
+                        }
+                    }
+                    if lifecycle else {}
+                ),
             }
         ],
         "steps": scenario_steps,
@@ -1504,6 +1550,18 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--provider-binary", default="/tmp/provider-live/ca-client-tools")
     parser.add_argument("--mock-amf-binary", default="/tmp/provider-live/mock-amf-head")
     parser.add_argument("--mock-amf-listen", default="127.0.0.1:18091")
+    parser.add_argument(
+        "--gateway-listen", default="",
+        help="fixed deployment-gateway h2c address (the lifecycle scenario keeps "
+             "the real AMF peer pointed at it while later legs bind the same port)")
+    parser.add_argument(
+        "--lifecycle", action="store_true",
+        help="one real Mock AMF scenario drives create -> modify -> release; the "
+             "create leg stops at the next await-control barrier")
+    parser.add_argument(
+        "--keep-mock-amf", action="store_true",
+        help="leave the real Mock AMF peer running at its await-control barrier "
+             "and record its pid/configuration for the following legs")
     parser.add_argument("--receipts-dir", default="/tmp/provider-live/receipts-live")
     parser.add_argument("--supi", default=BUSINESS_CONTEXT["supi"])
     parser.add_argument("--psi", type=int, default=BUSINESS_CONTEXT["pduSessionId"])
@@ -1885,8 +1943,15 @@ def main(argv: list[str] | None = None) -> int:
         receipts_source=receipt_source,
         parked_receipt_prefix=invocation_prefix,
         update_mode=args.amf_update_mode,
+        listen=args.gateway_listen,
     )
     evidence["amfUpdateMode"] = args.amf_update_mode
+    evidence["lifecycle"] = {
+        "enabled": bool(args.lifecycle),
+        "gatewayListen": gateway.address,
+        "keepMockAmf": bool(args.keep_mock_amf),
+        "mockAmfListen": args.mock_amf_listen,
+    }
     delivery_transport = PluginManagerDeliveryTransport(manager, PLUGIN_ID)
     delivery_stop = threading.Event()
     delivery_records: list[dict[str, Any]] = []
@@ -1950,6 +2015,7 @@ def main(argv: list[str] | None = None) -> int:
             n3_address=args.n3_address,
             n3_teid=args.n3_teid,
             update_mode=args.amf_update_mode,
+            lifecycle=args.lifecycle,
         )
         amf_stdout = work / "mock-amf.stdout.log"
         amf_stderr = work / "mock-amf.stderr.log"
@@ -2188,16 +2254,33 @@ def main(argv: list[str] | None = None) -> int:
         except Exception:  # noqa: BLE001
             pass
         if mock_amf is not None:
-            try:
-                mock_amf.wait(timeout=30)
-            except subprocess.TimeoutExpired:
-                mock_amf.kill()
-                mock_amf.wait(timeout=10)
-            evidence["mockAmfResult"] = {
-                "exitCode": mock_amf.returncode,
-                "stdout": (work / "mock-amf.stdout.log").read_text(errors="replace"),
-                "stderr": (work / "mock-amf.stderr.log").read_text(errors="replace")[-8000:],
-            }
+            if args.keep_mock_amf:
+                # Leave the real AMF-side peer alive at its next await-control
+                # barrier so the following legs keep the SAME peer session state.
+                lifecycle_state = {
+                    "pid": mock_amf.pid,
+                    "mockAmfListen": args.mock_amf_listen,
+                    "gatewayListen": gateway.address,
+                    "scenario": str(work / "mock-amf-scenario.yaml"),
+                    "config": str(work / "mock-amf.yaml"),
+                    "stdout": str(work / "mock-amf.stdout.log"),
+                    "stderr": str(work / "mock-amf.stderr.log"),
+                    "keptRunning": True,
+                }
+                (out / "lifecycle-create-state.json").write_text(
+                    json.dumps(lifecycle_state, indent=2) + "\n", encoding="utf-8")
+                evidence["mockAmfKeptRunning"] = lifecycle_state
+            else:
+                try:
+                    mock_amf.wait(timeout=30)
+                except subprocess.TimeoutExpired:
+                    mock_amf.kill()
+                    mock_amf.wait(timeout=10)
+                evidence["mockAmfResult"] = {
+                    "exitCode": mock_amf.returncode,
+                    "stdout": (work / "mock-amf.stdout.log").read_text(errors="replace"),
+                    "stderr": (work / "mock-amf.stderr.log").read_text(errors="replace")[-8000:],
+                }
         try:
             manager.shutdown_all()
         except Exception as exc:  # noqa: BLE001
@@ -2357,6 +2440,24 @@ def main(argv: list[str] | None = None) -> int:
     )
     amf_scenario_doc: dict[str, Any] = {}
     amf_stdout_text = (evidence.get("mockAmfResult") or {}).get("stdout", "")
+    if not amf_stdout_text and args.keep_mock_amf:
+        # The kept peer only prints its final scenario JSON when the whole
+        # lifecycle scenario ends; until then its live event log is the evidence.
+        kept = evidence.get("mockAmfKeptRunning") or {}
+        stderr_path = kept.get("stderr")
+        if stderr_path and Path(stderr_path).is_file():
+            amf_stdout_text = Path(stderr_path).read_text(errors="replace")
+        evidence["mockAmfLiveEventLog"] = {
+            "path": stderr_path,
+            "namfN1N2Accepted": [
+                line for line in amf_stdout_text.splitlines()
+                if "event=namf.n1n2.accepted" in line
+            ][-3:],
+            "namfN1N2Parsed": [
+                line for line in amf_stdout_text.splitlines()
+                if "event=namf.n1n2.parsed" in line
+            ][-3:],
+        }
     _json_start = amf_stdout_text.find("{")
     if _json_start >= 0:
         try:
@@ -2401,11 +2502,21 @@ def main(argv: list[str] | None = None) -> int:
             None,
         ),
     }
-    result.check(
-        "real_n1_n2_transferred_to_real_mock_amf",
-        bool(evidence["n1n2"]["n1Sha256"] and evidence["n1n2"]["n2Sha256"]),
-        evidence["n1n2"],
-    )
+    if args.keep_mock_amf:
+        live = evidence.get("mockAmfLiveEventLog") or {}
+        result.check(
+            "real_n1_n2_transfer_accepted_by_real_mock_amf",
+            bool(live.get("namfN1N2Accepted"))
+            and any("N1_N2_TRANSFER_INITIATED" in line
+                    for line in live.get("namfN1N2Accepted") or []),
+            live,
+        )
+    else:
+        result.check(
+            "real_n1_n2_transferred_to_real_mock_amf",
+            bool(evidence["n1n2"]["n1Sha256"] and evidence["n1n2"]["n2Sha256"]),
+            evidence["n1n2"],
+        )
     result.check(
         "real_mock_amf_post_sm_contexts_forwarded_to_plugin",
         bool(create_record and create_record.get("forwardedToPlugin")),
@@ -2447,14 +2558,21 @@ def main(argv: list[str] | None = None) -> int:
             if call.get("callableId") == DECODE_CALLABLE
         ],
     )
-    result.check(
-        "mock_amf_scenario_passed",
-        bool(
-            (evidence.get("mockAmfResult") or {}).get("exitCode") == 0
-            and amf_scenario_doc.get("status") == "PASS"
-        ),
-        amf_stdout_text[:1000],
-    )
+    if args.keep_mock_amf:
+        result.check(
+            "mock_amf_peer_kept_running_at_lifecycle_barrier",
+            bool((evidence.get("mockAmfKeptRunning") or {}).get("pid")),
+            evidence.get("mockAmfKeptRunning"),
+        )
+    else:
+        result.check(
+            "mock_amf_scenario_passed",
+            bool(
+                (evidence.get("mockAmfResult") or {}).get("exitCode") == 0
+                and amf_scenario_doc.get("status") == "PASS"
+            ),
+            amf_stdout_text[:1000],
+        )
 
     failed = [item for item in result.checks if not item["ok"]]
     evidence["checks"] = result.checks

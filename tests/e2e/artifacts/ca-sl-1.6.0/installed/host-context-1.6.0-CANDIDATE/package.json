@@ -1,0 +1,40 @@
+{
+  "apiVersion": "connectionagent.io/interface-package/2",
+  "packageId": "urn:connectionagent:ca:host-context",
+  "version": "1.6.0-CANDIDATE",
+  "languageTarget": "connectionagent.io/v1.6.0",
+  "publisher": {
+    "id": "urn:connectionagent:ca:host-context-publisher",
+    "kind": "host-context"
+  },
+  "dependencies": [],
+  "exports": [
+    {
+      "kind": "schema",
+      "id": "urn:connectionagent:ca:context:pdu-session-create-request:v1",
+      "owner": "urn:connectionagent:ca:host-context-publisher",
+      "dialect": "g4",
+      "path": "schemas/pdu-session-create-request.schema.json"
+    },
+    {
+      "kind": "schema",
+      "id": "urn:connectionagent:ca:context:pdu-session-modify-request:v1",
+      "owner": "urn:connectionagent:ca:host-context-publisher",
+      "dialect": "g4",
+      "path": "schemas/pdu-session-modify-request.schema.json"
+    },
+    {
+      "kind": "schema",
+      "id": "urn:connectionagent:ca:context:pdu-session-release-request:v1",
+      "owner": "urn:connectionagent:ca:host-context-publisher",
+      "dialect": "g4",
+      "path": "schemas/pdu-session-release-request.schema.json"
+    }
+  ],
+  "files": [
+    { "path": "CANDIDATE-NOTICE.md" },
+    { "path": "schemas/pdu-session-create-request.schema.json" },
+    { "path": "schemas/pdu-session-modify-request.schema.json" },
+    { "path": "schemas/pdu-session-release-request.schema.json" }
+  ]
+}

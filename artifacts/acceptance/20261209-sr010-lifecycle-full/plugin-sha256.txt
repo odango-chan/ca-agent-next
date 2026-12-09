@@ -1,0 +1,2 @@
+99ffa8973947153fab44e3b19c28f2a443e675ded3585d688f1e59714ff70d35  /home/z00587616/plugin-build/pkg/bin/ca-openamsm-plugin
+caae76cb662520175a0b74b83bf2c6348972b22c4b14a69d99462042f03dba4b  /home/z00587616/plugin-build/pkg/plugin.yaml

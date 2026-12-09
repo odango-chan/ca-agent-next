@@ -1,0 +1,450 @@
+{
+  "verdict": "PASS",
+  "checks": [
+    {
+      "check": "create_run_json_present",
+      "ok": true,
+      "detail": "host-create-full-run.json"
+    },
+    {
+      "check": "create_verdict_pass",
+      "ok": true,
+      "detail": {
+        "verdict": "PASS",
+        "failed": []
+      }
+    },
+    {
+      "check": "create_13_mutations_committed",
+      "ok": true,
+      "detail": [
+        "validate_subscription",
+        "secondary_auth",
+        "create_context",
+        "register_uecm",
+        "create_policy",
+        "decide_anchor",
+        "allocate_address",
+        "update_policy",
+        "create_charging",
+        "create_user_plane",
+        "signal_access",
+        "activate_forwarding",
+        "emit_events"
+      ]
+    },
+    {
+      "check": "create_all_receipts_terminal_committed",
+      "ok": true,
+      "detail": {
+        "cf-orig-20261209T030134Z-1": "COMMITTED",
+        "cf-orig-20261209T030134Z-2": "COMMITTED",
+        "cf-orig-20261209T030134Z-3": "COMMITTED",
+        "cf-orig-20261209T030134Z-4": "COMMITTED",
+        "cf-orig-20261209T030134Z-5": "COMMITTED",
+        "cf-orig-20261209T030134Z-6": "COMMITTED",
+        "cf-orig-20261209T030134Z-7": "COMMITTED",
+        "cf-orig-20261209T030134Z-8": "COMMITTED",
+        "cf-orig-20261209T030134Z-9": "COMMITTED",
+        "cf-orig-20261209T030134Z-10": "COMMITTED",
+        "cf-orig-20261209T030134Z-11": "COMMITTED",
+        "cf-orig-20261209T030134Z-12": "COMMITTED",
+        "cf-orig-20261209T030134Z-13": "COMMITTED"
+      }
+    },
+    {
+      "check": "create_real_n1_n2_transferred_to_real_mock_amf",
+      "ok": true,
+      "detail": {
+        "n1": "sha256:509c74c7d0535f8be70796de67a106ab108d0585c81592aa2b76d48fac0a0ac6",
+        "n2": "sha256:fb0957145b847aa8f9205f550b20599e18858716246d692c9b171814f5d82093",
+        "cause": "N1_N2_TRANSFER_INITIATED"
+      }
+    },
+    {
+      "check": "create_session_active_psi6",
+      "ok": true,
+      "detail": {
+        "psi": 6,
+        "dnn": "internet",
+        "ipv4": "10.45.0.2",
+        "ipv6": "2001:db8:cafe::2",
+        "snssai": {
+          "sst": 1,
+          "sd": "000001"
+        },
+        "qos_flows": [
+          {
+            "qfi": 1,
+            "5qi": 9
+          }
+        ],
+        "n3": {
+          "gnb": {
+            "teid": 1001,
+            "addr": "[10.10.0.8]:2152"
+          },
+          "upf": {
+            "teid": 8472,
+            "addr": "[10.30.20.7]:2152",
+            "pdr_id": 2
+          }
+        },
+        "pdu_state": "active",
+        "ue_location_timestamp": 0
+      }
+    },
+    {
+      "check": "create_no_failed_checks",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "check": "modify_run_json_present",
+      "ok": true,
+      "detail": "host-run-modify.json"
+    },
+    {
+      "check": "modify_verdict_pass",
+      "ok": true,
+      "detail": {
+        "verdict": "PASS",
+        "failed": []
+      }
+    },
+    {
+      "check": "modify_live_n1_captured_from_real_amf",
+      "ok": true,
+      "detail": {
+        "kind": "modify-request",
+        "path": "/nsmf-pdusession/v1/sm-contexts/1/modify",
+        "bodyBytes": 382,
+        "bodySha256": "sha256:0c56fc2a2c260cb183f2ed9b60ff0640c519633a5dbb83f1cc67f2d207b8b5fd",
+        "n1Bytes": 30,
+        "n1Sha256": "sha256:7624a030213c18c0186369ce0f6ec7c46eb728817cfa8e28bc722e6ad34e0284",
+        "n1MessageType": 201,
+        "n2Bytes": null,
+        "n2Sha256": null,
+        "n2SmInfoType": null
+      }
+    },
+    {
+      "check": "modify_live_n1_is_the_amf_ledger_request",
+      "ok": true,
+      "detail": {
+        "facadeCaptured": "sha256:7624a030213c18c0186369ce0f6ec7c46eb728817cfa8e28bc722e6ad34e0284",
+        "amfLedger": "sha256:7624a030213c18c0186369ce0f6ec7c46eb728817cfa8e28bc722e6ad34e0284"
+      }
+    },
+    {
+      "check": "modify_live_n1_matches_host_material",
+      "ok": true,
+      "detail": {
+        "captured": "sha256:7624a030213c18c0186369ce0f6ec7c46eb728817cfa8e28bc722e6ad34e0284",
+        "hostMaterial": "sha256:7624a030213c18c0186369ce0f6ec7c46eb728817cfa8e28bc722e6ad34e0284"
+      }
+    },
+    {
+      "check": "modify_procedure_goal_pass",
+      "ok": true,
+      "detail": [
+        "goal-pass",
+        "RUNNER_TERMINAL"
+      ]
+    },
+    {
+      "check": "modify_owner_receipt_terminal_committed",
+      "ok": true,
+      "detail": {
+        "receiptId": "sha256:1910dd74fbda19b01465d3a6e1cf449e97322a400758af6698a0f1ee20207208",
+        "state": "COMMITTED",
+        "commitState": "COMMITTED"
+      }
+    },
+    {
+      "check": "modify_decode_success_and_qualified",
+      "ok": true,
+      "detail": {
+        "status": "SUCCESS",
+        "qualification": {
+          "complete": true,
+          "consumedBits": 240,
+          "extensionRisk": false,
+          "ieToDo": [],
+          "projectionValid": true,
+          "qualified": true,
+          "rawPreserved": true,
+          "reencodeEligible": true,
+          "reencodeVerified": true,
+          "structuralParse": true,
+          "totalBits": 240
+        }
+      }
+    },
+    {
+      "check": "modify_decode_gate_corrected_outcome_pass",
+      "ok": true,
+      "detail": {
+        "outcome": "PASS",
+        "conditions": {
+          "protocol_is_nas_5gsm": true,
+          "status_is_success": true,
+          "messageType_is_modify_request": true,
+          "lifecycle_is_modify": true,
+          "direction_is_ue_to_network": true,
+          "qualification_qualified_true": true,
+          "header_present": true,
+          "header_psi_equals_pduSessionId": true,
+          "requestedQosFlows_present": true,
+          "requestedQosFlows_size_one": true,
+          "requestedQosHasUnauthorizedFiveQi_absent_or_false": true
+        }
+      }
+    },
+    {
+      "check": "modify_gbr_mbr_applied_to_same_session",
+      "ok": true,
+      "detail": {
+        "qfi": 1,
+        "5qi": 9,
+        "gbr_ul": 200000,
+        "gbr_dl": 400000,
+        "mbr_ul": 500000,
+        "mbr_dl": 1000000
+      }
+    },
+    {
+      "check": "modify_owner_command_observed_by_real_amf",
+      "ok": true,
+      "detail": {
+        "commandDigest": "sha256:ac7a0aebe72aed0f998a0a8cdf98315aeed765402c084717b3f3557be0b5c23b",
+        "qfi": 1,
+        "fiveQI": 9
+      }
+    },
+    {
+      "check": "modify_no_failed_checks",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "check": "release_run_json_present",
+      "ok": true,
+      "detail": "release-host-run.json"
+    },
+    {
+      "check": "release_verdict_pass",
+      "ok": true,
+      "detail": {
+        "verdict": "PASS",
+        "failure": null
+      }
+    },
+    {
+      "check": "release_seven_mutations_committed",
+      "ok": true,
+      "detail": [
+        "mas.ssm.n1.release.build",
+        "mas.ssm.n1.release.confirm.n1",
+        "mas.ssm.n1.release.confirm.n2",
+        "mas.pa.sm.policy.delete",
+        "mas.upn.up.session.delete",
+        "mas.se.release-event-marker.write",
+        "mas.sc.context.release"
+      ]
+    },
+    {
+      "check": "release_all_receipts_terminal_committed",
+      "ok": true,
+      "detail": [
+        {
+          "capability": "mas.ssm.n1.release.build",
+          "receiptId": "sha256:098e6b1e5a5ec3dcd8f83fcb38fcb8121a143a95c036a9703edbe4df9cf168ae",
+          "state": "COMMITTED"
+        },
+        {
+          "capability": "mas.ssm.n1.release.confirm.n1",
+          "receiptId": "sha256:6043a0de4bfea1e2d6a8838e799c92f2263e9fd55f13e3640c6d16bd3e6195b6",
+          "state": "COMMITTED"
+        },
+        {
+          "capability": "mas.ssm.n1.release.confirm.n2",
+          "receiptId": "sha256:24ce72dbebc5605e45822d32771684925dab5d345314e88b2db714e23599ee0c",
+          "state": "COMMITTED"
+        },
+        {
+          "capability": "mas.pa.sm.policy.delete",
+          "receiptId": "sha256:262507d65178ddf781e2ba6174920d0ee6fbcadc3b7f1080095cdfb72d745d23",
+          "state": "COMMITTED"
+        },
+        {
+          "capability": "mas.upn.up.session.delete",
+          "receiptId": "sha256:837b4eba78017b6765b8120d468deeb0d356fc041b7126c36a1be0176d27e653",
+          "state": "COMMITTED"
+        },
+        {
+          "capability": "mas.se.release-event-marker.write",
+          "receiptId": "sha256:fd8d3df5064d7728ef1cea2e836e58ec3ae99e65bebfb3cf71a83836485ff894",
+          "state": "COMMITTED"
+        },
+        {
+          "capability": "mas.sc.context.release",
+          "receiptId": "sha256:7fd7be7f18721a9d1248643409a95813dce038ff3bf3e4d77d9313d8fce24832",
+          "state": "COMMITTED"
+        }
+      ]
+    },
+    {
+      "check": "release_real_n1_d4_and_n2_response",
+      "ok": true,
+      "detail": {
+        "n1Request": "sha256:f3a0b9e13ad3a5c5938d86ea40dc0efcffcf8e442b28765a96702ad1fb2d4175",
+        "n1Complete": "sha256:856c25fa2dbbee268d82ef1ea6aca122fcd74617279a0d9029844b53688981f7",
+        "n2Response": "sha256:6e340b9cffb37a989ca544e6bb780a2c78901d3fb33738768511a30617afa01d"
+      }
+    },
+    {
+      "check": "release_n1_request_matches_amf_ledger",
+      "ok": true,
+      "detail": {
+        "host": "sha256:f3a0b9e13ad3a5c5938d86ea40dc0efcffcf8e442b28765a96702ad1fb2d4175",
+        "amfLedger": "sha256:f3a0b9e13ad3a5c5938d86ea40dc0efcffcf8e442b28765a96702ad1fb2d4175"
+      }
+    },
+    {
+      "check": "release_owner_command_observed_by_real_amf",
+      "ok": true,
+      "detail": {
+        "n1Command": "sha256:32dbf03cd147740d5e754751dbcefb3028deb085ede07017bcd635c3a4ee10cb",
+        "n2Command": "sha256:c555eab45d08845ae9f10d452a99bfcb06f74a50b988fe7e48dd323789b88ee3",
+        "n2Bytes": 1
+      }
+    },
+    {
+      "check": "release_n1_n2_decoded_by_real_provider",
+      "ok": true,
+      "detail": {
+        "n1": {
+          "status": "SUCCESS",
+          "messageType": "PDU_SESSION_RELEASE_REQUEST"
+        },
+        "n2": {
+          "status": "SUCCESS",
+          "rawLength": 1
+        }
+      }
+    },
+    {
+      "check": "release_no_failed_checks",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "check": "create_modify_release_same_session_ipv4",
+      "ok": true,
+      "detail": {
+        "create": "10.45.0.2",
+        "modify": "10.45.0.2"
+      }
+    },
+    {
+      "check": "mock_amf_one_peer_scenario_passed",
+      "ok": true,
+      "detail": {
+        "status": "PASS",
+        "sessions": 1,
+        "state": "RELEASED",
+        "scenario": "sr010-create-full-1"
+      }
+    },
+    {
+      "check": "pfcp_establish_50_51",
+      "ok": true,
+      "detail": [
+        50,
+        51,
+        52,
+        53,
+        54,
+        55
+      ]
+    },
+    {
+      "check": "pfcp_modify_52_53",
+      "ok": true,
+      "detail": [
+        50,
+        51,
+        52,
+        53,
+        54,
+        55
+      ]
+    },
+    {
+      "check": "pfcp_delete_54_55",
+      "ok": true,
+      "detail": [
+        50,
+        51,
+        52,
+        53,
+        54,
+        55
+      ]
+    },
+    {
+      "check": "pdu_info_release_empty",
+      "ok": true,
+      "detail": {
+        "items": [],
+        "pager": {
+          "page": 0,
+          "page_size": 100,
+          "count": 0
+        }
+      }
+    },
+    {
+      "check": "upf_sessions_zero_after_release",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "check": "smf_session_removed",
+      "ok": true,
+      "detail": 1
+    },
+    {
+      "check": "owner_receipt_files_captured",
+      "ok": true,
+      "detail": {
+        "files": 21,
+        "expectedAtLeast": 21,
+        "create": 13,
+        "modify": 1,
+        "release": 7
+      }
+    }
+  ],
+  "failedChecks": [],
+  "session": {
+    "supi": "imsi-999700000000001",
+    "psi": 6
+  },
+  "pfcpMessageTypes": [
+    50,
+    51,
+    52,
+    53,
+    54,
+    55
+  ],
+  "notes": [
+    "Create host verdict / 13 receipts are read from the create leg run JSON.",
+    "Modify receipt is the real Owner receipt carried in the Host Provider response.",
+    "Release receipts are the real Owner receipts carried in the Host Provider responses.",
+    "PFCP message types, /pdu-info and UPF session counts are independent of the Host decision.",
+    "The real Mock-AMF peer ledger cross-checks the wire N1 diffs with the Host-owned material."
+  ]
+}

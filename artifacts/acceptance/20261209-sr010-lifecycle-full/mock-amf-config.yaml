@@ -1,0 +1,8 @@
+version: mock-amf/v1alpha1
+listen: 127.0.0.1:18091
+amfApiRoot: http://127.0.0.1:18091
+nsmfApiRoot: http://127.0.0.1:18094
+routing: openamsm_agent_step_override
+userAgent: AMF-MockAMF
+requestTimeout: 120s
+scenarioTimeout: 300s

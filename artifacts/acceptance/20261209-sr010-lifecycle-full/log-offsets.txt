@@ -1,0 +1,7 @@
+336858 /home/z00587616/env-main/.runtime/state/log/smf.log
+ 57803 /home/z00587616/env-main/.runtime/state/log/upf.log
+319723 /home/z00587616/env-main/.runtime/state/log/amf.log
+714384 total
+340484 /home/z00587616/env-main/.runtime/state/log/smf.log
+340767 /home/z00587616/env-main/.runtime/state/log/smf.log
+342023 /home/z00587616/env-main/.runtime/state/log/smf.log

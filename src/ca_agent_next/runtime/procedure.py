@@ -161,6 +161,10 @@ class CompiledStage:
     capability_id: str | None = None
     arguments: Mapping[str, Any] = field(default_factory=dict)
     predicates: tuple[str, ...] = ()
+    #: Structured predicate declarations from the compiled artifact: predicate
+    #: id plus the argument expressions the evaluator must resolve against the
+    #: Run Context / prior observations. Business-agnostic data only.
+    predicate_specs: tuple[tuple[str, tuple[str, ...]], ...] = ()
     routes: Mapping[str, str] = field(default_factory=dict)
 
     @property
@@ -320,14 +324,61 @@ def _parse_stage(node_id: str, kind: str, raw_stage: object) -> CompiledStage:
             )
         capability_id = None
         arguments = MappingProxyType({})
-        predicate_ids = tuple(
-            item for item in predicates if type(item) is str and item
-        )
+        predicate_ids: list[str] = []
+        predicate_specs: list[tuple[str, tuple[str, ...]]] = []
+        for item in predicates:
+            if type(item) is str:
+                if not item:
+                    _fail(
+                        ProcedureRunnerCode.PROCEDURE_INVALID,
+                        "predicate ids must be non-empty strings",
+                        details={"node": node_id, "stage": kind},
+                    )
+                predicate_ids.append(item)
+                predicate_specs.append((item, ()))
+                continue
+            if type(item) is not dict:
+                _fail(
+                    ProcedureRunnerCode.PROCEDURE_INVALID,
+                    "predicate entries must be ids or {predicate, arguments}",
+                    details={"node": node_id, "stage": kind},
+                )
+            predicate_id = item.get("predicate")
+            if type(predicate_id) is not str or not predicate_id:
+                _fail(
+                    ProcedureRunnerCode.PROCEDURE_INVALID,
+                    "predicate entry requires a non-empty predicate id",
+                    details={"node": node_id, "stage": kind},
+                )
+            raw_expressions = item.get("arguments", [])
+            if type(raw_expressions) is not list:
+                _fail(
+                    ProcedureRunnerCode.PROCEDURE_INVALID,
+                    "predicate arguments must be a list",
+                    details={"node": node_id, "stage": kind},
+                )
+            expressions: list[str] = []
+            for expression in raw_expressions:
+                if type(expression) is not str or not expression:
+                    _fail(
+                        ProcedureRunnerCode.PROCEDURE_INVALID,
+                        "predicate argument expressions must be non-empty strings",
+                        details={"node": node_id, "stage": kind},
+                    )
+                expressions.append(expression)
+            predicate_specs.append((predicate_id, tuple(expressions)))
+        if not predicate_specs:
+            _fail(
+                ProcedureRunnerCode.PROCEDURE_INVALID,
+                "predicate stage declares no usable predicate",
+                details={"node": node_id, "stage": kind},
+            )
         return CompiledStage(
             kind=kind,
             capability_id=capability_id,
             arguments=arguments,
-            predicates=predicate_ids,
+            predicates=tuple(predicate_ids),
+            predicate_specs=tuple(predicate_specs),
             routes=_parse_routes(node_id, kind, raw_stage.get("routes", {})),
         )
     return CompiledStage(
@@ -584,6 +635,8 @@ class ProcedureRunner:
         "_gateway",
         "_mutation_identity",
         "_observation_materials",
+        "_argument_binder",
+        "_bound_inputs",
         "_predicates",
         "_procedure",
         "_scope",
@@ -602,6 +655,7 @@ class ProcedureRunner:
         mutation_identity: object | None = None,
         max_actions: int | None = None,
         observation_materials: object | None = None,
+        argument_binder: "Callable[[Mapping[str, Any], Mapping[str, Any], Mapping[str, Any]], Mapping[str, Any]] | None" = None,
     ) -> None:
         if type(procedure) is not CompiledProcedure:
             _fail(ProcedureRunnerCode.PROCEDURE_INVALID, "runner requires a compiled Procedure")
@@ -660,6 +714,17 @@ class ProcedureRunner:
                     "observation materials source does not implement materials_for",
                 )
         self._observation_materials = observation_materials
+        # Generic Host-private argument resolution: a composition-root seam for
+        # compiled cross-stage argument expressions (inputs.* and
+        # <node>.operation.output.*). It carries no business knowledge; drivers
+        # that do not need it leave it unset (literal compiled arguments).
+        if argument_binder is not None and not callable(argument_binder):
+            _fail(
+                ProcedureRunnerCode.PROCEDURE_INVALID,
+                "argument_binder must be callable when provided",
+            )
+        self._argument_binder = argument_binder
+        self._bound_inputs: Mapping[str, Any] = {}
         self._budget = max_actions
 
     @property
@@ -724,6 +789,7 @@ class ProcedureRunner:
         """
         if type(cursor) is not RunnerCursor:
             _fail(ProcedureRunnerCode.CURSOR_INVALID, "runner requires a RunnerCursor")
+        self._bound_inputs = dict(bound_inputs or {})
         node = self._procedure.node(cursor.node_id)
         if node is None:
             _fail(
@@ -1277,6 +1343,19 @@ class ProcedureRunner:
         capability_id = stage.capability_id
         assert capability_id is not None
         arguments = dict(stage.arguments)
+        binder = self._argument_binder
+        if binder is not None:
+            bound_arguments = binder(
+                arguments,
+                dict(self._bound_inputs),
+                dict(cursor.observations),
+            )
+            if not isinstance(bound_arguments, Mapping):
+                _fail(
+                    ProcedureRunnerCode.PROCEDURE_INVALID,
+                    "argument_binder must return a mapping",
+                )
+            arguments = dict(bound_arguments)
         if stage.kind == "operation":
             # F1: a MUTATION stage has exactly one legal path — the Mutation
             # Gateway (journal-before-dispatch + Owner evidence). There is NO
@@ -1384,13 +1463,20 @@ class ProcedureRunner:
         merged_observations = dict(cursor.observations)
         merged_observations.update(observations)
         try:
+            predicate_evidence = dict(evidence)
+            # The compiled artifact's declared predicate ids + argument
+            # expressions are Host-owned procedure facts, never caller data.
+            # An evaluator opts in explicitly (``supports_predicate_specs``);
+            # the create leg's documented receipt-gated double stays unchanged.
+            if getattr(self._predicates, "supports_predicate_specs", False):
+                predicate_evidence["predicateSpecs"] = tuple(stage.predicate_specs)
             result = self._predicates.evaluate(
                 run_id=self._scope.run_id,
                 node_id=cursor.node_id,
                 kind=stage.kind,
                 predicates=stage.predicates,
                 action_observations=MappingProxyType(merged_observations),
-                stage_evidence=MappingProxyType(dict(evidence)),
+                stage_evidence=MappingProxyType(predicate_evidence),
                 inputs=MappingProxyType(dict(bound_inputs or {})),
             )
         except Exception as exc:  # noqa: BLE001 - evaluator defects fail closed
