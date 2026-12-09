@@ -221,6 +221,9 @@ install_captured_provenance() {
   mkdir -p "$OUT" "$PROVENANCE_DIR" "$PROVENANCE_DIR/host"
   : > "$RUNLOG"
   cp -a "$HOST_CAPTURE_DIR/." "$PROVENANCE_DIR/host/"
+  # The capture-local problems file is not part of the host block layout; the
+  # canonical problems file lives at provenance/problems.txt (installed below).
+  rm -f "$PROVENANCE_DIR/host/problems.txt"
   PROVENANCE_PROBLEMS="$PROVENANCE_DIR/problems.txt"
   if [ -s "$HOST_CAPTURE_DIR/problems.txt" ]; then
     cp "$HOST_CAPTURE_DIR/problems.txt" "$PROVENANCE_PROBLEMS"

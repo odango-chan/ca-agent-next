@@ -21,9 +21,9 @@ Usage:
   uv run --no-sync --locked --group dev --extra plugins python \
       scripts/e2e/lab/artifact-provenance.py --generate \
       --root tests/e2e/artifacts/ca-sl-1.6.0 \
-      --source-checkout .agent-tmp/ca-skills-41c19872 \
-      --build-evidence-source .agent-tmp/skill-validation/artifacts \
-      --rebuild-summary .agent-tmp/provenance-rebuild/rebuild-summary.json \
+      --source-checkout <canonical-LF checkout of the pinned commit> \
+      --build-evidence-source <stage-m build evidence dir> \
+      --rebuild-summary <two independent rebuild summary.json> \
       --compiler-binary /path/to/skillc2_v3.0.0_windows_amd64.exe
 
   # runtime / independent verification
