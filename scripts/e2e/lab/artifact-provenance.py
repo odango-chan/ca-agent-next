@@ -18,7 +18,8 @@ Tree digest definition (documented in the JSON):
 
 Usage:
   # first time / regeneration (needs the ca-skills checkout + build evidence)
-  python artifact-provenance.py --generate \
+  uv run --no-sync --locked --group dev --extra plugins python \
+      scripts/e2e/lab/artifact-provenance.py --generate \
       --root tests/e2e/artifacts/ca-sl-1.6.0 \
       --source-checkout .agent-tmp/ca-skills-41c19872 \
       --build-evidence-source .agent-tmp/skill-validation/artifacts \
@@ -26,7 +27,9 @@ Usage:
       --compiler-binary /path/to/skillc2_v3.0.0_windows_amd64.exe
 
   # runtime / independent verification
-  python artifact-provenance.py --verify --root tests/e2e/artifacts/ca-sl-1.6.0 \
+  uv run --no-sync --locked --group dev --extra plugins python \
+      scripts/e2e/lab/artifact-provenance.py --verify \
+      --root tests/e2e/artifacts/ca-sl-1.6.0 \
       --compiler-binary /path/to/skillc2_v3.0.0_windows_amd64.exe \
       --out artifacts/acceptance/<run>/provenance/artifact-provenance-verify.json
 """

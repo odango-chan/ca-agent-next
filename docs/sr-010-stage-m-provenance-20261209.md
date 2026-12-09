@@ -138,7 +138,8 @@
 #    本轮实际输入：ca-skills `41c19872` 的 git-archive 树（canonical LF）、
 #    Stage-M 执行过的 `.agent-tmp/skill-validation/artifacts` build evidence、
 #    两次独立重建的 summary（`.agent-tmp/provenance-rebuild/rebuild-summary.json`）。
-python scripts/e2e/lab/artifact-provenance.py --generate \
+uv run --no-sync --locked --group dev --extra plugins python \
+  scripts/e2e/lab/artifact-provenance.py --generate \
   --root tests/e2e/artifacts/ca-sl-1.6.0 \
   --source-checkout <ca-skills @ 41c19872, canonical LF> \
   --build-evidence-source <stage-m build evidence> \
@@ -146,7 +147,9 @@ python scripts/e2e/lab/artifact-provenance.py --generate \
   --compiler-binary <skillc2_v3.0.0_windows_amd64.exe>
 
 # 2) 校验
-python scripts/e2e/lab/artifact-provenance.py --verify --root tests/e2e/artifacts/ca-sl-1.6.0 \
+uv run --no-sync --locked --group dev --extra plugins python \
+  scripts/e2e/lab/artifact-provenance.py --verify \
+  --root tests/e2e/artifacts/ca-sl-1.6.0 \
   --compiler-binary <skillc2_v3.0.0_windows_amd64.exe>
 
 # 3) 真实会话重跑（WSL，同一 SUPI/PSI/generation）
@@ -154,7 +157,8 @@ bash scripts/e2e/run-lifecycle-full.sh
 # -> artifacts/acceptance/20261209-sr010-lifecycle-provenance/
 
 # 4) 独立 provenance 校验（运行脚本会自动执行；也可单独运行）
-python3 scripts/e2e/lab/verify-provenance.py --evidence <evidence-dir> \
+uv run --no-sync --locked --group dev --extra plugins python \
+  scripts/e2e/lab/verify-provenance.py --evidence <evidence-dir> \
   --pins scripts/e2e/lab/provenance-pins.json
 ```
 
