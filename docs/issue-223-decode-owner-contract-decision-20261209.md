@@ -14,7 +14,7 @@
 
 | 组件 | 引用 | 实测 SHA / 值 | 验证方式与说明 |
 | --- | --- | --- | --- |
-| ca-agent-next（Next）PR #221 | `feat/sr-010-create-ingress-e2e` | 原始 Stage-M 证据快照 `e7806ecd0264f1a93999b09a25086d49b47befaa`；实际执行 Host `ad704d3662faca205b5d1c2f088e7e52df36056c`；Provenance 证据 Head `d801d63c969fb901949ad1540e8d6147b29f38b2`；本次设计刷新后的 PR Head `a8712bda0c1409a73f940edbe14aa4be78599bd5` | GitHub PR #221 已核验为 OPEN / Draft，Base `main`；本行区分历史执行快照与当前文档 Head，不将它们混为同一运行版本 |
+| ca-agent-next（Next）PR #221 | `feat/sr-010-create-ingress-e2e` | 原始 Stage-M 证据快照 `e7806ecd0264f1a93999b09a25086d49b47befaa`；实际执行 Host `ad704d3662faca205b5d1c2f088e7e52df36056c`；Provenance 证据 Head `d801d63c969fb901949ad1540e8d6147b29f38b2`；设计刷新提交在同一 PR #221 分支上，实时文档 Head 以 PR #221 当前 Head 为准 | GitHub PR #221 已核验为 OPEN / Draft，Base `main`；本行区分历史执行快照与当前文档 Head，不将它们混为同一运行版本 |
 | ca-skills PR #105 head | `41c19872dbc93231bcd31df2e8a509f1eceaf21a` | `41c19872dbc93231bcd31df2e8a509f1eceaf21a` | 本地克隆 `.agent-tmp/ca-skills-41c19872` 实测。**注意**：`tests/e2e/artifacts/ca-sl-1.6.0/PROVENANCE.md` L9 记录 Skill 源为 `ca1fe1c8`（41c19872 的祖先），`.agent-tmp/skill-validation/artifacts/summary.json` 记录 build 时 head 为 `fec57a7` 且 dirty；三者的字节等价性 `UNVERIFIED`（见 §6.4） |
 | ca-client-tools main | `5ba1f490b2364f0216937b9ab78cc8b0400f506f` | `5ba1f490b2364f0216937b9ab78cc8b0400f506f`（`origin/main`） | `git rev-parse origin/main`；本地 `main` ref 过期（`7bcb2614`），以 `origin/main` 为准 |
 | ca-client-tools PR #59 head | `6ac964561406353e4699a0bb6213c998e37c7ea9` | `6ac964561406353e4699a0bb6213c998e37c7ea9` | 分支 `feat/issue-58-owner-delta-inventory-20261207`；含 Owner 1.6.0 快照、lifecycle callable closure 与 runtime-bindings sidecar |
