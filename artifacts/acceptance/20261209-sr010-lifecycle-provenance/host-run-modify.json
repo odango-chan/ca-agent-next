@@ -41,7 +41,7 @@
             "status": "observation",
             "code": "ACTION_OBSERVED",
             "capability_id": "protocol.nas.5gsm.decode",
-            "invocation_id": "a842f3cbf46442d08287c8b67b40ff22",
+            "invocation_id": "439db14c76e345fbac7fd1d21b9db235",
             "observation": {
               "httpStatus": 200,
               "response": {
@@ -163,7 +163,7 @@
               "status": "observation",
               "code": "ACTION_OBSERVED",
               "capability_id": "protocol.nas.5gsm.decode",
-              "invocation_id": "a842f3cbf46442d08287c8b67b40ff22",
+              "invocation_id": "439db14c76e345fbac7fd1d21b9db235",
               "observation": {
                 "httpStatus": 200,
                 "response": {
@@ -247,7 +247,7 @@
             "status": "observation",
             "code": "RUNNER_MUTATION_COMMITTED",
             "capability_id": "mas.upn.up.qos.delta",
-            "invocation_id": "mod-orig-20261209T063350Z-1",
+            "invocation_id": "mod-orig-20261209T064729Z-1",
             "observation": {
               "httpStatus": 200,
               "response": {
@@ -272,14 +272,14 @@
                     "mfbr_dl": "1000000",
                     "mfbr_ul": "500000",
                     "n1n2_dispatched": "1",
-                    "n4_seid": "3790",
+                    "n4_seid": "3331",
                     "qfi": "1",
                     "qos_delta_state": "APPLIED"
                   },
                   "receipt": {
                     "commit": {
                       "commitState": "COMMITTED",
-                      "originalInvocationId": "mod-orig-20261209T063350Z-1"
+                      "originalInvocationId": "mod-orig-20261209T064729Z-1"
                     },
                     "commitBasis": "PFCP_TRANSACTION",
                     "operation": {
@@ -289,7 +289,7 @@
                       "op": "MODIFY_UP_SESSION",
                       "stepId": "c-apply"
                     },
-                    "originalInvocationId": "mod-orig-20261209T063350Z-1",
+                    "originalInvocationId": "mod-orig-20261209T064729Z-1",
                     "owner": {
                       "buildIdentity": "sha256:5837a9a097a7bf0b5116199f2f9f5e2ddca0e2c2ae7fc19f2fc1ee87b55fe35b",
                       "deploymentId": "urn:connectionagent:deployment:ac-lab",
@@ -297,23 +297,23 @@
                       "instanceId": "urn:openamsm:owner-instance:smf-local-wsl"
                     },
                     "phase": "TERMINAL",
-                    "preparedAt": "2026-12-09T06:34:33.746517Z",
-                    "receiptId": "sha256:d6c3a54b0c4e840fa0639981506e17213f7bab4de568978c6c1d949bac23b92e",
-                    "resultDigest": "sha256:b9b10b7e36e0a930a544e0aea2b8f4bff88dcf409f938db59407a8a943f84287",
+                    "preparedAt": "2026-12-09T06:48:16.893039Z",
+                    "receiptId": "sha256:41d094c33d785890322b0f01d7c59fc424fcfbb79199cb6d93a539d2affcdfde",
+                    "resultDigest": "sha256:508cca68f523a144ba491dbc812fe46bf0d342c2900d312fce93f5521562256c",
                     "schemaVersion": "openamsm.mas-mutation-receipt/v1",
                     "scope": {
                       "psi": 6,
                       "sessionGeneration": "0",
-                      "sessionRef": "host-lifecycle-20261209T063350Z",
+                      "sessionRef": "host-lifecycle-20261209T064729Z",
                       "smContextRef": "1",
                       "supi": "imsi-999700000000001"
                     },
                     "state": "COMMITTED",
-                    "terminalAt": "2026-12-09T06:34:33.748266Z",
+                    "terminalAt": "2026-12-09T06:48:16.895034Z",
                     "transaction": {
-                      "correlationId": "1c580f22de7858e919de80af2666fa84ce1ea3b41940bf59ea9b8c49cfdaa6a",
+                      "correlationId": "496bfec1cb881f26e8f643b1dcbc5ffc5e4913d0417f510bae43edfa16b383e",
                       "frameEpoch": "0",
-                      "n4Seid": "3790",
+                      "n4Seid": "3331",
                       "policyAssocId": "1",
                       "releaseGeneration": "0",
                       "releaseTxn": null,
@@ -354,14 +354,14 @@
                     "mfbr_dl": "1000000",
                     "mfbr_ul": "500000",
                     "n1n2_dispatched": "1",
-                    "n4_seid": "3790",
+                    "n4_seid": "3331",
                     "qfi": "1",
                     "qos_delta_state": "APPLIED"
                   },
                   "receipt": {
                     "commit": {
                       "commitState": "COMMITTED",
-                      "originalInvocationId": "mod-orig-20261209T063350Z-1"
+                      "originalInvocationId": "mod-orig-20261209T064729Z-1"
                     },
                     "commitBasis": "PFCP_TRANSACTION",
                     "operation": {
@@ -371,7 +371,7 @@
                       "op": "MODIFY_UP_SESSION",
                       "stepId": "c-apply"
                     },
-                    "originalInvocationId": "mod-orig-20261209T063350Z-1",
+                    "originalInvocationId": "mod-orig-20261209T064729Z-1",
                     "owner": {
                       "buildIdentity": "sha256:5837a9a097a7bf0b5116199f2f9f5e2ddca0e2c2ae7fc19f2fc1ee87b55fe35b",
                       "deploymentId": "urn:connectionagent:deployment:ac-lab",
@@ -379,23 +379,23 @@
                       "instanceId": "urn:openamsm:owner-instance:smf-local-wsl"
                     },
                     "phase": "TERMINAL",
-                    "preparedAt": "2026-12-09T06:34:33.746517Z",
-                    "receiptId": "sha256:d6c3a54b0c4e840fa0639981506e17213f7bab4de568978c6c1d949bac23b92e",
-                    "resultDigest": "sha256:b9b10b7e36e0a930a544e0aea2b8f4bff88dcf409f938db59407a8a943f84287",
+                    "preparedAt": "2026-12-09T06:48:16.893039Z",
+                    "receiptId": "sha256:41d094c33d785890322b0f01d7c59fc424fcfbb79199cb6d93a539d2affcdfde",
+                    "resultDigest": "sha256:508cca68f523a144ba491dbc812fe46bf0d342c2900d312fce93f5521562256c",
                     "schemaVersion": "openamsm.mas-mutation-receipt/v1",
                     "scope": {
                       "psi": 6,
                       "sessionGeneration": "0",
-                      "sessionRef": "host-lifecycle-20261209T063350Z",
+                      "sessionRef": "host-lifecycle-20261209T064729Z",
                       "smContextRef": "1",
                       "supi": "imsi-999700000000001"
                     },
                     "state": "COMMITTED",
-                    "terminalAt": "2026-12-09T06:34:33.748266Z",
+                    "terminalAt": "2026-12-09T06:48:16.895034Z",
                     "transaction": {
-                      "correlationId": "1c580f22de7858e919de80af2666fa84ce1ea3b41940bf59ea9b8c49cfdaa6a",
+                      "correlationId": "496bfec1cb881f26e8f643b1dcbc5ffc5e4913d0417f510bae43edfa16b383e",
                       "frameEpoch": "0",
-                      "n4Seid": "3790",
+                      "n4Seid": "3331",
                       "policyAssocId": "1",
                       "releaseGeneration": "0",
                       "releaseTxn": null,
@@ -409,7 +409,7 @@
               "status": "observation",
               "code": "RUNNER_MUTATION_COMMITTED",
               "capability_id": "mas.upn.up.qos.delta",
-              "invocation_id": "mod-orig-20261209T063350Z-1",
+              "invocation_id": "mod-orig-20261209T064729Z-1",
               "observation": {
                 "httpStatus": 200,
                 "response": {
@@ -434,14 +434,14 @@
                       "mfbr_dl": "1000000",
                       "mfbr_ul": "500000",
                       "n1n2_dispatched": "1",
-                      "n4_seid": "3790",
+                      "n4_seid": "3331",
                       "qfi": "1",
                       "qos_delta_state": "APPLIED"
                     },
                     "receipt": {
                       "commit": {
                         "commitState": "COMMITTED",
-                        "originalInvocationId": "mod-orig-20261209T063350Z-1"
+                        "originalInvocationId": "mod-orig-20261209T064729Z-1"
                       },
                       "commitBasis": "PFCP_TRANSACTION",
                       "operation": {
@@ -451,7 +451,7 @@
                         "op": "MODIFY_UP_SESSION",
                         "stepId": "c-apply"
                       },
-                      "originalInvocationId": "mod-orig-20261209T063350Z-1",
+                      "originalInvocationId": "mod-orig-20261209T064729Z-1",
                       "owner": {
                         "buildIdentity": "sha256:5837a9a097a7bf0b5116199f2f9f5e2ddca0e2c2ae7fc19f2fc1ee87b55fe35b",
                         "deploymentId": "urn:connectionagent:deployment:ac-lab",
@@ -459,23 +459,23 @@
                         "instanceId": "urn:openamsm:owner-instance:smf-local-wsl"
                       },
                       "phase": "TERMINAL",
-                      "preparedAt": "2026-12-09T06:34:33.746517Z",
-                      "receiptId": "sha256:d6c3a54b0c4e840fa0639981506e17213f7bab4de568978c6c1d949bac23b92e",
-                      "resultDigest": "sha256:b9b10b7e36e0a930a544e0aea2b8f4bff88dcf409f938db59407a8a943f84287",
+                      "preparedAt": "2026-12-09T06:48:16.893039Z",
+                      "receiptId": "sha256:41d094c33d785890322b0f01d7c59fc424fcfbb79199cb6d93a539d2affcdfde",
+                      "resultDigest": "sha256:508cca68f523a144ba491dbc812fe46bf0d342c2900d312fce93f5521562256c",
                       "schemaVersion": "openamsm.mas-mutation-receipt/v1",
                       "scope": {
                         "psi": 6,
                         "sessionGeneration": "0",
-                        "sessionRef": "host-lifecycle-20261209T063350Z",
+                        "sessionRef": "host-lifecycle-20261209T064729Z",
                         "smContextRef": "1",
                         "supi": "imsi-999700000000001"
                       },
                       "state": "COMMITTED",
-                      "terminalAt": "2026-12-09T06:34:33.748266Z",
+                      "terminalAt": "2026-12-09T06:48:16.895034Z",
                       "transaction": {
-                        "correlationId": "1c580f22de7858e919de80af2666fa84ce1ea3b41940bf59ea9b8c49cfdaa6a",
+                        "correlationId": "496bfec1cb881f26e8f643b1dcbc5ffc5e4913d0417f510bae43edfa16b383e",
                         "frameEpoch": "0",
-                        "n4Seid": "3790",
+                        "n4Seid": "3331",
                         "policyAssocId": "1",
                         "releaseGeneration": "0",
                         "releaseTxn": null,
@@ -508,8 +508,8 @@
       "finalStatus": "goal-pass",
       "finalCode": "RUNNER_TERMINAL",
       "journalEntries": {
-        "mod-orig-20261209T063350Z-1": {
-          "original_invocation_id": "mod-orig-20261209T063350Z-1",
+        "mod-orig-20261209T064729Z-1": {
+          "original_invocation_id": "mod-orig-20261209T064729Z-1",
           "run_id": "run-m2-modify-1",
           "node_id": "apply_qos_delta",
           "stage": "operation",
@@ -523,12 +523,12 @@
           "scope": {
             "supi": "imsi-999700000000001",
             "psi": 6,
-            "session_ref": "host-lifecycle-20261209T063350Z",
+            "session_ref": "host-lifecycle-20261209T064729Z",
             "session_generation": "0",
             "sm_context_ref": "1"
           },
           "transaction": {
-            "correlation_id": "1c580f22de7858e919de80af2666fa84ce1ea3b41940bf59ea9b8c49cfdaa6a",
+            "correlation_id": "496bfec1cb881f26e8f643b1dcbc5ffc5e4913d0417f510bae43edfa16b383e",
             "frame_epoch": null,
             "n4_seid": null,
             "policy_assoc_id": null,
@@ -546,7 +546,7 @@
           "dispatch_phase": "attempted"
         }
       },
-      "originalInvocationId": "mod-orig-20261209T063350Z-1",
+      "originalInvocationId": "mod-orig-20261209T064729Z-1",
       "providerRequest": {
         "callableId": "UPN.MODIFY_QOS_DELTA",
         "arguments": {
@@ -564,8 +564,8 @@
           "version": "openamsm.mas-host-invocation/v1",
           "deploymentId": "urn:connectionagent:deployment:ac-lab",
           "ownerInstanceId": "urn:openamsm:owner-instance:smf-local-wsl",
-          "originalInvocationId": "mod-orig-20261209T063350Z-1",
-          "sessionRef": "host-lifecycle-20261209T063350Z",
+          "originalInvocationId": "mod-orig-20261209T064729Z-1",
+          "sessionRef": "host-lifecycle-20261209T064729Z",
           "supi": "imsi-999700000000001",
           "psi": 6,
           "smContextRef": "1"
@@ -607,14 +607,14 @@
               "mfbr_dl": "1000000",
               "mfbr_ul": "500000",
               "n1n2_dispatched": "1",
-              "n4_seid": "3790",
+              "n4_seid": "3331",
               "qfi": "1",
               "qos_delta_state": "APPLIED"
             },
             "receipt": {
               "commit": {
                 "commitState": "COMMITTED",
-                "originalInvocationId": "mod-orig-20261209T063350Z-1"
+                "originalInvocationId": "mod-orig-20261209T064729Z-1"
               },
               "commitBasis": "PFCP_TRANSACTION",
               "operation": {
@@ -624,7 +624,7 @@
                 "op": "MODIFY_UP_SESSION",
                 "stepId": "c-apply"
               },
-              "originalInvocationId": "mod-orig-20261209T063350Z-1",
+              "originalInvocationId": "mod-orig-20261209T064729Z-1",
               "owner": {
                 "buildIdentity": "sha256:5837a9a097a7bf0b5116199f2f9f5e2ddca0e2c2ae7fc19f2fc1ee87b55fe35b",
                 "deploymentId": "urn:connectionagent:deployment:ac-lab",
@@ -632,23 +632,23 @@
                 "instanceId": "urn:openamsm:owner-instance:smf-local-wsl"
               },
               "phase": "TERMINAL",
-              "preparedAt": "2026-12-09T06:34:33.746517Z",
-              "receiptId": "sha256:d6c3a54b0c4e840fa0639981506e17213f7bab4de568978c6c1d949bac23b92e",
-              "resultDigest": "sha256:b9b10b7e36e0a930a544e0aea2b8f4bff88dcf409f938db59407a8a943f84287",
+              "preparedAt": "2026-12-09T06:48:16.893039Z",
+              "receiptId": "sha256:41d094c33d785890322b0f01d7c59fc424fcfbb79199cb6d93a539d2affcdfde",
+              "resultDigest": "sha256:508cca68f523a144ba491dbc812fe46bf0d342c2900d312fce93f5521562256c",
               "schemaVersion": "openamsm.mas-mutation-receipt/v1",
               "scope": {
                 "psi": 6,
                 "sessionGeneration": "0",
-                "sessionRef": "host-lifecycle-20261209T063350Z",
+                "sessionRef": "host-lifecycle-20261209T064729Z",
                 "smContextRef": "1",
                 "supi": "imsi-999700000000001"
               },
               "state": "COMMITTED",
-              "terminalAt": "2026-12-09T06:34:33.748266Z",
+              "terminalAt": "2026-12-09T06:48:16.895034Z",
               "transaction": {
-                "correlationId": "1c580f22de7858e919de80af2666fa84ce1ea3b41940bf59ea9b8c49cfdaa6a",
+                "correlationId": "496bfec1cb881f26e8f643b1dcbc5ffc5e4913d0417f510bae43edfa16b383e",
                 "frameEpoch": "0",
-                "n4Seid": "3790",
+                "n4Seid": "3331",
                 "policyAssocId": "1",
                 "releaseGeneration": "0",
                 "releaseTxn": null,
@@ -661,7 +661,7 @@
       "ownerReceipt": {
         "commit": {
           "commitState": "COMMITTED",
-          "originalInvocationId": "mod-orig-20261209T063350Z-1"
+          "originalInvocationId": "mod-orig-20261209T064729Z-1"
         },
         "commitBasis": "PFCP_TRANSACTION",
         "operation": {
@@ -671,7 +671,7 @@
           "op": "MODIFY_UP_SESSION",
           "stepId": "c-apply"
         },
-        "originalInvocationId": "mod-orig-20261209T063350Z-1",
+        "originalInvocationId": "mod-orig-20261209T064729Z-1",
         "owner": {
           "buildIdentity": "sha256:5837a9a097a7bf0b5116199f2f9f5e2ddca0e2c2ae7fc19f2fc1ee87b55fe35b",
           "deploymentId": "urn:connectionagent:deployment:ac-lab",
@@ -679,23 +679,23 @@
           "instanceId": "urn:openamsm:owner-instance:smf-local-wsl"
         },
         "phase": "TERMINAL",
-        "preparedAt": "2026-12-09T06:34:33.746517Z",
-        "receiptId": "sha256:d6c3a54b0c4e840fa0639981506e17213f7bab4de568978c6c1d949bac23b92e",
-        "resultDigest": "sha256:b9b10b7e36e0a930a544e0aea2b8f4bff88dcf409f938db59407a8a943f84287",
+        "preparedAt": "2026-12-09T06:48:16.893039Z",
+        "receiptId": "sha256:41d094c33d785890322b0f01d7c59fc424fcfbb79199cb6d93a539d2affcdfde",
+        "resultDigest": "sha256:508cca68f523a144ba491dbc812fe46bf0d342c2900d312fce93f5521562256c",
         "schemaVersion": "openamsm.mas-mutation-receipt/v1",
         "scope": {
           "psi": 6,
           "sessionGeneration": "0",
-          "sessionRef": "host-lifecycle-20261209T063350Z",
+          "sessionRef": "host-lifecycle-20261209T064729Z",
           "smContextRef": "1",
           "supi": "imsi-999700000000001"
         },
         "state": "COMMITTED",
-        "terminalAt": "2026-12-09T06:34:33.748266Z",
+        "terminalAt": "2026-12-09T06:48:16.895034Z",
         "transaction": {
-          "correlationId": "1c580f22de7858e919de80af2666fa84ce1ea3b41940bf59ea9b8c49cfdaa6a",
+          "correlationId": "496bfec1cb881f26e8f643b1dcbc5ffc5e4913d0417f510bae43edfa16b383e",
           "frameEpoch": "0",
-          "n4Seid": "3790",
+          "n4Seid": "3331",
           "policyAssocId": "1",
           "releaseGeneration": "0",
           "releaseTxn": null,
@@ -704,17 +704,17 @@
       },
       "ownerCommit": {
         "commitState": "COMMITTED",
-        "originalInvocationId": "mod-orig-20261209T063350Z-1"
+        "originalInvocationId": "mod-orig-20261209T064729Z-1"
       },
       "ownerOutcome": {
         "status": "COMMITTED",
         "code": "OWNER_OUTCOME_COMMITTED",
-        "original_invocation_id": "mod-orig-20261209T063350Z-1",
+        "original_invocation_id": "mod-orig-20261209T064729Z-1",
         "basis": "receipt-and-proof",
         "receipt_state": "COMMITTED",
         "detail": null,
-        "receipt_id": "sha256:d6c3a54b0c4e840fa0639981506e17213f7bab4de568978c6c1d949bac23b92e",
-        "result_digest": "sha256:b9b10b7e36e0a930a544e0aea2b8f4bff88dcf409f938db59407a8a943f84287"
+        "receipt_id": "sha256:41d094c33d785890322b0f01d7c59fc424fcfbb79199cb6d93a539d2affcdfde",
+        "result_digest": "sha256:508cca68f523a144ba491dbc812fe46bf0d342c2900d312fce93f5521562256c"
       },
       "ownerOutcomeError": null,
       "gatewayCodeCommitted": true,
@@ -731,7 +731,7 @@
         },
         "preparedArguments": {
           "n1_sm": {
-            "artifactRef": "art_vo6C6H1wLKrZlW6QE0mRr7QFn9ctMNIZAAj7IEgKOyk"
+            "artifactRef": "art_wqiMD5mWCC4S27CTZ9PkY6f3wIH5N_keQ_RzFefrCZQ"
           }
         }
       },
@@ -898,7 +898,7 @@
         "inputs.pduSessionId"
       ],
       "resolvedArguments": [
-        "{'httpStatus': 200, 'response': {'diagnostics': [{'code': 'RAW_BYTES_PRESERVED', 'message': 'raw_bytes_preserved'}], 'direction': 'UE_TO_NETWORK', 'header': {'extendedProtocolDiscriminator': 46, 'pduSessionIdentity': 6, 'procedureTransactionIdentity': 1}, 'ies': [{'name': 'ReqQosFlowDescs', 'projected': True, 'status': 'DECODED'}], 'lifecycle': 'MODIFY', 'messageType': 'PDU_SESSION_MODIFICATION_REQUEST', 'messageTypeCode': 201, 'projection': {'requestedQosFlows': [{'gfbrDownlinkBps': 400000, 'gfbrUplinkBps': 200000, 'mfbrDownlinkBps': 1000000, 'mfbrUplinkBps': 500000, 'operation': 3, 'qfi': 1}]}, 'protocol': 'NAS_5GSM', 'qualification': {'complete': True, 'consumedBits': 240, 'extensionRisk': False, 'ieToDo': [], 'projectionValid': True, 'qualified': True, 'rawPreserved': True, 'reencodeEligible': True, 'reencodeVerified': True, 'structuralParse': True, 'totalBits': 240}, 'rawLength': 30, 'status': 'SUCCESS'}, '__capabilityId': 'protocol.nas.5gsm.decode', '__node': 'decode_n1', '__stage': 'observation', '__invocationId': 'a842f3cbf46442d08287c8b67b40ff22'}",
+        "{'httpStatus': 200, 'response': {'diagnostics': [{'code': 'RAW_BYTES_PRESERVED', 'message': 'raw_bytes_preserved'}], 'direction': 'UE_TO_NETWORK', 'header': {'extendedProtocolDiscriminator': 46, 'pduSessionIdentity': 6, 'procedureTransactionIdentity': 1}, 'ies': [{'name': 'ReqQosFlowDescs', 'projected': True, 'status': 'DECODED'}], 'lifecycle': 'MODIFY', 'messageType': 'PDU_SESSION_MODIFICATION_REQUEST', 'messageTypeCode': 201, 'projection': {'requestedQosFlows': [{'gfbrDownlinkBps': 400000, 'gfbrUplinkBps': 200000, 'mfbrDownlinkBps': 1000000, 'mfbrUplinkBps': 500000, 'operation': 3, 'qfi': 1}]}, 'protocol': 'NAS_5GSM', 'qualification': {'complete': True, 'consumedBits': 240, 'extensionRisk': False, 'ieToDo': [], 'projectionValid': True, 'qualified': True, 'rawPreserved': True, 'reencodeEligible': True, 'reencodeVerified': True, 'structuralParse': True, 'totalBits': 240}, 'rawLength': 30, 'status': 'SUCCESS'}, '__capabilityId': 'protocol.nas.5gsm.decode', '__node': 'decode_n1', '__stage': 'observation', '__invocationId': '439db14c76e345fbac7fd1d21b9db235'}",
         6
       ],
       "detail": {
@@ -1070,7 +1070,7 @@
     {
       "check": "journal_entry_present",
       "ok": true,
-      "detail": "mod-orig-20261209T063350Z-1"
+      "detail": "mod-orig-20261209T064729Z-1"
     },
     {
       "check": "receipt_phase_terminal",
@@ -1091,38 +1091,38 @@
       "check": "journal_transaction_correlation_derived",
       "ok": true,
       "detail": {
-        "journal": "1c580f22de7858e919de80af2666fa84ce1ea3b41940bf59ea9b8c49cfdaa6a",
-        "derived": "1c580f22de7858e919de80af2666fa84ce1ea3b41940bf59ea9b8c49cfdaa6a"
+        "journal": "496bfec1cb881f26e8f643b1dcbc5ffc5e4913d0417f510bae43edfa16b383e",
+        "derived": "496bfec1cb881f26e8f643b1dcbc5ffc5e4913d0417f510bae43edfa16b383e"
       }
     },
     {
       "check": "journal_is_provider_idempotency_key_prefix",
       "ok": true,
       "detail": {
-        "providerKey": "1c580f22de7858e919de80af2666fa84ce1ea3b41940bf59ea9b8c49cfdaa6ad",
-        "journal": "1c580f22de7858e919de80af2666fa84ce1ea3b41940bf59ea9b8c49cfdaa6a"
+        "providerKey": "496bfec1cb881f26e8f643b1dcbc5ffc5e4913d0417f510bae43edfa16b383e0",
+        "journal": "496bfec1cb881f26e8f643b1dcbc5ffc5e4913d0417f510bae43edfa16b383e"
       }
     },
     {
       "check": "receipt_transaction_correlation_matches_journal",
       "ok": true,
       "detail": {
-        "receipt": "1c580f22de7858e919de80af2666fa84ce1ea3b41940bf59ea9b8c49cfdaa6a",
-        "journal": "1c580f22de7858e919de80af2666fa84ce1ea3b41940bf59ea9b8c49cfdaa6a"
+        "receipt": "496bfec1cb881f26e8f643b1dcbc5ffc5e4913d0417f510bae43edfa16b383e",
+        "journal": "496bfec1cb881f26e8f643b1dcbc5ffc5e4913d0417f510bae43edfa16b383e"
       }
     },
     {
       "check": "receipt_original_invocation_matches_journal",
       "ok": true,
       "detail": {
-        "receipt": "mod-orig-20261209T063350Z-1",
-        "journal": "mod-orig-20261209T063350Z-1"
+        "receipt": "mod-orig-20261209T064729Z-1",
+        "journal": "mod-orig-20261209T064729Z-1"
       }
     },
     {
       "check": "commit_original_invocation_matches_journal",
       "ok": true,
-      "detail": "mod-orig-20261209T063350Z-1"
+      "detail": "mod-orig-20261209T064729Z-1"
     },
     {
       "check": "owner_build_identity",
@@ -1145,7 +1145,7 @@
       "detail": {
         "psi": 6,
         "sessionGeneration": "0",
-        "sessionRef": "host-lifecycle-20261209T063350Z",
+        "sessionRef": "host-lifecycle-20261209T064729Z",
         "smContextRef": "1",
         "supi": "imsi-999700000000001"
       }
@@ -1172,8 +1172,8 @@
         "version": "openamsm.mas-host-invocation/v1",
         "deploymentId": "urn:connectionagent:deployment:ac-lab",
         "ownerInstanceId": "urn:openamsm:owner-instance:smf-local-wsl",
-        "originalInvocationId": "mod-orig-20261209T063350Z-1",
-        "sessionRef": "host-lifecycle-20261209T063350Z",
+        "originalInvocationId": "mod-orig-20261209T064729Z-1",
+        "sessionRef": "host-lifecycle-20261209T064729Z",
         "supi": "imsi-999700000000001",
         "psi": 6,
         "smContextRef": "1"
@@ -1195,7 +1195,7 @@
       "detail": {
         "callableId": "ca-client-tools.codec.nas.5gsm.decode",
         "preparedArgument": {
-          "artifactRef": "art_vo6C6H1wLKrZlW6QE0mRr7QFn9ctMNIZAAj7IEgKOyk"
+          "artifactRef": "art_wqiMD5mWCC4S27CTZ9PkY6f3wIH5N_keQ_RzFefrCZQ"
         }
       }
     },
@@ -1465,7 +1465,7 @@
         "inputs.pduSessionId"
       ],
       "resolvedArguments": [
-        "{'httpStatus': 200, 'response': {'diagnostics': [{'code': 'RAW_BYTES_PRESERVED', 'message': 'raw_bytes_preserved'}], 'direction': 'UE_TO_NETWORK', 'header': {'extendedProtocolDiscriminator': 46, 'pduSessionIdentity': 6, 'procedureTransactionIdentity': 1}, 'ies': [{'name': 'ReqQosFlowDescs', 'projected': True, 'status': 'DECODED'}], 'lifecycle': 'MODIFY', 'messageType': 'PDU_SESSION_MODIFICATION_REQUEST', 'messageTypeCode': 201, 'projection': {'requestedQosFlows': [{'gfbrDownlinkBps': 400000, 'gfbrUplinkBps': 200000, 'mfbrDownlinkBps': 1000000, 'mfbrUplinkBps': 500000, 'operation': 3, 'qfi': 1}]}, 'protocol': 'NAS_5GSM', 'qualification': {'complete': True, 'consumedBits': 240, 'extensionRisk': False, 'ieToDo': [], 'projectionValid': True, 'qualified': True, 'rawPreserved': True, 'reencodeEligible': True, 'reencodeVerified': True, 'structuralParse': True, 'totalBits': 240}, 'rawLength': 30, 'status': 'SUCCESS'}, '__capabilityId': 'protocol.nas.5gsm.decode', '__node': 'decode_n1', '__stage': 'observation', '__invocationId': 'a842f3cbf46442d08287c8b67b40ff22'}",
+        "{'httpStatus': 200, 'response': {'diagnostics': [{'code': 'RAW_BYTES_PRESERVED', 'message': 'raw_bytes_preserved'}], 'direction': 'UE_TO_NETWORK', 'header': {'extendedProtocolDiscriminator': 46, 'pduSessionIdentity': 6, 'procedureTransactionIdentity': 1}, 'ies': [{'name': 'ReqQosFlowDescs', 'projected': True, 'status': 'DECODED'}], 'lifecycle': 'MODIFY', 'messageType': 'PDU_SESSION_MODIFICATION_REQUEST', 'messageTypeCode': 201, 'projection': {'requestedQosFlows': [{'gfbrDownlinkBps': 400000, 'gfbrUplinkBps': 200000, 'mfbrDownlinkBps': 1000000, 'mfbrUplinkBps': 500000, 'operation': 3, 'qfi': 1}]}, 'protocol': 'NAS_5GSM', 'qualification': {'complete': True, 'consumedBits': 240, 'extensionRisk': False, 'ieToDo': [], 'projectionValid': True, 'qualified': True, 'rawPreserved': True, 'reencodeEligible': True, 'reencodeVerified': True, 'structuralParse': True, 'totalBits': 240}, 'rawLength': 30, 'status': 'SUCCESS'}, '__capabilityId': 'protocol.nas.5gsm.decode', '__node': 'decode_n1', '__stage': 'observation', '__invocationId': '439db14c76e345fbac7fd1d21b9db235'}",
         6
       ],
       "detail": {
@@ -1550,7 +1550,7 @@
         "inputs.qosTarget"
       ],
       "resolvedArguments": [
-        "{'httpStatus': 200, 'response': {'observation': {'code': 'WIRE_OK', 'httpStatus': 200, 'outputNames': ['five_qi', 'gfbr_dl', 'gfbr_ul', 'mfbr_dl', 'mfbr_ul', 'n1n2_dispatched', 'n4_seid', 'qfi', 'qos_delta_state'], 'outputs': {'five_qi': '9', 'gfbr_dl': '400000', 'gfbr_ul': '200000', 'mfbr_dl': '1000000', 'mfbr_ul': '500000', 'n1n2_dispatched': '1', 'n4_seid': '3790', 'qfi': '1', 'qos_delta_state': 'APPLIED'}, 'receipt': {'commit': {'commitState': 'COMMITTED', 'originalInvocationId': 'mod-orig-20261209T063350Z-1'}, 'commitBasis': 'PFCP_TRANSACTION', 'operation': {'callable': 'UPN.MODIFY_QOS_DELTA', 'effect': 'MUTATION', 'mas': 'UPN', 'op': 'MODIFY_UP_SESSION', 'stepId': 'c-apply'}, 'originalInvocationId': 'mod-orig-20261209T063350Z-1', 'owner': {'buildIdentity': 'sha256:5837a9a097a7bf0b5116199f2f9f5e2ddca0e2c2ae7fc19f2fc1ee87b55fe35b', 'deploymentId': 'urn:connectionagent:deployment:ac-lab', 'id': 'openamsm.smf.mas', 'instanceId': 'urn:openamsm:owner-instance:smf-local-wsl'}, 'phase': 'TERMINAL', 'preparedAt': '2026-12-09T06:34:33.746517Z', 'receiptId': 'sha256:d6c3a54b0c4e840fa0639981506e17213f7bab4de568978c6c1d949bac23b92e', 'resultDigest': 'sha256:b9b10b7e36e0a930a544e0aea2b8f4bff88dcf409f938db59407a8a943f84287', 'schemaVersion': 'openamsm.mas-mutation-receipt/v1', 'scope': {'psi': 6, 'sessionGeneration': '0', 'sessionRef': 'host-lifecycle-20261209T063350Z', 'smContextRef': '1', 'supi': 'imsi-999700000000001'}, 'state': 'COMMITTED', 'terminalAt': '2026-12-09T06:34:33.748266Z', 'transaction': {'correlationId': '1c580f22de7858e919de80af2666fa84ce1ea3b41940bf59ea9b8c49cfdaa6a', 'frameEpoch': '0', 'n4Seid': '3790', 'policyAssocId': '1', 'releaseGeneration': '0', 'releaseTxn': None, 'upfId': None}}}}, '__capabilityId': 'mas.upn.up.qos.delta', '__node': 'apply_qos_delta', '__stage': 'operation', '__invocationId': 'mod-orig-20261209T063350Z-1'}",
+        "{'httpStatus': 200, 'response': {'observation': {'code': 'WIRE_OK', 'httpStatus': 200, 'outputNames': ['five_qi', 'gfbr_dl', 'gfbr_ul', 'mfbr_dl', 'mfbr_ul', 'n1n2_dispatched', 'n4_seid', 'qfi', 'qos_delta_state'], 'outputs': {'five_qi': '9', 'gfbr_dl': '400000', 'gfbr_ul': '200000', 'mfbr_dl': '1000000', 'mfbr_ul': '500000', 'n1n2_dispatched': '1', 'n4_seid': '3331', 'qfi': '1', 'qos_delta_state': 'APPLIED'}, 'receipt': {'commit': {'commitState': 'COMMITTED', 'originalInvocationId': 'mod-orig-20261209T064729Z-1'}, 'commitBasis': 'PFCP_TRANSACTION', 'operation': {'callable': 'UPN.MODIFY_QOS_DELTA', 'effect': 'MUTATION', 'mas': 'UPN', 'op': 'MODIFY_UP_SESSION', 'stepId': 'c-apply'}, 'originalInvocationId': 'mod-orig-20261209T064729Z-1', 'owner': {'buildIdentity': 'sha256:5837a9a097a7bf0b5116199f2f9f5e2ddca0e2c2ae7fc19f2fc1ee87b55fe35b', 'deploymentId': 'urn:connectionagent:deployment:ac-lab', 'id': 'openamsm.smf.mas', 'instanceId': 'urn:openamsm:owner-instance:smf-local-wsl'}, 'phase': 'TERMINAL', 'preparedAt': '2026-12-09T06:48:16.893039Z', 'receiptId': 'sha256:41d094c33d785890322b0f01d7c59fc424fcfbb79199cb6d93a539d2affcdfde', 'resultDigest': 'sha256:508cca68f523a144ba491dbc812fe46bf0d342c2900d312fce93f5521562256c', 'schemaVersion': 'openamsm.mas-mutation-receipt/v1', 'scope': {'psi': 6, 'sessionGeneration': '0', 'sessionRef': 'host-lifecycle-20261209T064729Z', 'smContextRef': '1', 'supi': 'imsi-999700000000001'}, 'state': 'COMMITTED', 'terminalAt': '2026-12-09T06:48:16.895034Z', 'transaction': {'correlationId': '496bfec1cb881f26e8f643b1dcbc5ffc5e4913d0417f510bae43edfa16b383e', 'frameEpoch': '0', 'n4Seid': '3331', 'policyAssocId': '1', 'releaseGeneration': '0', 'releaseTxn': None, 'upfId': None}}}}, '__capabilityId': 'mas.upn.up.qos.delta', '__node': 'apply_qos_delta', '__stage': 'operation', '__invocationId': 'mod-orig-20261209T064729Z-1'}",
         {
           "qfi": "1",
           "five_qi": "9",

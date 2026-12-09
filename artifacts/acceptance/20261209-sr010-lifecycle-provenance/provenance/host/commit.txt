@@ -1,3 +1,3 @@
-11c81fb05747834d9c5a081472be411867892a33
-2026-12-09T14:33:23+08:00
-fix(sr-010): use uv-run entry points in the artifact-provenance usage
+ad704d3662faca205b5d1c2f088e7e52df36056c
+2026-12-09T14:47:03+08:00
+fix(sr-010): repair the review-found doc corruption and residual P2 items

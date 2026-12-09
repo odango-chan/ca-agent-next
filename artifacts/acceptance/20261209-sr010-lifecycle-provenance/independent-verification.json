@@ -37,19 +37,19 @@
       "check": "create_all_receipts_terminal_committed",
       "ok": true,
       "detail": {
-        "cf-orig-20261209T063350Z-1": "COMMITTED",
-        "cf-orig-20261209T063350Z-2": "COMMITTED",
-        "cf-orig-20261209T063350Z-3": "COMMITTED",
-        "cf-orig-20261209T063350Z-4": "COMMITTED",
-        "cf-orig-20261209T063350Z-5": "COMMITTED",
-        "cf-orig-20261209T063350Z-6": "COMMITTED",
-        "cf-orig-20261209T063350Z-7": "COMMITTED",
-        "cf-orig-20261209T063350Z-8": "COMMITTED",
-        "cf-orig-20261209T063350Z-9": "COMMITTED",
-        "cf-orig-20261209T063350Z-10": "COMMITTED",
-        "cf-orig-20261209T063350Z-11": "COMMITTED",
-        "cf-orig-20261209T063350Z-12": "COMMITTED",
-        "cf-orig-20261209T063350Z-13": "COMMITTED"
+        "cf-orig-20261209T064729Z-1": "COMMITTED",
+        "cf-orig-20261209T064729Z-2": "COMMITTED",
+        "cf-orig-20261209T064729Z-3": "COMMITTED",
+        "cf-orig-20261209T064729Z-4": "COMMITTED",
+        "cf-orig-20261209T064729Z-5": "COMMITTED",
+        "cf-orig-20261209T064729Z-6": "COMMITTED",
+        "cf-orig-20261209T064729Z-7": "COMMITTED",
+        "cf-orig-20261209T064729Z-8": "COMMITTED",
+        "cf-orig-20261209T064729Z-9": "COMMITTED",
+        "cf-orig-20261209T064729Z-10": "COMMITTED",
+        "cf-orig-20261209T064729Z-11": "COMMITTED",
+        "cf-orig-20261209T064729Z-12": "COMMITTED",
+        "cf-orig-20261209T064729Z-13": "COMMITTED"
       }
     },
     {
@@ -57,7 +57,7 @@
       "ok": true,
       "detail": {
         "n1": "sha256:509c74c7d0535f8be70796de67a106ab108d0585c81592aa2b76d48fac0a0ac6",
-        "n2": "sha256:fb044ad03c9b495345245a3c292b9ee20476fa5510c38074d1be0e4500d0b009",
+        "n2": "sha256:1bcc1df8ce121162e22fd2e8fc576fc1e2fa5f36098907bf9ebb149b4d587a08",
         "cause": "N1_N2_TRANSFER_INITIATED"
       }
     },
@@ -85,7 +85,7 @@
             "addr": "[10.10.0.8]:2152"
           },
           "upf": {
-            "teid": 55742,
+            "teid": 38824,
             "addr": "[10.30.20.7]:2152",
             "pdr_id": 2
           }
@@ -119,7 +119,7 @@
         "kind": "modify-request",
         "path": "/nsmf-pdusession/v1/sm-contexts/1/modify",
         "bodyBytes": 382,
-        "bodySha256": "sha256:f1a640479a1fa24ac35543543d4bcdaa81064927920b383f25be3e90da8ab3b8",
+        "bodySha256": "sha256:332d8661299f4a7cfda0e9938cd5358f072cef2d83bc12524ce1270e262b8b33",
         "n1Bytes": 30,
         "n1Sha256": "sha256:7624a030213c18c0186369ce0f6ec7c46eb728817cfa8e28bc722e6ad34e0284",
         "n1MessageType": 201,
@@ -156,7 +156,7 @@
       "check": "modify_owner_receipt_terminal_committed",
       "ok": true,
       "detail": {
-        "receiptId": "sha256:d6c3a54b0c4e840fa0639981506e17213f7bab4de568978c6c1d949bac23b92e",
+        "receiptId": "sha256:41d094c33d785890322b0f01d7c59fc424fcfbb79199cb6d93a539d2affcdfde",
         "state": "COMMITTED",
         "commitState": "COMMITTED"
       }
@@ -259,37 +259,37 @@
       "detail": [
         {
           "capability": "mas.ssm.n1.release.build",
-          "receiptId": "sha256:84c2a2a6558a367ea8a21d10bd6c9f806c887e5434184c19f0eccf6736355f3b",
+          "receiptId": "sha256:ce5eee8adcb966f6b83f0ee819d71b47d38b115749bf03a9a7e7e3b515691bf0",
           "state": "COMMITTED"
         },
         {
           "capability": "mas.ssm.n1.release.confirm.n1",
-          "receiptId": "sha256:8bb9bd56c2bb1dcb68aa0aeba7ff0d774c67fc585c90befbc447589cdad6f075",
+          "receiptId": "sha256:d023537d3efc604361620e94151f561bda4fb342439c4c38517912824e77a4a3",
           "state": "COMMITTED"
         },
         {
           "capability": "mas.ssm.n1.release.confirm.n2",
-          "receiptId": "sha256:f58fd3e06cde958595c170c6509d534d1816000eee3faa8620e792453fe20573",
+          "receiptId": "sha256:f2d4538d6ea1df0a5a6fd3bf502ca0fa881f72e417a9a8d467b365ad2cf0f1ec",
           "state": "COMMITTED"
         },
         {
           "capability": "mas.pa.sm.policy.delete",
-          "receiptId": "sha256:05fe97280f68ace25b04614c2d40a78212383a7388f8f99e63e94f64c73ede20",
+          "receiptId": "sha256:a3948365a64a99df0211d919acae741f5f966bce2d7881b77159e9194badd858",
           "state": "COMMITTED"
         },
         {
           "capability": "mas.upn.up.session.delete",
-          "receiptId": "sha256:ca7c871f3e63aafe548c71037c0ddfe92db06d6009eae504380044f7908e332d",
+          "receiptId": "sha256:269ed8f12d3c2de6180ec7624403f088fcc0cffedc363b7bde2cceb508643470",
           "state": "COMMITTED"
         },
         {
           "capability": "mas.se.release-event-marker.write",
-          "receiptId": "sha256:0391a0e4ecfac72f0046040f8b849c9ac41b781ab3f1c0d5e2f4839c23cab820",
+          "receiptId": "sha256:08c6aaf67f53945a7081cb58f570343d4b5cf40656151a30074d513fb0644d48",
           "state": "COMMITTED"
         },
         {
           "capability": "mas.sc.context.release",
-          "receiptId": "sha256:a68835a8db7e3e5ee6f2ea4855c1a75191e2511b6f1f40532b23ce185364b562",
+          "receiptId": "sha256:c35e9b68f8cd74dcdfc3ae16405a469c84b33a0440c7247b4bd8e7d27e67567e",
           "state": "COMMITTED"
         }
       ]
@@ -430,8 +430,8 @@
       "check": "provenance_host_head_recorded",
       "ok": true,
       "detail": {
-        "head": "11c81fb05747834d9c5a081472be411867892a33",
-        "environment": "11c81fb05747834d9c5a081472be411867892a33"
+        "head": "ad704d3662faca205b5d1c2f088e7e52df36056c",
+        "environment": "ad704d3662faca205b5d1c2f088e7e52df36056c"
       }
     },
     {
@@ -452,10 +452,10 @@
       "ok": true,
       "detail": {
         "view": "wsl-git",
-        "trackedDirty": 347,
+        "trackedDirty": 349,
         "eolOnly": true,
-        "patchSha256": "0de79d2f504e9f2af1214b8ed9c84306105f039844e8cde840d33ba09dde8175",
-        "patchBytes": 19199176
+        "patchSha256": "320a56f52acf7482103338e1841dd14731f84313fc908467e458dadd9807ce4b",
+        "patchBytes": 19314409
       }
     },
     {
@@ -596,7 +596,7 @@
   "provenance": {
     "complete": true,
     "incompleteReasons": [],
-    "hostHead": "11c81fb05747834d9c5a081472be411867892a33",
+    "hostHead": "ad704d3662faca205b5d1c2f088e7e52df36056c",
     "hostBranch": "feat/sr-010-create-ingress-e2e",
     "hostWorktreeTrackedDirty": 0,
     "hostWorktreePatchSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",

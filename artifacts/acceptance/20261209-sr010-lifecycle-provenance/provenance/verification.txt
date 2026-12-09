@@ -249,107 +249,107 @@
       "detail": ""
     },
     {
-      "check": "sha256sums:owner-receipts/0391a0e4ecfac72f0046040f8b849c9ac41b781ab3f1c0d5e2f4839c23cab820.json",
+      "check": "sha256sums:owner-receipts/066f1f6420f8c8b122b1032e9d447a7170d60556d17f489c1b9bac9d89f48726.json",
       "ok": true,
       "detail": ""
     },
     {
-      "check": "sha256sums:owner-receipts/05fe97280f68ace25b04614c2d40a78212383a7388f8f99e63e94f64c73ede20.json",
+      "check": "sha256sums:owner-receipts/08c6aaf67f53945a7081cb58f570343d4b5cf40656151a30074d513fb0644d48.json",
       "ok": true,
       "detail": ""
     },
     {
-      "check": "sha256sums:owner-receipts/48f49ee17ccffd3162d03e965a811e5216ba8748056dd95a64dce3be95ee003a.json",
+      "check": "sha256sums:owner-receipts/159fe23811d09df8590749d292f02cbdb4493d1380790eb8d4f0b7738062b5ae.json",
       "ok": true,
       "detail": ""
     },
     {
-      "check": "sha256sums:owner-receipts/4b13e104e632a8390b05acc6a5360e613224617bcbd89089341cf4b1a06c4e33.json",
+      "check": "sha256sums:owner-receipts/20806ca1e485dab99c9e21c2ae33c540b9721f350285a16eb5002e47f5138f59.json",
       "ok": true,
       "detail": ""
     },
     {
-      "check": "sha256sums:owner-receipts/5ec54490f8557ac0942d6a23ca27805b59d6001ec9c8bb8fae91b45aca2d7600.json",
+      "check": "sha256sums:owner-receipts/269ed8f12d3c2de6180ec7624403f088fcc0cffedc363b7bde2cceb508643470.json",
       "ok": true,
       "detail": ""
     },
     {
-      "check": "sha256sums:owner-receipts/6c1b693fec9733e965dba508dd773c7a6b01f3f1776b9736138cb796610eca03.json",
+      "check": "sha256sums:owner-receipts/41d094c33d785890322b0f01d7c59fc424fcfbb79199cb6d93a539d2affcdfde.json",
       "ok": true,
       "detail": ""
     },
     {
-      "check": "sha256sums:owner-receipts/75ad97ca11a7f1b2eb98da59e4af9eeae9fb8fabf160eb38d9d4d1f59808a6e4.json",
+      "check": "sha256sums:owner-receipts/83609c2e8c9e976ffd411ecd46a69645ede7d85fc757ac92a16c735a1829dd38.json",
       "ok": true,
       "detail": ""
     },
     {
-      "check": "sha256sums:owner-receipts/84c2a2a6558a367ea8a21d10bd6c9f806c887e5434184c19f0eccf6736355f3b.json",
+      "check": "sha256sums:owner-receipts/88ef8e5d3bce82fd006f5460811caae160988b9ac1056e3667af1c88bdf82a6f.json",
       "ok": true,
       "detail": ""
     },
     {
-      "check": "sha256sums:owner-receipts/8bb9bd56c2bb1dcb68aa0aeba7ff0d774c67fc585c90befbc447589cdad6f075.json",
+      "check": "sha256sums:owner-receipts/93686f262f516dfd36a2f1b6cbd13845aa8004cf805c994584a4bd594ab81352.json",
       "ok": true,
       "detail": ""
     },
     {
-      "check": "sha256sums:owner-receipts/8c197f037d5ab4b65ec30eb01d2135da66ea11676ce583692ce406043da0ed47.json",
+      "check": "sha256sums:owner-receipts/9ac1a23b124af02ea8a2ff6aa2d331aa3218884d4a27f5c09ebf615670b3b640.json",
       "ok": true,
       "detail": ""
     },
     {
-      "check": "sha256sums:owner-receipts/9ee707d263eb2c22c519797963658ff3b664232e221cdf631ef7cc6cc560f94a.json",
+      "check": "sha256sums:owner-receipts/9cfd299dfc433612701dded29ddc6dffef7c08da3f9ae8ac07d14f1456360c3b.json",
       "ok": true,
       "detail": ""
     },
     {
-      "check": "sha256sums:owner-receipts/a68835a8db7e3e5ee6f2ea4855c1a75191e2511b6f1f40532b23ce185364b562.json",
+      "check": "sha256sums:owner-receipts/9e3ca3ab7b88e7b052a80bc026273926edee648d1eb8095ffa8ab1ec8e1bd85e.json",
       "ok": true,
       "detail": ""
     },
     {
-      "check": "sha256sums:owner-receipts/b5a8a8dd73965bce1ac45092987696396d93935ebbf94b1dc67b1b5b2af3cebf.json",
+      "check": "sha256sums:owner-receipts/a3948365a64a99df0211d919acae741f5f966bce2d7881b77159e9194badd858.json",
       "ok": true,
       "detail": ""
     },
     {
-      "check": "sha256sums:owner-receipts/bc49d41b6d84dd8ad5c29d98275db327b47a710c76d1df2ce185b16d0932aea0.json",
+      "check": "sha256sums:owner-receipts/bf515a745468e329f7a9aeba1d68487649d7023bb684feaf2d192806e4e28332.json",
       "ok": true,
       "detail": ""
     },
     {
-      "check": "sha256sums:owner-receipts/ca7c871f3e63aafe548c71037c0ddfe92db06d6009eae504380044f7908e332d.json",
+      "check": "sha256sums:owner-receipts/c35e9b68f8cd74dcdfc3ae16405a469c84b33a0440c7247b4bd8e7d27e67567e.json",
       "ok": true,
       "detail": ""
     },
     {
-      "check": "sha256sums:owner-receipts/d6c3a54b0c4e840fa0639981506e17213f7bab4de568978c6c1d949bac23b92e.json",
+      "check": "sha256sums:owner-receipts/ce5eee8adcb966f6b83f0ee819d71b47d38b115749bf03a9a7e7e3b515691bf0.json",
       "ok": true,
       "detail": ""
     },
     {
-      "check": "sha256sums:owner-receipts/e309e9c319316971dd78a7f65641efe3e7e3a0f13dfe830673fcb13c9b13189e.json",
+      "check": "sha256sums:owner-receipts/d023537d3efc604361620e94151f561bda4fb342439c4c38517912824e77a4a3.json",
       "ok": true,
       "detail": ""
     },
     {
-      "check": "sha256sums:owner-receipts/edbd14c0edb3bde890417c01018a78a2bee1011bd0e59bd9eaf6f2c325837c4c.json",
+      "check": "sha256sums:owner-receipts/dbf126edfec91a0c5ba72ebebf41313afb8cae4c026d76e55c49539016ec9c42.json",
       "ok": true,
       "detail": ""
     },
     {
-      "check": "sha256sums:owner-receipts/f1ae6f93d6cff28903c307e86221698e1f2ba5a871a6f9c0b17ab70d866f2fa3.json",
+      "check": "sha256sums:owner-receipts/dd6b8a1f4266c012b0befdeb599239c5e2b59c368cd1fae4f0999723c753172c.json",
       "ok": true,
       "detail": ""
     },
     {
-      "check": "sha256sums:owner-receipts/f58fd3e06cde958595c170c6509d534d1816000eee3faa8620e792453fe20573.json",
+      "check": "sha256sums:owner-receipts/e352f844ca16f1b91f9a0a30ea9e0285156efb945013fd68562abda080f4b94a.json",
       "ok": true,
       "detail": ""
     },
     {
-      "check": "sha256sums:owner-receipts/ffe7f9ec10b4d746b2d06b86901b8f82209e271538652f92f9b2bab1f37c4682.json",
+      "check": "sha256sums:owner-receipts/f2d4538d6ea1df0a5a6fd3bf502ca0fa881f72e417a9a8d467b365ad2cf0f1ec.json",
       "ok": true,
       "detail": ""
     },
@@ -619,11 +619,6 @@
       "detail": ""
     },
     {
-      "check": "sha256sums:provenance/host/problems.txt",
-      "ok": true,
-      "detail": ""
-    },
-    {
       "check": "sha256sums:provenance/host/remote.txt",
       "ok": true,
       "detail": ""
@@ -826,25 +821,25 @@
     {
       "check": "host:head-is-40-hex",
       "ok": true,
-      "detail": "11c81fb05747834d9c5a081472be411867892a33"
+      "detail": "ad704d3662faca205b5d1c2f088e7e52df36056c"
     },
     {
       "check": "host:head-file-agrees",
       "ok": true,
       "detail": {
-        "file": "11c81fb05747834d9c5a081472be411867892a33",
-        "json": "11c81fb05747834d9c5a081472be411867892a33"
+        "file": "ad704d3662faca205b5d1c2f088e7e52df36056c",
+        "json": "ad704d3662faca205b5d1c2f088e7e52df36056c"
       }
     },
     {
       "check": "host:environment-head-agrees",
       "ok": true,
-      "detail": "11c81fb05747834d9c5a081472be411867892a33"
+      "detail": "ad704d3662faca205b5d1c2f088e7e52df36056c"
     },
     {
       "check": "host:head-is-not-pr-head-guess",
       "ok": true,
-      "detail": "11c81fb05747834d9c5a081472be411867892a33"
+      "detail": "ad704d3662faca205b5d1c2f088e7e52df36056c"
     },
     {
       "check": "host:repo-recorded",
@@ -887,10 +882,10 @@
       "ok": true,
       "detail": {
         "view": "wsl-git",
-        "trackedDirty": 347,
+        "trackedDirty": 349,
         "eolOnly": true,
-        "patchSha256": "0de79d2f504e9f2af1214b8ed9c84306105f039844e8cde840d33ba09dde8175",
-        "patchBytes": 19199176
+        "patchSha256": "320a56f52acf7482103338e1841dd14731f84313fc908467e458dadd9807ce4b",
+        "patchBytes": 19314409
       }
     },
     {
@@ -898,21 +893,21 @@
       "ok": true,
       "detail": {
         "view": "wsl-git",
-        "trackedDirty": 347,
+        "trackedDirty": 349,
         "eolOnly": true,
-        "patchSha256": "0de79d2f504e9f2af1214b8ed9c84306105f039844e8cde840d33ba09dde8175",
-        "patchBytes": 19199176
+        "patchSha256": "320a56f52acf7482103338e1841dd14731f84313fc908467e458dadd9807ce4b",
+        "patchBytes": 19314409
       }
     },
     {
       "check": "host:runtime-view-eol-diff-digest-recorded",
       "ok": true,
-      "detail": "0de79d2f504e9f2af1214b8ed9c84306105f039844e8cde840d33ba09dde8175"
+      "detail": "320a56f52acf7482103338e1841dd14731f84313fc908467e458dadd9807ce4b"
     },
     {
       "check": "host:runtime-view-eol-diff-bytes-recorded",
       "ok": true,
-      "detail": 19199176
+      "detail": 19314409
     },
     {
       "check": "host:runtime-view-content-diff-empty",
@@ -1469,6 +1464,6 @@
       "binarySha256": "65e9ffd8432339598af09ed31cf442b32bdfb07e44f930c7f1340ff034ca1342",
       "buildCommand": "skillc2 <check|build|verify> --request <build-request.json> --out <dir>"
     },
-    "hostHead": "11c81fb05747834d9c5a081472be411867892a33"
+    "hostHead": "ad704d3662faca205b5d1c2f088e7e52df36056c"
   }
 }

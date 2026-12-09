@@ -68,6 +68,8 @@
  M docs/issue-95-fixed-source-handoff/SR-023.md
  M docs/issue-95-fixed-source-handoff/SR-030.md
  M docs/issue-95-remediation/README.md
+ M docs/sr-010-m2-host-create-ingress.md
+ M docs/sr-010-stage-m-provenance-20261209.md
  M "docs/\345\206\263\347\255\226\350\256\260\345\275\225/EC06-ADR-0001-Source-first-Visual.md"
  M "docs/\345\206\263\347\255\226\350\256\260\345\275\225/EC06-ADR-0002-IDE Host Spike.md"
  M "docs/\345\206\263\347\255\226\350\256\260\345\275\225/EC06-ADR-0003-Theia\345\216\237\347\224\237\345\267\245\344\275\234\345\217\260\344\270\216Markdown.md"

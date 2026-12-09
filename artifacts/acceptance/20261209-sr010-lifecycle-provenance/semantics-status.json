@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "rule": "Each dimension is reported independently; a PASS in one dimension never implies a PASS in another.",
   "run": {
-    "hostHead": "11c81fb05747834d9c5a081472be411867892a33",
+    "hostHead": "ad704d3662faca205b5d1c2f088e7e52df36056c",
     "session": {
       "supi": "imsi-999700000000001",
       "psi": 6
