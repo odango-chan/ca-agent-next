@@ -121,6 +121,11 @@
 
 任一项失败 → 退出码非 0，证据状态 `PROVENANCE_INCOMPLETE`。
 
+`SHA256SUMS` 覆盖全部运行证据文件；校验器自身产出的报告
+（`provenance/verification.txt`、`provenance/provenance-verification.json`、
+`provenance/verification-sums.json`）与 `run.log` 不进入索引集，因此校验器可在最终索引
+写入前后重复运行而不会使索引失效；最终索引写完后另做一次 `--sums-only` 全量校验。
+
 ## 5. 复现
 
 ```bash

@@ -33,6 +33,16 @@ SKILLS = (
     "modify-pdu-session-mas",
     "release-pdu-session-mas",
 )
+# Report files written by the verifier itself and the run log are not part of
+# the indexed evidence set: the verifier may run before/after the final index
+# without invalidating SHA256SUMS. They are still readable evidence reports.
+EXCLUDED_FROM_INDEX = {
+    "SHA256SUMS",
+    "run.log",
+    "provenance/verification.txt",
+    "provenance/provenance-verification.json",
+    "provenance/verification-sums.json",
+}
 REQUIRED_FILES = (
     "environment.txt",
     "host-create-full-run.json",
@@ -152,6 +162,9 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--sidecar")
     parser.add_argument("--envroot")
     parser.add_argument("--compute-owner-identity")
+    parser.add_argument("--sums-only", action="store_true",
+                        help="only verify the final SHA256SUMS index (used after the "
+                             "final index is written; report files are not indexed)")
     args = parser.parse_args(argv)
 
     evidence = Path(args.evidence).resolve()
@@ -166,31 +179,49 @@ def main(argv: list[str]) -> int:
                           "problems": ["pins file unreadable"]}, indent=2))
         return 1
 
+    def verify_sums() -> None:
+        check("sha256sums:index-present", (evidence / "SHA256SUMS").is_file())
+        sums, sum_problems = parse_sha256sums(evidence / "SHA256SUMS")
+        for problem in sum_problems:
+            check(f"sha256sums:{problem}", False)
+        for rel, digest in sums.items():
+            path = evidence / rel
+            if not path.is_file():
+                check(f"sha256sums:missing:{rel}", False)
+                continue
+            actual = sha256_file(path)
+            check(f"sha256sums:{rel}", actual == digest,
+                  "" if actual == digest else f"{actual} != {digest}")
+        on_disk = {
+            path.relative_to(evidence).as_posix()
+            for path in evidence.rglob("*")
+            if path.is_file()
+        }
+        uncovered = sorted(on_disk - set(sums) - EXCLUDED_FROM_INDEX)
+        check("sha256sums:covers-every-evidence-file", not uncovered, uncovered)
+
+    if args.sums_only:
+        verify_sums()
+        failed = [row for row in checks if not row["ok"]]
+        result = {
+            "status": "PASS" if not failed else "PROVENANCE_INCOMPLETE",
+            "mode": "sums-only",
+            "evidence": str(evidence),
+            "checks": checks,
+            "failedChecks": [row["check"] for row in failed],
+        }
+        if args.out:
+            out = Path(args.out)
+            out.parent.mkdir(parents=True, exist_ok=True)
+            out.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
+        print(json.dumps(result, indent=2))
+        return 0 if not failed else 1
+
     # --- evidence presence --------------------------------------------------
     for rel in REQUIRED_FILES:
         check(f"present:{rel}", (evidence / rel).is_file(), str(evidence / rel))
 
-    # --- SHA256SUMS ---------------------------------------------------------
-    sums, sum_problems = parse_sha256sums(evidence / "SHA256SUMS")
-    for problem in sum_problems:
-        check(f"sha256sums:{problem}", False)
-    recomputed = {}
-    for rel, digest in sums.items():
-        path = evidence / rel
-        if not path.is_file():
-            check(f"sha256sums:missing:{rel}", False)
-            continue
-        actual = sha256_file(path)
-        recomputed[rel] = actual
-        check(f"sha256sums:{rel}", actual == digest,
-              "" if actual == digest else f"{actual} != {digest}")
-    on_disk = {
-        path.relative_to(evidence).as_posix()
-        for path in evidence.rglob("*")
-        if path.is_file()
-    }
-    uncovered = sorted(on_disk - set(sums) - {"SHA256SUMS", "run.log"})
-    check("sha256sums:covers-every-evidence-file", not uncovered, uncovered)
+    verify_sums()
 
     # --- Host provenance ----------------------------------------------------
     host_summary = parse_kv(evidence / "provenance/host/summary.txt")

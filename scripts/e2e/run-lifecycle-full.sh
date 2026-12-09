@@ -736,7 +736,17 @@ run_provenance_verifier() {
     > "$PROVENANCE_DIR/verification.txt" 2>&1
   return $?
 }
+write_sums() {
+  ( cd "$OUT" && find . -type f \
+      ! -name SHA256SUMS \
+      ! -name run.log \
+      ! -name verification.txt \
+      ! -name provenance-verification.json \
+      ! -name verification-sums.json \
+      -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS ) || true
+}
 run_finalizer
+write_sums
 
 say "=== 7b. independent provenance verification (Issue #224) ==="
 run_provenance_verifier
@@ -747,6 +757,7 @@ else
   say "provenance verification FAILED; re-finalizing with the failure recorded"
   printf '%s\n' "PROVENANCE_INCOMPLETE: independent verification failed (see provenance/verification.txt)" >> "$PROVENANCE_PROBLEMS"
   run_finalizer
+  write_sums
   run_provenance_verifier || true
   [ "$FINAL_RC" = 0 ] && FINAL_RC=1
 fi
@@ -776,7 +787,19 @@ diff -q "$OUT/smf-baseline.yaml" "$OUT/smf-config-restored.yaml" > "$OUT/restore
 
 printf 'finalizer_exit=%s\n' "$FINAL_RC" > "$OUT/run-outcome.txt"
 cat "$PROVENANCE_DIR/status.txt" >> "$OUT/run-outcome.txt" 2>/dev/null || true
-( cd "$OUT" && find . -type f ! -name SHA256SUMS ! -name run.log -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS ) || true
+write_sums
+# Final index-only check. The verifier report files are excluded from the
+# indexed set, so this run cannot invalidate SHA256SUMS.
+"$PY" "$LAB/verify-provenance.py" --evidence "$OUT" --pins "$LAB/provenance-pins.json" \
+  --sums-only > "$PROVENANCE_DIR/verification-sums.json" 2>&1
+SUMS_RC=$?
+if [ "$SUMS_RC" != 0 ]; then
+  say "final SHA256SUMS index check FAILED (provenance/verification-sums.json)"
+  PROV_RC=1
+  [ "$FINAL_RC" = 0 ] && FINAL_RC=1
+else
+  say "final SHA256SUMS index check PASS"
+fi
 say "evidence: $OUT"
-say "done finalizer_rc=$FINAL_RC provenance_rc=$PROV_RC"
+say "done finalizer_rc=$FINAL_RC provenance_rc=$PROV_RC sums_rc=$SUMS_RC"
 exit "$FINAL_RC"
