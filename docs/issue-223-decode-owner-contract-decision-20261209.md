@@ -2,7 +2,7 @@
 
 > 文档类型：跨仓契约方案对比 / 字段权威矩阵 / 阻塞边界决策（**技术建议，NOT APPROVED**）
 > 日期：2026-12-09
-> 作者：DeepSeek Harness / Stage-M remediation
+> 作者：Stage-M remediation analysis；2026-12-09 architecture refresh
 > 状态：`DESIGN-REFRESHED` / `NOT_APPROVED`。原始 Stage-M 分析仍作为历史证据快照；2026-12-09 的工具契约架构刷新见 §7。仅更新本仓设计文档与 #223 Issue，不实施代码、不修改任何冻结契约或其他仓库。
 > 当前设计基线：`docs/issue-223-decode-owner-contract-decision-20261209.md` §7；§3–§4 为原始方案比较，已由 §7 明确修订并取代。
 
@@ -14,7 +14,7 @@
 
 | 组件 | 引用 | 实测 SHA / 值 | 验证方式与说明 |
 | --- | --- | --- | --- |
-| ca-agent-next（Next）PR #221 head | `feat/sr-010-create-ingress-e2e`（本 worktree HEAD） | `e7806ecd0264f1a93999b09a25086d49b47befaa` | `git rev-parse HEAD`；分支名与提交主题为 SR-010 Stage-M。与 PR #221 的编号关联来自仓库文档（`docs/sr-010-m2-host-create-ingress.md` L291/L294/L544），**PR 编号映射 UNVERIFIED（离线无法校验 GitHub PR）** |
+| ca-agent-next（Next）PR #221 | `feat/sr-010-create-ingress-e2e` | 原始 Stage-M 证据快照 `e7806ecd0264f1a93999b09a25086d49b47befaa`；实际执行 Host `ad704d3662faca205b5d1c2f088e7e52df36056c`；Provenance 证据 Head `d801d63c969fb901949ad1540e8d6147b29f38b2`；本次设计刷新后的 PR Head `a8712bda0c1409a73f940edbe14aa4be78599bd5` | GitHub PR #221 已核验为 OPEN / Draft，Base `main`；本行区分历史执行快照与当前文档 Head，不将它们混为同一运行版本 |
 | ca-skills PR #105 head | `41c19872dbc93231bcd31df2e8a509f1eceaf21a` | `41c19872dbc93231bcd31df2e8a509f1eceaf21a` | 本地克隆 `.agent-tmp/ca-skills-41c19872` 实测。**注意**：`tests/e2e/artifacts/ca-sl-1.6.0/PROVENANCE.md` L9 记录 Skill 源为 `ca1fe1c8`（41c19872 的祖先），`.agent-tmp/skill-validation/artifacts/summary.json` 记录 build 时 head 为 `fec57a7` 且 dirty；三者的字节等价性 `UNVERIFIED`（见 §6.4） |
 | ca-client-tools main | `5ba1f490b2364f0216937b9ab78cc8b0400f506f` | `5ba1f490b2364f0216937b9ab78cc8b0400f506f`（`origin/main`） | `git rev-parse origin/main`；本地 `main` ref 过期（`7bcb2614`），以 `origin/main` 为准 |
 | ca-client-tools PR #59 head | `6ac964561406353e4699a0bb6213c998e37c7ea9` | `6ac964561406353e4699a0bb6213c998e37c7ea9` | 分支 `feat/issue-58-owner-delta-inventory-20261207`；含 Owner 1.6.0 快照、lifecycle callable closure 与 runtime-bindings sidecar |
