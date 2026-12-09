@@ -118,7 +118,10 @@ def parse_sha256sums(path: Path) -> tuple[dict, list[str]]:
             problems.append(f"malformed SHA256SUMS line: {line!r}")
             continue
         digest, _, name = line.partition("  ")
-        entries[name.strip()] = digest.strip()
+        name = name.strip()
+        if name.startswith("./"):
+            name = name[2:]
+        entries[name] = digest.strip()
     return entries, problems
 
 
@@ -211,9 +214,11 @@ def main(argv: list[str]) -> int:
         check("host:worktree-patch-sha256",
               host.get("patchSha256") == actual_patch,
               {"recorded": host.get("patchSha256"), "actual": actual_patch})
+        recorded_bytes = host.get("patchBytes")
         check("host:worktree-patch-bytes",
-              int(host.get("patchBytes") or -1) == patch_path.stat().st_size,
-              {"recorded": host.get("patchBytes"),
+              recorded_bytes is not None
+              and int(recorded_bytes) == patch_path.stat().st_size,
+              {"recorded": recorded_bytes,
                "actual": patch_path.stat().st_size})
     dirty = host.get("trackedDirty")
     check("host:tracked-dirty-recorded", isinstance(dirty, int), dirty)
@@ -334,6 +339,7 @@ def main(argv: list[str]) -> int:
     component_check("mockAmf", "commit", mock_amf, None)
     component_check("mockAmf", "binarySha256", mock_amf, args.mock_amf_binary)
     component_check("owner", "buildIdentity", owner, None)
+    component_check("owner", "patchIdentity", owner, None)
     component_check("sidecar", "sha256", sidecar, args.sidecar)
     if args.compiler_binary:
         component_check("compiler", "binarySha256", pinned_compiler, args.compiler_binary)

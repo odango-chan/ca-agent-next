@@ -315,16 +315,22 @@ capture_component_identities() {
   if [ -e "$PROVIDER_SOURCE_WORKTREE/.git" ]; then
     provider_head=$(win_git_at "$PROVIDER_SOURCE_WORKTREE" rev-parse HEAD 2>/dev/null \
       || git -C "$PROVIDER_SOURCE_WORKTREE" rev-parse HEAD 2>/dev/null || echo unresolved)
-    provider_dirty=$(win_git_at "$PROVIDER_SOURCE_WORKTREE" status --porcelain --untracked-files=no 2>/dev/null \
-      || git -C "$PROVIDER_SOURCE_WORKTREE" status --porcelain --untracked-files=no 2>/dev/null | wc -l | tr -d ' ')
+    provider_dirty=$(
+      { win_git_at "$PROVIDER_SOURCE_WORKTREE" status --porcelain --untracked-files=no 2>/dev/null \
+          || git -C "$PROVIDER_SOURCE_WORKTREE" status --porcelain --untracked-files=no 2>/dev/null; } \
+        | wc -l | tr -d ' '
+    )
     [ -n "$provider_dirty" ] || provider_dirty=0
   fi
   local amf_head="unavailable" amf_dirty="unavailable"
   if [ -e "$MOCK_AMF_SOURCE_WORKTREE/.git" ]; then
     amf_head=$(win_git_at "$MOCK_AMF_SOURCE_WORKTREE" rev-parse HEAD 2>/dev/null \
       || git -C "$MOCK_AMF_SOURCE_WORKTREE" rev-parse HEAD 2>/dev/null || echo unresolved)
-    amf_dirty=$(win_git_at "$MOCK_AMF_SOURCE_WORKTREE" status --porcelain --untracked-files=no 2>/dev/null \
-      || git -C "$MOCK_AMF_SOURCE_WORKTREE" status --porcelain --untracked-files=no 2>/dev/null | wc -l | tr -d ' ')
+    amf_dirty=$(
+      { win_git_at "$MOCK_AMF_SOURCE_WORKTREE" status --porcelain --untracked-files=no 2>/dev/null \
+          || git -C "$MOCK_AMF_SOURCE_WORKTREE" status --porcelain --untracked-files=no 2>/dev/null; } \
+        | wc -l | tr -d ' '
+    )
     [ -n "$amf_dirty" ] || amf_dirty=0
   fi
   {
@@ -768,9 +774,9 @@ fi
 cp "$ENVROOT/.runtime/config/openamsm/local/smf.yaml" "$OUT/smf-config-restored.yaml" 2>/dev/null || true
 diff -q "$OUT/smf-baseline.yaml" "$OUT/smf-config-restored.yaml" > "$OUT/restored-config-check.txt" 2>&1 || true
 
-( cd "$OUT" && find . -type f ! -name SHA256SUMS ! -name run.log -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS ) || true
 printf 'finalizer_exit=%s\n' "$FINAL_RC" > "$OUT/run-outcome.txt"
 cat "$PROVENANCE_DIR/status.txt" >> "$OUT/run-outcome.txt" 2>/dev/null || true
+( cd "$OUT" && find . -type f ! -name SHA256SUMS ! -name run.log -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS ) || true
 say "evidence: $OUT"
 say "done finalizer_rc=$FINAL_RC provenance_rc=$PROV_RC"
 exit "$FINAL_RC"
