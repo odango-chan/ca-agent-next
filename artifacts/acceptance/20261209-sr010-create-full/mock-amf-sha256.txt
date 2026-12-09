@@ -1,0 +1,19 @@
+87da2146ea77ebf737fe7404114baaa4cfe333801e29a0304e2b0d605f5d62f0  /tmp/provider-live/mock-amf-head
+/tmp/provider-live/mock-amf-head: go1.26.8
+	path	github.com/odango-chan/env-5gc-sim/cmd/mock-amf
+	mod	github.com/odango-chan/env-5gc-sim	v0.1.2-0.20261124053510-f6a80b4695b4+dirty	
+	dep	github.com/odango-chan/ca-client-tools	v1.0.1-0.20261122102634-a3733f19b72e	h1:sTnAcgf2aQMLV4IT1aYKCPunOoBNa6xgMNjlw1r92vs=
+	dep	golang.org/x/net	v0.62.0	h1:18ELalfM5+XNRwzM2nYqXsZQ9ByS1uhj2O/U7+5jqRY=
+	dep	golang.org/x/text	v0.43.0	h1:1QivrlhwAsnMOcqgOdl9my7s9OyZl8O5/UGUTJVXoWc=
+	dep	gopkg.in/yaml.v3	v3.0.1	h1:fxVm/GzAzEWqLHuvctI91KS9hhNmmWOoWu0XTYJS7CA=
+	build	-buildmode=exe
+	build	-compiler=gc
+	build	-trimpath=true
+	build	CGO_ENABLED=0
+	build	GOARCH=amd64
+	build	GOOS=linux
+	build	GOAMD64=v1
+	build	vcs=git
+	build	vcs.revision=f6a80b4695b44bad7ee3afcdcceaa010c68e65ab
+	build	vcs.time=2026-11-24T05:35:10Z
+	build	vcs.modified=true

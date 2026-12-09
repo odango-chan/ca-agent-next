@@ -1121,6 +1121,7 @@ class AgentHost:
         ]
         | None = None,
         mutation_continuation_event_types: Mapping[str, str] | None = None,
+        mutation_identity: object | None = None,
     ) -> None:
         if type(catalog) is not SkillCatalog:
             raise ValueError("AgentHost requires the one SkillCatalog")
@@ -1135,6 +1136,12 @@ class AgentHost:
         # Host-owned READ material source declaration (SR-010 M2 gap 1). Closed
         # validation at construction: a malformed mapping is a deployment error,
         # and declared material without the one ArtifactStore cannot be resolved.
+        if mutation_identity is not None and not callable(
+            getattr(mutation_identity, "for_stage", None)
+        ):
+            raise ValueError(
+                "AgentHost mutation identity source must implement for_stage"
+            )
         declared_observation_materials = validate_observation_material_bindings(
             observation_materials
         )
@@ -1220,6 +1227,10 @@ class AgentHost:
             mutation_continuations
         )
         self._observation_material_bindings = declared_observation_materials
+        # Deployment-supplied identity source for the per-MUTATION journal
+        # transaction (same pass-through seam ``assemble_demo_path_from_run``
+        # already exposes). Business-agnostic data: no Capability knowledge.
+        self._mutation_identity = mutation_identity
         self._run_ids = _SequentialRunIds(run_id_prefix)
         self._lock = threading.RLock()
         self._executions: dict[str, HostExecution] = {}
@@ -2371,6 +2382,7 @@ class AgentHost:
                 owner_evidence=plan.owner_evidence,
                 bindings=plan.bindings,
                 observation_materials=observation_materials,
+                mutation_identity=self._mutation_identity,
             )
         except DemoCompositionError as exc:
             _fail(
