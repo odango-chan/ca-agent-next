@@ -1,7 +1,7 @@
 # SR-010 / issue #94: M2 Host create-ingress evidence (lab-free)
 
 **Status: Phase-1 lab-free evidence GREEN; Phase-2 gap closure (declarative
-Event→Skill context projection, response Content-ID) GREEN. This is NOT a real
+Event閳壌kill context projection, response Content-ID) GREEN. This is NOT a real
 Owner/5GC E2E.**
 
 This note records the first end-to-end drive of a PDU Session Create through the
@@ -15,7 +15,7 @@ Because this slice uses a fake Provider/Owner, its evidence layer is
 **Mock/Test-Double E2E**, not Owner E2E. A real-lab result is NOT claimed.
 
 Phase 2 closes the two remaining in-repo Host-ingress items recorded by the
-Phase-1 report: (A) the declarative Event payload → Skill context projection,
+Phase-1 report: (A) the declarative Event payload 閳?Skill context projection,
 proved with the real `establish-pdu-session-mas` `/2` artifact (the resolver now
 binds it), and (B) `Content-ID` on response artifacts, proved end-to-end against
 the real plugin's multipart `201` response. The official CheckedExpr/CEL
@@ -37,8 +37,8 @@ and a real Owner receipt remain outside this slice.
 | Predicate evaluator | **TEST DOUBLE** (`ScriptedPredicates`, always PASS) |
 | Model/selection port + When evaluator | **TEST DOUBLE** (`DeterministicSelectionModel`, labelled `TEST_DOUBLE_WHEN_RUNTIME` in the real-artifact probe) |
 | Executed Skill package | **TEST FIXTURE** (`fixture-establish-pdu-session`): compiler-/2-shaped, plugin-wrapper request schema, two nodes: one MUTATION operation + one READ observation |
-| Event payload → Skill context projection | **real Host feature**; the declaration is harness deployment data (plugin id + event type) because the frozen plugin manifest cannot carry it |
-| Response `Content-ID` | **real Host/PluginManager/plugin path**: `ResponseArtifact.contentId` → outbound descriptor `contentId` → plugin `Content-ID` header + `n1SmMsg.contentId` reference (the body itself is the RunPolicy double's) |
+| Event payload 閳?Skill context projection | **real Host feature**; the declaration is harness deployment data (plugin id + event type) because the frozen plugin manifest cannot carry it |
+| Response `Content-ID` | **real Host/PluginManager/plugin path**: `ResponseArtifact.contentId` 閳?outbound descriptor `contentId` 閳?plugin `Content-ID` header + `n1SmMsg.contentId` reference (the body itself is the RunPolicy double's) |
 | Real `establish-pdu-session-mas` artifact (projection probe only) | **admitted in an isolated probe only**, and **partially executed** there: two nodes dispatched, then stopped at `RUNNER_MUTATION_UNKNOWN` on the fake Owner receipt. Admission uses a fixture-permissive manifest schema and installed packages synthesized from the artifact's own `dependencyClosure`; it is **not** the official admission path (see below) |
 | Synthetic admission inputs of that probe | `manifestSchemaSource`: **fixture-permissive** (a 7-required-key, `additionalProperties: true` stand-in; the official Compiler/2 manifest schema is not applied); `installedPackagesSource`: **synthesized from the artifact's own `dependencyClosure`** (so the "dependency identity matches an installed package" check is self-consistent by construction); `packaging`: **synthetic `SKILL.md`** (the compiled artifact has no source package) |
 
@@ -134,7 +134,7 @@ IPC frames observed: `host.initialize` -> `plugin.ready` -> `ingress.event` ->
 
 ## Phase-2 gap closure
 
-### A. Declarative Event payload → Skill context projection
+### A. Declarative Event payload 閳?Skill context projection
 
 The phase-1 gap was: the plugin Event payload is the SBI wrapper
 `{operationId, request}`, while the real `establish-pdu-session-mas` Skill owns a
@@ -173,7 +173,7 @@ events:
   Host-owned Event/envelope fields; sources are RFC 6901 JSON Pointers
   (`/request/supi`, array indexes supported, no empty segments, no unknown `~`
   escapes, no control characters, no leading-zero array indexes and no `-` append
-  marker — both fail at manifest load); constants are JSON scalar literals only;
+  marker 閳?both fail at manifest load); constants are JSON scalar literals only;
   manifest violations fail `load_manifest` as `MANIFEST_FIELD_INVALID`.
 - **Fail closed.** Every declared source must resolve. A missing source stops
   the ingress with `AGENT_HOST_CONTEXT_PROJECTION_INVALID` before the Resolver
@@ -204,7 +204,7 @@ events:
     nodes were dispatched (`ca-client-tools.codec.nas.5gsm.decode`,
     `SC.VALIDATE_SUBSCRIPTION`) before it stopped at
     `RUNNER_MUTATION_UNKNOWN` on the fake Owner receipt (the receipt is not
-    keyed by the real Callable) — expected for the double, not a product result.
+    keyed by the real Callable) 閳?expected for the double, not a product result.
   - The `when` port in this proof is the labelled
     `TEST_DOUBLE_WHEN_RUNTIME` (no CEL executed). No official
     CheckedExpr/CEL runtime is installed in this repo, so the real compiled
@@ -248,7 +248,7 @@ limitations), so this is a plumbing check, not an Owner-projection check.
    - the probe's execution is only **partial**: two nodes are dispatched
      (`ca-client-tools.codec.nas.5gsm.decode`, `SC.VALIDATE_SUBSCRIPTION`) and
      it then stops at `RUNNER_MUTATION_UNKNOWN` because the fake Owner receipt
-     is not keyed by the real Callable — expected for the double, not a product
+     is not keyed by the real Callable 閳?expected for the double, not a product
      result;
    - admission is **not** the official path: the manifest was validated against
      a fixture-permissive schema (`additionalProperties: true`, seven required
@@ -295,8 +295,8 @@ on the rebased #221 head:
 
 - **Inbound `ArtifactStore` lifecycle (P2-5, `plugins/manager.py`).** Every
   ingress import publishes under a fresh invocation and that invocation is
-  **sealed as soon as the Event has been handed to the Host** — accepted,
-  Host-rejected or unexpected-failure paths alike — and the now-empty invocation
+  **sealed as soon as the Event has been handed to the Host** 閳?accepted,
+  Host-rejected or unexpected-failure paths alike 閳?and the now-empty invocation
   state is reclaimed immediately (`seal_invocation` + `expire`), so N accepted
   Events cannot grow retained invocations until `store.close()`. A continuation
   does **not** need the original Event's N1 refs: the Host waiting-Run snapshot
@@ -307,7 +307,7 @@ on the rebased #221 head:
   the real bytes inside the hand-off and releases them; a continuation keeps its
   own refs readable exactly during the hand-off and then releases on terminal.
 - **Inbound verification TOCTOU / unbounded read (P2-6, `plugins/manager.py`).**
-  `_verify_ingress_artifacts` no longer does `lstat` → `resolve` → `read_bytes`
+  `_verify_ingress_artifacts` no longer does `lstat` 閳?`resolve` 閳?`read_bytes`
   as separate path operations. It opens the staged file once with
   `O_RDONLY|O_NOFOLLOW` where the platform has it (and keeps the handle checks
   on platforms that do not), `fstat`s the opened handle for regular-file type
@@ -340,34 +340,33 @@ on the rebased #221 head:
 Evidence: `artifacts/acceptance/20261209-sr010-create-real-lab/` (README, `host-create-run.json`,
 receipts, PFCP capture, MAS/SMF/AMF windows, pins, `SHA256SUMS`).
 
-The real Host runtime (`ActionBoundary → MutationGateway → InvocationJournal →
-ProviderOwnerEvidenceSource`) drove the real Compiler `/2` establish Procedure against the real
+The real Host runtime (`ActionBoundary 閳?MutationGateway 閳?InvocationJournal 閳?ProviderOwnerEvidenceSource`) drove the real Compiler `/2` establish Procedure against the real
 `ca-client-tools` Provider process and the real OpenAMSM 2.8.0 lab. Ten MUTATION nodes produced
-real Owner receipts (`phase=TERMINAL`, `state=COMMITTED`, `owner.buildIdentity=sha256:5837a9a0…`,
+real Owner receipts (`phase=TERMINAL`, `state=COMMITTED`, `owner.buildIdentity=sha256:5837a9a0閳ヮ泦,
 `transaction.correlationId` equal to the journal correlation):
 
 | # | node | Owner callable | receipt |
 | --- | --- | --- | --- |
-| 1 | `validate_subscription` | `SC.VALIDATE_SUBSCRIPTION` | COMMITTED `e65ab7ee…` |
-| 2 | `secondary_auth` | `SAA.SECONDARY_AUTH` | COMMITTED `55f5aa86…` |
-| 3 | `create_context` | `SC.CREATE_SM_CONTEXT` | COMMITTED `bc833a61…` |
-| 4 | `register_uecm` | `SC.REGISTER_UECM` | COMMITTED `f9ee6e9e…` |
-| 5 | `create_policy` | `PA.CREATE_SM_POLICY` | COMMITTED `1c8c69b7…` |
-| 6 | `decide_anchor` | `UPS.DECIDE_ANCHOR` | COMMITTED `26aea1b8…` |
-| 7 | `allocate_address` | `IAM.ALLOCATE_ADDRESS` | COMMITTED `e36b1c5b…` |
-| 8 | `update_policy` | `PA.UPDATE_SM_POLICY` | COMMITTED `ea959bfb…` |
-| 9 | `create_charging` | `CA.CREATE_CHARGING` | COMMITTED `7ec35d13…` |
-| 10 | `create_user_plane` | `UPN.CREATE_UP_SESSION` | COMMITTED `c2644eda…` |
+| 1 | `validate_subscription` | `SC.VALIDATE_SUBSCRIPTION` | COMMITTED `e65ab7ee閳ヮ泦 |
+| 2 | `secondary_auth` | `SAA.SECONDARY_AUTH` | COMMITTED `55f5aa86閳ヮ泦 |
+| 3 | `create_context` | `SC.CREATE_SM_CONTEXT` | COMMITTED `bc833a61閳ヮ泦 |
+| 4 | `register_uecm` | `SC.REGISTER_UECM` | COMMITTED `f9ee6e9e閳ヮ泦 |
+| 5 | `create_policy` | `PA.CREATE_SM_POLICY` | COMMITTED `1c8c69b7閳ヮ泦 |
+| 6 | `decide_anchor` | `UPS.DECIDE_ANCHOR` | COMMITTED `26aea1b8閳ヮ泦 |
+| 7 | `allocate_address` | `IAM.ALLOCATE_ADDRESS` | COMMITTED `e36b1c5b閳ヮ泦 |
+| 8 | `update_policy` | `PA.UPDATE_SM_POLICY` | COMMITTED `ea959bfb閳ヮ泦 |
+| 9 | `create_charging` | `CA.CREATE_CHARGING` | COMMITTED `7ec35d13閳ヮ泦 |
+| 10 | `create_user_plane` | `UPN.CREATE_UP_SESSION` | COMMITTED `c2644eda閳ヮ泦 |
 | 11 | `signal_access` | `SSM.SIGNAL_UE_AN` | **PREPARED / UNKNOWN**, never terminalised |
 
 ### Exact stop diagnosis
 
 * Host journal `cl-final-orig-11` (`mas.ssm.ue.an.signal`) is at phase `attempted`.
 * Provider invoke returned `{"code":"TIMEOUT","httpStatus":0,"outputs":{}}`; the SMF log at the
-  same second shows `RST_STREAM received: stream_id=21` — the Provider cancelled at its 30 s
+  same second shows `RST_STREAM received: stream_id=21` 閳?the Provider cancelled at its 30 s
   hard deadline.
 * The Owner durable store nevertheless holds a real receipt for that exact invocation with
-  `phase=PREPARED`, `state=UNKNOWN`, `commit=null` — the Owner **parked** the frame awaiting the
+  `phase=PREPARED`, `state=UNKNOWN`, `commit=null` 閳?the Owner **parked** the frame awaiting the
   N1N2 `UpdateSMContext` continuation (lab source `src/smf/sbi-path.c` `namf_peer` N1N2 branch +
   `mas/common/mas-orchestration-sbi.c` `arm_waiter`/`try_complete`).
 * The Host has no MUTATION wait/continuation model: `runtime/procedure.py::_run_mutation_stage`
@@ -398,10 +397,10 @@ lifecycle PASS.
 
 The 2026-12-09 real-lab create run (above) proved two Host product blockers. Both
 are now implemented generically on `feat/sr-010-create-ingress-e2e`; **no real
-Create run is claimed for this closure** — the evidence is unit/integration tests
+Create run is claimed for this closure** 閳?the evidence is unit/integration tests
 only.
 
-### Gap 1 — Host-owned READ material reaches an observation dispatch
+### Gap 1 閳?Host-owned READ material reaches an observation dispatch
 
 The ingress Event already carries only Host-owned opaque `artifactRef` values; the
 Plugin's `n1.request`/`n2.request` bytes are imported into the one
@@ -412,29 +411,29 @@ Interfaces (business-agnostic; all optional with a "none" default):
 
 | layer | interface |
 | --- | --- |
-| artifact value | `artifacts.ArtifactInput(slot, media_type, data, source_artifact_ref=None)` — bytes only, never a path |
+| artifact value | `artifacts.ArtifactInput(slot, media_type, data, source_artifact_ref=None)` 閳?bytes only, never a path |
 | deployment declaration | `ObservationMaterialBinding(source_slot, slot, media_type, required=True)`; `AgentHost(observation_materials={capability_id: (binding, ...)})`, closed-validated by `validate_observation_material_bindings` (`runtime/observation_materials.py`) |
 | port | `ObservationMaterialSource.materials_for(capability_id, run_id, skill_id, node_id, stage, catalog_generation, correlation_id)`; `NoObservationMaterials` is the default |
 | Host implementation | `HostObservationMaterials(store, artifact_refs, bindings)` reads the bytes **only** through the one `ArtifactStore` (`store.binding` + `store.read_input` on the verified inbound binding's own invocation/slot) and never from a Plugin/staging path |
 | Runner | `ProcedureRunner(observation_materials=...)` asks the port once per observation stage and puts the material on `ActionRequest.artifact_inputs`; `assemble_demo_path[_from_run](observation_materials=...)` passes it through |
 | boundary | `ActionBoundary.dispatch` rejects material on a non-READ request/effect and forwards it only for a READ; a driver without `supports_artifact_inputs` is refused before IPC |
-| Provider | `PluginManager.invoke_tool(artifact_inputs=...)` → `StdioProviderV2Driver._prepare_arguments` publishes the bytes into **that invocation's** declared private input slot and injects only `{"artifactRef": ...}` at the binding pointer (`/n1_sm` for `n1Message`) |
+| Provider | `PluginManager.invoke_tool(artifact_inputs=...)` 閳?`StdioProviderV2Driver._prepare_arguments` publishes the bytes into **that invocation's** declared private input slot and injects only `{"artifactRef": ...}` at the binding pointer (`/n1_sm` for `n1Message`) |
 
 Stable fail-closed codes:
 
-* `AGENT_HOST_OBSERVATION_MATERIAL_UNAVAILABLE` — declarations exist but the one
+* `AGENT_HOST_OBSERVATION_MATERIAL_UNAVAILABLE` 閳?declarations exist but the one
   Host `ArtifactStore` is missing (constructing the Host refuses this).
-* `OBSERVATION_MATERIAL_MISSING` / `OBSERVATION_MATERIAL_INVALID` — the source
+* `OBSERVATION_MATERIAL_MISSING` / `OBSERVATION_MATERIAL_INVALID` 閳?the source
   cannot resolve a **required** declared material (missing ingress slot, direction
   or media-type mismatch, unreadable/released ref). The Runner turns these into
   `RUNNER_OBSERVATION_MATERIAL_MISSING` / `RUNNER_OBSERVATION_MATERIAL_INVALID`
   **before any dispatch** (dispatch count 0).
 * `ACTION_OBSERVATION_MATERIAL_UNSUPPORTED` (boundary) /
   `BACKEND_OPERATION_UNSUPPORTED` (Manager) / `ARTIFACT_REFERENCE_INVALID`
-  (Provider driver) — the deployed binding/driver cannot take the material. All
+  (Provider driver) 閳?the deployed binding/driver cannot take the material. All
   are pre-dispatch refusals; the bytes are never fabricated from an argument.
 
-### Gap 2 — MUTATION wait/continuation in the same Run
+### Gap 2 閳?MUTATION wait/continuation in the same Run
 
 A MUTATION whose Owner frame is **parked** is no longer terminalised as
 `RUNNER_MUTATION_UNKNOWN`. The Run moves to WAITING at that mutation, and the
@@ -443,7 +442,7 @@ external SBI continuation resumes **that same Run**.
 Parked detection is contract-driven (no Capability check):
 
 * the Owner evidence for the journaled invocation is a **non-TERMINAL receipt**
-  (`phase != "TERMINAL"`, e.g. the real `PREPARED / UNKNOWN` receipt) → the
+  (`phase != "TERMINAL"`, e.g. the real `PREPARED / UNKNOWN` receipt) 閳?the
   `OwnerOutcomeCoordinator` returns `OwnerOutcomeStatus.PARKED` /
   `OWNER_OUTCOME_PARKED`; a *TERMINAL* `UNKNOWN` receipt stays the hard UNKNOWN;
 * or the Provider's own observation explicitly reports `PENDING`/`PARKED`
@@ -457,17 +456,17 @@ Interfaces / state:
 | --- | --- |
 | Owner outcome | `OwnerOutcomeStatus.PARKED`; `MutationGatewayCode.PARKED` / `MUTATION_GATEWAY_CODES`; `MutationResult.parked` |
 | gateway | evidence is now consulted even when the invoke returned no positive observation (a timed-out Provider call may still have parked an Owner frame); a terminal receipt on that path is authoritative recovery |
-| Runner | `ParkedMutation(node_id, stage, capability_id, original_invocation_id, code, detail)`; `RunnerCursor.parked`; `RunnerStatus.WAITING` + `RUNNER_MUTATION_PARKED`; re-entering a parked cursor is idempotent and never re-dispatches; `ProcedureRunner.resume_parked(cursor, owner_outcome_status=...)` terminalises with the re-read outcome (`COMMITTED` → normal advance; `NOT_COMMITTED` → rejected; still not terminal → `RUNNER_MUTATION_PARKED_UNRESOLVED`) |
+| Runner | `ParkedMutation(node_id, stage, capability_id, original_invocation_id, code, detail)`; `RunnerCursor.parked`; `RunnerStatus.WAITING` + `RUNNER_MUTATION_PARKED`; re-entering a parked cursor is idempotent and never re-dispatches; `ProcedureRunner.resume_parked(cursor, owner_outcome_status=...)` terminalises with the re-read outcome (`COMMITTED` 閳?normal advance; `NOT_COMMITTED` 閳?rejected; still not terminal 閳?`RUNNER_MUTATION_PARKED_UNRESOLVED`) |
 | Host | `AgentHost(mutation_continuation_event_types={base_event_type: continuation_event_type})` (data, validated closed against the manifest); the base Run is bound with a Host-owned wait position, executes normally and parks; `_handle_continuation` detects the parked waiting entry and calls `_resume_parked_run`, which re-reads the Owner outcome, resumes the stored cursor and completes the Resolver Run without a second dispatch/journal entry |
 
 Stable fail-closed codes:
 
-* `AGENT_HOST_MUTATION_WAIT_EVIDENCE_MISSING` / `..._EVIDENCE_INVALID` — the
+* `AGENT_HOST_MUTATION_WAIT_EVIDENCE_MISSING` / `..._EVIDENCE_INVALID` 閳?the
   continuation arrived but the parked invocation's Owner outcome cannot be
   re-read/evaluated (nothing re-dispatched).
-* `AGENT_HOST_MUTATION_WAIT_CONTINUATION_UNRESOLVED` — the continuation arrived
+* `AGENT_HOST_MUTATION_WAIT_CONTINUATION_UNRESOLVED` 閳?the continuation arrived
   but the re-read outcome is still parked/not terminal.
-* `AGENT_HOST_MUTATION_PARKED_TIMEOUT` — the bounded wait TTL expired before any
+* `AGENT_HOST_MUTATION_PARKED_TIMEOUT` 閳?the bounded wait TTL expired before any
   continuation; the timeout records this distinct fail-closed terminal and ends
   the Resolver Run, so a late continuation is isolated (`CONTINUATION_RUN_ENDED`).
   It is explicitly **not** an Owner failure claim.
@@ -494,7 +493,7 @@ Gates on this head (2026-12-09):
 
 * full suite `python -m unittest discover -s tests` with `PYTHONPATH=src;.` and
   `TMP/TEMP/GOTMPDIR/GOCACHE` redirected into the workspace:
-  **1279 tests, 0 failures, 3 errors** — all three are the known Windows
+  **1279 tests, 0 failures, 3 errors** 閳?all three are the known Windows
   environment errors (`test_importer.PathSafetyTests` symlink creation,
   `WinError 1314`: the account lacks the symlink privilege), not product
   failures;
@@ -505,8 +504,7 @@ Gates on this head (2026-12-09):
 
 The scratch driver's workarounds and what changes:
 
-1. **Start-node slice — removed.** The formal start (`admit_request` →
-   `decode_n1`) can now run: the harness declares
+1. **Start-node slice 閳?removed.** The formal start (`admit_request` 閳?   `decode_n1`) can now run: the harness declares
    `observation_materials={"protocol.nas.5gsm.decode": (ObservationMaterialBinding(
    source_slot="n1.request", slot="n1Message",
    media_type="application/vnd.3gpp.5gnas"),)}` on the Host composition and
@@ -515,11 +513,11 @@ The scratch driver's workarounds and what changes:
    `n1.request`; the Manager imports it; the Host reads it via the ArtifactStore).
    The harness must no longer start at `validate_subscription` nor fake the
    decoded N1.
-2. **Per-mutation identity — already product pass-through.** The released
+2. **Per-mutation identity 閳?already product pass-through.** The released
    `assemble_demo_path_from_run(..., mutation_identity=...)` seam (committed at
    `d900becc`) replaces the run's local scratch change; the harness keeps passing
    its `ProviderCorrelationIdentity`.
-3. **Parked SIGNAL wait — wired, not sliced.** The harness declares
+3. **Parked SIGNAL wait 閳?wired, not sliced.** The harness declares
    `continuation_event_types=("nsmf.update-sm-context.continuation",)` and
    `mutation_continuation_event_types={"nsmf.create-sm-context":
    "nsmf.update-sm-context.continuation"}`, and the continuation Event must carry
@@ -547,7 +545,7 @@ in this slice (no behaviour below is claimed as closed):
 - **Content-ID JSON body reference is not Host-correlated.** The
   `n1SmMsg.contentId` in the `201` body is authored by the deployment
   `RunPolicy` double; the Host neither derives nor validates the reference
-  against `ResponseArtifact.contentId` — the check only string-compares the two.
+  against `ResponseArtifact.contentId` 閳?the check only string-compares the two.
 - **A resumed Run sees only the continuation payload**, not the original Event
   payload (the waiting-Run snapshot carries Resolver facts, not payload).
 - **`--expected-plugin-commit` is inert for the `git archive` wrapper**: it is
@@ -578,12 +576,12 @@ The earlier sections of this document describe the create-ingress slice and its
 labelled test doubles. They are **superseded for Stage-M verdict purposes** by
 the lifecycle evidence runs:
 
-- `artifacts/acceptance/20261209-sr010-lifecycle-full/` — one real PDU session
+- `artifacts/acceptance/20261209-sr010-lifecycle-full/` 閳?one real PDU session
   (`imsi-999700000000001`, PSI 6), real Provider, real `owner-mas-1.6.0`,
   Create -> QoS Modify -> Release, PFCP 50-55, final cleanup.
-- `artifacts/acceptance/20261209-sr010-lifecycle-provenance/` — the same
+- `artifacts/acceptance/20261209-sr010-lifecycle-provenance/` 閳?the same
   lifecycle re-run with executable provenance (Issue #224): executed Host head
-  `96baab0614c5d9a1d3379f600b49c85badf3ad42`, worktree clean, Skill source
+  `11c81fb05747834d9c5a081472be411867892a33`, worktree clean, Skill source
   `ca-skills@41c19872`, deterministic Compiler v3.0.0 `/2` artifacts, Provider /
   Plugin / Mock-AMF / Owner identities pinned, 55 finalizer checks + 252
   independent provenance checks + 154 index checks PASS.
@@ -604,8 +602,8 @@ Design/gap evidence: `docs/issue-222-product-cel-gap-20261209.md`,
 `docs/issue-225-update-sm-context-ingress-20261209.md`,
 `docs/sr-010-stage-m-provenance-20261209.md`.
 
-Boundary: the provenance run head is `96baab06`; the subsequent commit adds only
+Boundary: the provenance run head is `11c81fb0`; the subsequent commit adds only
 evidence/documentation (no `src/` or `scripts/` change), so the executed Host
 code is identical to the PR head at review time (verifiable with
-`git diff 96baab06..HEAD -- src scripts`). PR #221 stays OPEN / Draft; nothing is
+`git diff 11c81fb0..HEAD -- src scripts`). PR #221 stays OPEN / Draft; nothing is
 merged, released or tagged.

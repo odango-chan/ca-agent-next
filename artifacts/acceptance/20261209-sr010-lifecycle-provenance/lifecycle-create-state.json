@@ -1,5 +1,5 @@
 {
-  "pid": 100726,
+  "pid": 103775,
   "mockAmfListen": "127.0.0.1:18091",
   "gatewayListen": "127.0.0.1:18094",
   "scenario": "/tmp/sr010-lifecycle/create-work/mock-amf-scenario.yaml",

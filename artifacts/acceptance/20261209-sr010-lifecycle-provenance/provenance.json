@@ -4,7 +4,7 @@
   "complete": true,
   "incompleteReasons": [],
   "run": {
-    "runUtc": "2026-12-09T06:07:54Z",
+    "runUtc": "2026-12-09T06:34:15Z",
     "session": {
       "supi": "imsi-999700000000001",
       "psi": 6
@@ -13,10 +13,10 @@
   },
   "host": {
     "repo": "/mnt/c/Users/z00587616/Documents/ConnectionAgent/_wt-create-ingress",
-    "head": "96baab0614c5d9a1d3379f600b49c85badf3ad42",
+    "head": "11c81fb05747834d9c5a081472be411867892a33",
     "branch": "feat/sr-010-create-ingress-e2e",
     "remote": "git@github.com:odango-chan/ca-agent-next.git",
-    "commit": "96baab0614c5d9a1d3379f600b49c85badf3ad42|2026-12-09T14:07:06+08:00|fix(sr-010): do not re-capture Host provenance after the evidence reset|",
+    "commit": "11c81fb05747834d9c5a081472be411867892a33|2026-12-09T14:33:23+08:00|fix(sr-010): use uv-run entry points in the artifact-provenance usage|",
     "checkoutView": "windows-git",
     "trackedDirty": 0,
     "untrackedCount": 1,
@@ -26,10 +26,10 @@
     "patchSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "runtimeView": {
       "view": "wsl-git",
-      "trackedDirty": 395,
+      "trackedDirty": 347,
       "eolOnly": true,
-      "patchSha256": "1148b8d822d6806a00d5d8ee6b03512c2838d2f640b9c6c72c1e516499676179",
-      "patchBytes": 21024810
+      "patchSha256": "0de79d2f504e9f2af1214b8ed9c84306105f039844e8cde840d33ba09dde8175",
+      "patchBytes": 19199176
     },
     "capture": "git rev-parse HEAD / status --porcelain captured before any lab work"
   },

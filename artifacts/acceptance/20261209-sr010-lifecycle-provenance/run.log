@@ -1,17 +1,17 @@
-2026-12-09T06:07:50Z captured host head: 96baab0614c5d9a1d3379f600b49c85badf3ad42
-2026-12-09T06:07:50Z === 0. preflight / pins ===
-2026-12-09T06:07:51Z owner build identity: sha256:5837a9a097a7bf0b5116199f2f9f5e2ddca0e2c2ae7fc19f2fc1ee87b55fe35b
-2026-12-09T06:07:54Z === 1. reset + render lab profile, start the real OpenAMSM stack ===
+2026-12-09T06:34:12Z captured host head: 11c81fb05747834d9c5a081472be411867892a33
+2026-12-09T06:34:12Z === 0. preflight / pins ===
+2026-12-09T06:34:13Z owner build identity: sha256:5837a9a097a7bf0b5116199f2f9f5e2ddca0e2c2ae7fc19f2fc1ee87b55fe35b
+2026-12-09T06:34:16Z === 1. reset + render lab profile, start the real OpenAMSM stack ===
 [INFO] no managed OpenAMSM processes are running
 [PASS] rendered 11 OpenAMSM config(s) to /home/z00587616/env-main/.runtime/config/openamsm/local
 [PASS] profile local; SCP required; NRF=http://10.30.20.10:7777; SCP=http://10.30.20.200:7777
 [PASS] host wsl2/x86_64; address override=False
 [PASS] full-5gc configuration manifest: /home/z00587616/env-main/.runtime/config/openamsm/local/manifest.json
 patched /home/z00587616/env-main/.runtime/config/openamsm/local/smf.yaml: plan_provider=agent_step namf_peer=agent_relay relay=http://127.0.0.1:18091
-2026-12-09T06:08:05Z N4 association: 12/09 14:08:05.255: [smf] INFO: PFCP associated [10.30.20.7]:8805 (../openamsm-source/src/smf/pfcp-sm.c:282)
-2026-12-09T06:08:05Z === 2. one PFCP capture for the whole lifecycle ===
-2026-12-09T06:08:06Z === 3. LEG 1/3 CREATE: real Mock AMF -> plugin ingress -> Host establish ===
-2026-12-09T06:08:10Z create leg exit=0
+2026-12-09T06:34:27Z N4 association: 12/09 14:34:27.208: [smf] INFO: PFCP associated [10.30.20.7]:8805 (../openamsm-source/src/smf/pfcp-sm.c:282)
+2026-12-09T06:34:27Z === 2. one PFCP capture for the whole lifecycle ===
+2026-12-09T06:34:28Z === 3. LEG 1/3 CREATE: real Mock AMF -> plugin ingress -> Host establish ===
+2026-12-09T06:34:32Z create leg exit=0
 {
   "verdict": "PASS",
   "failedChecks": [],
@@ -20,18 +20,18 @@ patched /home/z00587616/env-main/.runtime/config/openamsm/local/smf.yaml: plan_p
   "mockAmfExit": null,
   "error": null
 }
-2026-12-09T06:08:10Z create leg: session active, Mock AMF peer pid=100726 kept at the modify barrier
-2026-12-09T06:08:10Z === 4. LEG 2/3 MODIFY: same session, real 0xC9 through the Host facade ===
-2026-12-09T06:08:11Z releasing real Mock AMF barrier: modify
-2026-12-09T06:08:11Z barrier modify http rc=0 body={"continued":true}
-2026-12-09T06:08:12Z modify leg exit=0
+2026-12-09T06:34:32Z create leg: session active, Mock AMF peer pid=103775 kept at the modify barrier
+2026-12-09T06:34:32Z === 4. LEG 2/3 MODIFY: same session, real 0xC9 through the Host facade ===
+2026-12-09T06:34:33Z releasing real Mock AMF barrier: modify
+2026-12-09T06:34:33Z barrier modify http rc=0 body={"continued":true}
+2026-12-09T06:34:33Z modify leg exit=0
 {
   "verdict": "PASS",
   "failedChecks": [],
   "phase": "full",
   "finalStatus": "goal-pass",
   "finalCode": "RUNNER_TERMINAL",
-  "originalInvocationId": "mod-orig-20261209T060719Z-1",
+  "originalInvocationId": "mod-orig-20261209T063350Z-1",
   "receiptState": "COMMITTED",
   "commitState": "COMMITTED",
   "n1Sha256": "sha256:7624a030213c18c0186369ce0f6ec7c46eb728817cfa8e28bc722e6ad34e0284",
@@ -39,24 +39,24 @@ patched /home/z00587616/env-main/.runtime/config/openamsm/local/smf.yaml: plan_p
   "decodeQualified": true,
   "decodeGateOutcome": "PASS"
 }
-2026-12-09T06:08:12Z modify leg: same session active with GBR/MBR applied
-2026-12-09T06:08:12Z === 5. LEG 3/3 RELEASE: same session, real 0xD1/0xD4/N2 through the Host facade ===
-2026-12-09T06:08:13Z releasing real Mock AMF barrier: release
-2026-12-09T06:08:13Z barrier release http rc=0 body={"continued":true}
-2026-12-09T06:08:14Z release leg exit=0
+2026-12-09T06:34:33Z modify leg: same session active with GBR/MBR applied
+2026-12-09T06:34:33Z === 5. LEG 3/3 RELEASE: same session, real 0xD1/0xD4/N2 through the Host facade ===
+2026-12-09T06:34:35Z releasing real Mock AMF barrier: release
+2026-12-09T06:34:35Z barrier release http rc=0 body={"continued":true}
+2026-12-09T06:34:36Z release leg exit=0
 {
   "verdict": "PASS",
   "failure": null,
   "mutations": 7,
   "committed": 7
 }
-2026-12-09T06:08:15Z === 6. independent state: PFCP / SMF / UPF / receipts / log windows ===
-2026-12-09T06:08:18Z === 7. finalizer: independent checks + README + digests ===
+2026-12-09T06:34:37Z === 6. independent state: PFCP / SMF / UPF / receipts / log windows ===
+2026-12-09T06:34:41Z === 7. finalizer: independent checks + README + digests ===
 {
   "verdict": "PASS",
   "failedChecks": [],
   "createCommitted": 13,
-  "modifyReceipt": "sha256:544aa71e2b0e0154b7945f3339d888d2ea45054889dd9de03f20c7e8dc03ab4c",
+  "modifyReceipt": "sha256:d6c3a54b0c4e840fa0639981506e17213f7bab4de568978c6c1d949bac23b92e",
   "modifyGate": "PASS",
   "releaseMutations": 7,
   "pfcpMessageTypes": [
@@ -71,8 +71,8 @@ patched /home/z00587616/env-main/.runtime/config/openamsm/local/smf.yaml: plan_p
   "sessionRemoved": 1,
   "amfScenario": "PASS"
 }
-2026-12-09T06:08:19Z === 7b. independent provenance verification (Issue #224) ===
-2026-12-09T06:08:21Z provenance verification PASS
+2026-12-09T06:34:42Z === 7b. independent provenance verification (Issue #224) ===
+2026-12-09T06:34:44Z provenance verification PASS
       "detail": "PASS"
     },
     {
@@ -110,21 +110,21 @@ patched /home/z00587616/env-main/.runtime/config/openamsm/local/smf.yaml: plan_p
       "binarySha256": "65e9ffd8432339598af09ed31cf442b32bdfb07e44f930c7f1340ff034ca1342",
       "buildCommand": "skillc2 <check|build|verify> --request <build-request.json> --out <dir>"
     },
-    "hostHead": "96baab0614c5d9a1d3379f600b49c85badf3ad42"
+    "hostHead": "11c81fb05747834d9c5a081472be411867892a33"
   }
 }
-2026-12-09T06:08:22Z === 8. stop lab, restore config, leave WSL clean ===
-[PASS] stopped upf pid=100604
-[PASS] stopped udr pid=100554
-[PASS] stopped udm pid=100552
-[PASS] stopped smf pid=100566
-[PASS] stopped scp pid=100548
-[PASS] stopped pcf pid=100557
-[PASS] stopped nssf pid=100560
-[PASS] stopped nrf pid=100546
-[PASS] stopped bsf pid=100562
-[PASS] stopped ausf pid=100550
-[PASS] stopped amf pid=100564
+2026-12-09T06:34:44Z === 8. stop lab, restore config, leave WSL clean ===
+[PASS] stopped upf pid=103650
+[PASS] stopped udr pid=103600
+[PASS] stopped udm pid=103598
+[PASS] stopped smf pid=103612
+[PASS] stopped scp pid=103594
+[PASS] stopped pcf pid=103603
+[PASS] stopped nssf pid=103606
+[PASS] stopped nrf pid=103592
+[PASS] stopped bsf pid=103608
+[PASS] stopped ausf pid=103596
+[PASS] stopped amf pid=103610
 [PASS] removed loopback alias 10.30.20.200
 [PASS] removed loopback alias 10.30.20.7
 [PASS] removed loopback alias 10.30.20.5
@@ -140,6 +140,6 @@ patched /home/z00587616/env-main/.runtime/config/openamsm/local/smf.yaml: plan_p
 [PASS] profile local; SCP required; NRF=http://10.30.20.10:7777; SCP=http://10.30.20.200:7777
 [PASS] host wsl2/x86_64; address override=False
 [PASS] full-5gc configuration manifest: /home/z00587616/env-main/.runtime/config/openamsm/local/manifest.json
-2026-12-09T06:08:29Z final SHA256SUMS index check PASS
-2026-12-09T06:08:29Z evidence: /mnt/c/Users/z00587616/Documents/ConnectionAgent/_wt-create-ingress/artifacts/acceptance/20261209-sr010-lifecycle-provenance
-2026-12-09T06:08:29Z done finalizer_rc=0 provenance_rc=0 sums_rc=0
+2026-12-09T06:34:52Z final SHA256SUMS index check PASS
+2026-12-09T06:34:52Z evidence: /mnt/c/Users/z00587616/Documents/ConnectionAgent/_wt-create-ingress/artifacts/acceptance/20261209-sr010-lifecycle-provenance
+2026-12-09T06:34:52Z done finalizer_rc=0 provenance_rc=0 sums_rc=0

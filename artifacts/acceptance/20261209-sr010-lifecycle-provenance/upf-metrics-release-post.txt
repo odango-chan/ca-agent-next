@@ -57,11 +57,11 @@ process_virtual_memory_bytes 377167872
 
 # HELP process_resident_memory_bytes Resident memory size in bytes.
 # TYPE process_resident_memory_bytes gauge
-process_resident_memory_bytes 36794368
+process_resident_memory_bytes 36749312
 
 # HELP process_start_time_seconds Start time of the process since unix epoch in seconds.
 # TYPE process_start_time_seconds gauge
-process_start_time_seconds 1730351
+process_start_time_seconds 1888550
 
 # HELP process_open_fds Number of open file descriptors.
 # TYPE process_open_fds gauge

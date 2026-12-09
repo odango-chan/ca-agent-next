@@ -13,7 +13,7 @@ Lifecycle driver: `scripts/e2e/run-lifecycle-full.sh`; the full trace is
 | leg | procedure | driver | Host verdict | Owner evidence | independent N4/state | verdict |
 | --- | --- | --- | --- | --- | --- | --- |
 | Create | `establish-pdu-session-mas` via the real OpenAMSM plugin ingress | `m2_host_create_full.py` | `PASS` | 13/13 receipts TERMINAL/COMMITTED | PFCP 50/51 + `/pdu-info` active (PSI 6) | PASS |
-| Modify | `modify-pdu-session-mas` (formal start; real bitrate-only 0xC9, no 5QI) | `m2_host_modify_live.py --facade-listen` | `PASS` | 1/1 receipt `sha256:544aa…dc03ab4c` TERMINAL/COMMITTED | PFCP 52/53 Update QER + `/pdu-info` GBR/MBR | PASS |
+| Modify | `modify-pdu-session-mas` (formal start; real bitrate-only 0xC9, no 5QI) | `m2_host_modify_live.py --facade-listen` | `PASS` | 1/1 receipt `sha256:d6c3a…ac23b92e` TERMINAL/COMMITTED | PFCP 52/53 Update QER + `/pdu-info` GBR/MBR | PASS |
 | Release | `release-pdu-session-mas` (real 0xD1 -> Owner build -> 0xD4 + N2 release response) | `m2_host_release_live.py` | `PASS` | 7/7 receipts TERMINAL/COMMITTED | PFCP 54/55 + UPF sessions 0 + `/pdu-info` empty + SM context removed | PASS |
 
 Whole chain: **PASS** — exactly one lab
@@ -27,18 +27,18 @@ from the create leg through the modify leg to the release leg.
 | --- | --- |
 | Owner build identity | `sha256:5837a9a097a7bf0b5116199f2f9f5e2ddca0e2c2ae7fc19f2fc1ee87b55fe35b` (recomputed from `/home/z00587616/env-main`; patches 0001, 0006-0024) |
 | Create committed sequence | validate_subscription, secondary_auth, create_context, register_uecm, create_policy, decide_anchor, allocate_address, update_policy, create_charging, create_user_plane, signal_access, activate_forwarding, emit_events |
-| Create N1/N2 delivered by the Owner to the real AMF (Namf transfer) | N1 `sha256:509c74c7d0535f8be70796de67a106ab108d0585c81592aa2b76d48fac0a0ac6` (PDU_RES_SETUP_REQ, QFIs `AQ==`); N2 `sha256:1f6be7faa6b25990b49a84e1e40c5ecd16c8fb79eb49516bc034c99634fba1d3`; cause `N1_N2_TRANSFER_INITIATED` |
+| Create N1/N2 delivered by the Owner to the real AMF (Namf transfer) | N1 `sha256:509c74c7d0535f8be70796de67a106ab108d0585c81592aa2b76d48fac0a0ac6` (PDU_RES_SETUP_REQ, QFIs `AQ==`); N2 `sha256:fb044ad03c9b495345245a3c292b9ee20476fa5510c38074d1be0e4500d0b009`; cause `N1_N2_TRANSFER_INITIATED` |
 | Modify N1 0xC9 captured live from the real Mock AMF | `sha256:7624a030213c18c0186369ce0f6ec7c46eb728817cfa8e28bc722e6ad34e0284` (30 B, message type `0xc9`) |
 | Same N1 in the real AMF peer ledger (`nsmf.ue_modify.request_sent.requestDigest`) | `sha256:7624a030213c18c0186369ce0f6ec7c46eb728817cfa8e28bc722e6ad34e0284` — **matches the Host-owned `n1Message` material** |
 | Modify Host-owned N1 material sha256 | `sha256:7624a030213c18c0186369ce0f6ec7c46eb728817cfa8e28bc722e6ad34e0284` (30 B) |
 | Modify Provider decode | status `SUCCESS`, `qualified=True`, message `PDU_SESSION_MODIFICATION_REQUEST`; corrected CA-SL gate `PASS` over 11 conditions |
-| Modify Owner receipt | `sha256:544aa71e2b0e0154b7945f3339d888d2ea45054889dd9de03f20c7e8dc03ab4c` state `COMMITTED` commit `COMMITTED` originalInvocationId `mod-orig-20261209T060719Z-1` |
+| Modify Owner receipt | `sha256:d6c3a54b0c4e840fa0639981506e17213f7bab4de568978c6c1d949bac23b92e` state `COMMITTED` commit `COMMITTED` originalInvocationId `mod-orig-20261209T063350Z-1` |
 | Owner-built Modify Command observed by the real AMF | `sha256:ac7a0aebe72aed0f998a0a8cdf98315aeed765402c084717b3f3557be0b5c23b` (QFI 1 / 5QI 9) |
 | Release N1 0xD1 (from the real AMF) | `sha256:f3a0b9e13ad3a5c5938d86ea40dc0efcffcf8e442b28765a96702ad1fb2d4175` (4 B) |
 | N1 0xD4 Release Complete (from the real AMF) | `sha256:856c25fa2dbbee268d82ef1ea6aca122fcd74617279a0d9029844b53688981f7` (4 B) |
 | N2 release response (from the real AMF/RAN side) | `sha256:6e340b9cffb37a989ca544e6bb780a2c78901d3fb33738768511a30617afa01d` (1 B) |
 | Owner-built Release Command observed by the real AMF | N1 `sha256:32dbf03cd147740d5e754751dbcefb3028deb085ede07017bcd635c3a4ee10cb`, N2 `sha256:c555eab45d08845ae9f10d452a99bfcb06f74a50b988fe7e48dd323789b88ee3` (1 B) |
-| Release Owner receipts | [{"capability": "mas.ssm.n1.release.build", "invocation": "rel-orig-20261209T060719Z-1", "receiptId": "sha256:56810adeb0ffe56726bc96f632947b38a1c9cfadaf1bbc24aa04e7af9efee259", "state": "COMMITTED"}, {"capability": "mas.ssm.n1.release.confirm.n1", "invocation": "rel-orig-20261209T060719Z-2", "receiptId": "sha256:be473faef3e53d4005c53d79515c3bf5ef7929e932fcaa05bb2e8fb7eacf0508", "state": "COMMITTED"}, {"capability": "mas.ssm.n1.release.confirm.n2", "invocation": "rel-orig-20261209T060719Z-3", "receiptId": "sha256:18a05a5bf2a680202c1e1b29593a702983189df6be143527dc8d2f4aa76e2040", "state": "COMMITTED"}, {"capability": "mas.pa.sm.policy.delete", "invocation": "rel-orig-20261209T060719Z-4", "receiptId": "sha256:4313673790ebdc8de0615bb4da63f3a79a4b280ff5ba389d2f8bed4c89502599", "state": "COMMITTED"}, {"capability": "mas.upn.up.session.delete", "invocation": "rel-orig-20261209T060719Z-5", "receiptId": "sha256:3b49d6878c81eea7d3ce859ea0907b6dc28bb79b10625f9e2e0d72d9e806a33a", "state": "COMMITTED"}, {"capability": "mas.se.release-event-marker.write", "invocation": "rel-orig-20261209T060719Z-6", "receiptId": "sha256:477ddf5d8ebd1c888fd7974a9ef96d43c973388f7a9e00efadfdf50d4c013452", "state": "COMMITTED"}, {"capability": "mas.sc.context.release", "invocation": "rel-orig-20261209T060719Z-7", "receiptId": "sha256:9806e091e58cc91c9540a913c6a855fbca5635b34787293ba02d783cdeccac90", "state": "COMMITTED"}] |
+| Release Owner receipts | [{"capability": "mas.ssm.n1.release.build", "invocation": "rel-orig-20261209T063350Z-1", "receiptId": "sha256:84c2a2a6558a367ea8a21d10bd6c9f806c887e5434184c19f0eccf6736355f3b", "state": "COMMITTED"}, {"capability": "mas.ssm.n1.release.confirm.n1", "invocation": "rel-orig-20261209T063350Z-2", "receiptId": "sha256:8bb9bd56c2bb1dcb68aa0aeba7ff0d774c67fc585c90befbc447589cdad6f075", "state": "COMMITTED"}, {"capability": "mas.ssm.n1.release.confirm.n2", "invocation": "rel-orig-20261209T063350Z-3", "receiptId": "sha256:f58fd3e06cde958595c170c6509d534d1816000eee3faa8620e792453fe20573", "state": "COMMITTED"}, {"capability": "mas.pa.sm.policy.delete", "invocation": "rel-orig-20261209T063350Z-4", "receiptId": "sha256:05fe97280f68ace25b04614c2d40a78212383a7388f8f99e63e94f64c73ede20", "state": "COMMITTED"}, {"capability": "mas.upn.up.session.delete", "invocation": "rel-orig-20261209T063350Z-5", "receiptId": "sha256:ca7c871f3e63aafe548c71037c0ddfe92db06d6009eae504380044f7908e332d", "state": "COMMITTED"}, {"capability": "mas.se.release-event-marker.write", "invocation": "rel-orig-20261209T063350Z-6", "receiptId": "sha256:0391a0e4ecfac72f0046040f8b849c9ac41b781ab3f1c0d5e2f4839c23cab820", "state": "COMMITTED"}, {"capability": "mas.sc.context.release", "invocation": "rel-orig-20261209T063350Z-7", "receiptId": "sha256:a68835a8db7e3e5ee6f2ea4855c1a75191e2511b6f1f40532b23ce185364b562", "state": "COMMITTED"}] |
 | PFCP message types decoded on `lo` from one capture | `[50, 51, 52, 53, 54, 55]` |
 | Receipt files captured | 21 (create 13, modify 1, release 7) |
 
@@ -49,10 +49,10 @@ recorded as the review snapshot only and is never substituted for the executed h
 
 | item | value |
 | --- | --- |
-| Executed Host head | `96baab0614c5d9a1d3379f600b49c85badf3ad42` (`feat/sr-010-create-ingress-e2e`, checkout view `windows-git`) |
-| Host HEAD (short) | `96baab0614c5…adf3ad42` |
+| Executed Host head | `11c81fb05747834d9c5a081472be411867892a33` (`feat/sr-010-create-ingress-e2e`, checkout view `windows-git`) |
+| Host HEAD (short) | `11c81fb05747…67892a33` |
 | Host worktree | tracked-dirty entries `0`; archived patch `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` (0 bytes) |
-| Host runtime view | WSL git tracked-dirty `395`, EOL-only diff `True` (drvfs CRLF only, no content change) |
+| Host runtime view | WSL git tracked-dirty `347`, EOL-only diff `True` (drvfs CRLF only, no content change) |
 | Skill source | `odango-chan/ca-skills` PR #105 head `41c19872dbc93231bcd31df2e8a509f1eceaf21a` (OPEN/DRAFT (candidate, not a release)) |
 | Compiler | `ca-skill-compiler` 3.0.0 commit `15935d345f153e7898a59089480131145109b27a`, binary sha256 `65e9ffd8432339598af09ed31cf442b32bdfb07e44f930c7f1340ff034ca1342` |
 | Provider | commit `6ac964561406353e4699a0bb6213c998e37c7ea9`, binary sha256 `2179833e1270dba4cc447fcf58a2ff405f4871f2ff24430d2254ccc704c7972f` |

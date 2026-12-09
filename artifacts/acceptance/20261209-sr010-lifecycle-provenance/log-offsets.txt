@@ -1,7 +1,7 @@
- 479052 /home/z00587616/env-main/.runtime/state/log/smf.log
-  82905 /home/z00587616/env-main/.runtime/state/log/upf.log
- 446507 /home/z00587616/env-main/.runtime/state/log/amf.log
-1008464 total
-482678 /home/z00587616/env-main/.runtime/state/log/smf.log
-482961 /home/z00587616/env-main/.runtime/state/log/smf.log
-484217 /home/z00587616/env-main/.runtime/state/log/smf.log
+ 502751 /home/z00587616/env-main/.runtime/state/log/smf.log
+  87089 /home/z00587616/env-main/.runtime/state/log/upf.log
+ 467339 /home/z00587616/env-main/.runtime/state/log/amf.log
+1057179 total
+506377 /home/z00587616/env-main/.runtime/state/log/smf.log
+506660 /home/z00587616/env-main/.runtime/state/log/smf.log
+507916 /home/z00587616/env-main/.runtime/state/log/smf.log
