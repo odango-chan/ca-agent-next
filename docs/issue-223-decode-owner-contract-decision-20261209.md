@@ -3,8 +3,8 @@
 > 文档类型：跨仓契约方案对比 / 字段权威矩阵 / 阻塞边界决策（**技术建议，NOT APPROVED**）
 > 日期：2026-12-09
 > 作者：DeepSeek Harness / Stage-M remediation
-> 状态：`ANALYSIS-ONLY` / `NOT_APPROVED`。本轮**未做任何跨仓代码变更**，未修改任何冻结契约，未提交、未推送、未创建分支、未向 GitHub 发帖。
-> 交付物：`docs/issue-223-decode-owner-contract-decision-20261209.md`（本文件）；草稿输出目录（允许但不必须）：`.agent-tmp/issue223/`。
+> 状态：`DESIGN-REFRESHED` / `NOT_APPROVED`。原始 Stage-M 分析仍作为历史证据快照；2026-12-09 的工具契约架构刷新见 §7。仅更新本仓设计文档与 #223 Issue，不实施代码、不修改任何冻结契约或其他仓库。
+> 当前设计基线：`docs/issue-223-decode-owner-contract-decision-20261209.md` §7；§3–§4 为原始方案比较，已由 §7 明确修订并取代。
 
 ---
 
@@ -214,7 +214,7 @@ Compiler 证据（`ca-skill-compiler@15935d34`）：
 
 ---
 
-## 3. 三种方案比较（不预选，分别评估）
+## 3. 原始三方案比较（历史分析；现行架构以 §7 为准）
 
 > 说明：以下三案都必须守住 §0 的冻结边界。"最小"只按"能同时消除 §2 的绑定与操作码缺口、且不改冻结契约"的充分性衡量。
 
@@ -226,7 +226,7 @@ Compiler 证据（`ca-skill-compiler@15935d34`）：
 | **B. Owner 输入契约调整** | Owner 新版本（如 `owner-mas-1.7.0`）把 QoS 输入改为 typed integer / 或提供"权威归一化回显"callable | 转换责任转移到 Owner（或 Owner 回显）；但 **CA-SL 仍无法从 `requestedQosFlows[0]` 取值**，所以 B 单独不闭合数组访问 | 新 Owner callable / 新输入类型的 Skill | Owner 无法在"未经 Decode 校验"的路径上替 Skill 判断操作码；即使加 operation 输入，Skill 仍读不到 decoded operation | 新 Owner 发布 + 新 input Schema + Provider 新 runtime bindings + Skill 重编 | `env-openamsm`（新 Owner 版本）+ `ca-client-tools`（bindings）+ `ca-skills` | 高。**必须新版本化**（已发布 `owner-mas-1.6.0` 不得修改）；跨 22 个 callable 的回归面最大；且只解决类型/权威来源，不解决语言取值路径，**单靠 B 不充分** |
 | **C. 版本化语言能力扩展** | CA-SL 新版本（如 1.7.0）新增：数组元素访问、int↔canonical decimal-string 转换/比较、谓词表达式解析+类型检查+编译执行 | 转换责任在语言/Compiler/Host 运行时；Skill 直接写 `requestedQosFlows[0].qfi == ...` | Skill 谓词与 Owner 参数（SourcePath 直接指向数组元素字段） | 语言层可表达 `operation == 3` 等守卫；未知/缺失由 CEL 类型/运行期 UNKNOWN 处理，UNKNOWN→FAILED 失败关闭 | 新语言规范发布 + Publisher machine profile/Golden + Compiler 新版本 AC + 三 Skill 重编 + 产品 CEL 运行时证据 | `ca-agent-next`（规范）+ `ca-skills`（Publisher）+ `ca-skill-compiler`（Compiler）+ Host/Runtime | 最高。**在 1.6.0 内不可能完成**（已发布且冻结）；需要一整套语言版本化、Golden、Compiler 与运行时，迁移面覆盖所有 Skill；但它是唯一从根因上通用解决该类绑定问题的方案 |
 
-### 3.2 方案 A 详解（Provider canonical projection）
+### 3.2 原方案 A 详解（独立 canonical projection Schema；已由 §7 取代）
 
 - **字段来源**：Provider Codec READ 的同一次解码结果新增一个**规范化投影**。建议形态（设计输入，非最终契约）：`projection.requestedQosFlow` 为单标量对象（`qfi`、`gfbrUplinkBps`、`gfbrDownlinkBps`、`mfbrUplinkBps`、`mfbrDownlinkBps` 均为 canonical decimal string；`operation` 为封闭语义枚举 `CREATE|DELETE|MODIFY`），并保留 `requestedQosHasUnauthorizedFiveQi`；**绝不**为 0xC9 生成"授权 5QI"字段。
 - **类型与转换责任**：Provider 是 NAS 线格式的权威，转换（integer bps → decimal string、OpCode → 语义枚举）必须只发生一次且在 Provider 内；Skill 不转换、不猜值。
@@ -274,7 +274,7 @@ Compiler 证据（`ca-skill-compiler@15935d34`）：
 
 ---
 
-## 4. 决策建议（仅技术建议，未获批准）
+## 4. 原决策建议（历史建议；不得按本节直接实施，现行设计以 §7 为准）
 
 ### 4.1 建议
 
@@ -386,6 +386,131 @@ Compiler 证据（`ca-skill-compiler@15935d34`）：
 5. **Provider 对未知/缺失操作码的既有行为**：Provider 定义了 `QoSFlowOperation.Valid()`（`modify.go` L42-L44），但“解码路径是否在 operation 非 1/2/3 时拒绝/降级”未在本轮证据中逐分支验证；A 方案必须把它作为新契约的显式验收项，不得假设现状已失败关闭。
 6. **本文件不含任何推测的 SHA/commit**；所有 SHA 均可由 §0/§6 的本地命令复现。
 
+
 ---
 
-*本文件是只读分析的产物，不构成授权、不构成产品验收、不构成 E2E 通过声明。*
+## 7. 2026-12-09 架构刷新：Tool-owned Schema & automatic contract import
+
+> **本节是当前有效设计基线，取代 §3–§4 中“Provider 另行维护一套 canonical projection Schema”的旧表述。**
+>
+> 核心方向：**Schema 随 Decode Tool 一起构建、版本化和发布；Tool Package 是 Schema 的交付载体；导入 Tool 时自动导入其 Input/Output Schema。** 不在 ca-agent-next、ca-skills 或 Registry 中另行定义/复制 Decode Schema。
+>
+> 本节仍为设计提案，NOT_APPROVED；不授权 Provider、Host、Skill、Compiler、Owner 或上游代码实施。
+
+### 7.1 所有权与发布生命周期
+
+| 责任 | 唯一 owner | 要求 |
+| --- | --- | --- |
+| Decode Tool 的输入/输出语义 | ca-client-tools Decode Tool | Tool 自己定义并负责字段含义、类型、枚举、qualification 与诊断 |
+| Schema 的源定义与生成 | ca-client-tools | Schema 的唯一权威源必须在 Tool 仓库；由 Tool 的构建/发布流程生成或导出，不由 Skill/Host/Registry 手工补写 |
+| Tool Package 与 Release | ca-client-tools | 同一版本发布实现、Tool Manifest、Input/Output Schema、Codec Profile/来源信息及可核验的版本/资产完整性信息 |
+| 发现、索引与版本选择 | Tool Registry | 只索引、发现、缓存和解析已发布 Package；不拥有 Schema 语义、不修改 Schema、不生成替代 Schema |
+| 自动导入与依赖锁定 | Skill Studio / Compiler acquisition | 导入 Tool Package 时自动导入其声明的 Input/Output Schema，并固定精确 Package 版本与依赖快照 |
+| 实际输出校验与投影 | ca-agent-next Host | 校验 Provider 实际响应符合已导入的 Output Schema，并向 Skill 暴露与该 Schema 一致的对象 |
+| 业务使用 | Skill | 只引用已导入 Tool 的字段路径；不得复制、重定义或维护同一份 Decode Schema |
+
+**单一源原则：** Tool 仓库内必须明确一个 canonical source。若选择 Go 类型/注解作为源，则生成 Schema；若选择 Tool 自有的声明式契约作为源，则实现类型、Codec conformance 与生成的 Schema 必须通过自动一致性测试。不得同时手工维护一份 Go struct、一份独立 JSON Schema 和一份 Skill Schema，再靠人工保证它们一致。
+
+**对当前 Provider v3 现状的准确描述：** contracts/provider-bindings/v3/provider-bindings.yaml 通过 schemaFiles 引用 schemas/codec/nas-5gsm-decode-output.schema.json；Tool 的 outputSchema 再引用其稳定 $id。当前 Release Package 设计支持由 Tool 仓库的 canonical Tool definition 与 Schema source assets 生成 Compiler Interface Package。现有证据能证明 Schema 属于 Provider 发布/导出边界，**不能据此声称当前 v3 JSON Schema 已由 NAS Go Decode 类型自动生成**。本设计要求 Provider 在下一版明确并验证“唯一源定义 → Schema 生成/导出”的关系；具体采用 Go type generator 还是 Tool-owned declarative contract generator，由 Provider 仓库设计评审决定，但不得产生多份人工维护的权威定义。
+
+### 7.2 Tool Package 是唯一交付单元
+
+Decode Tool 的一个正式版本应携带或精确引用：
+
+- Tool Manifest：Tool ID、版本、输入/输出 Schema $id、Codec Profile、支持的消息族/方向/生命周期、执行 Effect；
+- Input Schema 与 Output Schema（由 Tool 构建流程生成/导出）；
+- 对应 Codec 实现及其构建身份；
+- Codec/Profile 来源与版本（例如 pinned 3GPP/上游 decoder 版本）；
+- Release 版本、Git commit、发布资产 SHA-256，以及可供依赖锁定使用的 Package identity/digest。
+
+Compiler /2 的 interface-package/2 manifest 是冻结契约，**不得向其中添加 digest/checksum 字段**。Package digest 与资产 SHA 应由 Release 元数据、SHA256SUMS 和消费者的 Dependency Lock/安装记录绑定；不得借此修改 Compiler /2。
+
+Tool 版本、Schema $id/版本、Codec Profile 与实现必须构成一个不可混搭的发布快照。Schema 变更（包括字段、类型、枚举、归一化语义或失败语义）必须形成明确的新契约版本；不能在已发布版本上原地改变含义。
+
+### 7.3 自动导入规则
+
+导入一个 Decode Tool Package 时，Studio/Compiler acquisition 应自动：
+
+1. 校验 Package Manifest 与导出文件闭包；
+2. 导入 Tool 的 Input/Output Schema 及其依赖；
+3. 校验 Tool 声明的 Schema $id 与实际文件 $id 一致；
+4. 固定 Provider Release、Package version、Package digest、Codec Profile 与 Schema identity；
+5. 将 Tool Callable、Capability、Input/Output Schema 作为同一个依赖快照提供给 Skill 作者与 Compiler；
+6. Skill 引用工具输出路径时，自动获得字段存在性、类型和枚举信息。
+
+Registry 仅负责发现与索引。Registry 不允许为缺失字段补 Schema、不允许重写 $id、不允许静默切换到 latest、不允许在依赖缺失时从网络临时拉取另一个版本。消费者必须能够复现同一 Tool Package 快照。
+
+### 7.4 Decode Output：Raw 与 normalized view 同属一个 Tool Output
+
+原始解码结果和可消费的规范化视图不是两个 Tool，也不是两套独立 Schema；它们是**同一 Decode Tool Output Schema 中不同层次的字段**。
+
+- **Raw Decode 保留协议事实。** 原始 N1/N2 字节仍由 Host Artifact Store 保留并以摘要关联；Tool Output 保留完整的结构化 Decode 字段、原始数值、操作码、Qualification 和 Diagnostics。不得因为某个 Skill 只消费一个 Flow 就截断原始数组或丢弃未知但已解析的协议事实。
+- **Normalized view 是可选的派生视图。** 如果 CA-SL 1.6.0 的静态字段路径无法访问数组元素或完成确定性类型转换，Provider 可在同一正式 Output Schema 中发布经验证的标量视图。它必须由同一次真实 Decode 产生、可追溯到 Raw 字段，并由 Provider 的测试证明逐值一致；不能在 Skill、Harness 或 Host 中私自重建。
+- **不建立独立 Canonical Projection Schema。** normalized view 的字段和语义属于 Decode Tool 的 Output Schema；它随同一个 Tool Package 版本发布。
+- **不预设最终字段名/类型。** 字段设计由 Provider 结合 3GPP 原始类型、Tool 类型系统、Owner 参数类型和 CA-SL 1.6.0 可消费能力评审后确定。本文中的 singleRequestedQosFlow、十进制字符串视图等均为设计示意，不是已批准契约。
+
+### 7.5 Modify 0xC9 的必要语义
+
+1. Raw requestedQosFlows 数组必须完整保留。
+2. 当前 Skill 只支持一个 QoS Flow 时，Tool 必须提供可验证的 cardinality（例如 count）；仅当数量恰好为 1 时，才可提供单 Flow 标量视图。不得无条件取第一个元素。数量为 0 或大于 1 时，当前 Skill 必须在任何 Owner Mutation 前拒绝。
+3. 3GPP 操作码 1=CREATE、2=DELETE、3=MODIFY 是不同且合法的协议语义。Decode Tool 应正确识别并输出其原始 code 与明确语义；**不得把合法的 CREATE/DELETE 当成 Codec 解码错误**。但当前 modify-pdu-session-mas 只允许 MODIFY 进入 qos_flows_delta 路径；CREATE、DELETE、缺失或未知操作码必须在 Owner Mutation 前 fail-closed，除非未来另有正式 Skill/Owner 操作实现。
+4. QFI、GFBR UL/DL、MFBR UL/DL 的 Raw 数值和单位必须保留。若需要 Owner 的 decimal-string 输入，必须比较并正式决定：由 Tool Output 在同一 Schema 中提供精确、无舍入的 canonical decimal representation，或由正式的 Host Tool→Owner binding adapter 执行有类型、有来源、有证据的转换，或另行版本化 Owner 输入契约。禁止 Harness 临时 str()/手工复制数值冒充产品绑定。
+5. 0xC9 的 fiveQiWithoutAuthorization 仍只能作为拒绝依据；它不是授权 5QI。Owner 的 five_qi 必须来自独立、可追溯的策略/会话授权来源。Schema 自动导入不会创造授权事实。
+
+### 7.6 Release 0xD1 与 Create 0xC1
+
+- **Release PTI：** Raw Header PTI 保留为协议原始整数。若 Owner 1.6.0 要求十进制字符串，必须在 Tool-owned Output 或正式 Host binding contract 中提供无损、可验证的表示，并证明该值来自本次 0xD1 Decode；不得再由 Harness 把 CLI --pti 转成字符串后声称 Decode→Owner 一致。
+- **Create PSI：** 保留 Raw Header PSI；必须在产品 gate 中与 SBI pduSessionId 比较。Owner PSI 仍可使用 SBI 值，但只有在产品执行路径证明二者相等后才允许继续。
+- **Create PDU Session Type：** Raw 数字代码保留。若需要与 Owner 的 IPV4 参数建立直接值绑定，可评估在同一 Tool Output 中提供有明确定义的语义枚举；否则必须保留 code==1 的门禁与固定 Owner literal 之间的映射证明。不得把 DNN/S-NSSAI 错误迁移到 0xC1 Decode，它们仍来自 SBI PostSmContexts。
+
+### 7.7 方案比较与待决问题（不预先批准）
+
+| 路径 | 做法 | 优点 | 局限 / 风险 | 当前状态 |
+| --- | --- | --- | --- | --- |
+| **A. Tool-owned Schema + generated Tool Package（首选架构方向，尚未批准）** | Decode Tool 仓库维护唯一类型/契约源；发布构建生成/导出 Input/Output Schema；Schema 与实现、Codec Profile、版本和 Package digest 一起发布；normalized view 如有需要作为同一 Output Schema 的一部分 | 所有权清晰；Schema 自动随工具版本导入；Skill 不复制定义；可同时提供 Raw 与 Skill 可消费视图 | Provider 必须明确唯一源与生成器；需要实现 Schema↔Go 类型/Codec conformance；Host 仍需正确校验/投影；normalized view 的具体字段需评审 | **推荐设计方向 / NOT APPROVED** |
+| **B. Host boundary serialization** | Provider 发布 Raw typed Output Schema；Host 根据已导入 Tool Schema 和正式版本化 binding map，把选定字段转换为 Owner 所需类型 | 不要求 NAS Tool 为 Owner 特定类型增加重复字段；可把 Owner 参数映射集中在 Host 边界 | Host 可能重复 Codec 语义；必须防止变成 Harness helper；需有正式 mapping schema、来源追踪、类型错误与负向测试；CA-SL 本身仍不能执行任意转换 | **待比较** |
+| **C. Owner 新版本 typed contract** | 新 Owner 版本调整 QoS/PTI 输入类型，或提供权威规范化回显 | Owner 输入更贴合协议数值类型，避免字符串转换 | 已发布 Owner 1.6.0 不可改；单独不解决 CA-SL 1.6.0 数组访问/操作码 gate，也不解决产品 CEL | **可作为组合方案，不充分** |
+| **D. 版本化 CA-SL / Compiler 能力** | 新语言版本支持所需数组/转换/Predicate 编译执行 | 通用解决其他协议到 Owner 的类型绑定 | 需要新规范、Compiler、Host Runtime、Publisher 和 Skill 重编；不能在 1.6.0 或 /2 内静默增加 | **长期路线，另立设计门** |
+
+需要正式回答的问题：
+
+- Decode Tool 的唯一源定义究竟是 Go typed result model，还是 Tool 仓库内的 declarative contract？如何避免 Go 类型、JSON Schema、Codec Profile 三份定义漂移？
+- 当前 v3 的 Schema source files 是否由构建生成？若不是，下一版如何增加生成器与自动一致性测试？是否有必要从 Go 类型生成 JSON Schema，还是由唯一 Tool contract 生成 Go/Schema 两侧代码？
+- Tool Package 中实现二进制、Interface Package、Input/Output Schema、Codec Profile 如何固定为同一发布快照？如何利用 Release digest/Dependency Lock 而不改 Compiler /2 manifest？
+- Host 如何从 Provider response envelope 中取出并校验真正的 Tool Output，再暴露为 Skill 的 observation output？这个映射应由哪个正式 Host contract 描述？
+- Raw 与 normalized view 的字段如何建立逐值来源证明？单 Flow 不满足时如何显式表达 unavailable，而不丢弃 Raw 数组？
+- Owner decimal-string 类型转换应归 Tool Output、Host binding adapter 还是新 Owner contract？选择标准是什么？转换失败必须如何 fail-closed？
+
+### 7.8 仍然独立的阻塞维度
+
+- **#222 产品 CEL when/Predicate：** Tool Schema 自动导入、字段可见或 Host Output 校验都不等于产品 CEL 已执行。AC-013-03、冻结 Profile、Compiler Predicate 产物与 Next Host 产品执行通道仍按 #222 单独处理；本设计不得使用 Harness evaluator 冒充。
+- **#225 Modify/Release ingress：** Tool Package/Schema 不解决真实 UpdateSMContext ingress、Host pending continuation、response obligation 或 delivery pump；继续按 #225 的 G1–G6 分层。
+- **5QI 授权：** 0xC9 请求消息本身不构成授权来源，需独立策略/会话权威来源。
+- **Stage-M 真实业务副作用与 Provenance：** #197/#224 已 PASS 的证据不因本设计刷新而撤销，也不能反向证明 #222/#223/#225 已通过。
+
+### 7.9 更新后的验收条件
+
+- [ ] Provider 明确 Decode Tool 的唯一源定义及 Schema generator；证明 Go/Codec 输出类型与生成 Schema 一致，不存在两套手工维护的权威定义。
+- [ ] Tool Release 同步交付实现、Manifest、Input/Output Schema、Codec Profile、版本与完整性信息；所有内容固定到同一 Release/Package snapshot。
+- [ ] Compiler /2 manifest 保持冻结，不增加 digest 字段；Package digest 通过 Release asset checksum 与 Dependency Lock 固定。
+- [ ] Tool Registry 只做发现/索引/版本解析；导入 Tool 时自动导入 Schema 并固定精确版本，不复制或修改 Schema。
+- [ ] Host 使用导入的 Output Schema 校验真实 Provider 响应，正确剥离 transport envelope，并把 schema 对应的 Decode Result 暴露给 Skill；缺失、错误类型、未知版本、digest 不匹配均 fail-closed。
+- [ ] Raw Decode 及原始 N1/N2 Artifact 证据完整保留；normalized view（如批准）与 Raw 同属一个 Output Schema，并有逐字段来源/转换规则/一致性测试。
+- [ ] Modify：完整保留 QoS Flow 数组；当前单 Flow Skill 只在 cardinality=1 时使用单 Flow 视图；只有 operation=MODIFY 才进入当前 Modify delta；CREATE/DELETE 是合法 Decode 语义但必须被当前 Skill 拒绝；未知/缺失必须 fail-closed。
+- [ ] Modify：QFI、GFBR/MFBR UL/DL 的 Owner 参数可追溯到同一次真实 Decode；十进制序列化精确、无舍入；策略授权的 5QI 独立可追溯。
+- [ ] Release：Owner PTI 与真实 0xD1 Header PTI 严格一致；不依赖 Harness 输入转换。
+- [ ] Create：PSI 相等 gate 与 PDU Session Type 语义映射有产品执行证据；DNN/S-NSSAI 继续来自 SBI。
+- [ ] 正反测试覆盖操作码 1/2/3/未知/缺失、0/1/多 Flow、字段缺失、类型错误、转换溢出/非规范表示、PSI/PTI/QFI/GBR/MFBR 不一致；所有拒绝案例证明相关 Owner Mutation 数为 0。
+- [ ] 独立复核确认 Tool Source → Generated Schema → Release Package → Registry Import/Dependency Lock → Host Output Validation → Skill SourcePath → Owner Argument 的全链路一致。
+
+### 7.10 当前决策状态
+
+- 架构方向：**Tool-owned Schema + generated Tool Package + automatic import**。
+- 具体生成源（Go types vs Tool declarative contract）：**待 Provider 设计评审**。
+- normalized view 的具体字段与类型：**待 Provider/Host/Skill 跨仓设计评审**。
+- Owner 类型适配责任（Tool Output vs Host binding vs 新 Owner）：**未批准**。
+- 方案 A 不再表示“另建一份独立 Provider canonical projection Schema”；旧 §3–§4 的相应内容仅作历史比较，不得直接实施。
+- 本次只更新设计与追踪记录；不修改 ca-client-tools、ca-skills、Compiler、Runtime、Owner 或 OpenAMSM 源码，不修改冻结 CA-SL 1.6.0 / Compiler /2 / Owner 1.6.0，不合并、不转 Ready、不发布、不打 Tag、不关闭 Issue。
+
+
+*本文件是设计分析与方案刷新，不构成实施授权、不构成产品验收、不构成 E2E 通过声明。*
