@@ -1,0 +1,1 @@
+12/09 13:36:42.938: [smf] INFO: PFCP associated [10.30.20.7]:8805 (../openamsm-source/src/smf/pfcp-sm.c:282)

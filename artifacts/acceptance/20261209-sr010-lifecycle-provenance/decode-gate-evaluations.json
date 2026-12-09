@@ -1,0 +1,87 @@
+[
+  {
+    "runId": "run-m2-modify-1",
+    "nodeId": "decode_n1",
+    "kind": "postcondition",
+    "predicate": "pdu.modify.n1_request_admitted",
+    "argumentExpressions": [
+      "decode_n1.observation.output",
+      "inputs.pduSessionId"
+    ],
+    "resolvedArguments": [
+      "{'httpStatus': 200, 'response': {'diagnostics': [{'code': 'RAW_BYTES_PRESERVED', 'message': 'raw_bytes_preserved'}], 'direction': 'UE_TO_NETWORK', 'header': {'extendedProtocolDiscriminator': 46, 'pduSessionIdentity': 6, 'procedureTransactionIdentity': 1}, 'ies': [{'name': 'ReqQosFlowDescs', 'projected': True, 'status': 'DECODED'}], 'lifecycle': 'MODIFY', 'messageType': 'PDU_SESSION_MODIFICATION_REQUEST', 'messageTypeCode': 201, 'projection': {'requestedQosFlows': [{'gfbrDownlinkBps': 400000, 'gfbrUplinkBps': 200000, 'mfbrDownlinkBps': 1000000, 'mfbrUplinkBps': 500000, 'operation': 3, 'qfi': 1}]}, 'protocol': 'NAS_5GSM', 'qualification': {'complete': True, 'consumedBits': 240, 'extensionRisk': False, 'ieToDo': [], 'projectionValid': True, 'qualified': True, 'rawPreserved': True, 'reencodeEligible': True, 'reencodeVerified': True, 'structuralParse': True, 'totalBits': 240}, 'rawLength': 30, 'status': 'SUCCESS'}, '__capabilityId': 'protocol.nas.5gsm.decode', '__node': 'decode_n1', '__stage': 'observation', '__invocationId': '051a098584f9449785b51e7fdf9a06b6'}",
+      6
+    ],
+    "detail": {
+      "predicate": "pdu.modify.n1_request_admitted",
+      "parameterExpressions": [
+        "decode_n1.observation.output",
+        "inputs.pduSessionId"
+      ],
+      "pduSessionId": 6,
+      "conditions": {
+        "protocol_is_nas_5gsm": true,
+        "status_is_success": true,
+        "messageType_is_modify_request": true,
+        "lifecycle_is_modify": true,
+        "direction_is_ue_to_network": true,
+        "qualification_qualified_true": true,
+        "header_present": true,
+        "header_psi_equals_pduSessionId": true,
+        "requestedQosFlows_present": true,
+        "requestedQosFlows_size_one": true,
+        "requestedQosHasUnauthorizedFiveQi_absent_or_false": true
+      },
+      "containerKeys": [
+        "__capabilityId",
+        "__invocationId",
+        "__node",
+        "__stage",
+        "httpStatus",
+        "response"
+      ],
+      "observed": {
+        "protocol": "NAS_5GSM",
+        "status": "SUCCESS",
+        "messageType": "PDU_SESSION_MODIFICATION_REQUEST",
+        "messageTypeCode": 201,
+        "lifecycle": "MODIFY",
+        "direction": "UE_TO_NETWORK",
+        "qualification": {
+          "complete": true,
+          "consumedBits": 240,
+          "extensionRisk": false,
+          "ieToDo": [],
+          "projectionValid": true,
+          "qualified": true,
+          "rawPreserved": true,
+          "reencodeEligible": true,
+          "reencodeVerified": true,
+          "structuralParse": true,
+          "totalBits": 240
+        },
+        "header": {
+          "extendedProtocolDiscriminator": 46,
+          "pduSessionIdentity": 6,
+          "procedureTransactionIdentity": 1
+        },
+        "requestedQosFlowsCount": 1,
+        "requestedQosFlows": [
+          {
+            "gfbrDownlinkBps": 400000,
+            "gfbrUplinkBps": 200000,
+            "mfbrDownlinkBps": 1000000,
+            "mfbrUplinkBps": 500000,
+            "operation": 3,
+            "qfi": 1
+          }
+        ],
+        "requestedQosHasUnauthorizedFiveQiPresent": false,
+        "requestedQosHasUnauthorizedFiveQi": null,
+        "rawLength": 30
+      },
+      "failedConditions": []
+    },
+    "outcome": "PASS"
+  }
+]

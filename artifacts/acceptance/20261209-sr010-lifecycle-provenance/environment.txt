@@ -1,0 +1,20 @@
+run_utc=2026-12-09T05:36:31Z
+host_python=Python 3.14.4 (WSL; Provider ELF)
+repo=/mnt/c/Users/z00587616/Documents/ConnectionAgent/_wt-create-ingress
+host_head=4fa7c63bab10a0c94dea733243a1f60f862908ca
+host_branch=feat/sr-010-create-ingress-e2e
+host_worktree_tracked_dirty=0
+host_worktree_patch_sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+host_provenance=/mnt/c/Users/z00587616/Documents/ConnectionAgent/_wt-create-ingress/artifacts/acceptance/20261209-sr010-lifecycle-provenance/provenance/host/summary.txt
+envroot=/home/z00587616/env-main owner_build_identity=sha256:5837a9a097a7bf0b5116199f2f9f5e2ddca0e2c2ae7fc19f2fc1ee87b55fe35b
+provider_bin=/home/z00587616/provider-live/ca-client-tools
+mock_amf_bin=/home/z00587616/provider-live/mock-amf
+plugin_pkg=/home/z00587616/plugin-build/pkg
+artifact_root=/mnt/c/Users/z00587616/Documents/ConnectionAgent/_wt-create-ingress/tests/e2e/artifacts/ca-sl-1.6.0
+establish_artifact=/mnt/c/Users/z00587616/Documents/ConnectionAgent/_wt-create-ingress/tests/e2e/artifacts/ca-sl-1.6.0/establish-pdu-session-mas
+compiler_bin=/mnt/c/Users/z00587616/Documents/ConnectionAgent/_rel-compiler300/skillc2_v3.0.0_windows_amd64.exe
+sidecar=/mnt/c/Users/z00587616/Documents/ConnectionAgent/_wt-create-ingress/tests/e2e/artifacts/provider/runtime-bindings-owner160.yaml
+gateway=127.0.0.1:18094 amf_listen=127.0.0.1:18091
+supi=imsi-999700000000001 psi=6 receipts_dir=/tmp/provider-live/receipts-live
+uname=Linux DESKTOP-NGCBG0M 6.18.58.1-microsoft-standard-WSL2 #1 SMP PREEMPT_DYNAMIC Tue Oct 27 00:24:11 UTC 2026 x86_64 GNU/Linux
+go=go version go1.26.8 linux/amd64

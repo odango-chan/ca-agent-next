@@ -1,0 +1,47 @@
+{
+  "facade": "127.0.0.1:18094",
+  "events": [
+    {
+      "kind": "modify-request",
+      "path": "/nsmf-pdusession/v1/sm-contexts/1/modify",
+      "bodyBytes": 382,
+      "bodySha256": "sha256:87ea951cf04bc94cb02a63c2f0b979672d0f0ed14d2068d694b535ed3e484d4c",
+      "n1Bytes": 30,
+      "n1Sha256": "sha256:7624a030213c18c0186369ce0f6ec7c46eb728817cfa8e28bc722e6ad34e0284",
+      "n1MessageType": 201,
+      "n2Bytes": null,
+      "n2Sha256": null,
+      "n2SmInfoType": null
+    },
+    {
+      "kind": "modify-complete",
+      "path": "/nsmf-pdusession/v1/sm-contexts/1/modify",
+      "bodyBytes": 356,
+      "bodySha256": "sha256:171b8ae8277607d2b06856f5aeb4a10c8ccd209a99464a64de32c3f9e8349565",
+      "n1Bytes": 4,
+      "n1Sha256": "sha256:43534d4119f582e70307ecef4a9508d4eb4c28a06bbe295bf316e9cb2938f268",
+      "n1MessageType": 204,
+      "n2Bytes": null,
+      "n2Sha256": null,
+      "n2SmInfoType": null
+    },
+    {
+      "kind": "modify-n2-response",
+      "path": "/nsmf-pdusession/v1/sm-contexts/1/modify",
+      "bodyBytes": 396,
+      "bodySha256": "sha256:b58242cfa1b525e5f50b8ce234d35a2cbd62d0b301fe6fefbcbd835597860e5f",
+      "n1Bytes": null,
+      "n1Sha256": null,
+      "n1MessageType": null,
+      "n2Bytes": 13,
+      "n2Sha256": "sha256:b9d09956591a12b8fca097a5968de17f19aa3f2da51f0b5b1d743cbfa5274cee",
+      "n2SmInfoType": "PDU_RES_MOD_RSP"
+    }
+  ],
+  "n1Sha256": "sha256:7624a030213c18c0186369ce0f6ec7c46eb728817cfa8e28bc722e6ad34e0284",
+  "n1Hex": "2e0601c979001701604402030100c8030301019004030101f405030103e8",
+  "rc": 0,
+  "completeResponses": 2,
+  "lastEventAt": 1796794609.4749234,
+  "error": null
+}

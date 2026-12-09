@@ -1,0 +1,10 @@
+{
+  "pid": 92998,
+  "mockAmfListen": "127.0.0.1:18091",
+  "gatewayListen": "127.0.0.1:18094",
+  "scenario": "/tmp/sr010-lifecycle/create-work/mock-amf-scenario.yaml",
+  "config": "/tmp/sr010-lifecycle/create-work/mock-amf.yaml",
+  "stdout": "/tmp/sr010-lifecycle/create-work/mock-amf.stdout.log",
+  "stderr": "/tmp/sr010-lifecycle/create-work/mock-amf.stderr.log",
+  "keptRunning": true
+}

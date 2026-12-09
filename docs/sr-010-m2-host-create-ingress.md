@@ -571,3 +571,41 @@ response, or terminal is claimed. The expected stopping point from the task
 brief (inside `s10 SSM.SIGNAL_UE_AN`, Owner parked, the N1N2 round trip needing
 `UpdateSMContext` to return as a continuation into the same Run) remains an
 **expectation**, not an observation.
+
+## 2026-12-09 Stage-M remediation addendum (issues #222-#225)
+
+The earlier sections of this document describe the create-ingress slice and its
+labelled test doubles. They are **superseded for Stage-M verdict purposes** by
+the lifecycle evidence runs:
+
+- `artifacts/acceptance/20261209-sr010-lifecycle-full/` — one real PDU session
+  (`imsi-999700000000001`, PSI 6), real Provider, real `owner-mas-1.6.0`,
+  Create -> QoS Modify -> Release, PFCP 50-55, final cleanup.
+- `artifacts/acceptance/20261209-sr010-lifecycle-provenance/` — the same
+  lifecycle re-run with executable provenance (Issue #224): executed Host head
+  `4fa7c63bab10a0c94dea733243a1f60f862908ca`, worktree clean, Skill source
+  `ca-skills@41c19872`, deterministic Compiler v3.0.0 `/2` artifacts, Provider /
+  Plugin / Mock-AMF / Owner identities pinned, 54 finalizer checks + 250
+  independent provenance checks + 151 index checks PASS.
+
+Per-dimension status is reported separately and never derived from the business
+PASS (`semantics-status.json`):
+
+| dimension | status | issue | meaning |
+|---|---|---|---|
+| real business side effects | **PASS** | #197 | real Create/Modify/Release through real Provider + real Owner; 21 receipts TERMINAL/COMMITTED, N1/N2, PFCP 50-55, session cleanup |
+| product CEL `when` / Predicate | **BLOCKED / NOT_RUN** | #222 | AC-013-03 not PASS, CA-SL 1.6.0 CEL profile declarative-only, frozen `/2` has no predicate program, Runtime `/2` wiring PLAN_ONLY; Host only exposes load-only ports |
+| NAS Decode -> Owner data consumption | **BLOCKED** | #223 | Modify Owner QoS args still bind `inputs.qosTarget`; gate does not check the QoS flow operation code; Release PTI not proven equal to decoded header |
+| Modify/Release plugin ingress | **PARTIAL / NOT_RUN** | #225 | Create uses the real `ca-openamsm-plugin` SBI ingress; Modify/Release still use the harness h2c UpdateSMContext facade. Owning ingress decision = existing EC04 plugin; real path externally blocked (G6) |
+| Artifact / Host provenance | **PASS** | #224 | `provenance.json` COMPLETE, independently verified; PR head never used as the executed Host head |
+
+Design/gap evidence: `docs/issue-222-product-cel-gap-20261209.md`,
+`docs/issue-223-decode-owner-contract-decision-20261209.md`,
+`docs/issue-225-update-sm-context-ingress-20261209.md`,
+`docs/sr-010-stage-m-provenance-20261209.md`.
+
+Boundary: the provenance run head is `4fa7c63b`; the subsequent commit adds only
+evidence/documentation (no `src/` or `scripts/` change), so the executed Host
+code is identical to the PR head at review time (verifiable with
+`git diff 4fa7c63b..HEAD -- src scripts`). PR #221 stays OPEN / Draft; nothing is
+merged, released or tagged.

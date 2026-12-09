@@ -1,0 +1,99 @@
+    Message Type: PFCP Session Establishment Request (50)
+    Node ID : IPv4 address: 10.30.20.4
+        IE Type: Node ID (60)
+    F-SEID : SEID: 0x00000000000001b6, IPv4 10.30.20.4
+        IE Type: F-SEID (57)
+    Create PDR : [Grouped IE]: PDR ID: 1
+        IE Type: Create PDR (1)
+        PDR ID : 1
+            IE Type: PDR ID (56)
+        PDI : [Grouped IE]
+            IE Type: PDI (2)
+    Create PDR : [Grouped IE]: PDR ID: 2
+        IE Type: Create PDR (1)
+        PDR ID : 2
+            IE Type: PDR ID (56)
+        PDI : [Grouped IE]
+            IE Type: PDI (2)
+            F-TEID : 
+                IE Type: F-TEID (21)
+    Create PDR : [Grouped IE]: PDR ID: 3
+        IE Type: Create PDR (1)
+        PDR ID : 3
+            IE Type: PDR ID (56)
+        PDI : [Grouped IE]
+            IE Type: PDI (2)
+            F-TEID : 
+                IE Type: F-TEID (21)
+    Create PDR : [Grouped IE]: PDR ID: 4
+        IE Type: Create PDR (1)
+        PDR ID : 4
+            IE Type: PDR ID (56)
+        PDI : [Grouped IE]
+            IE Type: PDI (2)
+            F-TEID : 
+                IE Type: F-TEID (21)
+    Create FAR : [Grouped IE]: FAR ID: Dynamic by CP 1
+        IE Type: Create FAR (3)
+    Create FAR : [Grouped IE]: FAR ID: Dynamic by CP 2
+        IE Type: Create FAR (3)
+    Create FAR : [Grouped IE]: FAR ID: Dynamic by CP 3
+        IE Type: Create FAR (3)
+    Create URR : [Grouped IE]: URR ID: Dynamic by CP 1
+        IE Type: Create URR (6)
+    Create QER : [Grouped IE]: QER ID: Dynamic by CP 1
+        IE Type: Create QER (7)
+        MBR : 
+            IE Type: MBR (26)
+            UL MBR: 1000000
+            DL MBR: 1000000
+    Message Type: PFCP Session Establishment Response (51)
+    Node ID : IPv4 address: 10.30.20.7
+        IE Type: Node ID (60)
+    Cause : Request accepted(success)
+        IE Type: Cause (19)
+        Cause: Request accepted(success) (1)
+    F-SEID : SEID: 0x000000000000049c, IPv4 10.30.20.7
+        IE Type: F-SEID (57)
+    Created PDR : [Grouped IE]: PDR ID: 2
+        PDR ID : 2
+            IE Type: PDR ID (56)
+        F-TEID : TEID: 0x0000e741, IPv4 10.30.20.7
+            IE Type: F-TEID (21)
+    Created PDR : [Grouped IE]: PDR ID: 3
+        PDR ID : 3
+            IE Type: PDR ID (56)
+        F-TEID : TEID: 0x000067ce, IPv4 10.30.20.7
+            IE Type: F-TEID (21)
+    Created PDR : [Grouped IE]: PDR ID: 4
+        PDR ID : 4
+            IE Type: PDR ID (56)
+        F-TEID : TEID: 0x0000e741, IPv4 10.30.20.7
+            IE Type: F-TEID (21)
+    Message Type: PFCP Session Modification Request (52)
+    Message Type: PFCP Session Modification Response (53)
+    Cause : Request accepted(success)
+        IE Type: Cause (19)
+        Cause: Request accepted(success) (1)
+    Message Type: PFCP Session Modification Request (52)
+    Update QER : [Grouped IE]: QER ID: Dynamic by CP 1
+        IE Type: Update QER (14)
+        MBR : 
+            IE Type: MBR (26)
+            UL MBR: 500
+            DL MBR: 1000
+        GBR : 
+            IE Type: GBR (27)
+            UL GBR: 200
+            DL GBR: 400
+    Message Type: PFCP Session Modification Response (53)
+    Cause : Request accepted(success)
+        IE Type: Cause (19)
+        Cause: Request accepted(success) (1)
+    Message Type: PFCP Session Deletion Request (54)
+    Message Type: PFCP Session Deletion Response (55)
+    Cause : Request accepted(success)
+        IE Type: Cause (19)
+        Cause: Request accepted(success) (1)
+    Usage Report (Session Deletion Response) : [Grouped IE]: URR ID: Dynamic by CP 1
+        IE Type: Usage Report (Session Deletion Response) (79)

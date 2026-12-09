@@ -1,0 +1,15 @@
+99ffa8973947153fab44e3b19c28f2a443e675ded3585d688f1e59714ff70d35  /home/z00587616/plugin-build/pkg/bin/ca-openamsm-plugin
+caae76cb662520175a0b74b83bf2c6348972b22c4b14a69d99462042f03dba4b  /home/z00587616/plugin-build/pkg/plugin.yaml
+/home/z00587616/plugin-build/pkg/bin/ca-openamsm-plugin: go1.26.8
+	path	github.com/odango-chan/ca-openamsm-plugin/cmd/openamsm-plugin
+	mod	github.com/odango-chan/ca-openamsm-plugin	(devel)	
+	dep	github.com/odango-chan/ca-client-tools	v1.3.0	h1:WVhHyGLHz0v4wtGsZmAk0h4UymW/8FbeHcGwYTbDKfg=
+	dep	golang.org/x/net	v0.62.0	h1:18ELalfM5+XNRwzM2nYqXsZQ9ByS1uhj2O/U7+5jqRY=
+	dep	golang.org/x/text	v0.43.0	h1:1QivrlhwAsnMOcqgOdl9my7s9OyZl8O5/UGUTJVXoWc=
+	build	-buildmode=exe
+	build	-compiler=gc
+	build	-trimpath=true
+	build	CGO_ENABLED=0
+	build	GOARCH=amd64
+	build	GOOS=linux
+	build	GOAMD64=v1
