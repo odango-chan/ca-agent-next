@@ -1,0 +1,2 @@
+12/09 00:10:53.059: [smf] INFO: PFCP de-associated [10.30.20.7]:8805 (../openamsm-source/src/smf/pfcp-sm.c:298)
+12/09 00:10:53.059: [smf] INFO: PFCP de-associated [10.30.20.7]:8805 (../openamsm-source/src/smf/pfcp-sm.c:298)

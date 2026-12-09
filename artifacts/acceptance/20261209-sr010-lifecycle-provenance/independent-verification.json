@@ -1,0 +1,631 @@
+{
+  "verdict": "PASS",
+  "checks": [
+    {
+      "check": "create_run_json_present",
+      "ok": true,
+      "detail": "/mnt/c/Users/z00587616/Documents/ConnectionAgent/_wt-create-ingress/artifacts/acceptance/20261209-sr010-lifecycle-provenance/host-create-full-run.json"
+    },
+    {
+      "check": "create_verdict_pass",
+      "ok": true,
+      "detail": {
+        "verdict": "PASS",
+        "failed": []
+      }
+    },
+    {
+      "check": "create_13_mutations_committed",
+      "ok": true,
+      "detail": [
+        "validate_subscription",
+        "secondary_auth",
+        "create_context",
+        "register_uecm",
+        "create_policy",
+        "decide_anchor",
+        "allocate_address",
+        "update_policy",
+        "create_charging",
+        "create_user_plane",
+        "signal_access",
+        "activate_forwarding",
+        "emit_events"
+      ]
+    },
+    {
+      "check": "create_all_receipts_terminal_committed",
+      "ok": true,
+      "detail": {
+        "cf-orig-20261209T064729Z-1": "COMMITTED",
+        "cf-orig-20261209T064729Z-2": "COMMITTED",
+        "cf-orig-20261209T064729Z-3": "COMMITTED",
+        "cf-orig-20261209T064729Z-4": "COMMITTED",
+        "cf-orig-20261209T064729Z-5": "COMMITTED",
+        "cf-orig-20261209T064729Z-6": "COMMITTED",
+        "cf-orig-20261209T064729Z-7": "COMMITTED",
+        "cf-orig-20261209T064729Z-8": "COMMITTED",
+        "cf-orig-20261209T064729Z-9": "COMMITTED",
+        "cf-orig-20261209T064729Z-10": "COMMITTED",
+        "cf-orig-20261209T064729Z-11": "COMMITTED",
+        "cf-orig-20261209T064729Z-12": "COMMITTED",
+        "cf-orig-20261209T064729Z-13": "COMMITTED"
+      }
+    },
+    {
+      "check": "create_real_n1_n2_transferred_to_real_mock_amf",
+      "ok": true,
+      "detail": {
+        "n1": "sha256:509c74c7d0535f8be70796de67a106ab108d0585c81592aa2b76d48fac0a0ac6",
+        "n2": "sha256:1bcc1df8ce121162e22fd2e8fc576fc1e2fa5f36098907bf9ebb149b4d587a08",
+        "cause": "N1_N2_TRANSFER_INITIATED"
+      }
+    },
+    {
+      "check": "create_session_active_psi6",
+      "ok": true,
+      "detail": {
+        "psi": 6,
+        "dnn": "internet",
+        "ipv4": "10.45.0.2",
+        "ipv6": "2001:db8:cafe::2",
+        "snssai": {
+          "sst": 1,
+          "sd": "000001"
+        },
+        "qos_flows": [
+          {
+            "qfi": 1,
+            "5qi": 9
+          }
+        ],
+        "n3": {
+          "gnb": {
+            "teid": 1001,
+            "addr": "[10.10.0.8]:2152"
+          },
+          "upf": {
+            "teid": 38824,
+            "addr": "[10.30.20.7]:2152",
+            "pdr_id": 2
+          }
+        },
+        "pdu_state": "active",
+        "ue_location_timestamp": 0
+      }
+    },
+    {
+      "check": "create_no_failed_checks",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "check": "modify_run_json_present",
+      "ok": true,
+      "detail": "/mnt/c/Users/z00587616/Documents/ConnectionAgent/_wt-create-ingress/artifacts/acceptance/20261209-sr010-lifecycle-provenance/host-run-modify.json"
+    },
+    {
+      "check": "modify_verdict_pass",
+      "ok": true,
+      "detail": {
+        "verdict": "PASS",
+        "failed": []
+      }
+    },
+    {
+      "check": "modify_live_n1_captured_from_real_amf",
+      "ok": true,
+      "detail": {
+        "kind": "modify-request",
+        "path": "/nsmf-pdusession/v1/sm-contexts/1/modify",
+        "bodyBytes": 382,
+        "bodySha256": "sha256:332d8661299f4a7cfda0e9938cd5358f072cef2d83bc12524ce1270e262b8b33",
+        "n1Bytes": 30,
+        "n1Sha256": "sha256:7624a030213c18c0186369ce0f6ec7c46eb728817cfa8e28bc722e6ad34e0284",
+        "n1MessageType": 201,
+        "n2Bytes": null,
+        "n2Sha256": null,
+        "n2SmInfoType": null
+      }
+    },
+    {
+      "check": "modify_live_n1_is_the_amf_ledger_request",
+      "ok": true,
+      "detail": {
+        "facadeCaptured": "sha256:7624a030213c18c0186369ce0f6ec7c46eb728817cfa8e28bc722e6ad34e0284",
+        "amfLedger": "sha256:7624a030213c18c0186369ce0f6ec7c46eb728817cfa8e28bc722e6ad34e0284"
+      }
+    },
+    {
+      "check": "modify_live_n1_matches_host_material",
+      "ok": true,
+      "detail": {
+        "captured": "sha256:7624a030213c18c0186369ce0f6ec7c46eb728817cfa8e28bc722e6ad34e0284",
+        "hostMaterial": "sha256:7624a030213c18c0186369ce0f6ec7c46eb728817cfa8e28bc722e6ad34e0284"
+      }
+    },
+    {
+      "check": "modify_procedure_goal_pass",
+      "ok": true,
+      "detail": [
+        "goal-pass",
+        "RUNNER_TERMINAL"
+      ]
+    },
+    {
+      "check": "modify_owner_receipt_terminal_committed",
+      "ok": true,
+      "detail": {
+        "receiptId": "sha256:41d094c33d785890322b0f01d7c59fc424fcfbb79199cb6d93a539d2affcdfde",
+        "state": "COMMITTED",
+        "commitState": "COMMITTED"
+      }
+    },
+    {
+      "check": "modify_decode_success_and_qualified",
+      "ok": true,
+      "detail": {
+        "status": "SUCCESS",
+        "qualification": {
+          "complete": true,
+          "consumedBits": 240,
+          "extensionRisk": false,
+          "ieToDo": [],
+          "projectionValid": true,
+          "qualified": true,
+          "rawPreserved": true,
+          "reencodeEligible": true,
+          "reencodeVerified": true,
+          "structuralParse": true,
+          "totalBits": 240
+        }
+      }
+    },
+    {
+      "check": "modify_decode_gate_corrected_outcome_pass",
+      "ok": true,
+      "detail": {
+        "outcome": "PASS",
+        "conditions": {
+          "protocol_is_nas_5gsm": true,
+          "status_is_success": true,
+          "messageType_is_modify_request": true,
+          "lifecycle_is_modify": true,
+          "direction_is_ue_to_network": true,
+          "qualification_qualified_true": true,
+          "header_present": true,
+          "header_psi_equals_pduSessionId": true,
+          "requestedQosFlows_present": true,
+          "requestedQosFlows_size_one": true,
+          "requestedQosHasUnauthorizedFiveQi_absent_or_false": true
+        }
+      }
+    },
+    {
+      "check": "modify_gbr_mbr_applied_to_same_session",
+      "ok": true,
+      "detail": {
+        "qfi": 1,
+        "5qi": 9,
+        "gbr_ul": 200000,
+        "gbr_dl": 400000,
+        "mbr_ul": 500000,
+        "mbr_dl": 1000000
+      }
+    },
+    {
+      "check": "modify_owner_command_observed_by_real_amf",
+      "ok": true,
+      "detail": {
+        "commandDigest": "sha256:ac7a0aebe72aed0f998a0a8cdf98315aeed765402c084717b3f3557be0b5c23b",
+        "qfi": 1,
+        "fiveQI": 9
+      }
+    },
+    {
+      "check": "modify_no_failed_checks",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "check": "release_run_json_present",
+      "ok": true,
+      "detail": "/mnt/c/Users/z00587616/Documents/ConnectionAgent/_wt-create-ingress/artifacts/acceptance/20261209-sr010-lifecycle-provenance/release-host-run.json"
+    },
+    {
+      "check": "release_verdict_pass",
+      "ok": true,
+      "detail": {
+        "verdict": "PASS",
+        "failure": null
+      }
+    },
+    {
+      "check": "release_seven_mutations_committed",
+      "ok": true,
+      "detail": [
+        "mas.ssm.n1.release.build",
+        "mas.ssm.n1.release.confirm.n1",
+        "mas.ssm.n1.release.confirm.n2",
+        "mas.pa.sm.policy.delete",
+        "mas.upn.up.session.delete",
+        "mas.se.release-event-marker.write",
+        "mas.sc.context.release"
+      ]
+    },
+    {
+      "check": "release_all_receipts_terminal_committed",
+      "ok": true,
+      "detail": [
+        {
+          "capability": "mas.ssm.n1.release.build",
+          "receiptId": "sha256:ce5eee8adcb966f6b83f0ee819d71b47d38b115749bf03a9a7e7e3b515691bf0",
+          "state": "COMMITTED"
+        },
+        {
+          "capability": "mas.ssm.n1.release.confirm.n1",
+          "receiptId": "sha256:d023537d3efc604361620e94151f561bda4fb342439c4c38517912824e77a4a3",
+          "state": "COMMITTED"
+        },
+        {
+          "capability": "mas.ssm.n1.release.confirm.n2",
+          "receiptId": "sha256:f2d4538d6ea1df0a5a6fd3bf502ca0fa881f72e417a9a8d467b365ad2cf0f1ec",
+          "state": "COMMITTED"
+        },
+        {
+          "capability": "mas.pa.sm.policy.delete",
+          "receiptId": "sha256:a3948365a64a99df0211d919acae741f5f966bce2d7881b77159e9194badd858",
+          "state": "COMMITTED"
+        },
+        {
+          "capability": "mas.upn.up.session.delete",
+          "receiptId": "sha256:269ed8f12d3c2de6180ec7624403f088fcc0cffedc363b7bde2cceb508643470",
+          "state": "COMMITTED"
+        },
+        {
+          "capability": "mas.se.release-event-marker.write",
+          "receiptId": "sha256:08c6aaf67f53945a7081cb58f570343d4b5cf40656151a30074d513fb0644d48",
+          "state": "COMMITTED"
+        },
+        {
+          "capability": "mas.sc.context.release",
+          "receiptId": "sha256:c35e9b68f8cd74dcdfc3ae16405a469c84b33a0440c7247b4bd8e7d27e67567e",
+          "state": "COMMITTED"
+        }
+      ]
+    },
+    {
+      "check": "release_real_n1_d4_and_n2_response",
+      "ok": true,
+      "detail": {
+        "n1Request": "sha256:f3a0b9e13ad3a5c5938d86ea40dc0efcffcf8e442b28765a96702ad1fb2d4175",
+        "n1Complete": "sha256:856c25fa2dbbee268d82ef1ea6aca122fcd74617279a0d9029844b53688981f7",
+        "n2Response": "sha256:6e340b9cffb37a989ca544e6bb780a2c78901d3fb33738768511a30617afa01d"
+      }
+    },
+    {
+      "check": "release_n1_request_matches_amf_ledger",
+      "ok": true,
+      "detail": {
+        "host": "sha256:f3a0b9e13ad3a5c5938d86ea40dc0efcffcf8e442b28765a96702ad1fb2d4175",
+        "amfLedger": "sha256:f3a0b9e13ad3a5c5938d86ea40dc0efcffcf8e442b28765a96702ad1fb2d4175"
+      }
+    },
+    {
+      "check": "release_owner_command_observed_by_real_amf",
+      "ok": true,
+      "detail": {
+        "n1Command": "sha256:32dbf03cd147740d5e754751dbcefb3028deb085ede07017bcd635c3a4ee10cb",
+        "n2Command": "sha256:c555eab45d08845ae9f10d452a99bfcb06f74a50b988fe7e48dd323789b88ee3",
+        "n2Bytes": 1
+      }
+    },
+    {
+      "check": "release_n1_n2_decoded_by_real_provider",
+      "ok": true,
+      "detail": {
+        "n1": {
+          "status": "SUCCESS",
+          "messageType": "PDU_SESSION_RELEASE_REQUEST"
+        },
+        "n2": {
+          "status": "SUCCESS",
+          "rawLength": 1
+        }
+      }
+    },
+    {
+      "check": "release_no_failed_checks",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "check": "create_modify_release_same_session_ipv4",
+      "ok": true,
+      "detail": {
+        "create": "10.45.0.2",
+        "modify": "10.45.0.2"
+      }
+    },
+    {
+      "check": "mock_amf_one_peer_scenario_passed",
+      "ok": true,
+      "detail": {
+        "status": "PASS",
+        "sessions": 1,
+        "state": "RELEASED",
+        "scenario": "sr010-create-full-1"
+      }
+    },
+    {
+      "check": "pfcp_establish_50_51",
+      "ok": true,
+      "detail": [
+        50,
+        51,
+        52,
+        53,
+        54,
+        55
+      ]
+    },
+    {
+      "check": "pfcp_modify_52_53",
+      "ok": true,
+      "detail": [
+        50,
+        51,
+        52,
+        53,
+        54,
+        55
+      ]
+    },
+    {
+      "check": "pfcp_delete_54_55",
+      "ok": true,
+      "detail": [
+        50,
+        51,
+        52,
+        53,
+        54,
+        55
+      ]
+    },
+    {
+      "check": "pdu_info_release_empty",
+      "ok": true,
+      "detail": {
+        "items": [],
+        "pager": {
+          "page": 0,
+          "page_size": 100,
+          "count": 0
+        }
+      }
+    },
+    {
+      "check": "upf_sessions_zero_after_release",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "check": "smf_session_removed",
+      "ok": true,
+      "detail": 1
+    },
+    {
+      "check": "owner_receipt_files_captured",
+      "ok": true,
+      "detail": {
+        "files": 21,
+        "expectedAtLeast": 21,
+        "create": 13,
+        "modify": 1,
+        "release": 7
+      }
+    },
+    {
+      "check": "provenance_host_head_recorded",
+      "ok": true,
+      "detail": {
+        "head": "ad704d3662faca205b5d1c2f088e7e52df36056c",
+        "environment": "ad704d3662faca205b5d1c2f088e7e52df36056c"
+      }
+    },
+    {
+      "check": "provenance_host_repo_recorded",
+      "ok": true,
+      "detail": "/mnt/c/Users/z00587616/Documents/ConnectionAgent/_wt-create-ingress"
+    },
+    {
+      "check": "provenance_host_worktree_state_recorded",
+      "ok": true,
+      "detail": {
+        "trackedDirty": 0,
+        "patchSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "check": "provenance_runtime_view_measured",
+      "ok": true,
+      "detail": {
+        "view": "wsl-git",
+        "trackedDirty": 349,
+        "eolOnly": true,
+        "patchSha256": "320a56f52acf7482103338e1841dd14731f84313fc908467e458dadd9807ce4b",
+        "patchBytes": 19314409
+      }
+    },
+    {
+      "check": "provenance_three_complete_artifact_trees",
+      "ok": true,
+      "detail": {
+        "establish-pdu-session-mas": 7,
+        "modify-pdu-session-mas": 8,
+        "release-pdu-session-mas": 7
+      }
+    },
+    {
+      "check": "provenance_skill_source_commit_pinned",
+      "ok": true,
+      "detail": {
+        "recorded": "41c19872dbc93231bcd31df2e8a509f1eceaf21a",
+        "pinned": "41c19872dbc93231bcd31df2e8a509f1eceaf21a"
+      }
+    },
+    {
+      "check": "provenance_compiler_identity_pinned",
+      "ok": true,
+      "detail": {
+        "artifact": "65e9ffd8432339598af09ed31cf442b32bdfb07e44f930c7f1340ff034ca1342",
+        "executed": "65e9ffd8432339598af09ed31cf442b32bdfb07e44f930c7f1340ff034ca1342"
+      }
+    },
+    {
+      "check": "provenance_provider_identity_pinned",
+      "ok": true,
+      "detail": {
+        "repo": "odango-chan/ca-client-tools",
+        "pullRequest": 59,
+        "commit": "6ac964561406353e4699a0bb6213c998e37c7ea9",
+        "worktreeHead": "6ac964561406353e4699a0bb6213c998e37c7ea9",
+        "worktreeDirty": 0,
+        "binaryPath": "/home/z00587616/provider-live/ca-client-tools",
+        "binarySha256": "2179833e1270dba4cc447fcf58a2ff405f4871f2ff24430d2254ccc704c7972f",
+        "buildCommand": "CGO_ENABLED=1 GOWORK=off GOPROXY=off go build -o ca-client-tools ./cmd/ca-client-tools",
+        "toolchain": "go1.26.8"
+      }
+    },
+    {
+      "check": "provenance_plugin_identity_pinned",
+      "ok": true,
+      "detail": {
+        "repo": "odango-chan/ca-openamsm-plugin",
+        "commit": "c821f4e027a1ac0dff599367e0b694a577d8f25b",
+        "package": "/home/z00587616/plugin-build/pkg",
+        "binarySha256": "99ffa8973947153fab44e3b19c28f2a443e675ded3585d688f1e59714ff70d35",
+        "manifestSha256": "caae76cb662520175a0b74b83bf2c6348972b22c4b14a69d99462042f03dba4b",
+        "buildCommand": "git archive <plugin_commit> | tar -x; GOWORK=off GOPROXY=off CGO_ENABLED=0 go build -buildvcs=false -trimpath -o bin/ca-openamsm-plugin ./cmd/openamsm-plugin",
+        "toolchain": "go1.26.8"
+      }
+    },
+    {
+      "check": "provenance_mock_amf_identity_pinned",
+      "ok": true,
+      "detail": {
+        "repo": "odango-chan/env-5gc-sim",
+        "commit": "fb8aa523167df51deaa2980d8d0feadf1bfc2e62",
+        "worktreeHead": "fb8aa523167df51deaa2980d8d0feadf1bfc2e62",
+        "worktreeDirty": 0,
+        "binarySha256": "31c059156ae34731f3f659bb6171035e01468f6f54a86486653ae88e23b3c99e",
+        "vcsRevision": "fb8aa523167df51deaa2980d8d0feadf1bfc2e62",
+        "vcsModified": "true",
+        "buildCommand": "CGO_ENABLED=0 GOWORK=off GOPROXY=off go build -trimpath -o mock-amf ./cmd/mock-amf",
+        "toolchain": "go1.26.8",
+        "note": "vcs.modified=true is the drvfs CRLF artifact; the Windows checkout at the pinned commit is clean"
+      }
+    },
+    {
+      "check": "provenance_owner_identity_pinned",
+      "ok": true,
+      "detail": {
+        "buildIdentity": "sha256:5837a9a097a7bf0b5116199f2f9f5e2ddca0e2c2ae7fc19f2fc1ee87b55fe35b",
+        "patchIdentity": "5837a9a097a7bf0b5116199f2f9f5e2ddca0e2c2ae7fc19f2fc1ee87b55fe35b"
+      }
+    },
+    {
+      "check": "provenance_sidecar_identity_pinned",
+      "ok": true,
+      "detail": {
+        "path": "/mnt/c/Users/z00587616/Documents/ConnectionAgent/_wt-create-ingress/tests/e2e/artifacts/provider/runtime-bindings-owner160.yaml",
+        "sha256": "bcd838a8e8b7e77de58a17cbd3435cc0be5b2ce72da4ae74be352453a817a3b3"
+      }
+    },
+    {
+      "check": "provenance_complete",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "check": "semantics_all_dimensions_reported",
+      "ok": true,
+      "detail": [
+        "business_side_effects",
+        "decode_data_consumption",
+        "plugin_ingress",
+        "product_predicate",
+        "provenance"
+      ]
+    },
+    {
+      "check": "semantics_product_predicate_not_overclaimed",
+      "ok": true,
+      "detail": "BLOCKED"
+    },
+    {
+      "check": "semantics_decode_data_consumption_not_overclaimed",
+      "ok": true,
+      "detail": "BLOCKED"
+    },
+    {
+      "check": "semantics_plugin_ingress_not_overclaimed",
+      "ok": true,
+      "detail": "PARTIAL"
+    },
+    {
+      "check": "semantics_provenance_status_matches",
+      "ok": true,
+      "detail": "PASS"
+    }
+  ],
+  "failedChecks": [],
+  "session": {
+    "supi": "imsi-999700000000001",
+    "psi": 6
+  },
+  "pfcpMessageTypes": [
+    50,
+    51,
+    52,
+    53,
+    54,
+    55
+  ],
+  "provenance": {
+    "complete": true,
+    "incompleteReasons": [],
+    "hostHead": "ad704d3662faca205b5d1c2f088e7e52df36056c",
+    "hostBranch": "feat/sr-010-create-ingress-e2e",
+    "hostWorktreeTrackedDirty": 0,
+    "hostWorktreePatchSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "skillSourceCommit": "41c19872dbc93231bcd31df2e8a509f1eceaf21a",
+    "artifactTreeDigests": {
+      "establish-pdu-session-mas": "8111befd28f697fd7d7ce96fd1592c174653f6a2089dc6e238d752485d0a7dae",
+      "modify-pdu-session-mas": "92358eb348f1c4db3ccb1c3cc6c16938a9d86d57b7dfcdf7505b7b825a607c10",
+      "release-pdu-session-mas": "667081b1ff1bfd1bfd44c71c8d48535db1dfff1a407f0031cbdc0093c4598d45"
+    },
+    "compilerBinarySha256": "65e9ffd8432339598af09ed31cf442b32bdfb07e44f930c7f1340ff034ca1342",
+    "providerCommit": "6ac964561406353e4699a0bb6213c998e37c7ea9",
+    "pluginCommit": "c821f4e027a1ac0dff599367e0b694a577d8f25b",
+    "mockAmfCommit": "fb8aa523167df51deaa2980d8d0feadf1bfc2e62",
+    "ownerBuildIdentity": "sha256:5837a9a097a7bf0b5116199f2f9f5e2ddca0e2c2ae7fc19f2fc1ee87b55fe35b"
+  },
+  "semanticsStatus": {
+    "business_side_effects": "PASS",
+    "product_predicate": "BLOCKED",
+    "decode_data_consumption": "BLOCKED",
+    "plugin_ingress": "PARTIAL",
+    "provenance": "PASS"
+  },
+  "notes": [
+    "Create host verdict / 13 receipts are read from the create leg run JSON.",
+    "Modify receipt is the real Owner receipt carried in the Host Provider response.",
+    "Release receipts are the real Owner receipts carried in the Host Provider responses.",
+    "PFCP message types, /pdu-info and UPF session counts are independent of the Host decision.",
+    "The real Mock-AMF peer ledger cross-checks the wire N1 diffs with the Host-owned material.",
+    "Provenance fields are machine-checked in provenance.json and independently re-verified by scripts/e2e/lab/verify-provenance.py; PR head is never used as the executed Host head.",
+    "The product CEL/Predicate, Decode->Owner and Modify/Release plugin-ingress dimensions are reported separately in semantics-status.json and must not be derived from the business-side-effect PASS."
+  ]
+}

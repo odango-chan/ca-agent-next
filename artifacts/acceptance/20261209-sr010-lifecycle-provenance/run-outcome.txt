@@ -1,0 +1,3 @@
+finalizer_exit=0
+provenance_verification_rc=0
+provenance_status=PROVENANCE_COMPLETE

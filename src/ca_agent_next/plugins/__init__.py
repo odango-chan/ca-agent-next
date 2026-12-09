@@ -23,12 +23,16 @@ from .driver import (
 from .errors import PluginError, PluginErrorCode
 from .manifest import (
     EXTENSION_KEYS,
+    HOST_OWNED_CONTEXT_FIELDS,
     IPC_API_VERSION,
     PACKAGE_API_VERSION,
+    ContextProjection,
+    EventArtifactSlot,
     EventBinding,
     PluginManifest,
     ResponseBinding,
     load_manifest,
+    parse_context_projection,
 )
 
 _LAZY_ATTRIBUTES: dict[str, str] = {
@@ -36,6 +40,9 @@ _LAZY_ATTRIBUTES: dict[str, str] = {
     "PluginProcess": "manager",
     "PluginState": "manager",
     "PluginTimeouts": "manager",
+    "PluginArtifactStaging": "manager",
+    "PluginArtifactCode": "manager",
+    "DeliveryArtifact": "manager",
     "ToolInvocation": "manager",
     "ToolOutcome": "manager",
     "ToolStatus": "manager",
@@ -70,6 +77,9 @@ __all__ = [
     "PluginProcess",
     "PluginState",
     "PluginTimeouts",
+    "PluginArtifactStaging",
+    "PluginArtifactCode",
+    "DeliveryArtifact",
     "ToolInvocation",
     "ToolOutcome",
     "ToolStatus",
@@ -78,6 +88,10 @@ __all__ = [
     "IngressRecord",
     "FrameRecord",
     "PluginManifest",
+    "ContextProjection",
+    "HOST_OWNED_CONTEXT_FIELDS",
+    "parse_context_projection",
+    "EventArtifactSlot",
     "EventBinding",
     "ResponseBinding",
     "PluginError",

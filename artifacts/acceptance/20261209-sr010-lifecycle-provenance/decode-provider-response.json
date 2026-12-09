@@ -1,0 +1,55 @@
+{
+  "httpStatus": 200,
+  "response": {
+    "diagnostics": [
+      {
+        "code": "RAW_BYTES_PRESERVED",
+        "message": "raw_bytes_preserved"
+      }
+    ],
+    "direction": "UE_TO_NETWORK",
+    "header": {
+      "extendedProtocolDiscriminator": 46,
+      "pduSessionIdentity": 6,
+      "procedureTransactionIdentity": 1
+    },
+    "ies": [
+      {
+        "name": "ReqQosFlowDescs",
+        "projected": true,
+        "status": "DECODED"
+      }
+    ],
+    "lifecycle": "MODIFY",
+    "messageType": "PDU_SESSION_MODIFICATION_REQUEST",
+    "messageTypeCode": 201,
+    "projection": {
+      "requestedQosFlows": [
+        {
+          "gfbrDownlinkBps": 400000,
+          "gfbrUplinkBps": 200000,
+          "mfbrDownlinkBps": 1000000,
+          "mfbrUplinkBps": 500000,
+          "operation": 3,
+          "qfi": 1
+        }
+      ]
+    },
+    "protocol": "NAS_5GSM",
+    "qualification": {
+      "complete": true,
+      "consumedBits": 240,
+      "extensionRisk": false,
+      "ieToDo": [],
+      "projectionValid": true,
+      "qualified": true,
+      "rawPreserved": true,
+      "reencodeEligible": true,
+      "reencodeVerified": true,
+      "structuralParse": true,
+      "totalBits": 240
+    },
+    "rawLength": 30,
+    "status": "SUCCESS"
+  }
+}

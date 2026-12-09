@@ -1,0 +1,61 @@
+version: mock-amf/v1alpha1
+name: sr010-create-full
+scenarioLabel: sr010-create-full-1
+ues:
+- supi: imsi-999700000000001
+  pduSessionId: 6
+  dnn: internet
+  sNssai:
+    sst: 1
+    sd: '000001'
+  nas:
+    pti: 1
+    pduSessionType: IPV4
+    sscMode: 1
+  ran:
+    n3Address: 10.10.0.8
+    n3Teid: 1001
+    qosFlowIds:
+    - 1
+  modify:
+    qfi: 1
+    gfbrUplinkKbps: 200
+    gfbrDownlinkKbps: 400
+    mfbrUplinkKbps: 500
+    mfbrDownlinkKbps: 1000
+steps:
+- action: create
+  ue: 0
+- action: await-n1n2
+  ue: 0
+  timeout: 120s
+- action: update-setup-response
+  ue: 0
+  timeout: 120s
+- action: await-control
+  ue: 0
+  timeout: 1200s
+- action: ue-modify-request
+  ue: 0
+  timeout: 120s
+- action: await-modify-command
+  ue: 0
+  timeout: 120s
+- action: ue-modify-complete
+  ue: 0
+  timeout: 120s
+- action: ue-modify-n2-response
+  ue: 0
+  timeout: 120s
+- action: await-control
+  ue: 0
+  timeout: 1200s
+- action: ue-release-request
+  ue: 0
+  timeout: 120s
+- action: ue-release-complete
+  ue: 0
+  timeout: 120s
+- action: ue-release-n2-response
+  ue: 0
+  timeout: 120s

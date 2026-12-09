@@ -1,0 +1,6 @@
+12/09 11:01:50.475: [smf] INFO: [Added] Number of SMF-Sessions is now 1 (../openamsm-source/src/smf/context.c:3997)
+12/09 11:01:50.510: [smf] WARNING: [6] N1N2 xact without amf_nf_id (agent_relay=1) (../openamsm-source/src/smf/sbi-path.c:273)
+12/09 11:01:53.994: [smf] WARNING: [6] N1N2 xact without amf_nf_id (agent_relay=1) (../openamsm-source/src/smf/sbi-path.c:273)
+12/09 11:01:55.470: [smf] INFO: Removed Session: UE IMSI:[imsi-999700000000001] DNN:[internet:6] IPv4:[10.45.0.2] IPv6:[2001:db8:cafe::2] (../openamsm-source/src/smf/context.c:2414)
+12/09 11:01:55.470: [smf] INFO: [Removed] Number of SMF-Sessions is now 0 (../openamsm-source/src/smf/context.c:4005)
+12/09 11:01:55.470: [smf] INFO: [Removed] Number of SMF-UEs is now 0 (../openamsm-source/src/smf/context.c:1630)

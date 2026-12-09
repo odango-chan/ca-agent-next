@@ -1,0 +1,773 @@
+{
+  "status": "PASS",
+  "mode": "sums-only",
+  "evidence": "/mnt/c/Users/z00587616/Documents/ConnectionAgent/_wt-create-ingress/artifacts/acceptance/20261209-sr010-lifecycle-provenance",
+  "checks": [
+    {
+      "check": "sha256sums:index-present",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:README.md",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:amf-key-lines.txt",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:amf-window.txt",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:artifact-establish-sha256.txt",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:artifact-modify-sha256.txt",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:artifact-release-sha256.txt",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:create.stderr.log",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:create.stdout.json",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:decode-gate-evaluations.json",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:decode-provider-response.json",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:environment.txt",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:host-create-full-run.json",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:host-run-modify.json",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:independent-verification.json",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:leftover-listeners.txt",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:leftover-processes.txt",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:lifecycle-create-state.json",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:lifecycle-pfcp.pcap",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:log-offsets.txt",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:mock-amf-config.yaml",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:mock-amf-result.json",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:mock-amf-scenario.yaml",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:mock-amf-sha256.txt",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:modify-facade-events.json",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:modify.stderr.log",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:modify.stdout.json",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:n1-modify-request.n1",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:n1-sha256.txt",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:n4-association.txt",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:owner-build-identity.txt",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:owner-process-environment.txt",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:owner-receipts-sha256.txt",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:owner-receipts/066f1f6420f8c8b122b1032e9d447a7170d60556d17f489c1b9bac9d89f48726.json",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:owner-receipts/08c6aaf67f53945a7081cb58f570343d4b5cf40656151a30074d513fb0644d48.json",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:owner-receipts/159fe23811d09df8590749d292f02cbdb4493d1380790eb8d4f0b7738062b5ae.json",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:owner-receipts/20806ca1e485dab99c9e21c2ae33c540b9721f350285a16eb5002e47f5138f59.json",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:owner-receipts/269ed8f12d3c2de6180ec7624403f088fcc0cffedc363b7bde2cceb508643470.json",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:owner-receipts/41d094c33d785890322b0f01d7c59fc424fcfbb79199cb6d93a539d2affcdfde.json",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:owner-receipts/83609c2e8c9e976ffd411ecd46a69645ede7d85fc757ac92a16c735a1829dd38.json",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:owner-receipts/88ef8e5d3bce82fd006f5460811caae160988b9ac1056e3667af1c88bdf82a6f.json",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:owner-receipts/93686f262f516dfd36a2f1b6cbd13845aa8004cf805c994584a4bd594ab81352.json",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:owner-receipts/9ac1a23b124af02ea8a2ff6aa2d331aa3218884d4a27f5c09ebf615670b3b640.json",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:owner-receipts/9cfd299dfc433612701dded29ddc6dffef7c08da3f9ae8ac07d14f1456360c3b.json",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:owner-receipts/9e3ca3ab7b88e7b052a80bc026273926edee648d1eb8095ffa8ab1ec8e1bd85e.json",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:owner-receipts/a3948365a64a99df0211d919acae741f5f966bce2d7881b77159e9194badd858.json",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:owner-receipts/bf515a745468e329f7a9aeba1d68487649d7023bb684feaf2d192806e4e28332.json",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:owner-receipts/c35e9b68f8cd74dcdfc3ae16405a469c84b33a0440c7247b4bd8e7d27e67567e.json",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:owner-receipts/ce5eee8adcb966f6b83f0ee819d71b47d38b115749bf03a9a7e7e3b515691bf0.json",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:owner-receipts/d023537d3efc604361620e94151f561bda4fb342439c4c38517912824e77a4a3.json",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:owner-receipts/dbf126edfec91a0c5ba72ebebf41313afb8cae4c026d76e55c49539016ec9c42.json",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:owner-receipts/dd6b8a1f4266c012b0befdeb599239c5e2b59c368cd1fae4f0999723c753172c.json",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:owner-receipts/e352f844ca16f1b91f9a0a30ea9e0285156efb945013fd68562abda080f4b94a.json",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:owner-receipts/f2d4538d6ea1df0a5a6fd3bf502ca0fa881f72e417a9a8d467b365ad2cf0f1ec.json",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:pdu-info-create-post.json",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:pdu-info-modify-post.json",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:pdu-info-pre.json",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:pdu-info-release-post.json",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:pfcp-detail.txt",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:pfcp-messages.tsv",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:pfcp-summary.txt",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:plugin-sha256.txt",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:provenance.json",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:provenance/ARTIFACT-PROVENANCE.json",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:provenance/artifact-provenance-verify.json",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:provenance/artifact-provenance-verify.txt",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:provenance/artifacts/establish-pdu-session-mas/manifest.json",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:provenance/artifacts/establish-pdu-session-mas/skills/establish-pdu-session-mas/compiled/ingress-links.json",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:provenance/artifacts/establish-pdu-session-mas/skills/establish-pdu-session-mas/compiled/procedure.json",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:provenance/artifacts/establish-pdu-session-mas/skills/establish-pdu-session-mas/compiled/request-schema/descriptor.json",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:provenance/artifacts/establish-pdu-session-mas/skills/establish-pdu-session-mas/compiled/request-schema/g4/root.json",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:provenance/artifacts/establish-pdu-session-mas/skills/establish-pdu-session-mas/compiled/when.checked.pb",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:provenance/artifacts/establish-pdu-session-mas/skills/establish-pdu-session-mas/compiled/when.types.pb",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:provenance/artifacts/modify-pdu-session-mas/manifest.json",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:provenance/artifacts/modify-pdu-session-mas/skills/modify-pdu-session-mas/compiled/ingress-links.json",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:provenance/artifacts/modify-pdu-session-mas/skills/modify-pdu-session-mas/compiled/procedure.json",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:provenance/artifacts/modify-pdu-session-mas/skills/modify-pdu-session-mas/compiled/request-schema/descriptor.json",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:provenance/artifacts/modify-pdu-session-mas/skills/modify-pdu-session-mas/compiled/request-schema/g4/resources/1.json",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:provenance/artifacts/modify-pdu-session-mas/skills/modify-pdu-session-mas/compiled/request-schema/g4/root.json",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:provenance/artifacts/modify-pdu-session-mas/skills/modify-pdu-session-mas/compiled/when.checked.pb",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:provenance/artifacts/modify-pdu-session-mas/skills/modify-pdu-session-mas/compiled/when.types.pb",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:provenance/artifacts/release-pdu-session-mas/manifest.json",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:provenance/artifacts/release-pdu-session-mas/skills/release-pdu-session-mas/compiled/ingress-links.json",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:provenance/artifacts/release-pdu-session-mas/skills/release-pdu-session-mas/compiled/procedure.json",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:provenance/artifacts/release-pdu-session-mas/skills/release-pdu-session-mas/compiled/request-schema/descriptor.json",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:provenance/artifacts/release-pdu-session-mas/skills/release-pdu-session-mas/compiled/request-schema/g4/root.json",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:provenance/artifacts/release-pdu-session-mas/skills/release-pdu-session-mas/compiled/when.checked.pb",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:provenance/artifacts/release-pdu-session-mas/skills/release-pdu-session-mas/compiled/when.types.pb",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:provenance/build-evidence/establish-pdu-session-mas/build-request.json",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:provenance/build-evidence/establish-pdu-session-mas/build-result.json",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:provenance/build-evidence/establish-pdu-session-mas/check-result.json",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:provenance/build-evidence/establish-pdu-session-mas/verify-result.json",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:provenance/build-evidence/modify-pdu-session-mas/build-request.json",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:provenance/build-evidence/modify-pdu-session-mas/build-result.json",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:provenance/build-evidence/modify-pdu-session-mas/check-result.json",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:provenance/build-evidence/modify-pdu-session-mas/verify-result.json",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:provenance/build-evidence/release-pdu-session-mas/build-request.json",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:provenance/build-evidence/release-pdu-session-mas/build-result.json",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:provenance/build-evidence/release-pdu-session-mas/check-result.json",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:provenance/build-evidence/release-pdu-session-mas/verify-result.json",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:provenance/components/compiler-binary.sha256",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:provenance/components/identities.txt",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:provenance/components/owner-patches.sha256",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:provenance/host/branch.txt",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:provenance/host/commit.txt",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:provenance/host/git-resolution.txt",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:provenance/host/head.txt",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:provenance/host/remote.txt",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:provenance/host/status-tracked.txt",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:provenance/host/status.txt",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:provenance/host/summary.txt",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:provenance/host/toplevel.txt",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:provenance/host/untracked-participating.txt",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:provenance/host/untracked.txt",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:provenance/host/worktree-patch.err",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:provenance/host/worktree.patch",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:provenance/host/wsl-diff-ignore-eol.patch",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:provenance/host/wsl-git-config.txt",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:provenance/host/wsl-status-tracked.txt",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:provenance/host/wsl-status.txt",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:provenance/host/wsl-view-patch.bytes",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:provenance/host/wsl-view-patch.sha256",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:provenance/problems.txt",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:provenance/status.txt",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:provider-buildinfo.txt",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:provider-frames-modify.json",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:provider-sha256.txt",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:receipts-after.sha256",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:receipts-after.txt",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:receipts-before.sha256",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:receipts-before.txt",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:receipts-new-count.txt",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:release-host-run.json",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:release.stderr.log",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:release.stdout.json",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:restored-config-check.txt",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:run-outcome.txt",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:semantics-status.json",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:sidecar-sha256.txt",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:smf-baseline.yaml",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:smf-config-restored.yaml",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:smf-config-used.yaml",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:smf-key-lines.txt",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:smf-sessions-removed-count.txt",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:smf-window.txt",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:upf-metrics-create-post.txt",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:upf-metrics-modify-post.txt",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:upf-metrics-pre.txt",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:upf-metrics-release-post.txt",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:upf-window.txt",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sha256sums:covers-every-evidence-file",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "check": "sha256sums:minimum-entry-count",
+      "ok": true,
+      "detail": 149
+    },
+    {
+      "check": "sha256sums:required-files-indexed",
+      "ok": true,
+      "detail": []
+    }
+  ],
+  "failedChecks": []
+}

@@ -1,0 +1,123 @@
+[32m12/09 00:10:01.091[0m: [[33msbi[0m] [1;32mINFO[0m: RST_STREAM received: stream_id=21 (../openamsm-source/lib/sbi/nghttp2-server.c:1381)
+12/09 00:10:01.091: [sbi] INFO: RST_STREAM received: stream_id=21 (../openamsm-source/lib/sbi/nghttp2-server.c:1381)
+[32m12/09 00:10:01.091[0m: [[33msbi[0m] [1;33mERROR[0m: on_stream_close_callback() failed (8:CANCEL) (../openamsm-source/lib/sbi/nghttp2-server.c:1413)
+12/09 00:10:01.091: [sbi] ERROR: on_stream_close_callback() failed (8:CANCEL) (../openamsm-source/lib/sbi/nghttp2-server.c:1413)
+[32m12/09 00:10:52.959[0m: [[33msbi[0m] [1;32mINFO[0m: [a21f1754-f31e-41f1-b7a8-656b8f2cce46] (NRF-notify) NF_DEREGISTERED event [type:UDM] (../openamsm-source/lib/sbi/nnrf-handler.c:1366)
+12/09 00:10:52.959: [sbi] INFO: [a21f1754-f31e-41f1-b7a8-656b8f2cce46] (NRF-notify) NF_DEREGISTERED event [type:UDM] (../openamsm-source/lib/sbi/nnrf-handler.c:1366)
+[32m12/09 00:10:52.959[0m: [[33msbi[0m] [1;36mWARNING[0m: [a21f1754-f31e-41f1-b7a8-656b8f2cce46] (NRF-notify) Not found (../openamsm-source/lib/sbi/nnrf-handler.c:1372)
+12/09 00:10:52.959: [sbi] WARNING: [a21f1754-f31e-41f1-b7a8-656b8f2cce46] (NRF-notify) Not found (../openamsm-source/lib/sbi/nnrf-handler.c:1372)
+[32m12/09 00:10:53.058[0m: [[33mapp[0m] [1;32mINFO[0m: SIGTERM received (../openamsm-source/src/main.c:54)
+12/09 00:10:53.058: [app] INFO: SIGTERM received (../openamsm-source/src/main.c:54)
+[32m12/09 00:10:53.058[0m: [[33mapp[0m] [1;32mINFO[0m: Open5GS daemon terminating... (../openamsm-source/src/main.c:231)
+12/09 00:10:53.058: [app] INFO: Open5GS daemon terminating... (../openamsm-source/src/main.c:231)
+[32m12/09 00:10:53.058[0m: [[33msbi[0m] [1;32mINFO[0m: [a2df4d6c-f31e-41f1-8d35-6f8e3ccbce4f] NF de-registered (../openamsm-source/lib/sbi/nf-sm.c:406)
+12/09 00:10:53.058: [sbi] INFO: [a2df4d6c-f31e-41f1-8d35-6f8e3ccbce4f] NF de-registered (../openamsm-source/lib/sbi/nf-sm.c:406)
+[32m12/09 00:10:53.059[0m: [[33msmf[0m] [1;32mINFO[0m: PFCP de-associated [10.30.20.7]:8805 (../openamsm-source/src/smf/pfcp-sm.c:298)
+12/09 00:10:53.059: [smf] INFO: PFCP de-associated [10.30.20.7]:8805 (../openamsm-source/src/smf/pfcp-sm.c:298)
+[32m12/09 00:10:53.172[0m: [[33msmf[0m] [1;36mWARNING[0m: [SMF-SESS-CLEAR-FORCE] supi=imsi-999700000000001 imsi=999700000000001 psi=6 sess_id=1 reason=shutdown_force (../openamsm-source/src/smf/sess-gate-log.c:134)
+12/09 00:10:53.172: [smf] WARNING: [SMF-SESS-CLEAR-FORCE] supi=imsi-999700000000001 imsi=999700000000001 psi=6 sess_id=1 reason=shutdown_force (../openamsm-source/src/smf/sess-gate-log.c:134)
+[32m12/09 00:10:53.172[0m: [[33msmf[0m] [1;32mINFO[0m: Removed Session: UE IMSI:[imsi-999700000000001] DNN:[internet:6] IPv4:[10.45.0.2] IPv6:[2001:db8:cafe::2] (../openamsm-source/src/smf/context.c:2414)
+12/09 00:10:53.172: [smf] INFO: Removed Session: UE IMSI:[imsi-999700000000001] DNN:[internet:6] IPv4:[10.45.0.2] IPv6:[2001:db8:cafe::2] (../openamsm-source/src/smf/context.c:2414)
+[32m12/09 00:10:53.172[0m: [[33msmf[0m] [1;32mINFO[0m: [Removed] Number of SMF-Sessions is now 0 (../openamsm-source/src/smf/context.c:4005)
+12/09 00:10:53.172: [smf] INFO: [Removed] Number of SMF-Sessions is now 0 (../openamsm-source/src/smf/context.c:4005)
+[32m12/09 00:10:53.172[0m: [[33msmf[0m] [1;32mINFO[0m: [Removed] Number of SMF-UEs is now 0 (../openamsm-source/src/smf/context.c:1630)
+12/09 00:10:53.172: [smf] INFO: [Removed] Number of SMF-UEs is now 0 (../openamsm-source/src/smf/context.c:1630)
+[32m12/09 00:10:53.173[0m: [[33mapp[0m] [1;32mINFO[0m: SMF terminate...done (../openamsm-source/src/smf/app.c:39)
+12/09 00:10:53.173: [app] INFO: SMF terminate...done (../openamsm-source/src/smf/app.c:39)
+full talloc report on 'core' (total   3205 bytes in  97 blocks)
+    ../openamsm-source/lib/sbi/openapi/external/cJSON.c:186 contains     11 bytes in   1 blocks (ref 0) 0x7d4b48069380
+    ../openamsm-source/lib/sbi/openapi/external/cJSON.c:186 contains     28 bytes in   1 blocks (ref 0) 0x7d4b4803aa80
+    ../openamsm-source/lib/sbi/openapi/external/cJSON.c:186 contains     64 bytes in   1 blocks (ref 0) 0x7d4b480692d0
+    ../openamsm-source/lib/sbi/openapi/external/cJSON.c:186 contains     12 bytes in   1 blocks (ref 0) 0x7d4b48069250
+    ../openamsm-source/lib/sbi/openapi/external/cJSON.c:186 contains     12 bytes in   1 blocks (ref 0) 0x7d4b480691d0
+    ../openamsm-source/lib/sbi/openapi/external/cJSON.c:186 contains     64 bytes in   1 blocks (ref 0) 0x7d4b48069120
+    ../openamsm-source/lib/sbi/openapi/external/cJSON.c:186 contains     11 bytes in   1 blocks (ref 0) 0x7d4b48062dd0
+    ../openamsm-source/lib/sbi/openapi/external/cJSON.c:186 contains     28 bytes in   1 blocks (ref 0) 0x7d4b4805fbe0
+    ../openamsm-source/lib/sbi/openapi/external/cJSON.c:186 contains     64 bytes in   1 blocks (ref 0) 0x7d4b48062d20
+    ../openamsm-source/lib/sbi/openapi/external/cJSON.c:186 contains     13 bytes in   1 blocks (ref 0) 0x7d4b48062ca0
+    ../openamsm-source/lib/sbi/openapi/external/cJSON.c:186 contains     72 bytes in   1 blocks (ref 0) 0x7d4b48062bf0
+    ../openamsm-source/lib/sbi/openapi/external/cJSON.c:186 contains     64 bytes in   1 blocks (ref 0) 0x7d4b48062b40
+    ../openamsm-source/lib/sbi/openapi/external/cJSON.c:186 contains      6 bytes in   1 blocks (ref 0) 0x7d4b48062ad0
+    ../openamsm-source/lib/sbi/openapi/external/cJSON.c:186 contains     64 bytes in   1 blocks (ref 0) 0x7d4b48062a20
+    ../openamsm-source/lib/sbi/openapi/external/cJSON.c:186 contains     18 bytes in   1 blocks (ref 0) 0x7d4b480629a0
+    ../openamsm-source/lib/sbi/openapi/external/cJSON.c:186 contains      2 bytes in   1 blocks (ref 0) 0x7d4b48062930
+    ../openamsm-source/lib/sbi/openapi/external/cJSON.c:186 contains     64 bytes in   1 blocks (ref 0) 0x7d4b48062880
+    ../openamsm-source/lib/sbi/openapi/external/cJSON.c:186 contains     11 bytes in   1 blocks (ref 0) 0x7d4b48062800
+    ../openamsm-source/lib/sbi/openapi/external/cJSON.c:186 contains     64 bytes in   1 blocks (ref 0) 0x7d4b48062750
+    ../openamsm-source/lib/sbi/openapi/external/cJSON.c:186 contains     14 bytes in   1 blocks (ref 0) 0x7d4b480626d0
+    ../openamsm-source/lib/sbi/openapi/external/cJSON.c:186 contains      2 bytes in   1 blocks (ref 0) 0x7d4b48062660
+    ../openamsm-source/lib/sbi/openapi/external/cJSON.c:186 contains     64 bytes in   1 blocks (ref 0) 0x7d4b480625b0
+    ../openamsm-source/lib/sbi/openapi/external/cJSON.c:186 contains      7 bytes in   1 blocks (ref 0) 0x7d4b48062540
+    ../openamsm-source/lib/sbi/openapi/external/cJSON.c:186 contains      4 bytes in   1 blocks (ref 0) 0x7d4b480624d0
+    ../openamsm-source/lib/sbi/openapi/external/cJSON.c:186 contains     64 bytes in   1 blocks (ref 0) 0x7d4b48062420
+    ../openamsm-source/lib/sbi/openapi/external/cJSON.c:186 contains     11 bytes in   1 blocks (ref 0) 0x7d4b480623a0
+    ../openamsm-source/lib/sbi/openapi/external/cJSON.c:186 contains      2 bytes in   1 blocks (ref 0) 0x7d4b48062330
+    ../openamsm-source/lib/sbi/openapi/external/cJSON.c:186 contains     64 bytes in   1 blocks (ref 0) 0x7d4b48062280
+    ../openamsm-source/lib/sbi/openapi/external/cJSON.c:186 contains     14 bytes in   1 blocks (ref 0) 0x7d4b48062200
+    ../openamsm-source/lib/sbi/openapi/external/cJSON.c:186 contains     64 bytes in   1 blocks (ref 0) 0x7d4b48062150
+    ../openamsm-source/lib/sbi/openapi/external/cJSON.c:186 contains     64 bytes in   1 blocks (ref 0) 0x7d4b480620a0
+    ../openamsm-source/lib/sbi/openapi/external/cJSON.c:186 contains     12 bytes in   1 blocks (ref 0) 0x7d4b48062020
+    ../openamsm-source/lib/sbi/openapi/external/cJSON.c:186 contains     64 bytes in   1 blocks (ref 0) 0x7d4b48061f70
+    ../openamsm-source/lib/sbi/openapi/external/cJSON.c:186 contains     18 bytes in   1 blocks (ref 0) 0x7d4b48061ef0
+    ../openamsm-source/lib/sbi/openapi/external/cJSON.c:186 contains      2 bytes in   1 blocks (ref 0) 0x7d4b48061e80
+    ../openamsm-source/lib/sbi/openapi/external/cJSON.c:186 contains     64 bytes in   1 blocks (ref 0) 0x7d4b48061dd0
+    ../openamsm-source/lib/sbi/openapi/external/cJSON.c:186 contains     13 bytes in   1 blocks (ref 0) 0x7d4b48061d50
+    ../openamsm-source/lib/sbi/openapi/external/cJSON.c:186 contains      2 bytes in   1 blocks (ref 0) 0x7d4b48061ce0
+    ../openamsm-source/lib/sbi/openapi/external/cJSON.c:186 contains     64 bytes in   1 blocks (ref 0) 0x7d4b48061c30
+    ../openamsm-source/lib/sbi/openapi/external/cJSON.c:186 contains     11 bytes in   1 blocks (ref 0) 0x7d4b48061bb0
+    ../openamsm-source/lib/sbi/openapi/external/cJSON.c:186 contains     26 bytes in   1 blocks (ref 0) 0x7d4b4805c850
+    ../openamsm-source/lib/sbi/openapi/external/cJSON.c:186 contains     64 bytes in   1 blocks (ref 0) 0x7d4b48061b00
+    ../openamsm-source/lib/sbi/openapi/external/cJSON.c:186 contains      4 bytes in   1 blocks (ref 0) 0x7d4b48061a90
+    ../openamsm-source/lib/sbi/openapi/external/cJSON.c:186 contains     64 bytes in   1 blocks (ref 0) 0x7d4b480619e0
+    ../openamsm-source/lib/sbi/openapi/external/cJSON.c:186 contains      5 bytes in   1 blocks (ref 0) 0x7d4b48061970
+    ../openamsm-source/lib/sbi/openapi/external/cJSON.c:186 contains     21 bytes in   1 blocks (ref 0) 0x7d4b480618f0
+    ../openamsm-source/lib/sbi/openapi/external/cJSON.c:186 contains     64 bytes in   1 blocks (ref 0) 0x7d4b480680e0
+    ../openamsm-source/lib/sbi/openapi/external/cJSON.c:186 contains      6 bytes in   1 blocks (ref 0) 0x7d4b48068070
+    ../openamsm-source/lib/sbi/openapi/external/cJSON.c:186 contains     64 bytes in   1 blocks (ref 0) 0x7d4b48067fc0
+    ../openamsm-source/lib/sbi/openapi/external/cJSON.c:186 contains      7 bytes in   1 blocks (ref 0) 0x7d4b48067f50
+    ../openamsm-source/lib/sbi/openapi/external/cJSON.c:186 contains      9 bytes in   1 blocks (ref 0) 0x7d4b48067ed0
+    ../openamsm-source/lib/sbi/openapi/external/cJSON.c:186 contains     64 bytes in   1 blocks (ref 0) 0x7d4b48067e20
+    ../openamsm-source/lib/sbi/openapi/external/cJSON.c:186 contains      7 bytes in   1 blocks (ref 0) 0x7d4b48067db0
+    ../openamsm-source/lib/sbi/openapi/external/cJSON.c:186 contains      4 bytes in   1 blocks (ref 0) 0x7d4b48067d40
+    ../openamsm-source/lib/sbi/openapi/external/cJSON.c:186 contains     64 bytes in   1 blocks (ref 0) 0x7d4b48067c90
+    ../openamsm-source/lib/sbi/openapi/external/cJSON.c:186 contains      3 bytes in   1 blocks (ref 0) 0x7d4b48067c20
+    ../openamsm-source/lib/sbi/openapi/external/cJSON.c:186 contains     13 bytes in   1 blocks (ref 0) 0x7d4b48067ba0
+    ../openamsm-source/lib/sbi/openapi/external/cJSON.c:186 contains     64 bytes in   1 blocks (ref 0) 0x7d4b48067af0
+    ../openamsm-source/lib/sbi/openapi/external/cJSON.c:186 contains      4 bytes in   1 blocks (ref 0) 0x7d4b48067a80
+    ../openamsm-source/lib/sbi/openapi/external/cJSON.c:186 contains      4 bytes in   1 blocks (ref 0) 0x7d4b48067a10
+    ../openamsm-source/lib/sbi/openapi/external/cJSON.c:186 contains     64 bytes in   1 blocks (ref 0) 0x7d4b48067960
+    ../openamsm-source/lib/sbi/openapi/external/cJSON.c:186 contains      9 bytes in   1 blocks (ref 0) 0x7d4b480678e0
+    ../openamsm-source/lib/sbi/openapi/external/cJSON.c:186 contains     17 bytes in   1 blocks (ref 0) 0x7d4b48067860
+    ../openamsm-source/lib/sbi/openapi/external/cJSON.c:186 contains     64 bytes in   1 blocks (ref 0) 0x7d4b480677b0
+    ../openamsm-source/lib/sbi/openapi/external/cJSON.c:186 contains     10 bytes in   1 blocks (ref 0) 0x7d4b48067730
+    ../openamsm-source/lib/sbi/openapi/external/cJSON.c:186 contains     64 bytes in   1 blocks (ref 0) 0x7d4b48067680
+    ../openamsm-source/lib/sbi/openapi/external/cJSON.c:186 contains     21 bytes in   1 blocks (ref 0) 0x7d4b48067600
+    ../openamsm-source/lib/sbi/openapi/external/cJSON.c:186 contains     20 bytes in   1 blocks (ref 0) 0x7d4b48067580
+    ../openamsm-source/lib/sbi/openapi/external/cJSON.c:186 contains     64 bytes in   1 blocks (ref 0) 0x7d4b480674d0
+    ../openamsm-source/lib/sbi/openapi/external/cJSON.c:186 contains     13 bytes in   1 blocks (ref 0) 0x7d4b48067450
+    ../openamsm-source/lib/sbi/openapi/external/cJSON.c:186 contains     38 bytes in   1 blocks (ref 0) 0x7d4b48068950
+    ../openamsm-source/lib/sbi/openapi/external/cJSON.c:186 contains     64 bytes in   1 blocks (ref 0) 0x7d4b480673a0
+    ../openamsm-source/lib/sbi/openapi/external/cJSON.c:186 contains     14 bytes in   1 blocks (ref 0) 0x7d4b48067320
+    ../openamsm-source/lib/sbi/openapi/external/cJSON.c:186 contains     72 bytes in   1 blocks (ref 0) 0x7d4b48067270
+    ../openamsm-source/lib/sbi/openapi/external/cJSON.c:186 contains     64 bytes in   1 blocks (ref 0) 0x7d4b480671c0
+    ../openamsm-source/lib/sbi/openapi/external/cJSON.c:186 contains     11 bytes in   1 blocks (ref 0) 0x7d4b48067140
+    ../openamsm-source/lib/sbi/openapi/external/cJSON.c:186 contains     42 bytes in   1 blocks (ref 0) 0x7d4b4802f6b0
+    ../openamsm-source/lib/sbi/openapi/external/cJSON.c:186 contains     64 bytes in   1 blocks (ref 0) 0x7d4b48067090
+    ../openamsm-source/lib/sbi/openapi/external/cJSON.c:186 contains      3 bytes in   1 blocks (ref 0) 0x7d4b48067020
+    ../openamsm-source/lib/sbi/openapi/external/cJSON.c:186 contains     17 bytes in   1 blocks (ref 0) 0x7d4b48066fa0
+    ../openamsm-source/lib/sbi/openapi/external/cJSON.c:186 contains     64 bytes in   1 blocks (ref 0) 0x7d4b48066ef0
+    ../openamsm-source/lib/sbi/openapi/external/cJSON.c:186 contains      6 bytes in   1 blocks (ref 0) 0x7d4b48066e80
+    ../openamsm-source/lib/sbi/openapi/external/cJSON.c:186 contains     64 bytes in   1 blocks (ref 0) 0x7d4b48066dd0
+    ../openamsm-source/lib/sbi/openapi/external/cJSON.c:186 contains      6 bytes in   1 blocks (ref 0) 0x7d4b48066d60
+    ../openamsm-source/lib/sbi/openapi/external/cJSON.c:186 contains      8 bytes in   1 blocks (ref 0) 0x7d4b48060a10
+    ../openamsm-source/lib/sbi/openapi/external/cJSON.c:186 contains     64 bytes in   1 blocks (ref 0) 0x7d4b48064950
+    ../openamsm-source/lib/sbi/openapi/external/cJSON.c:186 contains      6 bytes in   1 blocks (ref 0) 0x7d4b4805cba0
+    ../openamsm-source/lib/sbi/openapi/external/cJSON.c:186 contains      9 bytes in   1 blocks (ref 0) 0x7d4b480648d0
+    ../openamsm-source/lib/sbi/openapi/external/cJSON.c:186 contains     64 bytes in   1 blocks (ref 0) 0x7d4b48064820
+    ../openamsm-source/lib/sbi/openapi/external/cJSON.c:186 contains     10 bytes in   1 blocks (ref 0) 0x7d4b480647a0
+    ../openamsm-source/lib/sbi/openapi/external/cJSON.c:186 contains     72 bytes in   1 blocks (ref 0) 0x7d4b480646f0
+    ../openamsm-source/lib/sbi/openapi/external/cJSON.c:186 contains     64 bytes in   1 blocks (ref 0) 0x7d4b48063210
+    ../openamsm-source/lib/sbi/openapi/external/cJSON.c:186 contains     14 bytes in   1 blocks (ref 0) 0x7d4b48063190
+    ../openamsm-source/lib/sbi/openapi/external/cJSON.c:186 contains     33 bytes in   1 blocks (ref 0) 0x7d4b48035260
+    ../openamsm-source/lib/sbi/openapi/external/cJSON.c:186 contains     64 bytes in   1 blocks (ref 0) 0x7d4b48063a30
+    ../openamsm-source/lib/sbi/openapi/external/cJSON.c:186 contains     64 bytes in   1 blocks (ref 0) 0x7d4b48063980

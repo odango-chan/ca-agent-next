@@ -1,0 +1,7 @@
+ 526450 /home/z00587616/env-main/.runtime/state/log/smf.log
+  91269 /home/z00587616/env-main/.runtime/state/log/upf.log
+ 488171 /home/z00587616/env-main/.runtime/state/log/amf.log
+1105890 total
+530076 /home/z00587616/env-main/.runtime/state/log/smf.log
+530359 /home/z00587616/env-main/.runtime/state/log/smf.log
+531615 /home/z00587616/env-main/.runtime/state/log/smf.log

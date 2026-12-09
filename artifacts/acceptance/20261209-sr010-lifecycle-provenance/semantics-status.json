@@ -1,0 +1,68 @@
+{
+  "schemaVersion": 1,
+  "rule": "Each dimension is reported independently; a PASS in one dimension never implies a PASS in another.",
+  "run": {
+    "hostHead": "ad704d3662faca205b5d1c2f088e7e52df36056c",
+    "session": {
+      "supi": "imsi-999700000000001",
+      "psi": 6
+    }
+  },
+  "dimensions": {
+    "business_side_effects": {
+      "status": "PASS",
+      "issue": "#197",
+      "basis": "One real PDU session through the real Provider and real owner-mas-1.6.0; owner receipts/commit proofs, N1/N2, PFCP and final cleanup are checked independently in this run JSON.",
+      "evidence": [
+        "host-create-full-run.json",
+        "host-run-modify.json",
+        "release-host-run.json",
+        "owner-receipts/",
+        "pfcp-messages.tsv",
+        "pdu-info-*.json"
+      ]
+    },
+    "product_predicate": {
+      "status": "BLOCKED",
+      "issue": "#222",
+      "basis": "when evaluator: TEST_DOUBLE_WHEN_RUNTIME (no CEL executed); predicate evaluator: HARNESS_VALUE_BASED (receipt-gated; compiled CEL not executed); create predicate calls: 0. The product CA-SL 1.6.0 CEL/G.4 runtime is not wired in the Next Python Host (AC-013-03 / Runtime /2 freeze), so this dimension is NOT proven even though the business side effects are real.",
+      "evidence": [
+        "host-create-full-run.json#testDoubles",
+        "host-run-modify.json#predicateEvaluations",
+        "docs/issue-222-product-cel-gap-20261209.md"
+      ]
+    },
+    "decode_data_consumption": {
+      "status": "BLOCKED",
+      "issue": "#223",
+      "basis": "Modify owner QoS arguments still bind 'inputs.qosTarget' (owner_args_from_inputs=True); decode_n1 postcondition conditions ['direction_is_ue_to_network', 'header_present', 'header_psi_equals_pduSessionId', 'lifecycle_is_modify', 'messageType_is_modify_request', 'protocol_is_nas_5gsm', 'qualification_qualified_true', 'requestedQosFlows_present', 'requestedQosFlows_size_one', 'requestedQosHasUnauthorizedFiveQi_absent_or_false', 'status_is_success']; qos flow operation code gated=False. Decode->Owner value equality is not proven (Issue #223 contract decision pending); this dimension is separate from the business side effects.",
+      "evidence": [
+        "decode-provider-response.json",
+        "decode-gate-evaluations.json",
+        "host-run-modify.json",
+        "docs/issue-223-decode-owner-contract-decision-20261209.md"
+      ]
+    },
+    "plugin_ingress": {
+      "status": "PARTIAL",
+      "issue": "#225",
+      "basis": "Create real plugin ingress=True; Modify real plugin ingress=False; Release real plugin ingress=False. Create enters through the real ca-openamsm-plugin SBI ingress; Modify/Release use the harness h2c UpdateSMContext facade, so complete Plugin ingress remains PARTIAL / NOT_RUN until the owning ingress is closed.",
+      "evidence": [
+        "host-create-full-run.json#plugin",
+        "modify-facade-events.json",
+        "release-host-run.json",
+        "docs/issue-225-update-sm-context-ingress-20261209.md"
+      ]
+    },
+    "provenance": {
+      "status": "PASS",
+      "issue": "#224",
+      "basis": "Skill source commit + per-file SHA-256, the three complete Compiler /2 artifact trees, Compiler identity/build command, executed Host head and worktree state, and Provider/Plugin/Mock AMF/Owner identities are captured and independently re-verified. Verdict: COMPLETE. PR head is not used as the executed Host head.",
+      "evidence": [
+        "provenance.json",
+        "provenance/ARTIFACT-PROVENANCE.json",
+        "provenance/verification.txt"
+      ]
+    }
+  }
+}

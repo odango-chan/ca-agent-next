@@ -1,0 +1,189 @@
+{
+  "invocations": {
+    "439db14c76e345fbac7fd1d21b9db235": {
+      "callableId": "ca-client-tools.codec.nas.5gsm.decode",
+      "arguments": {},
+      "hostInvocation": null,
+      "hostMaterialStaged": {
+        "n1Message": {
+          "bytes": 30,
+          "sha256": "sha256:7624a030213c18c0186369ce0f6ec7c46eb728817cfa8e28bc722e6ad34e0284",
+          "mediaType": "application/vnd.3gpp.5gnas"
+        }
+      },
+      "preparedArguments": {
+        "n1_sm": {
+          "artifactRef": "art_wqiMD5mWCC4S27CTZ9PkY6f3wIH5N_keQ_RzFefrCZQ"
+        }
+      }
+    },
+    "mod-orig-20261209T064729Z-1": {
+      "callableId": "UPN.MODIFY_QOS_DELTA",
+      "arguments": {
+        "five_qi": "9",
+        "gfbr_dl": "400000",
+        "gfbr_ul": "200000",
+        "mfbr_dl": "1000000",
+        "mfbr_ul": "500000",
+        "psi": 6,
+        "qfi": "1",
+        "qos_flows_delta": "1",
+        "ue_identity": "imsi-999700000000001"
+      },
+      "hostInvocation": {
+        "version": "openamsm.mas-host-invocation/v1",
+        "deploymentId": "urn:connectionagent:deployment:ac-lab",
+        "ownerInstanceId": "urn:openamsm:owner-instance:smf-local-wsl",
+        "originalInvocationId": "mod-orig-20261209T064729Z-1",
+        "sessionRef": "host-lifecycle-20261209T064729Z",
+        "supi": "imsi-999700000000001",
+        "psi": 6,
+        "smContextRef": "1"
+      },
+      "hostMaterialStaged": null,
+      "preparedArguments": {
+        "five_qi": "9",
+        "gfbr_dl": "400000",
+        "gfbr_ul": "200000",
+        "mfbr_dl": "1000000",
+        "mfbr_ul": "500000",
+        "psi": 6,
+        "qfi": "1",
+        "qos_flows_delta": "1",
+        "ue_identity": "imsi-999700000000001"
+      }
+    }
+  },
+  "responses": {
+    "439db14c76e345fbac7fd1d21b9db235": {
+      "httpStatus": 200,
+      "response": {
+        "diagnostics": [
+          {
+            "code": "RAW_BYTES_PRESERVED",
+            "message": "raw_bytes_preserved"
+          }
+        ],
+        "direction": "UE_TO_NETWORK",
+        "header": {
+          "extendedProtocolDiscriminator": 46,
+          "pduSessionIdentity": 6,
+          "procedureTransactionIdentity": 1
+        },
+        "ies": [
+          {
+            "name": "ReqQosFlowDescs",
+            "projected": true,
+            "status": "DECODED"
+          }
+        ],
+        "lifecycle": "MODIFY",
+        "messageType": "PDU_SESSION_MODIFICATION_REQUEST",
+        "messageTypeCode": 201,
+        "projection": {
+          "requestedQosFlows": [
+            {
+              "gfbrDownlinkBps": 400000,
+              "gfbrUplinkBps": 200000,
+              "mfbrDownlinkBps": 1000000,
+              "mfbrUplinkBps": 500000,
+              "operation": 3,
+              "qfi": 1
+            }
+          ]
+        },
+        "protocol": "NAS_5GSM",
+        "qualification": {
+          "complete": true,
+          "consumedBits": 240,
+          "extensionRisk": false,
+          "ieToDo": [],
+          "projectionValid": true,
+          "qualified": true,
+          "rawPreserved": true,
+          "reencodeEligible": true,
+          "reencodeVerified": true,
+          "structuralParse": true,
+          "totalBits": 240
+        },
+        "rawLength": 30,
+        "status": "SUCCESS"
+      }
+    },
+    "mod-orig-20261209T064729Z-1": {
+      "httpStatus": 200,
+      "response": {
+        "observation": {
+          "code": "WIRE_OK",
+          "httpStatus": 200,
+          "outputNames": [
+            "five_qi",
+            "gfbr_dl",
+            "gfbr_ul",
+            "mfbr_dl",
+            "mfbr_ul",
+            "n1n2_dispatched",
+            "n4_seid",
+            "qfi",
+            "qos_delta_state"
+          ],
+          "outputs": {
+            "five_qi": "9",
+            "gfbr_dl": "400000",
+            "gfbr_ul": "200000",
+            "mfbr_dl": "1000000",
+            "mfbr_ul": "500000",
+            "n1n2_dispatched": "1",
+            "n4_seid": "3331",
+            "qfi": "1",
+            "qos_delta_state": "APPLIED"
+          },
+          "receipt": {
+            "commit": {
+              "commitState": "COMMITTED",
+              "originalInvocationId": "mod-orig-20261209T064729Z-1"
+            },
+            "commitBasis": "PFCP_TRANSACTION",
+            "operation": {
+              "callable": "UPN.MODIFY_QOS_DELTA",
+              "effect": "MUTATION",
+              "mas": "UPN",
+              "op": "MODIFY_UP_SESSION",
+              "stepId": "c-apply"
+            },
+            "originalInvocationId": "mod-orig-20261209T064729Z-1",
+            "owner": {
+              "buildIdentity": "sha256:5837a9a097a7bf0b5116199f2f9f5e2ddca0e2c2ae7fc19f2fc1ee87b55fe35b",
+              "deploymentId": "urn:connectionagent:deployment:ac-lab",
+              "id": "openamsm.smf.mas",
+              "instanceId": "urn:openamsm:owner-instance:smf-local-wsl"
+            },
+            "phase": "TERMINAL",
+            "preparedAt": "2026-12-09T06:48:16.893039Z",
+            "receiptId": "sha256:41d094c33d785890322b0f01d7c59fc424fcfbb79199cb6d93a539d2affcdfde",
+            "resultDigest": "sha256:508cca68f523a144ba491dbc812fe46bf0d342c2900d312fce93f5521562256c",
+            "schemaVersion": "openamsm.mas-mutation-receipt/v1",
+            "scope": {
+              "psi": 6,
+              "sessionGeneration": "0",
+              "sessionRef": "host-lifecycle-20261209T064729Z",
+              "smContextRef": "1",
+              "supi": "imsi-999700000000001"
+            },
+            "state": "COMMITTED",
+            "terminalAt": "2026-12-09T06:48:16.895034Z",
+            "transaction": {
+              "correlationId": "496bfec1cb881f26e8f643b1dcbc5ffc5e4913d0417f510bae43edfa16b383e",
+              "frameEpoch": "0",
+              "n4Seid": "3331",
+              "policyAssocId": "1",
+              "releaseGeneration": "0",
+              "releaseTxn": null,
+              "upfId": null
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "sourcePcap": "/mnt/c/Users/z00587616/Documents/ConnectionAgent/_wt-m2-pos/artifacts/acceptance/20261208-m2-host-owner-modify-positive/capture/sbi-capture.pcap",
+  "http2DataPayloadsScanned": 47,
+  "n1Bytes": 30,
+  "n1Hex": "2e0601c979001701604402030100c8030301019004030101f405030103e8",
+  "sha256": "sha256:7624a030213c18c0186369ce0f6ec7c46eb728817cfa8e28bc722e6ad34e0284",
+  "ledgerDigest": "sha256:7624a030213c18c0186369ce0f6ec7c46eb728817cfa8e28bc722e6ad34e0284",
+  "ledgerMatches": true,
+  "extraction": "scanned real HTTP/2 DATA payloads for the multipart application/vnd.3gpp.5gnas part carrying a 5GSM PDU_SESSION_MODIFICATION_REQUEST (EPD 0x2e, type 0xc9); no message was generated"
+}

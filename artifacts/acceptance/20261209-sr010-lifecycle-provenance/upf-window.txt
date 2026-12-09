@@ -1,0 +1,5 @@
+12/09 14:48:13.392: [upf] INFO: [Added] Number of UPF-Sessions is now 1 (../openamsm-source/src/upf/context.c:212)
+12/09 14:48:13.392: [gtp] INFO: gtp_connect() [10.30.20.4]:2152 (../openamsm-source/lib/gtp/path.c:60)
+12/09 14:48:13.392: [upf] INFO: UE F-SEID[UP:0xd03 CP:0x8b4] APN[internet] PDN-Type[3] IPv4[10.45.0.2] IPv6[2001:db8:cafe::2] (../openamsm-source/src/upf/context.c:498)
+12/09 14:48:13.399: [gtp] INFO: gtp_connect() [10.10.0.8]:2152 (../openamsm-source/lib/gtp/path.c:60)
+12/09 14:48:18.567: [upf] INFO: [Removed] Number of UPF-sessions is now 0 (../openamsm-source/src/upf/context.c:256)

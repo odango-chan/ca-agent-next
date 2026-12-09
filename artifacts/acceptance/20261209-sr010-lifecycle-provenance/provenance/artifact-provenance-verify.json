@@ -1,0 +1,38 @@
+{
+  "status": "PASS",
+  "root": "/mnt/c/Users/z00587616/Documents/ConnectionAgent/_wt-create-ingress/tests/e2e/artifacts/ca-sl-1.6.0",
+  "schemaVersion": 1,
+  "compiler": {
+    "name": "ca-skill-compiler",
+    "version": "3.0.0",
+    "commit": "15935d345f153e7898a59089480131145109b27a",
+    "tagObject": "8108593e8978aa979a7c86f5cdd8cdf244b47760",
+    "releaseTag": "v3.0.0",
+    "releaseUrl": "https://github.com/odango-chan/ca-skill-compiler/releases/tag/v3.0.0",
+    "binaryName": "skillc2_v3.0.0_windows_amd64.exe",
+    "binarySha256": "65e9ffd8432339598af09ed31cf442b32bdfb07e44f930c7f1340ff034ca1342",
+    "buildCommand": "skillc2 <check|build|verify> --request <build-request.json> --out <dir>"
+  },
+  "skillSourceCommit": "41c19872dbc93231bcd31df2e8a509f1eceaf21a",
+  "skills": {
+    "establish-pdu-session-mas": {
+      "sourceTreeDigest": "28a67ae95882467c145b46dac2a6504a542cc4c0f742ee3af4285d9d43ea99da",
+      "artifactTreeDigest": "8111befd28f697fd7d7ce96fd1592c174653f6a2089dc6e238d752485d0a7dae",
+      "fileCount": 7,
+      "deterministicRebuild": "VERIFIED"
+    },
+    "modify-pdu-session-mas": {
+      "sourceTreeDigest": "80df8ea1b642d30132155640d5748014d530df40c3140ce9db617849c9ea1c02",
+      "artifactTreeDigest": "92358eb348f1c4db3ccb1c3cc6c16938a9d86d57b7dfcdf7505b7b825a607c10",
+      "fileCount": 8,
+      "deterministicRebuild": "VERIFIED"
+    },
+    "release-pdu-session-mas": {
+      "sourceTreeDigest": "4e4f71a729b8f50176005d9f07d8ef37702ce8f9c48903d4eef79e690edae730",
+      "artifactTreeDigest": "667081b1ff1bfd1bfd44c71c8d48535db1dfff1a407f0031cbdc0093c4598d45",
+      "fileCount": 7,
+      "deterministicRebuild": "VERIFIED"
+    }
+  },
+  "problems": []
+}

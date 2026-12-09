@@ -1,0 +1,4 @@
+12/09 00:10:52.755: [upf] INFO: PFCP de-associated [10.30.20.4]:8805 (../openamsm-source/src/upf/pfcp-sm.c:184)
+12/09 00:10:52.755: [upf] INFO: PFCP de-associated [10.30.20.4]:8805 (../openamsm-source/src/upf/pfcp-sm.c:184)
+12/09 00:10:52.799: [upf] INFO: [Removed] Number of UPF-sessions is now 0 (../openamsm-source/src/upf/context.c:256)
+12/09 00:10:52.799: [upf] INFO: [Removed] Number of UPF-sessions is now 0 (../openamsm-source/src/upf/context.c:256)

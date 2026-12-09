@@ -1,0 +1,9 @@
+{
+  "verdict": "STOPPED_AS_EXPECTED",
+  "failedChecks": [],
+  "finalStatus": "failed",
+  "finalCode": "RUNNER_MUTATION_UNKNOWN",
+  "terminalNode": "signal_access",
+  "committedMutations": 10,
+  "journalEntries": 11
+}

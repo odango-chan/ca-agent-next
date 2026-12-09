@@ -1,0 +1,8 @@
+    Message Type: PFCP Heartbeat Request (1)
+    Message Type: PFCP Heartbeat Response (2)
+    Message Type: PFCP Heartbeat Request (1)
+    Message Type: PFCP Heartbeat Response (2)
+    Message Type: PFCP Heartbeat Request (1)
+    Message Type: PFCP Heartbeat Response (2)
+    Message Type: PFCP Heartbeat Request (1)
+    Message Type: PFCP Heartbeat Response (2)

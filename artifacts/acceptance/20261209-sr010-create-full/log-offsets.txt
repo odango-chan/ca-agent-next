@@ -1,0 +1,4 @@
+18370879 /tmp/env-main/.runtime/state/log/smf.log
+  245480 /tmp/env-main/.runtime/state/log/upf.log
+ 1468572 /tmp/env-main/.runtime/state/log/amf.log
+20084931 total

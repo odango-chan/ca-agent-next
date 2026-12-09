@@ -294,6 +294,7 @@ class SchemaQualification:
 
     kind: str
     diagnostic: str | None = None
+    typed_input: Mapping[str, Any] | None = None
 
 
 @dataclass(frozen=True)
@@ -385,6 +386,7 @@ class ResolverRun:
     wait_position: str | None = None
     ended: bool = False
     revision: int = 0
+    assurance_digest: str | None = None
 
 
 @dataclass(frozen=True)
@@ -1310,6 +1312,9 @@ class SkillResolver:
             artifact_ref=artifact_ref,
             node_position=node_position,
             wait_position=wait_position,
+            # Pin the exact validated Assurance (if any) this Run resolved
+            # against, so a later generation cannot change the Run's identity.
+            assurance_digest=_assurance_digest_for(generation, candidate.skill_id),
         )
         self._runs[run_id] = _RunState(
             run=run,
@@ -1481,6 +1486,32 @@ class SkillResolver:
 # ---------------------------------------------------------------------------
 # 模式派生（只在绑定后调用）
 # ---------------------------------------------------------------------------
+
+
+def _assurance_digest_for(generation: CatalogGeneration, skill_id: str) -> str | None:
+    """Return the pinned generation's Assurance digest for this Skill, if any.
+
+    A SKILL.md-only Skill has no validated Assurance and therefore no digest. Any
+    inconsistency in a stored projection is a configuration defect, not a normal
+    rejection, so it fails closed instead of silently unpinning the Run.
+    """
+    assurances = getattr(generation, "assurances", None)
+    if not assurances:
+        return None
+    assurance = assurances.get(skill_id)
+    if assurance is None:
+        return None
+    from ._assurance import AssuranceError, assurance_digest
+
+    try:
+        return assurance_digest(assurance)  # type: ignore[arg-type]
+    except AssuranceError as exc:
+        _raise(
+            ResolverErrorCode.PROVIDER_INVALID,
+            "catalog generation carries an invalid Assurance projection",
+            details={"skillId": skill_id, "reason": exc.code},
+        )
+    return None  # pragma: no cover - _raise 后不可达
 
 
 def derive_available_modes(candidate: SkillImportCandidate) -> tuple[str, ...]:

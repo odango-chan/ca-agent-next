@@ -1,0 +1,5 @@
+repo=/mnt/c/Users/z00587616/Documents/ConnectionAgent/_wt-create-ingress
+winrepo=C:/Users/z00587616/Documents/ConnectionAgent/_wt-create-ingress
+windows_git=/mnt/c/Program Files/Git/cmd/git.exe
+windows_git_resolved=1
+wsl_git_resolved=1

@@ -690,6 +690,7 @@ class EchoSkillOnlyVertical:
                 catalog_generation=run.catalog_generation,
                 skill_id=run.skill_id,
                 capability_id=capability_id,
+                effect="READ",
                 arguments=dict(arguments),
                 correlation_id=run.correlation_id,
             ),

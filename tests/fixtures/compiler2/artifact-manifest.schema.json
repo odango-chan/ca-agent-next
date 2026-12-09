@@ -1,0 +1,916 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:connectionagent:ca-skill-compiler:compiler-api:artifact-manifest:2",
+  "title": "CA-SL 1.6.0 Compiler Runtime Artifact Manifest /2",
+  "description": "The single frozen 1.6.0 Runtime Artifact manifest, serialized as canonical RFC 8785 JCS. It resolves the three runtime inputs the Host needs: the compiled Procedure/Ingress files, the dialect-aware Request Schema closure (local G.4 files, or exact pinned external OAS3 references), and the optional checked when program with its CEL DescriptorSet, plus the unique Capability to Callable binding. It defines no sha256, sourceDigest, dependencyDigest or packageDigest; Build/Verify inspect path, presence, Schema, dependency closure and semantics only.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "apiVersion",
+    "languageTarget",
+    "validationScope",
+    "generator",
+    "dependencyClosure",
+    "skills",
+    "outputFiles"
+  ],
+  "properties": {
+    "apiVersion": {
+      "const": "connectionagent.io/compiler-artifact/2"
+    },
+    "languageTarget": {
+      "const": "connectionagent.io/v1.6.0"
+    },
+    "validationScope": {
+      "$ref": "#/$defs/validationScope"
+    },
+    "generator": {
+      "$ref": "#/$defs/generator"
+    },
+    "dependencyClosure": {
+      "type": "array",
+      "maxItems": 256,
+      "items": {
+        "$ref": "#/$defs/dependency"
+      }
+    },
+    "skills": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 256,
+      "items": {
+        "$ref": "#/$defs/skill"
+      }
+    },
+    "outputFiles": {
+      "type": "array",
+      "maxItems": 8192,
+      "items": {
+        "$ref": "#/$defs/outputFile"
+      }
+    }
+  },
+  "$defs": {
+    "posixPath": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 240,
+      "pattern": "^[^/\\\\:][^/\\\\:]*(?:/[^/\\\\:]+)*$"
+    },
+    "artifactPath": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 240,
+      "pattern": "^skills/[A-Za-z0-9_-]+/compiled/(?:[^/\\\\:]+)(?:/[^/\\\\:]+)*$"
+    },
+    "validationScope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status",
+        "validatedPasses",
+        "notValidated"
+      ],
+      "properties": {
+        "status": {
+          "const": "STATIC_LANGUAGE_VALIDATION"
+        },
+        "validatedPasses": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "description": "Compiler-owned static obligations actually executed for this artifact."
+        },
+        "notValidated": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "description": "Explicitly out-of-scope obligations, e.g. runtime selection, Provider package consumption, production qualification. Never empty: the Compiler never claims runtime or product qualification."
+        }
+      }
+    },
+    "generator": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "version"
+      ],
+      "properties": {
+        "name": {
+          "const": "ca-skill-compiler"
+        },
+        "version": {
+          "type": "string",
+          "pattern": "^3\\.0\\.[0-9]+$"
+        }
+      }
+    },
+    "publisher": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "kind"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "kind": {
+          "enum": [
+            "owner",
+            "provider",
+            "host-context",
+            "3gpp-common"
+          ]
+        }
+      }
+    },
+    "callableExportRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "id",
+        "owner"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "operation",
+            "observation"
+          ]
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "owner": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240
+        }
+      }
+    },
+    "schemaExportRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "dialect"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "dialect": {
+          "enum": [
+            "g4",
+            "openapi-3.0"
+          ]
+        }
+      }
+    },
+    "dependency": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "dependencyId",
+        "stablePackageId",
+        "version",
+        "publisher",
+        "callableExports",
+        "schemaExports"
+      ],
+      "properties": {
+        "dependencyId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "stablePackageId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "pattern": "^[A-Za-z][A-Za-z0-9+.-]*:"
+        },
+        "version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "publisher": {
+          "$ref": "#/$defs/publisher"
+        },
+        "callableExports": {
+          "type": "array",
+          "maxItems": 4096,
+          "items": {
+            "$ref": "#/$defs/callableExportRef"
+          }
+        },
+        "schemaExports": {
+          "type": "array",
+          "maxItems": 8192,
+          "items": {
+            "$ref": "#/$defs/schemaExportRef"
+          }
+        },
+        "evidenceGuaranteeExports": {
+          "type": "array",
+          "maxItems": 8192,
+          "items": {
+            "$ref": "#/$defs/evidenceGuaranteeExportRef"
+          }
+        }
+      }
+    },
+    "evidenceGuaranteeExportRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "owner",
+        "sourcePath"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "owner": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "sourcePath": {
+          "$ref": "#/$defs/posixPath"
+        }
+      }
+    },
+    "g4Location": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "artifactPath"
+      ],
+      "properties": {
+        "artifactPath": {
+          "$ref": "#/$defs/artifactPath"
+        },
+        "schemaId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        }
+      }
+    },
+    "oas3Location": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "dependencyId",
+        "sourceFile",
+        "pointer"
+      ],
+      "properties": {
+        "dependencyId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "sourceFile": {
+          "$ref": "#/$defs/posixPath"
+        },
+        "pointer": {
+          "type": "string",
+          "pattern": "^#/components/schemas/(?:[^/~]|~(?:0|1))+(?:/(?:[^/~]|~(?:0|1))+)*$",
+          "description": "Frozen OAS3 Schema Object pointer: #/components/schemas/<non-empty component> followed by optional RFC 6901 tokens, every token non-empty. This is a deliberately restricted RFC 6901 subset (RFC 6901 empty property-name tokens are rejected); the same grammar is enforced by the Compiler and Runtime validators. Malformed ~ escapes are rejected. schemaId is forbidden on an OAS3 location."
+        }
+      },
+      "description": "External OAS3 root location: dependencyId + package-relative sourceFile + RFC 6901 pointer. It carries no schemaId; if schema identity is ever added to the wire it must be added to the Schema, Compiler and Runtime together."
+    },
+    "schemaResource": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/g4Resource"
+        },
+        {
+          "$ref": "#/$defs/oas3Resource"
+        }
+      ]
+    },
+    "g4Resource": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "dialect",
+        "artifactPath"
+      ],
+      "properties": {
+        "dialect": {
+          "const": "g4"
+        },
+        "artifactPath": {
+          "$ref": "#/$defs/artifactPath"
+        },
+        "schemaId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        }
+      }
+    },
+    "oas3Resource": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "dialect",
+        "dependencyId",
+        "sourceFile",
+        "pointer"
+      ],
+      "properties": {
+        "dialect": {
+          "const": "openapi-3.0"
+        },
+        "dependencyId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "sourceFile": {
+          "$ref": "#/$defs/posixPath"
+        },
+        "pointer": {
+          "type": "string",
+          "pattern": "^#/components/schemas/(?:[^/~]|~(?:0|1))+(?:/(?:[^/~]|~(?:0|1))+)*$",
+          "description": "Frozen OAS3 Schema Object pointer: #/components/schemas/<non-empty component> followed by optional RFC 6901 tokens, every token non-empty. This is a deliberately restricted RFC 6901 subset (RFC 6901 empty property-name tokens are rejected); the same grammar is enforced by the Compiler and Runtime validators. Malformed ~ escapes are rejected. schemaId is forbidden on an OAS3 location."
+        }
+      }
+    },
+    "requestSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "sourceRef",
+        "rootDialect",
+        "rootLocation",
+        "resources"
+      ],
+      "properties": {
+        "sourceRef": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240,
+          "pattern": "^schemas/.+\\.schema\\.yaml$"
+        },
+        "rootDialect": {
+          "enum": [
+            "g4",
+            "openapi-3.0"
+          ]
+        },
+        "rootLocation": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/g4Location"
+            },
+            {
+              "$ref": "#/$defs/oas3Location"
+            }
+          ]
+        },
+        "resources": {
+          "type": "array",
+          "maxItems": 8192,
+          "items": {
+            "$ref": "#/$defs/schemaResource"
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "rootDialect": {
+                "const": "g4"
+              }
+            },
+            "required": [
+              "rootDialect"
+            ]
+          },
+          "then": {
+            "properties": {
+              "rootLocation": {
+                "$ref": "#/$defs/g4Location"
+              },
+              "resources": {
+                "type": "array",
+                "maxItems": 8192,
+                "items": {
+                  "$ref": "#/$defs/g4Resource"
+                },
+                "description": "G.4 resources are local compiled artifact files and may be empty; the G.4 root itself lives in rootLocation.artifactPath."
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "rootDialect": {
+                "const": "openapi-3.0"
+              }
+            },
+            "required": [
+              "rootDialect"
+            ]
+          },
+          "then": {
+            "properties": {
+              "rootLocation": {
+                "$ref": "#/$defs/oas3Location"
+              },
+              "resources": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 8192,
+                "items": {
+                  "$ref": "#/$defs/oas3Resource"
+                },
+                "description": "The complete pinned OAS3 Schema closure, including the root location itself. Order has no business meaning but the Compiler must emit it deterministically; entries are unique by dependencyId + sourceFile + pointer."
+              }
+            }
+          }
+        }
+      ],
+      "description": "Dialect-aware request Schema closure. G.4 roots live in compiled artifact files; OAS3 roots are external pinned references. resources follows rootDialect exactly: no mixed dialects are accepted."
+    },
+    "sourceRange": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "startLine",
+        "startColumn",
+        "endLine",
+        "endColumn"
+      ],
+      "properties": {
+        "startLine": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "startColumn": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "endLine": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "endColumn": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "when": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "checkedExprPath",
+        "descriptorSetPath",
+        "sourcePath",
+        "sourceRange"
+      ],
+      "properties": {
+        "checkedExprPath": {
+          "$ref": "#/$defs/artifactPath"
+        },
+        "descriptorSetPath": {
+          "$ref": "#/$defs/artifactPath"
+        },
+        "sourcePath": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240,
+          "pattern": "^skills/[A-Za-z0-9_-]+/assurance/contract\\.yaml$"
+        },
+        "sourceRange": {
+          "$ref": "#/$defs/sourceRange"
+        },
+        "requestSchemaRef": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240,
+          "pattern": "^schemas/.+\\.schema\\.yaml$"
+        },
+        "resolvedRequestSchemaLocation": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/g4Location"
+            },
+            {
+              "$ref": "#/$defs/oas3Location"
+            }
+          ]
+        }
+      }
+    },
+    "capabilityBinding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "capabilityId",
+        "dependencyId",
+        "stablePackageId",
+        "owner",
+        "callableId",
+        "kind",
+        "effect",
+        "inputSchemaRef",
+        "outputSchemaRef"
+      ],
+      "properties": {
+        "capabilityId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "dependencyId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "stablePackageId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "pattern": "^[A-Za-z][A-Za-z0-9+.-]*:"
+        },
+        "owner": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "callableId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "kind": {
+          "enum": [
+            "operation",
+            "observation"
+          ]
+        },
+        "effect": {
+          "enum": [
+            "READ",
+            "MUTATION"
+          ]
+        },
+        "inputSchemaRef": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "outputSchemaRef": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        }
+      }
+    },
+    "contextBinding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "dependencyId",
+        "stablePackageId",
+        "schemaId",
+        "dialect",
+        "schemaPath"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+          "description": "Context name; unique inside the Skill."
+        },
+        "dependencyId": {
+          "type": "string",
+          "pattern": "^[A-Za-z][A-Za-z0-9_-]*$"
+        },
+        "stablePackageId": {
+          "type": "string",
+          "pattern": "^[A-Za-z][A-Za-z0-9+.-]*:"
+        },
+        "schemaId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "description": "Exact Schema export id of the named dependency alias."
+        },
+        "dialect": {
+          "enum": [
+            "g4",
+            "openapi-3.0"
+          ]
+        },
+        "schemaPath": {
+          "$ref": "#/$defs/posixPath"
+        },
+        "pointer": {
+          "type": "string",
+          "pattern": "^(?:#|#/(?:[^~]|~(?:0|1))*)?$",
+          "description": "Optional. Omitted or explicit empty string both mean the whole exported file root; when non-empty it must equal the dependency Schema export pointer exactly and use valid RFC 6901 ~0 / ~1 escapes."
+        }
+      },
+      "description": "One Context name to exact dependency Schema export binding. Context names must be unique inside one Skill; the same Schema export may be reused by more than one Context name (for example two roles sharing one Schema type)."
+    },
+    "scriptSchemaResource": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "sourcePath",
+        "artifactPath"
+      ],
+      "properties": {
+        "sourcePath": {
+          "type": "string",
+          "pattern": "^schemas/.+\\.schema\\.yaml$"
+        },
+        "artifactPath": {
+          "$ref": "#/$defs/artifactPath"
+        },
+        "schemaId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        }
+      }
+    },
+    "scriptSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "sourcePath",
+        "artifactPath",
+        "resources"
+      ],
+      "properties": {
+        "sourcePath": {
+          "type": "string",
+          "pattern": "^schemas/.+\\.schema\\.yaml$"
+        },
+        "artifactPath": {
+          "$ref": "#/$defs/artifactPath"
+        },
+        "schemaId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "resources": {
+          "type": "array",
+          "maxItems": 8192,
+          "items": {
+            "$ref": "#/$defs/scriptSchemaResource"
+          }
+        }
+      }
+    },
+    "scriptBinding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "scriptId",
+        "purpose",
+        "entrypoint",
+        "sourcePath",
+        "artifactPath",
+        "inputSchema"
+      ],
+      "properties": {
+        "scriptId": {
+          "type": "string",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_.-]*$"
+        },
+        "purpose": {
+          "enum": [
+            "transform",
+            "predicate"
+          ]
+        },
+        "entrypoint": {
+          "type": "string",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+        },
+        "sourcePath": {
+          "type": "string",
+          "pattern": "^scripts/.+\\.py$"
+        },
+        "artifactPath": {
+          "$ref": "#/$defs/artifactPath"
+        },
+        "inputSchema": {
+          "$ref": "#/$defs/scriptSchema"
+        },
+        "outputSchema": {
+          "$ref": "#/$defs/scriptSchema"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "purpose": {
+                "const": "transform"
+              }
+            },
+            "required": [
+              "purpose"
+            ]
+          },
+          "then": {
+            "required": [
+              "outputSchema"
+            ]
+          },
+          "else": {
+            "not": {
+              "required": [
+                "outputSchema"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "evidenceGuaranteeBinding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "predicateId",
+        "parameter",
+        "guarantee",
+        "dependencyId",
+        "stablePackageId",
+        "exportId",
+        "owner",
+        "sourcePath"
+      ],
+      "properties": {
+        "predicateId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "parameter": {
+          "type": "string",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+        },
+        "guarantee": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "dependencyId": {
+          "type": "string",
+          "pattern": "^[A-Za-z][A-Za-z0-9_-]*$"
+        },
+        "stablePackageId": {
+          "type": "string",
+          "pattern": "^[A-Za-z][A-Za-z0-9+.-]*:"
+        },
+        "exportId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "owner": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "sourcePath": {
+          "$ref": "#/$defs/posixPath"
+        }
+      }
+    },
+    "skill": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "sourceFiles",
+        "compiledFiles",
+        "capabilityBindings"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,80}$"
+        },
+        "sourceFiles": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^skills/[^/\\\\:]+(?:/[^/\\\\:]+)+$"
+          }
+        },
+        "compiledFiles": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/artifactPath"
+          }
+        },
+        "capabilityBindings": {
+          "type": "array",
+          "maxItems": 4096,
+          "items": {
+            "$ref": "#/$defs/capabilityBinding"
+          }
+        },
+        "contextBindings": {
+          "type": "array",
+          "maxItems": 4096,
+          "items": {
+            "$ref": "#/$defs/contextBinding"
+          }
+        },
+        "scripts": {
+          "type": "array",
+          "maxItems": 4096,
+          "items": {
+            "$ref": "#/$defs/scriptBinding"
+          }
+        },
+        "evidenceGuarantees": {
+          "type": "array",
+          "maxItems": 8192,
+          "items": {
+            "$ref": "#/$defs/evidenceGuaranteeBinding"
+          }
+        },
+        "requestSchema": {
+          "$ref": "#/$defs/requestSchema"
+        },
+        "when": {
+          "$ref": "#/$defs/when"
+        }
+      }
+    },
+    "outputFile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "path",
+        "role"
+      ],
+      "properties": {
+        "path": {
+          "$ref": "#/$defs/artifactPath"
+        },
+        "role": {
+          "enum": [
+            "procedure",
+            "ingress-links",
+            "request-schema-descriptor",
+            "request-schema-g4-root",
+            "request-schema-g4-resource",
+            "when-checked-expr",
+            "when-descriptor-set",
+            "script-source",
+            "script-schema"
+          ]
+        }
+      }
+    }
+  }
+}

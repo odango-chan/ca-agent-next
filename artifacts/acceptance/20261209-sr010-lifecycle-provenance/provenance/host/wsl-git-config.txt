@@ -1,0 +1,2 @@
+core.autocrlf=unset
+core.eol=unset

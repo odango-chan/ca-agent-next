@@ -49,6 +49,7 @@ __all__ = [
     "ArtifactDirection",
     "ArtifactError",
     "ArtifactErrorCode",
+    "ArtifactInput",
     "ArtifactLimits",
     "ArtifactStore",
     "StagedOutput",
@@ -177,6 +178,24 @@ class ArtifactBinding:
             "mediaType": self.media_type,
             "byteLength": self.byte_length,
         }
+
+
+@dataclass(frozen=True)
+class ArtifactInput:
+    """一份 Host 拥有的输入材料：只按声明的 slot 标识，不携带路径。
+
+    这是 ``ActionRequest``/Provider 派发路径上传递的**字节载体**，用于 READ
+    Capability 的 Host 私有输入（例如 observation stage 所需的 N1 材料）。
+    它从不携带 staging path、Plugin 路径或可伪造的 ``artifactRef``：Dispatch 侧
+    会把这些字节发布进唯一 Host :class:`ArtifactStore` 的当前 Invocation，再由
+    Provider 绑定声明的指针注入 opaque 引用。``source_artifact_ref`` 仅供 Host
+    记录材料来源（仍是 Host 自有的 opaque ref），不会进入 Provider 帧。
+    """
+
+    slot: str
+    media_type: str
+    data: bytes
+    source_artifact_ref: str | None = None
 
 
 @dataclass(frozen=True)

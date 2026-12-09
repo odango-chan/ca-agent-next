@@ -1,0 +1,4 @@
+12/09 02:56:39.088: [upf] INFO: PFCP associated [10.30.20.4]:8805 (../openamsm-source/src/upf/pfcp-sm.c:168)
+12/09 02:56:39.088: [upf] INFO: PFCP associated [10.30.20.4]:8805 (../openamsm-source/src/upf/pfcp-sm.c:168)
+12/09 02:56:46.898: [upf] INFO: [Added] Number of UPF-Sessions is now 1 (../openamsm-source/src/upf/context.c:212)
+12/09 02:56:46.898: [upf] INFO: [Added] Number of UPF-Sessions is now 1 (../openamsm-source/src/upf/context.c:212)

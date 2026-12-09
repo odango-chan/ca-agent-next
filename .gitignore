@@ -11,3 +11,6 @@ examples/echo/plugin/bin/
 
 # 测试门禁生成产物
 /artifacts/
+
+# 测试用 ArtifactStore 临时目录（Windows 沙箱下 TEMP 不可写时 tempfile 回退到仓库根目录）
+/ca-artifact-test-*/
