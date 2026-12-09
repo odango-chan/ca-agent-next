@@ -69,3 +69,24 @@ This is author source plus static Compiler Check/Build evidence only. It is **no
 Runtime, Owner, Provider, 5GC E2E or product qualification. The Host Context and Owner
 Interface Packages used for local Compiler evidence are marked CANDIDATE where no official
 1.6.0 publication exists. See `docs/releases/ca-sl-1.6.0.md`.
+
+## Decode semantic consumption (CA-SL 1.6.0)
+
+Real 3GPP N1 (retained `0xD1`) and the Owner-built N2 release command →
+Provider Codec Decode → business gate → Owner Receipt / Commit Proof.
+
+| Decoded field | Source | Used by | Status |
+| --- | --- | --- | --- |
+| `protocol`, `status`, `messageType`, `lifecycle`, `direction` | N1 5GSM header | `release.n1_request_admitted` | enforced (SUCCESS, release request, RELEASE, UE→network) |
+| `qualification.qualified` | Provider Codec | `release.n1_request_admitted` | enforced (must be true) |
+| `header.pduSessionIdentity` | N1 5GSM header | `release.n1_request_admitted` | enforced (present + equal to SBI PDU Session ID) |
+| `header.procedureTransactionIdentity` (PTI) | N1 5GSM header | — | **BLOCKED**: decoded integer vs Owner decimal-string `pti`; no conversion / cross-type comparison, and SourcePath cannot bind the optional header |
+| N2 `root`, `lifecycle`, `direction`, `status`, `qualification.qualified` | Owner-built N2 command | `release.n2_command_built` | enforced |
+| N2 transaction identifiers (`psi`/`pti`/`release_txn`/`release_generation`) | — | — | **not provided by the N2 Codec Schema** (verified); the transaction ids exist only in the Owner build output and are carried into the confirm operations |
+
+The `mas.ssm.n1.release.build` Owner input keeps `pti` from `inputs.pti`: because the
+decoded integer PTI cannot be bound or strictly compared in CA-SL 1.6.0, the required
+pre-build PTI consistency gate is **not expressible**. This is execution-path behavior
+only; Decode-to-Operation PTI binding is NOT claimed. A compliant fix requires the same
+language extension described in `modify-pdu-session-mas/SKILL.md` (canonical decimal
+string projection/conversion, or an Owner/Provider contract change).

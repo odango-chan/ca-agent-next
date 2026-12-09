@@ -26,15 +26,25 @@ REPO="$(cd -- "$HERE/../.." && pwd -P)"
 LAB="$HERE/lab"
 
 ENVROOT=${ENVROOT:-/home/z00587616/env-main}
-OUT=${OUT:-$REPO/artifacts/acceptance/20261209-sr010-lifecycle-full}
+OUT=${OUT:-$REPO/artifacts/acceptance/20261209-sr010-lifecycle-provenance}
 WORK=${WORK:-/tmp/sr010-lifecycle}
 RECEIPTS_DIR=${RECEIPTS_DIR:-/tmp/provider-live/receipts-live}
 PROVIDER_BIN=${PROVIDER_BIN:-/home/z00587616/provider-live/ca-client-tools}
 MOCK_AMF=${MOCK_AMF:-/home/z00587616/provider-live/mock-amf}
 PLUGIN_PKG=${PLUGIN_PKG:-/home/z00587616/plugin-build/pkg}
 PY=${PY:-/home/z00587616/d3-run/venv-h2/bin/python}
-ESTABLISH_ARTIFACT=${ESTABLISH_ARTIFACT:-/mnt/c/Users/z00587616/Documents/ConnectionAgent/.agent-tmp/skill-validation/artifacts/establish-pdu-session-mas/artifact}
+ARTIFACT_ROOT=${ARTIFACT_ROOT:-$REPO/tests/e2e/artifacts/ca-sl-1.6.0}
+ESTABLISH_ARTIFACT=${ESTABLISH_ARTIFACT:-$ARTIFACT_ROOT/establish-pdu-session-mas}
 SIDECAR=${SIDECAR:-$REPO/tests/e2e/artifacts/provider/runtime-bindings-owner160.yaml}
+COMPILER_BIN=${COMPILER_BIN:-/mnt/c/Users/z00587616/Documents/ConnectionAgent/_rel-compiler300/skillc2_v3.0.0_windows_amd64.exe}
+PROVIDER_SOURCE_REPO=${PROVIDER_SOURCE_REPO:-odango-chan/ca-client-tools}
+PROVIDER_SOURCE_COMMIT=${PROVIDER_SOURCE_COMMIT:-6ac964561406353e4699a0bb6213c998e37c7ea9}
+PROVIDER_SOURCE_WORKTREE=${PROVIDER_SOURCE_WORKTREE:-/mnt/c/Users/z00587616/Documents/ConnectionAgent/_wt-provider59}
+PLUGIN_SOURCE_REPO=${PLUGIN_SOURCE_REPO:-odango-chan/ca-openamsm-plugin}
+PLUGIN_SOURCE_COMMIT=${PLUGIN_SOURCE_COMMIT:-c821f4e027a1ac0dff599367e0b694a577d8f25b}
+MOCK_AMF_SOURCE_REPO=${MOCK_AMF_SOURCE_REPO:-odango-chan/env-5gc-sim}
+MOCK_AMF_SOURCE_COMMIT=${MOCK_AMF_SOURCE_COMMIT:-fb8aa523167df51deaa2980d8d0feadf1bfc2e62}
+MOCK_AMF_SOURCE_WORKTREE=${MOCK_AMF_SOURCE_WORKTREE:-/mnt/c/Users/z00587616/Documents/ConnectionAgent/_env-5gc-sim}
 GATEWAY=127.0.0.1:18094
 AMF_LISTEN=127.0.0.1:18091
 CONTROL="http://$AMF_LISTEN/mock-amf/v1/continue"
@@ -129,6 +139,262 @@ wait_for_file() { # path timeout_s
 }
 
 # ===========================================================================
+# Issue #224 provenance capture. The executing Host is the WSL Python process
+# reading $REPO from drvfs, so two views are recorded:
+#   * checkout identity: the Windows git that owns the worktree (.git holds a
+#     C:/... gitdir the WSL git cannot resolve);
+#   * runtime view: the WSL git view of the bytes the executing process reads.
+#     drvfs reports CRLF-only text differences; that is measured, not guessed
+#     (the EOL-insensitive diff must be byte-empty).
+# Anything that cannot be captured is recorded as a problem and makes the run
+# PROVENANCE_INCOMPLETE; the script never writes a silent "unknown" value.
+
+to_win_path() {
+  local p="$1"
+  if [[ "$p" =~ ^/mnt/([a-zA-Z])/(.*)$ ]]; then
+    local d="${BASH_REMATCH[1]}"
+    d=$(printf '%s' "$d" | tr 'a-z' 'A-Z')
+    printf '%s:/%s' "$d" "${BASH_REMATCH[2]}"
+  else
+    printf '%s' "$p"
+  fi
+}
+
+find_win_git() {
+  if command -v git.exe >/dev/null 2>&1; then command -v git.exe; return 0; fi
+  if [ -x "/mnt/c/Program Files/Git/cmd/git.exe" ]; then printf '%s\n' "/mnt/c/Program Files/Git/cmd/git.exe"; return 0; fi
+  return 1
+}
+
+WINREPO="$(to_win_path "$REPO")"
+WIN_GIT="$(find_win_git 2>/dev/null || true)"
+
+win_git() { [ -n "$WIN_GIT" ] || return 1; "$WIN_GIT" -C "$WINREPO" "$@"; }
+win_git_at() { local wt="$1"; shift; [ -n "$WIN_GIT" ] || return 1; "$WIN_GIT" -C "$(to_win_path "$wt")" "$@"; }
+
+resolve_wsl_gitdir() {
+  if git -C "$REPO" rev-parse --is-inside-work-tree >/dev/null 2>&1; then printf '%s\n' "$REPO"; return 0; fi
+  [ -f "$REPO/.git" ] || return 1
+  local gd
+  gd=$(sed -n 's/^gitdir:[[:space:]]*//p' "$REPO/.git" | head -1)
+  [ -n "$gd" ] || return 1
+  case "$gd" in
+    [A-Za-z]:[\\/]*)
+      local drive="${gd%%:*}" rest="${gd#*:}"
+      drive=$(printf '%s' "$drive" | tr 'A-Z' 'a-z')
+      rest="${rest//\\//}"
+      gd="/mnt/$drive$rest"
+      ;;
+  esac
+  printf '%s\n' "$gd"
+}
+
+wsl_gitdir=""
+wsl_git() {
+  if [ -z "$wsl_gitdir" ]; then wsl_gitdir="$(resolve_wsl_gitdir)" || return 1; fi
+  if [ "$wsl_gitdir" = "$REPO" ]; then git -C "$REPO" "$@"; else git --git-dir="$wsl_gitdir" --work-tree="$REPO" "$@"; fi
+}
+
+PROVENANCE_DIR="$OUT/provenance"
+HOST_DIR="$PROVENANCE_DIR/host"
+PROVENANCE_PROBLEMS="$PROVENANCE_DIR/problems.txt"
+
+prov_problem() { printf '%s\n' "$*" >> "$PROVENANCE_PROBLEMS"; say "PROVENANCE: $*"; }
+
+capture_host_provenance() {
+  mkdir -p "$HOST_DIR"
+  : > "$PROVENANCE_PROBLEMS"
+  local head="" branch="" win_ok=0 wsl_ok=0
+  if win_git rev-parse HEAD >/dev/null 2>&1; then
+    win_ok=1
+    head=$(win_git rev-parse HEAD)
+    branch=$(win_git rev-parse --abbrev-ref HEAD)
+  fi
+  if wsl_git rev-parse HEAD >/dev/null 2>&1; then
+    wsl_ok=1
+    [ -n "$head" ] || head=$(wsl_git rev-parse HEAD)
+    [ -n "$branch" ] || branch=$(wsl_git rev-parse --abbrev-ref HEAD)
+  fi
+  if ! [[ "$head" =~ ^[0-9a-f]{40}$ ]]; then
+    prov_problem "HOST_HEAD_UNRESOLVED (windows_git=$win_ok wsl_git=$wsl_ok value=${head:-<empty>})"
+    head=""
+  fi
+  printf '%s\n' "$head" > "$HOST_DIR/head.txt"
+  printf '%s\n' "$branch" > "$HOST_DIR/branch.txt"
+  printf 'repo=%s\nwinrepo=%s\nwindows_git=%s\nwindows_git_resolved=%s\nwsl_git_resolved=%s\n' \
+    "$REPO" "$WINREPO" "$WIN_GIT" "$win_ok" "$wsl_ok" > "$HOST_DIR/git-resolution.txt"
+  [ "$wsl_ok" = 1 ] || prov_problem "HOST_RUNTIME_GIT_UNRESOLVED"
+  [ "$win_ok" = 1 ] || prov_problem "HOST_CHECKOUT_GIT_UNRESOLVED"
+
+  if [ "$win_ok" = 1 ]; then
+    win_git status --porcelain=v1 > "$HOST_DIR/status.txt" 2>&1 || true
+    win_git status --porcelain=v1 --untracked-files=no > "$HOST_DIR/status-tracked.txt" 2>&1 || true
+    win_git diff HEAD --binary > "$HOST_DIR/worktree.patch" 2> "$HOST_DIR/worktree-patch.err" || true
+    win_git remote get-url origin > "$HOST_DIR/remote.txt" 2>&1 || true
+    win_git log -1 --format='%H%n%cI%n%s' > "$HOST_DIR/commit.txt" 2>&1 || true
+    win_git rev-parse --show-toplevel > "$HOST_DIR/toplevel.txt" 2>&1 || true
+  fi
+  if [ "$wsl_ok" = 1 ]; then
+    wsl_git status --porcelain=v1 > "$HOST_DIR/wsl-status.txt" 2>&1 || true
+    wsl_git status --porcelain=v1 --untracked-files=no > "$HOST_DIR/wsl-status-tracked.txt" 2>&1 || true
+    wsl_git diff --ignore-space-at-eol --binary HEAD > "$HOST_DIR/wsl-diff-ignore-eol.patch" 2>/dev/null || true
+    wsl_git diff HEAD --binary > "$HOST_DIR/wsl-worktree.patch" 2>/dev/null || true
+    printf 'core.autocrlf=%s\ncore.eol=%s\n' \
+      "$(wsl_git config --get core.autocrlf 2>/dev/null || echo unset)" \
+      "$(wsl_git config --get core.eol 2>/dev/null || echo unset)" > "$HOST_DIR/wsl-git-config.txt"
+  fi
+
+  local tracked_dirty=0 untracked_count=0 untracked_participating=0
+  if [ -f "$HOST_DIR/status-tracked.txt" ]; then
+    tracked_dirty=$(grep -c . "$HOST_DIR/status-tracked.txt" 2>/dev/null || true)
+    [ -n "$tracked_dirty" ] || tracked_dirty=0
+  else
+    prov_problem "HOST_TRACKED_STATUS_MISSING"
+    tracked_dirty=0
+  fi
+  if [ -f "$HOST_DIR/status.txt" ]; then
+    grep '^??' "$HOST_DIR/status.txt" 2>/dev/null | sed 's/^?? //' > "$HOST_DIR/untracked.txt" || true
+    untracked_count=$(grep -c . "$HOST_DIR/untracked.txt" 2>/dev/null || true)
+    [ -n "$untracked_count" ] || untracked_count=0
+    grep -vE '^(\.agent-tmp/|artifacts/|pytest-tmp-|tmpl[0-9a-z]+/)' "$HOST_DIR/untracked.txt" > "$HOST_DIR/untracked-participating.txt" 2>/dev/null || true
+    untracked_participating=$(grep -c . "$HOST_DIR/untracked-participating.txt" 2>/dev/null || true)
+    [ -n "$untracked_participating" ] || untracked_participating=0
+  else
+    prov_problem "HOST_STATUS_MISSING"
+  fi
+  [ "$untracked_participating" = 0 ] || prov_problem "HOST_UNTRACKED_PARTICIPATING_FILES"
+
+  local patch_sha="" patch_bytes=0 patch_present=0 wsl_eol_only=0 wsl_tracked_dirty=0
+  if [ -f "$HOST_DIR/worktree.patch" ]; then
+    patch_present=1
+    patch_bytes=$(wc -c < "$HOST_DIR/worktree.patch" 2>/dev/null || echo 0)
+    patch_sha=$(sha256sum "$HOST_DIR/worktree.patch" | awk '{print $1}')
+  fi
+  if [ "$tracked_dirty" != 0 ] && [ "$patch_bytes" = 0 ]; then
+    prov_problem "HOST_DIRTY_WITHOUT_PATCH"
+  fi
+  if [ -f "$HOST_DIR/wsl-status-tracked.txt" ]; then
+    wsl_tracked_dirty=$(grep -c . "$HOST_DIR/wsl-status-tracked.txt" 2>/dev/null || true)
+    [ -n "$wsl_tracked_dirty" ] || wsl_tracked_dirty=0
+  fi
+  if [ "$wsl_tracked_dirty" != 0 ] && [ -f "$HOST_DIR/wsl-diff-ignore-eol.patch" ] \
+     && [ ! -s "$HOST_DIR/wsl-diff-ignore-eol.patch" ]; then
+    wsl_eol_only=1
+  fi
+
+  {
+    echo "head=$head"
+    echo "branch=$branch"
+    echo "commit_date_and_subject=$(tr '\n' '|' < "$HOST_DIR/commit.txt" 2>/dev/null || true)"
+    echo "remote=$(cat "$HOST_DIR/remote.txt" 2>/dev/null || true)"
+    echo "checkout_view=windows-git"
+    echo "runtime_view=wsl-git"
+    echo "tracked_dirty=$tracked_dirty"
+    echo "untracked_count=$untracked_count"
+    echo "untracked_participating=$untracked_participating"
+    echo "patch_present=$patch_present"
+    echo "patch_bytes=$patch_bytes"
+    echo "patch_sha256=$patch_sha"
+    echo "wsl_tracked_dirty=$wsl_tracked_dirty"
+    echo "wsl_eol_only=$wsl_eol_only"
+  } > "$HOST_DIR/summary.txt"
+  say "host head: ${head:-<unresolved>} branch: ${branch:-<unresolved>} tracked_dirty=$tracked_dirty patch_sha256=${patch_sha:-<none>}"
+}
+
+capture_component_identities() {
+  mkdir -p "$PROVENANCE_DIR/components"
+  sha256sum "$PROVIDER_BIN" > "$OUT/provider-sha256.txt"
+  go version -m "$PROVIDER_BIN" > "$OUT/provider-buildinfo.txt" 2>&1 || true
+  sha256sum "$MOCK_AMF" > "$OUT/mock-amf-sha256.txt"
+  go version -m "$MOCK_AMF" >> "$OUT/mock-amf-sha256.txt" 2>&1 || true
+  sha256sum "$PLUGIN_PKG/bin/ca-openamsm-plugin" "$PLUGIN_PKG/plugin.yaml" > "$OUT/plugin-sha256.txt"
+  go version -m "$PLUGIN_PKG/bin/ca-openamsm-plugin" >> "$OUT/plugin-sha256.txt" 2>&1 || true
+  sha256sum "$SIDECAR" > "$OUT/sidecar-sha256.txt"
+
+  local provider_head="unavailable" provider_dirty="unavailable"
+  if [ -e "$PROVIDER_SOURCE_WORKTREE/.git" ]; then
+    provider_head=$(win_git_at "$PROVIDER_SOURCE_WORKTREE" rev-parse HEAD 2>/dev/null \
+      || git -C "$PROVIDER_SOURCE_WORKTREE" rev-parse HEAD 2>/dev/null || echo unresolved)
+    provider_dirty=$(win_git_at "$PROVIDER_SOURCE_WORKTREE" status --porcelain --untracked-files=no 2>/dev/null \
+      || git -C "$PROVIDER_SOURCE_WORKTREE" status --porcelain --untracked-files=no 2>/dev/null | wc -l | tr -d ' ')
+    [ -n "$provider_dirty" ] || provider_dirty=0
+  fi
+  local amf_head="unavailable" amf_dirty="unavailable"
+  if [ -e "$MOCK_AMF_SOURCE_WORKTREE/.git" ]; then
+    amf_head=$(win_git_at "$MOCK_AMF_SOURCE_WORKTREE" rev-parse HEAD 2>/dev/null \
+      || git -C "$MOCK_AMF_SOURCE_WORKTREE" rev-parse HEAD 2>/dev/null || echo unresolved)
+    amf_dirty=$(win_git_at "$MOCK_AMF_SOURCE_WORKTREE" status --porcelain --untracked-files=no 2>/dev/null \
+      || git -C "$MOCK_AMF_SOURCE_WORKTREE" status --porcelain --untracked-files=no 2>/dev/null | wc -l | tr -d ' ')
+    [ -n "$amf_dirty" ] || amf_dirty=0
+  fi
+  {
+    echo "provider_repo=$PROVIDER_SOURCE_REPO"
+    echo "provider_commit=$PROVIDER_SOURCE_COMMIT"
+    echo "provider_worktree=$PROVIDER_SOURCE_WORKTREE"
+    echo "provider_worktree_head=$provider_head"
+    echo "provider_worktree_dirty=$provider_dirty"
+    echo "provider_binary=$PROVIDER_BIN"
+    echo "provider_expected_sha256=$EXPECTED_PROVIDER_SHA"
+    echo "provider_build_command=CGO_ENABLED=1 GOWORK=off GOPROXY=off go build -o ca-client-tools ./cmd/ca-client-tools"
+    echo "plugin_repo=$PLUGIN_SOURCE_REPO"
+    echo "plugin_commit=$PLUGIN_SOURCE_COMMIT"
+    echo "plugin_package=$PLUGIN_PKG"
+    echo "plugin_build_command=git archive <plugin_commit> | tar -x; GOWORK=off GOPROXY=off CGO_ENABLED=0 go build -buildvcs=false -trimpath -o bin/ca-openamsm-plugin ./cmd/openamsm-plugin"
+    echo "mock_amf_repo=$MOCK_AMF_SOURCE_REPO"
+    echo "mock_amf_commit=$MOCK_AMF_SOURCE_COMMIT"
+    echo "mock_amf_worktree=$MOCK_AMF_SOURCE_WORKTREE"
+    echo "mock_amf_worktree_head=$amf_head"
+    echo "mock_amf_worktree_dirty=$amf_dirty"
+    echo "mock_amf_binary=$MOCK_AMF"
+    echo "mock_amf_build_command=CGO_ENABLED=0 GOWORK=off GOPROXY=off go build -trimpath -o mock-amf ./cmd/mock-amf"
+    echo "owner_envroot=$ENVROOT"
+    echo "owner_env_head=$(git -C "$ENVROOT" rev-parse HEAD 2>/dev/null || echo unresolved)"
+    echo "owner_env_dirty=$(git -C "$ENVROOT" status --porcelain 2>/dev/null | wc -l | tr -d ' ')"
+    echo "owner_upstream_tree=$(awk -F= '/^source.tree_sha256=/ {print $2}' "$OUT/owner-build-identity.txt")"
+    echo "owner_patch_identity=$(awk -F= '/^patch_identity=/ {print $2}' "$OUT/owner-build-identity.txt")"
+    echo "owner_build_identity=$OWNER_BUILD_IDENTITY"
+  } > "$PROVENANCE_DIR/components/identities.txt"
+  ( cd "$ENVROOT/patches/openamsm" 2>/dev/null && sha256sum *.patch 2>/dev/null | sort ) > "$PROVENANCE_DIR/components/owner-patches.sha256" || true
+  local owner_patch_count
+  owner_patch_count=$(grep -c . "$PROVENANCE_DIR/components/owner-patches.sha256" 2>/dev/null || true)
+  printf 'owner_patch_count=%s\n' "${owner_patch_count:-0}" >> "$PROVENANCE_DIR/components/identities.txt"
+}
+
+verify_artifact_provenance() {
+  local manifest="$ARTIFACT_ROOT/ARTIFACT-PROVENANCE.json"
+  if [ ! -f "$manifest" ]; then
+    prov_problem "ARTIFACT_PROVENANCE_MANIFEST_MISSING ($manifest)"
+    return 1
+  fi
+  local args=(--verify --root "$ARTIFACT_ROOT" --out "$PROVENANCE_DIR/artifact-provenance-verify.json")
+  [ -f "$COMPILER_BIN" ] && args+=(--compiler-binary "$COMPILER_BIN")
+  if ! "$PY" "$LAB/artifact-provenance.py" "${args[@]}" > "$PROVENANCE_DIR/artifact-provenance-verify.txt" 2>&1; then
+    prov_problem "ARTIFACT_PROVENANCE_INVALID (see provenance/artifact-provenance-verify.txt)"
+    return 1
+  fi
+  mkdir -p "$PROVENANCE_DIR/artifacts"
+  local skill
+  for skill in establish-pdu-session-mas modify-pdu-session-mas release-pdu-session-mas; do
+    rm -rf "$PROVENANCE_DIR/artifacts/$skill"
+    cp -a "$ARTIFACT_ROOT/$skill" "$PROVENANCE_DIR/artifacts/$skill"
+  done
+  cp "$manifest" "$PROVENANCE_DIR/ARTIFACT-PROVENANCE.json"
+  if [ -d "$ARTIFACT_ROOT/build-evidence" ]; then
+    rm -rf "$PROVENANCE_DIR/build-evidence"
+    cp -a "$ARTIFACT_ROOT/build-evidence" "$PROVENANCE_DIR/build-evidence"
+  else
+    prov_problem "ARTIFACT_BUILD_EVIDENCE_MISSING"
+    return 1
+  fi
+  if [ -f "$COMPILER_BIN" ]; then
+    sha256sum "$COMPILER_BIN" > "$PROVENANCE_DIR/components/compiler-binary.sha256"
+  else
+    prov_problem "COMPILER_BINARY_UNAVAILABLE ($COMPILER_BIN)"
+  fi
+  return 0
+}
+
+# ===========================================================================
 say "=== 0. preflight / pins ==="
 for cmd in curl jq tshark tcpdump sudo ss python3; do command -v "$cmd" >/dev/null || fail "missing $cmd"; done
 [ -x "$PROVIDER_BIN" ] || fail "Provider binary missing: $PROVIDER_BIN"
@@ -149,32 +415,48 @@ OWNER_BUILD_IDENTITY="sha256:$OWNER_PATCH_IDENTITY"
   || fail "Owner build identity $OWNER_BUILD_IDENTITY != pinned $EXPECTED_OWNER_BUILD_IDENTITY"
 say "owner build identity: $OWNER_BUILD_IDENTITY"
 
+# Issue #224: capture the exact executed Host checkout/runtime view and the
+# component/build identities before any lab work starts, then verify the
+# Compiler /2 artifact provenance and archive the complete executed trees.
+capture_host_provenance
+capture_component_identities
+if ! verify_artifact_provenance; then
+  say "artifact provenance verification failed; continuing so the failure is archived"
+fi
+
+HOST_HEAD=$(awk -F= '/^head=/ {print $2}' "$PROVENANCE_DIR/host/summary.txt" 2>/dev/null || true)
+HOST_BRANCH=$(awk -F= '/^branch=/ {print $2}' "$PROVENANCE_DIR/host/summary.txt" 2>/dev/null || true)
+HOST_DIRTY=$(awk -F= '/^tracked_dirty=/ {print $2}' "$PROVENANCE_DIR/host/summary.txt" 2>/dev/null || true)
+HOST_PATCH_SHA=$(awk -F= '/^patch_sha256=/ {print $2}' "$PROVENANCE_DIR/host/summary.txt" 2>/dev/null || true)
 {
   echo "run_utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   echo "host_python=$("$PY" -V 2>&1) (WSL; Provider ELF)"
   echo "repo=$REPO"
-  echo "host_head=$(git -C "$REPO" rev-parse HEAD 2>/dev/null || echo unknown)"
+  echo "host_head=${HOST_HEAD:-unknown}"
+  echo "host_branch=${HOST_BRANCH:-unknown}"
+  echo "host_worktree_tracked_dirty=${HOST_DIRTY:-unknown}"
+  echo "host_worktree_patch_sha256=${HOST_PATCH_SHA:-none}"
+  echo "host_provenance=$PROVENANCE_DIR/host/summary.txt"
   echo "envroot=$ENVROOT owner_build_identity=$OWNER_BUILD_IDENTITY"
   echo "provider_bin=$PROVIDER_BIN"
   echo "mock_amf_bin=$MOCK_AMF"
   echo "plugin_pkg=$PLUGIN_PKG"
+  echo "artifact_root=$ARTIFACT_ROOT"
   echo "establish_artifact=$ESTABLISH_ARTIFACT"
+  echo "compiler_bin=$COMPILER_BIN"
   echo "sidecar=$SIDECAR"
   echo "gateway=$GATEWAY amf_listen=$AMF_LISTEN"
   echo "supi=$SUPI psi=$PSI receipts_dir=$RECEIPTS_DIR"
   echo "uname=$(uname -a)"
   echo "go=$(go version 2>&1)"
 } > "$OUT/environment.txt"
-sha256sum "$PROVIDER_BIN" > "$OUT/provider-sha256.txt"
-go version -m "$PROVIDER_BIN" > "$OUT/provider-buildinfo.txt" 2>&1 || true
-sha256sum "$MOCK_AMF" > "$OUT/mock-amf-sha256.txt"
-go version -m "$MOCK_AMF" >> "$OUT/mock-amf-sha256.txt" 2>&1 || true
-sha256sum "$PLUGIN_PKG/bin/ca-openamsm-plugin" "$PLUGIN_PKG/plugin.yaml" > "$OUT/plugin-sha256.txt"
-sha256sum "$SIDECAR" > "$OUT/sidecar-sha256.txt"
-( cd "$ESTABLISH_ARTIFACT" && find . -type f -print0 | sort -z | xargs -0 sha256sum ) > "$OUT/artifact-establish-sha256.txt" 2>&1 || true
-for leg in modify release; do
-  ( cd "$REPO/tests/e2e/artifacts/ca-sl-1.6.0/$leg-pdu-session-mas" 2>/dev/null \
-      && find . -type f -print0 | sort -z | xargs -0 sha256sum ) > "$OUT/artifact-$leg-sha256.txt" 2>&1 || true
+
+# Complete executed artifact trees (Issue #224): archived under
+# provenance/artifacts/<skill>/ by verify_artifact_provenance, and per-tree
+# sha256 manifests are kept in the historical artifact-*-sha256.txt files.
+for skill in establish modify release; do
+  ( cd "$PROVENANCE_DIR/artifacts/$skill-pdu-session-mas" 2>/dev/null \
+      && find . -type f -print0 | sort -z | xargs -0 sha256sum ) > "$OUT/artifact-$skill-sha256.txt" 2>&1 || true
 done
 
 say "=== 1. reset + render lab profile, start the real OpenAMSM stack ==="
@@ -428,8 +710,50 @@ sudo bash -c "cd '$RECEIPTS_DIR' && sha256sum *.json 2>/dev/null | sort" > "$OUT
 for f in "$OUT/owner-receipts"/*.json; do [ -f "$f" ] && sha256sum "$f"; done > "$OUT/owner-receipts-sha256.txt" 2>/dev/null || true
 
 say "=== 7. finalizer: independent checks + README + digests ==="
-"$PY" "$LAB/finalize-lifecycle-evidence.py" "$OUT" 2>&1 | tee -a "$RUNLOG"
-FINAL_RC=${PIPESTATUS[0]}
+run_finalizer() {
+  "$PY" "$LAB/finalize-lifecycle-evidence.py" "$OUT" 2>&1 | tee -a "$RUNLOG"
+  FINAL_RC=${PIPESTATUS[0]}
+}
+run_provenance_verifier() {
+  "$PY" "$LAB/verify-provenance.py" \
+    --evidence "$OUT" \
+    --pins "$LAB/provenance-pins.json" \
+    --out "$PROVENANCE_DIR/provenance-verification.json" \
+    --provider-binary "$PROVIDER_BIN" \
+    --plugin-binary "$PLUGIN_PKG/bin/ca-openamsm-plugin" \
+    --plugin-manifest "$PLUGIN_PKG/plugin.yaml" \
+    --mock-amf-binary "$MOCK_AMF" \
+    --compiler-binary "$COMPILER_BIN" \
+    --sidecar "$SIDECAR" \
+    --envroot "$ENVROOT" \
+    --compute-owner-identity "$LAB/compute-owner-identity.sh" \
+    > "$PROVENANCE_DIR/verification.txt" 2>&1
+  return $?
+}
+run_finalizer
+
+say "=== 7b. independent provenance verification (Issue #224) ==="
+run_provenance_verifier
+PROV_RC=$?
+if [ "$PROV_RC" = 0 ]; then
+  say "provenance verification PASS"
+else
+  say "provenance verification FAILED; re-finalizing with the failure recorded"
+  printf '%s\n' "PROVENANCE_INCOMPLETE: independent verification failed (see provenance/verification.txt)" >> "$PROVENANCE_PROBLEMS"
+  run_finalizer
+  run_provenance_verifier || true
+  [ "$FINAL_RC" = 0 ] && FINAL_RC=1
+fi
+tail -40 "$PROVENANCE_DIR/verification.txt" 2>/dev/null | tee -a "$RUNLOG" || true
+{
+  echo "provenance_verification_rc=$PROV_RC"
+  if [ -s "$PROVENANCE_PROBLEMS" ] || [ "$PROV_RC" != 0 ]; then
+    echo "provenance_status=PROVENANCE_INCOMPLETE"
+  else
+    echo "provenance_status=PROVENANCE_COMPLETE"
+  fi
+  cat "$PROVENANCE_PROBLEMS" 2>/dev/null || true
+} > "$PROVENANCE_DIR/status.txt"
 
 say "=== 8. stop lab, restore config, leave WSL clean ==="
 cleanup_soft
@@ -446,6 +770,7 @@ diff -q "$OUT/smf-baseline.yaml" "$OUT/smf-config-restored.yaml" > "$OUT/restore
 
 ( cd "$OUT" && find . -type f ! -name SHA256SUMS ! -name run.log -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS ) || true
 printf 'finalizer_exit=%s\n' "$FINAL_RC" > "$OUT/run-outcome.txt"
+cat "$PROVENANCE_DIR/status.txt" >> "$OUT/run-outcome.txt" 2>/dev/null || true
 say "evidence: $OUT"
-say "done finalizer_rc=$FINAL_RC"
+say "done finalizer_rc=$FINAL_RC provenance_rc=$PROV_RC"
 exit "$FINAL_RC"

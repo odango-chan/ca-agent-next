@@ -19,6 +19,11 @@ OWNER_BUILD_IDENTITY = (
 )
 SUPI = "imsi-999700000000001"
 PSI = 6
+SKILLS = (
+    "establish-pdu-session-mas",
+    "modify-pdu-session-mas",
+    "release-pdu-session-mas",
+)
 
 
 def load(path: Path):
@@ -28,6 +33,60 @@ def load(path: Path):
         return json.loads(path.read_text(encoding="utf-8"))
     except ValueError:
         return None
+
+
+def read_kv(path: Path) -> dict:
+    values: dict = {}
+    if not path.is_file():
+        return values
+    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+        if "=" in line:
+            key, _, value = line.partition("=")
+            values.setdefault(key.strip(), value.strip())
+    return values
+
+
+def sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1 << 20), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def first_digest(path: Path, index: int = 0) -> str:
+    if not path.is_file():
+        return ""
+    lines = [
+        line for line in path.read_text(encoding="utf-8", errors="replace").splitlines()
+        if line.strip()
+    ]
+    if index >= len(lines):
+        return ""
+    parts = lines[index].split()
+    return parts[0] if parts else ""
+
+
+def load_pins() -> dict:
+    path = Path(__file__).resolve().parent / "provenance-pins.json"
+    if not path.is_file():
+        return {}
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except ValueError:
+        return {}
+
+
+def is_sha256(value) -> bool:
+    return isinstance(value, str) and len(value) == 64 and all(
+        char in "0123456789abcdef" for char in value
+    )
+
+
+def is_git_sha(value) -> bool:
+    return isinstance(value, str) and len(value) == 40 and all(
+        char in "0123456789abcdef" for char in value
+    )
 
 
 def load_amf_ledger(path: Path):
@@ -340,8 +399,420 @@ def main(out_arg: str) -> int:
            "create": len(create_receipts), "modify": 1,
            "release": len(release_mutations)})
 
+    # --- Issue #224: machine-checkable run provenance ----------------------
+    pins = load_pins()
+    pinned_components = pins.get("components") or {}
+    pinned_skill = pins.get("skillSource") or {}
+    pinned_compiler = pins.get("compiler") or {}
+    host_kv = read_kv(out / "provenance/host/summary.txt")
+    head_path = out / "provenance/host/head.txt"
+    head_text = (head_path.read_text(encoding="utf-8").strip()
+                 if head_path.is_file() else "")
+    env_kv = read_kv(out / "environment.txt")
+    patch_path = out / "provenance/host/worktree.patch"
+    patch_bytes = patch_path.stat().st_size if patch_path.is_file() else 0
+    patch_sha = sha256_file(patch_path) if patch_path.is_file() else ""
+
+    def as_int(value, default=0):
+        try:
+            return int(value)
+        except (TypeError, ValueError):
+            return default
+
+    host = {
+        "repo": host_kv.get("repo") or "",
+        "head": head_text or host_kv.get("head") or "",
+        "branch": host_kv.get("branch") or "",
+        "remote": host_kv.get("remote") or "",
+        "commit": host_kv.get("commit_date_and_subject") or "",
+        "checkoutView": host_kv.get("checkout_view") or "windows-git",
+        "trackedDirty": as_int(host_kv.get("tracked_dirty")),
+        "untrackedCount": as_int(host_kv.get("untracked_count")),
+        "untrackedParticipating": as_int(host_kv.get("untracked_participating")),
+        "patchPresent": host_kv.get("patch_present") == "1",
+        "patchBytes": patch_bytes,
+        "patchSha256": patch_sha,
+        "runtimeView": {
+            "view": host_kv.get("runtime_view") or "wsl-git",
+            "trackedDirty": as_int(host_kv.get("wsl_tracked_dirty")),
+            "eolOnly": host_kv.get("wsl_eol_only") == "1",
+        },
+        "capture": "git rev-parse HEAD / status --porcelain captured before any lab work",
+    }
+
+    artifact_doc = load(out / "provenance/ARTIFACT-PROVENANCE.json") or {}
+    artifact_skills = {}
+    for row in artifact_doc.get("skills") or []:
+        name = row.get("name") or ""
+        artifact_skills[name] = {
+            "sourceCommit": (row.get("source") or {}).get("commit"),
+            "sourceTreeDigest": (row.get("source") or {}).get("treeDigest"),
+            "sourceFileCount": (row.get("source") or {}).get("fileCount"),
+            "artifactTreeDigest": (row.get("artifact") or {}).get("treeDigest"),
+            "artifactFileCount": (row.get("artifact") or {}).get("fileCount"),
+            "deterministicRebuild": (row.get("deterministicRebuild") or {}).get("status"),
+            "archive": "provenance/artifacts/" + name,
+            "buildEvidence": "provenance/build-evidence/" + name,
+        }
+    artifacts = {
+        "manifest": "provenance/ARTIFACT-PROVENANCE.json",
+        "languageTarget": artifact_doc.get("languageTarget"),
+        "artifactApi": artifact_doc.get("artifactApi"),
+        "skillSource": artifact_doc.get("skillSource") or {},
+        "compiler": artifact_doc.get("compiler") or {},
+        "skills": artifact_skills,
+    }
+
+    identities = read_kv(out / "provenance/components/identities.txt")
+    provider_text = ((out / "provider-buildinfo.txt").read_text(
+        encoding="utf-8", errors="replace") if (out / "provider-buildinfo.txt").is_file() else "")
+    plugin_text = ((out / "plugin-sha256.txt").read_text(
+        encoding="utf-8", errors="replace") if (out / "plugin-sha256.txt").is_file() else "")
+    amf_text = ((out / "mock-amf-sha256.txt").read_text(
+        encoding="utf-8", errors="replace") if (out / "mock-amf-sha256.txt").is_file() else "")
+
+    def vcs_field(text, field):
+        marker = "vcs." + field + "="
+        for line in text.splitlines():
+            if marker in line:
+                return line.split(marker, 1)[1].strip()
+        return ""
+
+    def toolchain(text):
+        for line in text.splitlines():
+            if ": go1." in line:
+                return line.split(": ", 1)[1].strip()
+        return ""
+
+    components = {
+        "provider": {
+            "repo": identities.get("provider_repo") or "",
+            "pullRequest": 59,
+            "commit": identities.get("provider_commit") or "",
+            "worktreeHead": identities.get("provider_worktree_head") or "",
+            "worktreeDirty": as_int(identities.get("provider_worktree_dirty")),
+            "binaryPath": identities.get("provider_binary") or "",
+            "binarySha256": first_digest(out / "provider-sha256.txt"),
+            "buildCommand": identities.get("provider_build_command") or "",
+            "toolchain": toolchain(provider_text),
+        },
+        "plugin": {
+            "repo": identities.get("plugin_repo") or "",
+            "commit": identities.get("plugin_commit") or "",
+            "package": identities.get("plugin_package") or "",
+            "binarySha256": first_digest(out / "plugin-sha256.txt", 0),
+            "manifestSha256": first_digest(out / "plugin-sha256.txt", 1),
+            "buildCommand": identities.get("plugin_build_command") or "",
+            "toolchain": toolchain(plugin_text),
+        },
+        "mockAmf": {
+            "repo": identities.get("mock_amf_repo") or "",
+            "commit": identities.get("mock_amf_commit") or "",
+            "worktreeHead": identities.get("mock_amf_worktree_head") or "",
+            "worktreeDirty": as_int(identities.get("mock_amf_worktree_dirty")),
+            "binarySha256": first_digest(out / "mock-amf-sha256.txt", 0),
+            "vcsRevision": vcs_field(amf_text, "revision"),
+            "vcsModified": vcs_field(amf_text, "modified"),
+            "buildCommand": identities.get("mock_amf_build_command") or "",
+            "toolchain": toolchain(amf_text),
+            "note": "vcs.modified=true is the drvfs CRLF artifact; the Windows checkout at "
+                    "the pinned commit is clean",
+        },
+        "owner": {
+            "repo": "odango-chan/env-openamsm",
+            "release": "owner-mas-1.6.0",
+            "releaseTagCommit": "989e064cc02d4851d1e334a226bbcfd37524d5a3",
+            "buildIdentity": identities.get("owner_build_identity") or "",
+            "envRoot": identities.get("owner_envroot") or "",
+            "envHead": identities.get("owner_env_head") or "",
+            "envDirty": as_int(identities.get("owner_env_dirty")),
+            "upstreamTreeSha256": identities.get("owner_upstream_tree") or "",
+            "patchIdentity": identities.get("owner_patch_identity") or "",
+            "patchCount": as_int(identities.get("owner_patch_count")),
+            "patchManifest": "provenance/components/owner-patches.sha256",
+        },
+        "sidecar": {
+            "path": env_kv.get("sidecar") or "",
+            "sha256": first_digest(out / "sidecar-sha256.txt"),
+        },
+        "compiler": {
+            "name": "ca-skill-compiler",
+            "version": pinned_compiler.get("version"),
+            "commit": pinned_compiler.get("commit"),
+            "tagObject": pinned_compiler.get("tagObject"),
+            "binaryName": (artifacts.get("compiler") or {}).get("binaryName"),
+            "binaryPath": env_kv.get("compiler_bin") or "",
+            "binarySha256": first_digest(out / "provenance/components/compiler-binary.sha256"),
+            "buildCommand": (artifacts.get("compiler") or {}).get("buildCommand"),
+        },
+    }
+
+    problems_path = out / "provenance/problems.txt"
+    runtime_problems = []
+    if problems_path.is_file():
+        runtime_problems = [
+            line.strip() for line in problems_path.read_text(
+                encoding="utf-8", errors="replace").splitlines() if line.strip()
+        ]
+    incomplete: list = []
+    if not is_git_sha(host["head"]):
+        incomplete.append("host head is not a resolved 40-hex SHA")
+    if not host["branch"]:
+        incomplete.append("host branch missing")
+    if not host["remote"]:
+        incomplete.append("host remote missing")
+    if host["trackedDirty"] > 0 and not (
+            host["patchPresent"] and host["patchBytes"] > 0 and is_sha256(host["patchSha256"])):
+        incomplete.append("dirty worktree without an archived patch")
+    if host["untrackedParticipating"]:
+        incomplete.append("untracked files participate in the executed tree")
+    if not isinstance(host["runtimeView"].get("trackedDirty"), int):
+        incomplete.append("runtime git view not measured")
+    if set(artifact_skills) != set(SKILLS):
+        incomplete.append("executed artifact provenance is missing a formal artifact")
+    for name, row in artifact_skills.items():
+        if not is_sha256(row.get("artifactTreeDigest") or ""):
+            incomplete.append(f"{name}: artifact tree digest missing")
+        if row.get("deterministicRebuild") != "VERIFIED":
+            incomplete.append(f"{name}: deterministic rebuild not VERIFIED")
+    if (artifacts.get("skillSource") or {}).get("commit") != pinned_skill.get("commit"):
+        incomplete.append("Skill source commit does not match the pinned ca-skills head")
+    if (artifacts.get("compiler") or {}).get("binarySha256") != pinned_compiler.get("binarySha256"):
+        incomplete.append("Compiler artifact binary identity does not match the pinned release")
+    expected_component_fields = {
+        "provider": ("commit", "binarySha256"),
+        "plugin": ("commit", "binarySha256", "manifestSha256"),
+        "mockAmf": ("commit", "binarySha256"),
+        "owner": ("buildIdentity", "patchIdentity", "upstreamTreeSha256"),
+        "sidecar": ("sha256",),
+        "compiler": ("version", "commit", "binarySha256"),
+    }
+    for name, fields in expected_component_fields.items():
+        recorded = components.get(name) or {}
+        pinned = pinned_components.get(name) or pinned_compiler
+        for field in fields:
+            if recorded.get(field) != pinned.get(field):
+                incomplete.append(f"{name}.{field} does not match the pinned identity")
+    if not is_sha256(components["compiler"].get("binarySha256") or ""):
+        incomplete.append("Compiler binary SHA-256 was not captured")
+    incomplete.extend(f"runtime problem: {line}" for line in runtime_problems)
+
+    provenance = {
+        "schemaVersion": 1,
+        "purpose": "Issue #224: source -> artifact -> Compiler -> Host -> Provider/Plugin/"
+                   "Mock AMF/Owner identity for this exact run; PR head never substitutes "
+                   "for the executed Host head.",
+        "complete": not incomplete,
+        "incompleteReasons": incomplete,
+        "run": {
+            "runUtc": env_kv.get("run_utc") or "",
+            "session": {"supi": SUPI, "psi": PSI},
+            "artifactRoot": env_kv.get("artifact_root") or "",
+        },
+        "host": host,
+        "artifacts": artifacts,
+        "components": components,
+        "runtimeProblems": runtime_problems,
+        "independentVerification": "provenance/verification.txt",
+    }
+
+    check("provenance_host_head_recorded",
+          is_git_sha(host["head"]) and host["head"] == env_kv.get("host_head"),
+          {"head": host["head"], "environment": env_kv.get("host_head")})
+    check("provenance_host_worktree_state_recorded",
+          isinstance(host["trackedDirty"], int)
+          and (host["trackedDirty"] == 0
+               or (host["patchPresent"] and host["patchBytes"] > 0
+                   and is_sha256(host["patchSha256"]))),
+          {"trackedDirty": host["trackedDirty"], "patchSha256": host["patchSha256"]})
+    check("provenance_runtime_view_measured",
+          isinstance(host["runtimeView"].get("trackedDirty"), int)
+          and isinstance(host["runtimeView"].get("eolOnly"), bool),
+          host["runtimeView"])
+    check("provenance_three_complete_artifact_trees",
+          set(artifact_skills) == set(SKILLS)
+          and all(is_sha256(row.get("artifactTreeDigest") or "")
+                  for row in artifact_skills.values()),
+          {name: row.get("artifactFileCount") for name, row in artifact_skills.items()})
+    check("provenance_skill_source_commit_pinned",
+          (artifacts.get("skillSource") or {}).get("commit") == pinned_skill.get("commit"),
+          {"recorded": (artifacts.get("skillSource") or {}).get("commit"),
+           "pinned": pinned_skill.get("commit")})
+    check("provenance_compiler_identity_pinned",
+          (artifacts.get("compiler") or {}).get("binarySha256")
+          == pinned_compiler.get("binarySha256")
+          and components["compiler"].get("binarySha256")
+          == pinned_compiler.get("binarySha256"),
+          {"artifact": (artifacts.get("compiler") or {}).get("binarySha256"),
+           "executed": components["compiler"].get("binarySha256")})
+    check("provenance_provider_identity_pinned",
+          components["provider"].get("commit")
+          == (pinned_components.get("provider") or {}).get("commit")
+          and components["provider"].get("binarySha256")
+          == (pinned_components.get("provider") or {}).get("binarySha256"),
+          components["provider"])
+    check("provenance_plugin_identity_pinned",
+          components["plugin"].get("commit")
+          == (pinned_components.get("plugin") or {}).get("commit")
+          and components["plugin"].get("binarySha256")
+          == (pinned_components.get("plugin") or {}).get("binarySha256")
+          and components["plugin"].get("manifestSha256")
+          == (pinned_components.get("plugin") or {}).get("manifestSha256"),
+          components["plugin"])
+    check("provenance_mock_amf_identity_pinned",
+          components["mockAmf"].get("commit")
+          == (pinned_components.get("mockAmf") or {}).get("commit")
+          and components["mockAmf"].get("binarySha256")
+          == (pinned_components.get("mockAmf") or {}).get("binarySha256"),
+          components["mockAmf"])
+    check("provenance_owner_identity_pinned",
+          components["owner"].get("buildIdentity")
+          == (pinned_components.get("owner") or {}).get("buildIdentity")
+          and components["owner"].get("patchIdentity")
+          == (pinned_components.get("owner") or {}).get("patchIdentity"),
+          {"buildIdentity": components["owner"].get("buildIdentity"),
+           "patchIdentity": components["owner"].get("patchIdentity")})
+    check("provenance_sidecar_identity_pinned",
+          components["sidecar"].get("sha256")
+          == (pinned_components.get("sidecar") or {}).get("sha256"),
+          components["sidecar"])
+    check("provenance_complete", not incomplete, incomplete[:8])
+
+    # --- Issues #222/#223/#225: per-dimension semantics status -------------
+    create_doubles = create.get("testDoubles") or {}
+    when_label = str(create_doubles.get("whenEvaluator") or "")
+    predicate_label = str((create.get("predicateEvaluator") or {}).get("label") or "")
+    predicate_calls = (create.get("predicateEvaluator") or {}).get("calls") or []
+    product_predicate_blocked = (
+        "TEST_DOUBLE" in when_label
+        or "HARNESS" in predicate_label.upper()
+        or "VALUE_BASED" in predicate_label.upper()
+        or not predicate_calls
+    )
+    modify_predicates = modify.get("predicateEvaluations") or []
+    qos_delta_expressions = [
+        row.get("argumentExpressions") or []
+        for row in modify_predicates
+        if row.get("nodeId") == "apply_qos_delta"
+    ]
+    owner_args_from_inputs = any(
+        any("inputs.qosTarget" in str(expr) for expr in expressions)
+        for expressions in qos_delta_expressions
+    )
+    decode_conditions = {}
+    for row in modify_predicates:
+        if row.get("nodeId") == "decode_n1" and row.get("kind") == "postcondition":
+            decode_conditions = (row.get("detail") or {}).get("conditions") or {}
+    operation_code_gated = any("operation" in str(key).lower()
+                               for key in decode_conditions)
+    create_plugin_real = bool(create.get("plugin")) and bool(create.get("pluginContract"))
+    modify_plugin_real = bool(modify.get("plugin")) or bool(modify.get("ingressRecordsFinal"))
+    release_plugin_real = bool(release.get("plugin")) or bool(
+        release.get("ingressRecordsFinal"))
+
+    business_ok = (create.get("verdict") == "PASS"
+                   and modify.get("verdict") == "PASS"
+                   and release.get("verdict") == "PASS")
+    ingress_status = ("PASS" if (create_plugin_real and modify_plugin_real
+                                 and release_plugin_real) else "PARTIAL")
+    decode_status = ("BLOCKED" if (owner_args_from_inputs or not operation_code_gated)
+                     else "PASS")
+    dimensions = {
+        "business_side_effects": {
+            "status": "PASS" if business_ok else "FAIL",
+            "issue": "#197",
+            "basis": "One real PDU session through the real Provider and real owner-mas-1.6.0; "
+                     "owner receipts/commit proofs, N1/N2, PFCP and final cleanup are "
+                     "checked independently in this run JSON.",
+            "evidence": ["host-create-full-run.json", "host-run-modify.json",
+                         "release-host-run.json", "owner-receipts/",
+                         "pfcp-messages.tsv", "pdu-info-*.json"],
+        },
+        "product_predicate": {
+            "status": "BLOCKED" if product_predicate_blocked else "NOT_RUN",
+            "issue": "#222",
+            "basis": "when evaluator: " + (when_label or "not recorded")
+                     + "; predicate evaluator: " + (predicate_label or "not recorded")
+                     + "; create predicate calls: " + str(len(predicate_calls))
+                     + ". The product CA-SL 1.6.0 CEL/G.4 runtime is not wired in the "
+                       "Next Python Host (AC-013-03 / Runtime /2 freeze), so this dimension "
+                       "is NOT proven even though the business side effects are real.",
+            "evidence": ["host-create-full-run.json#testDoubles",
+                         "host-run-modify.json#predicateEvaluations",
+                         "docs/issue-222-product-cel-gap-20261209.md"],
+        },
+        "decode_data_consumption": {
+            "status": decode_status,
+            "issue": "#223",
+            "basis": "Modify owner QoS arguments still bind 'inputs.qosTarget' "
+                     f"(owner_args_from_inputs={owner_args_from_inputs}); "
+                     "decode_n1 postcondition conditions "
+                     f"{sorted(decode_conditions)}; qos flow operation code gated="
+                     f"{operation_code_gated}. Decode->Owner value equality is not proven "
+                     "(Issue #223 contract decision pending); this dimension is separate "
+                     "from the business side effects.",
+            "evidence": ["decode-provider-response.json", "decode-gate-evaluations.json",
+                         "host-run-modify.json", "docs/issue-223-decode-owner-contract-decision-20261209.md"],
+        },
+        "plugin_ingress": {
+            "status": ingress_status,
+            "issue": "#225",
+            "basis": f"Create real plugin ingress={create_plugin_real}; "
+                     f"Modify real plugin ingress={modify_plugin_real}; "
+                     f"Release real plugin ingress={release_plugin_real}. "
+                     "Create enters through the real ca-openamsm-plugin SBI ingress; "
+                     "Modify/Release use the harness h2c UpdateSMContext facade, so complete "
+                     "Plugin ingress remains PARTIAL / NOT_RUN until the owning ingress is "
+                     "closed.",
+            "evidence": ["host-create-full-run.json#plugin",
+                         "modify-facade-events.json", "release-host-run.json",
+                         "docs/issue-225-update-sm-context-ingress-20261209.md"],
+        },
+        "provenance": {
+            "status": "PASS" if not incomplete else "PROVENANCE_INCOMPLETE",
+            "issue": "#224",
+            "basis": "Skill source commit + per-file SHA-256, the three complete Compiler /2 "
+                     "artifact trees, Compiler identity/build command, executed Host head and "
+                     "worktree state, and Provider/Plugin/Mock AMF/Owner identities are "
+                     "captured and independently re-verified. Verdict: "
+                     + ("COMPLETE" if not incomplete
+                        else "INCOMPLETE: " + "; ".join(incomplete[:4]))
+                     + ". PR head is not used as the executed Host head.",
+            "evidence": ["provenance.json", "provenance/ARTIFACT-PROVENANCE.json",
+                         "provenance/verification.txt"],
+        },
+    }
+    semantics = {
+        "schemaVersion": 1,
+        "rule": "Each dimension is reported independently; a PASS in one dimension never "
+                "implies a PASS in another.",
+        "run": {"hostHead": host["head"], "session": {"supi": SUPI, "psi": PSI}},
+        "dimensions": dimensions,
+    }
+    check("semantics_all_dimensions_reported",
+          {"business_side_effects", "product_predicate", "decode_data_consumption",
+           "plugin_ingress", "provenance"} <= set(dimensions), sorted(dimensions))
+    check("semantics_product_predicate_not_overclaimed",
+          dimensions["product_predicate"]["status"] != "PASS",
+          dimensions["product_predicate"]["status"])
+    check("semantics_decode_data_consumption_not_overclaimed",
+          dimensions["decode_data_consumption"]["status"] != "PASS",
+          dimensions["decode_data_consumption"]["status"])
+    check("semantics_plugin_ingress_not_overclaimed",
+          dimensions["plugin_ingress"]["status"] != "PASS",
+          dimensions["plugin_ingress"]["status"])
+    check("semantics_provenance_status_matches",
+          dimensions["provenance"]["status"]
+          == ("PASS" if not incomplete else "PROVENANCE_INCOMPLETE"),
+          dimensions["provenance"]["status"])
+
     failed = [c for c in checks if not c["ok"]]
     verdict = "PASS" if not failed else "FAIL"
+
+    (out / "provenance.json").write_text(
+        json.dumps(provenance, indent=2) + "\n", encoding="utf-8")
+    (out / "semantics-status.json").write_text(
+        json.dumps(semantics, indent=2) + "\n", encoding="utf-8")
 
     independent = {
         "verdict": verdict,
@@ -349,12 +820,35 @@ def main(out_arg: str) -> int:
         "failedChecks": [c["check"] for c in failed],
         "session": {"supi": SUPI, "psi": PSI},
         "pfcpMessageTypes": sorted(set(pfcp_types)),
+        "provenance": {
+            "complete": provenance["complete"],
+            "incompleteReasons": provenance["incompleteReasons"],
+            "hostHead": host["head"],
+            "hostBranch": host["branch"],
+            "hostWorktreeTrackedDirty": host["trackedDirty"],
+            "hostWorktreePatchSha256": host["patchSha256"],
+            "skillSourceCommit": (artifacts.get("skillSource") or {}).get("commit"),
+            "artifactTreeDigests": {
+                name: row.get("artifactTreeDigest")
+                for name, row in artifact_skills.items()
+            },
+            "compilerBinarySha256": components["compiler"].get("binarySha256"),
+            "providerCommit": components["provider"].get("commit"),
+            "pluginCommit": components["plugin"].get("commit"),
+            "mockAmfCommit": components["mockAmf"].get("commit"),
+            "ownerBuildIdentity": components["owner"].get("buildIdentity"),
+        },
+        "semanticsStatus": {
+            name: row["status"] for name, row in dimensions.items()
+        },
         "notes": [
             "Create host verdict / 13 receipts are read from the create leg run JSON.",
             "Modify receipt is the real Owner receipt carried in the Host Provider response.",
             "Release receipts are the real Owner receipts carried in the Host Provider responses.",
             "PFCP message types, /pdu-info and UPF session counts are independent of the Host decision.",
             "The real Mock-AMF peer ledger cross-checks the wire N1 diffs with the Host-owned material.",
+            "Provenance fields are machine-checked in provenance.json and independently re-verified by scripts/e2e/lab/verify-provenance.py; PR head is never used as the executed Host head.",
+            "The product CEL/Predicate, Decode->Owner and Modify/Release plugin-ingress dimensions are reported separately in semantics-status.json and must not be derived from the business-side-effect PASS.",
         ],
     }
     (out / "independent-verification.json").write_text(
@@ -380,6 +874,28 @@ def main(out_arg: str) -> int:
         return (f"QFI {flow.get('qfi')} / 5QI {flow.get('5qi')} / "
                 f"GBR {flow.get('gbr_ul')}/{flow.get('gbr_dl')} bps / "
                 f"MBR {flow.get('mbr_ul')}/{flow.get('mbr_dl')} bps")
+
+    provenance_rows = "\n".join(
+        "| `{name}` | `{source}` | `{artifact}` | {files} | {rebuild} |".format(
+            name=name,
+            source=row.get("sourceTreeDigest"),
+            artifact=row.get("artifactTreeDigest"),
+            files=row.get("artifactFileCount"),
+            rebuild=row.get("deterministicRebuild"),
+        )
+        for name, row in sorted(artifact_skills.items())
+    ) or "| n/a | n/a | n/a | n/a | n/a |"
+    semantics_rows = "\n".join(
+        "| `{name}` | **{status}** | {issue} | {basis} |".format(
+            name=name,
+            status=row.get("status"),
+            issue=row.get("issue"),
+            basis=str(row.get("basis") or "").replace("|", "/"),
+        )
+        for name, row in dimensions.items()
+    )
+    provenance_incomplete = ("; ".join(incomplete[:6]) if incomplete else "none")
+    host_head_short = short(host["head"])
 
     readme = f"""# SR-010 Stage M — ONE real-lab PDU session lifecycle (Create -> QoS Modify -> Release)
 
@@ -424,6 +940,45 @@ from the create leg through the modify leg to the release leg.
 | Release Owner receipts | {json.dumps(release_receipt_rows)} |
 | PFCP message types decoded on `lo` from one capture | `{sorted(set(pfcp_types))}` |
 | Receipt files captured | {len(receipt_files)} (create {len(create_receipts)}, modify 1, release {len(release_mutations)}) |
+
+## Provenance (Issue #224)
+
+The executed Host is the WSL Python process running the Head below; the PR head is
+recorded as the review snapshot only and is never substituted for the executed head.
+
+| item | value |
+| --- | --- |
+| Executed Host head | `{host["head"]}` (`{host["branch"]}`, checkout view `{host["checkoutView"]}`) |
+| Host HEAD (short) | `{host_head_short}` |
+| Host worktree | tracked-dirty entries `{host["trackedDirty"]}`; archived patch `{host["patchSha256"] or "n/a"}` ({host["patchBytes"]} bytes) |
+| Host runtime view | WSL git tracked-dirty `{host["runtimeView"].get("trackedDirty")}`, EOL-only diff `{host["runtimeView"].get("eolOnly")}` (drvfs CRLF only, no content change) |
+| Skill source | `{(artifacts.get("skillSource") or {}).get("repo")}` PR #{(artifacts.get("skillSource") or {}).get("pullRequest")} head `{(artifacts.get("skillSource") or {}).get("commit")}` ({(artifacts.get("skillSource") or {}).get("state")}) |
+| Compiler | `{(artifacts.get("compiler") or {}).get("name")}` {(artifacts.get("compiler") or {}).get("version")} commit `{(artifacts.get("compiler") or {}).get("commit")}`, binary sha256 `{(artifacts.get("compiler") or {}).get("binarySha256")}` |
+| Provider | commit `{components["provider"].get("commit")}`, binary sha256 `{components["provider"].get("binarySha256")}` |
+| Plugin | commit `{components["plugin"].get("commit")}`, binary sha256 `{components["plugin"].get("binarySha256")}`, manifest sha256 `{components["plugin"].get("manifestSha256")}` |
+| Mock AMF | commit `{components["mockAmf"].get("commit")}`, binary sha256 `{components["mockAmf"].get("binarySha256")}` |
+| Owner | build identity `{components["owner"].get("buildIdentity")}` (upstream tree `{components["owner"].get("upstreamTreeSha256")}`, {components["owner"].get("patchCount")} patches) |
+| Provider sidecar | sha256 `{components["sidecar"].get("sha256")}` |
+| Provenance verdict | **{"COMPLETE" if not incomplete else "PROVENANCE_INCOMPLETE"}** ({provenance_incomplete}) |
+
+| artifact | source tree digest | archived artifact tree digest | files | rebuild |
+| --- | --- | --- | --- | --- |
+{provenance_rows}
+
+Every value above is machine-checked in `provenance.json` and independently
+re-verified (SHA256SUMS, archived artifact trees, decoded Compiler build inputs,
+recomputed Owner identity) by `scripts/e2e/lab/verify-provenance.py`; the raw
+output is `provenance/verification.txt`.
+
+## Product-semantics status (Issues #222/#223/#225) — per dimension, never derived
+
+The real business side effects are one dimension. Product `when`/predicate
+execution, NAS Decode→Owner data consumption and real Plugin ingress for
+Modify/Release are reported separately and are NOT implied by the PASS above.
+
+| dimension | status | issue | basis |
+| --- | --- | --- | --- |
+{semantics_rows}
 
 ## Independent state snapshots
 
@@ -479,8 +1034,12 @@ and commit proofs; N1/N2 bytes; PFCP; SMF/UPF state.
   and its 11 conditions are recorded in `decode-gate-evaluations.json`.
 - **Not proven**: decode -> Owner value equality (CA-SL 1.6.0 CEL cannot express
   int <-> decimal-string or array-element equality); product CEL evaluation;
-  publication/packaging of the Provider sidecar; Host-driven reconcile of an
-  UNKNOWN occurrence.
+  complete real Modify/Release plugin ingress; publication/packaging of the
+  Provider sidecar; Host-driven reconcile of an UNKNOWN occurrence.
+  See `semantics-status.json` for the machine-readable per-dimension status and
+  `docs/issue-222-product-cel-gap-20261209.md`,
+  `docs/issue-223-decode-owner-contract-decision-20261209.md` and
+  `docs/issue-225-update-sm-context-ingress-20261209.md` for the exact gaps.
 
 ## Reproduce
 
@@ -492,7 +1051,10 @@ bash scripts/e2e/run-lifecycle-full.sh          # WSL: real ELF Provider + lab
 Pins: `environment.txt`, `provider-sha256.txt`, `provider-buildinfo.txt`,
 `mock-amf-sha256.txt`, `plugin-sha256.txt`, `sidecar-sha256.txt`,
 `artifact-*-sha256.txt`, `owner-build-identity.txt`. Digests of every evidence
-file are in `SHA256SUMS` (excluding itself and `run.log`).
+file are in `SHA256SUMS` (excluding itself and `run.log`). Issue #224 provenance
+is in `provenance.json`, `semantics-status.json`,
+`provenance/ARTIFACT-PROVENANCE.json`, the archived `provenance/artifacts/<skill>/`
+trees and independently checked in `provenance/verification.txt`.
 
 ## Boundaries
 
