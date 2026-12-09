@@ -202,6 +202,22 @@ def main(argv: list[str]) -> int:
 
     if args.sums_only:
         verify_sums()
+        # The index-only mode must not pass vacuously on an empty/truncated
+        # package: require a plausible entry count and the core evidence files.
+        index, _ = parse_sha256sums(evidence / "SHA256SUMS")
+        required = {
+            "environment.txt",
+            "provenance.json",
+            "semantics-status.json",
+            "host-create-full-run.json",
+            "host-run-modify.json",
+            "release-host-run.json",
+            "provenance/ARTIFACT-PROVENANCE.json",
+            "provenance/host/summary.txt",
+        }
+        check("sha256sums:minimum-entry-count", len(index) >= 100, len(index))
+        check("sha256sums:required-files-indexed",
+              required <= set(index), sorted(required - set(index)))
         failed = [row for row in checks if not row["ok"]]
         result = {
             "status": "PASS" if not failed else "PROVENANCE_INCOMPLETE",
@@ -237,6 +253,7 @@ def main(argv: list[str]) -> int:
     check("host:environment-head-agrees", environment.get("host_head") == head,
           environment.get("host_head"))
     check("host:head-is-not-pr-head-guess", head != "", head)
+    check("host:repo-recorded", bool(host.get("repo")), host.get("repo"))
     check("host:branch-recorded", bool(host.get("branch")), host.get("branch"))
     check("host:remote-recorded", bool(host.get("remote")), host.get("remote"))
     patch_path = evidence / "provenance/host/worktree.patch"
@@ -357,9 +374,12 @@ def main(argv: list[str]) -> int:
     def component_check(name: str, key: str, pinned: dict, live: str | None,
                         live_kind: str = "sha256") -> None:
         recorded = recorded_components.get(name) or {}
+        pinned_value = pinned.get(key)
+        recorded_value = recorded.get(key)
         check(f"component:{name}:{key}",
-              recorded.get(key) == pinned.get(key),
-              {"recorded": recorded.get(key), "pinned": pinned.get(key)})
+              bool(pinned_value) and bool(recorded_value)
+              and recorded_value == pinned_value,
+              {"recorded": recorded_value, "pinned": pinned_value})
         if live:
             path = Path(live)
             if path.is_file():

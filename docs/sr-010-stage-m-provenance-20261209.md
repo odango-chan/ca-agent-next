@@ -124,12 +124,19 @@
 `SHA256SUMS` 覆盖全部运行证据文件；校验器自身产出的报告
 （`provenance/verification.txt`、`provenance/provenance-verification.json`、
 `provenance/verification-sums.json`）与 `run.log` 不进入索引集，因此校验器可在最终索引
-写入前后重复运行而不会使索引失效；最终索引写完后另做一次 `--sums-only` 全量校验。
+写入前后重复运行而不会使索引失效；最终索引写完后另做一次 `--sums-only` **索引完整性**
+校验（要求最小条目数与核心文件均在索引中，防止空证据目录空跑 PASS）。完整 provenance
+语义校验由同一脚本的默认模式完成，`--sums-only` 不是完整校验。
 
 ## 5. 复现
 
 ```bash
 # 1) 重新生成 artifact provenance（需要固定 ca-skills checkout、Compiler 二进制、两次重建摘要）
+#    注意：--source-checkout 必须是 pinned commit 的 canonical LF（git blob）内容；
+#    CRLF working tree 会得到不同的 source digest，不能用于生成。
+#    本轮实际输入：ca-skills `41c19872` 的 git-archive 树（canonical LF）、
+#    Stage-M 执行过的 `.agent-tmp/skill-validation/artifacts` build evidence、
+#    两次独立重建的 summary（`.agent-tmp/provenance-rebuild/rebuild-summary.json`）。
 python scripts/e2e/lab/artifact-provenance.py --generate \
   --root tests/e2e/artifacts/ca-sl-1.6.0 \
   --source-checkout <ca-skills @ 41c19872, canonical LF> \

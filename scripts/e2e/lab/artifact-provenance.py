@@ -229,18 +229,22 @@ def skill_provenance(
             f"ARTIFACT_PROVENANCE_INVALID: {skill}: deterministic independent rebuild "
             f"is not VERIFIED (status={summary.get('status')!r})"
         )
-    if summary.get("runDigests"):
-        if len(set(summary["runDigests"])) != 1:
-            raise SystemExit(
-                f"ARTIFACT_PROVENANCE_INVALID: {skill}: rebuild digests differ: "
-                f"{summary['runDigests']}"
-            )
-        if summary["runDigests"][0] != tree_digest(artifact_files):
-            raise SystemExit(
-                f"ARTIFACT_PROVENANCE_INVALID: {skill}: deterministic rebuild digest "
-                f"{summary['runDigests'][0]} != archived artifact tree digest "
-                f"{tree_digest(artifact_files)}"
-            )
+    run_digests = summary.get("runDigests") or []
+    if not run_digests:
+        raise SystemExit(
+            f"ARTIFACT_PROVENANCE_INVALID: {skill}: no independent rebuild run digests "
+            "were supplied (deterministic rebuild is unproven)"
+        )
+    if len(set(run_digests)) != 1:
+        raise SystemExit(
+            f"ARTIFACT_PROVENANCE_INVALID: {skill}: rebuild digests differ: {run_digests}"
+        )
+    if run_digests[0] != tree_digest(artifact_files):
+        raise SystemExit(
+            f"ARTIFACT_PROVENANCE_INVALID: {skill}: deterministic rebuild digest "
+            f"{run_digests[0]} != archived artifact tree digest "
+            f"{tree_digest(artifact_files)}"
+        )
 
     return {
         "name": skill,
@@ -306,6 +310,16 @@ def generate(args) -> int:
         "schemaVersion": SCHEMA_VERSION,
         "purpose": "Issue #224 artifact provenance: source commit -> Compiler /2 build "
                    "input -> artifact, fully SHA-256 pinned and offline re-checkable.",
+        "generator": {
+            "script": "scripts/e2e/lab/artifact-provenance.py",
+            "sourceContent": "canonical git-blob (LF) bytes of the pinned commit passed as "
+                             "--source-checkout; a CRLF working-tree checkout yields different "
+                             "source digests and must not be used",
+            "buildEvidence": "the Stage-M executed Compiler /2 request/result files; every "
+                             "embedded build input is compared to source.files",
+            "deterministicRebuild": "two independent builds with the pinned Compiler binary; "
+                                    "each run digest must equal the archived tree digest",
+        },
         "treeDigestAlgorithm": "sha256(concat(f'{sha256}  {path}\\n' for sorted entries))",
         "languageTarget": LANGUAGE_TARGET,
         "languageRelease": LANGUAGE_RELEASE,
@@ -431,6 +445,8 @@ def verify(root: Path, compiler_binary: Path | None) -> dict:
         if rebuild.get("status") != "VERIFIED":
             problems.append(f"{skill}: deterministic rebuild not VERIFIED")
         run_digests = rebuild.get("runDigests") or []
+        if not run_digests:
+            problems.append(f"{skill}: no independent rebuild run digests recorded")
         if run_digests and len(set(run_digests)) != 1:
             problems.append(f"{skill}: rebuild digests differ")
         if run_digests and run_digests[0] != artifact.get("treeDigest"):

@@ -420,7 +420,7 @@ def main(out_arg: str) -> int:
             return default
 
     host = {
-        "repo": host_kv.get("repo") or "",
+        "repo": host_kv.get("repo") or env_kv.get("repo") or "",
         "head": head_text or host_kv.get("head") or "",
         "branch": host_kv.get("branch") or "",
         "remote": host_kv.get("remote") or "",
@@ -593,7 +593,8 @@ def main(out_arg: str) -> int:
         recorded = components.get(name) or {}
         pinned = pinned_components.get(name) or pinned_compiler
         for field in fields:
-            if recorded.get(field) != pinned.get(field):
+            pinned_value = pinned.get(field)
+            if not pinned_value or recorded.get(field) != pinned_value:
                 incomplete.append(f"{name}.{field} does not match the pinned identity")
     if not is_sha256(components["compiler"].get("binarySha256") or ""):
         incomplete.append("Compiler binary SHA-256 was not captured")
@@ -621,6 +622,7 @@ def main(out_arg: str) -> int:
     check("provenance_host_head_recorded",
           is_git_sha(host["head"]) and host["head"] == env_kv.get("host_head"),
           {"head": host["head"], "environment": env_kv.get("host_head")})
+    check("provenance_host_repo_recorded", bool(host["repo"]), host["repo"])
     check("provenance_host_worktree_state_recorded",
           isinstance(host["trackedDirty"], int)
           and (host["trackedDirty"] == 0
@@ -1047,7 +1049,7 @@ and commit proofs; N1/N2 bytes; PFCP; SMF/UPF state.
 
 ```bash
 bash scripts/e2e/run-lifecycle-full.sh          # WSL: real ELF Provider + lab
-# -> artifacts/acceptance/20261209-sr010-lifecycle-full/ (this directory)
+# -> artifacts/acceptance/{out.name}/ (this directory)
 ```
 
 Pins: `environment.txt`, `provider-sha256.txt`, `provider-buildinfo.txt`,

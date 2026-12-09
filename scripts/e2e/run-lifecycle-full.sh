@@ -289,6 +289,8 @@ capture_host_provenance() {
   fi
 
   {
+    echo "repo=$REPO"
+    echo "winrepo=$WINREPO"
     echo "head=$head"
     echo "branch=$branch"
     echo "commit_date_and_subject=$(tr '\n' '|' < "$HOST_DIR/commit.txt" 2>/dev/null || true)"
